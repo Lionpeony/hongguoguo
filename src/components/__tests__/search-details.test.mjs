@@ -52,6 +52,7 @@ function mount(file, props, api) {
     './mediaSourcesModel.mjs': { mediaSourceLabel: () => '红果' },
     './searchRanking.mjs': { rankSearchResults },
     './episodeRange': {},
+    './RandomDrama': { __esModule: true, default: () => null },
     '../searchHistory': { readSearchHistory: () => [], saveSearchTerm: () => [], rememberCatalogTitles() {}, getSearchSuggestions: () => [] },
   };
   const module = { exports: {} };
@@ -213,14 +214,25 @@ test('a stale batch download success does not close a newer drawer or navigate',
   await tick(); await tick();
   page.render();
   const card = title => page.find(node => node.type === 'button' && node.props?.title === title);
+  const quickDownload = title => {
+    let found;
+    const visit = node => {
+      if (found || !node || typeof node !== 'object') return;
+      if (node.props?.className?.includes('browse-quick-dl')) { found = node; return; }
+      node.children?.forEach(visit);
+    };
+    visit(card(title));
+    return found;
+  };
   assert.ok(card('剧1'), 'first card rendered');
-  await card('剧1').props.onClick();
+  assert.ok(quickDownload('剧1'), 'quick download control rendered');
+  await quickDownload('剧1').props.onClick({ stopPropagation() {} });
   await tick(); await tick();
   page.render();
   const download = () => page.find(node => node.type === 'button' && node.children?.some(c => c === '下载选中 (1)'));
   assert.ok(download(), 'download button rendered');
   const submitted = download().props.onClick();
-  await card('剧2').props.onClick();
+  await quickDownload('剧2').props.onClick({ stopPropagation() {} });
   await tick(); await tick();
   page.render();
   assert.ok(page.find(node => node.type === 'span' && node.children?.includes('《剧2》')), 'a newer drawer is open');
