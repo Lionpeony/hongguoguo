@@ -823,6 +823,17 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const localUrl = mobile ? localPlayback?.fileUrl === localFileUrl ? localPlayback.url : '' : current?.fileUrl;
   const canPlay = !!(playbackRequested && !playbackError && !onlineProgress && !needsCompat && current && !current.locked && (compatUrl || usableLocal(current, String(activeSeriesId)) && localUrl || isOnlinePlaying));
   const bufferingPoster = current?.cover || detail?.cover || '';
+  const loadingPercent = Math.max(0, Math.min(100, Number(onlineProgress?.percent) || 0));
+  const loadingMeter = !!onlineProgress && !['preparing', 'queued'].includes(onlineProgress.phase);
+  const loadingTitle = onlineProgress?.phase === 'preparing' ? '正在获取片源'
+    : onlineProgress?.phase === 'queued' ? '正在排队准备'
+    : onlineProgress?.phase === 'transcoding' ? '正在转换格式'
+    : onlineProgress?.phase === 'decrypting' ? '正在准备播放'
+    : '正在准备片源';
+  const loadingMeta = onlineProgress?.phase === 'preparing' ? '连接来源中…'
+    : onlineProgress?.phase === 'queued' ? '轮到本集后自动开始'
+    : onlineProgress?.phase === 'decrypting' || loadingPercent >= 100 ? '即将开始'
+    : `${loadingPercent}%`;
   const playableSource = compatUrl || (isOnlinePlaying ? onlineUrl : localUrl) || '';
   // 原生全屏依附于 video 节点。准备下一集时保留结束帧，换源不换节点。
   if (canPlay) {
@@ -2228,20 +2239,21 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                 {!mobile && current?.vid && !current.locked && (decodeFailed || current?.status === 'completed') && !fallbackRef.current?.submitting && <button className="btn btn-outline" onClick={() => startCompatPlay(currentIndex, true, true)}>{t("转码后播放")}</button>}
               </div></>
             ) : onlineProgress && onlineProgress.vid && (!current || current.vid === onlineProgress.vid) ? (
-              <>
-                <RefreshCw size={30} className="spin" />
-                <p>{t(onlineProgress.phase === 'preparing' ? '正在连接片源…' : onlineProgress.phase === 'queued' ? '等待其他视频转换完成…' : onlineProgress.phase === 'transcoding' ? '正在转换为可播放格式…' : onlineProgress.phase === 'decrypting' ? '正在准备播放…' : '正在缓冲在线播放…')}</p>
-                {!['preparing', 'queued'].includes(onlineProgress.phase) && <div className="player-wait-bar">
-                  <div className="player-wait-fill" style={{ width: `${onlineProgress.percent || 0}%` }} />
-                </div>}
-                <span className="player-placeholder-sub">
-                  {t(onlineProgress.phase === 'preparing' ? '获取可播放地址' : onlineProgress.phase === 'queued' ? '已排队，轮到本集后开始转换' : `${onlineProgress.percent || 0}%`)}
-                  {onlineProgress.total >= 20 * 1024 * 1024 && !['transcoding', 'queued'].includes(onlineProgress.phase) ? ` · ${(onlineProgress.received / 1048576).toFixed(1)} / ${(onlineProgress.total / 1048576).toFixed(1)} MB` : ''}
-                  {onlineProgress.bytesPerSecond > 0 && onlineProgress.phase === 'downloading' ? ` · ${(onlineProgress.bytesPerSecond / 1048576).toFixed(1)} MB/s` : ''}
-                  {t(' · 不写入下载目录')}
-                </span>
-                <button className="btn btn-outline" onClick={() => stopPlayback()}>{t("取消播放")}</button>
-              </>
+              <div className="player-loader">
+                <div className="player-loader-orbit" aria-hidden="true">
+                  <span className="player-loader-glow" />
+                  <span className="player-loader-ring" />
+                  <Play size={18} className="player-loader-glyph" />
+                </div>
+                <p className="player-loader-title" role="status" aria-live="polite">{t(loadingTitle)}</p>
+                {loadingMeter && (
+                  <div className="player-loader-meter" aria-hidden="true">
+                    <span className="player-loader-meter-fill" style={{ transform: `scaleX(${Math.max(0.02, loadingPercent / 100)})` }} />
+                  </div>
+                )}
+                <span className="player-loader-meta">{t(loadingMeta)}</span>
+                <button type="button" className="player-loader-cancel" onClick={() => stopPlayback()}>{t("取消播放")}</button>
+              </div>
             ) : mobile && localFileUrl && !localUrl ? (
               <><RefreshCw size={30} className="spin" /><p>{t("正在读取本机视频…")}</p></>
             ) : waitingFor != null ? (
