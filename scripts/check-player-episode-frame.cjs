@@ -162,12 +162,12 @@ async function fixture(options = {}) {
     await queued.flush();
     queued.onlineProgress({ requestId: queued.prepares[0].requestId, vid: 'v1', phase: 'queued', percent: 0 });
     await queued.flush();
-    assert(queued.text().includes('等待其他视频转换完成'), 'queued work must have a distinct player status');
-    assert(!queued.find(node => node.props.className === 'player-wait-bar'), 'queue time must not pretend to be conversion progress');
+    assert(queued.text().includes('正在排队准备'), 'queued work must have a distinct player status');
+    assert(!queued.find(node => node.props.className === 'player-loader-meter'), 'queue time must not pretend to be conversion progress');
     queued.onlineProgress({ requestId: queued.prepares[0].requestId, vid: 'v1', phase: 'transcoding', percent: 20 });
     await queued.flush();
-    assert(queued.text().includes('正在转换为可播放格式'));
-    assert(queued.find(node => node.props.className === 'player-wait-bar'));
+    assert(queued.text().includes('正在转换格式'));
+    assert(queued.find(node => node.props.className === 'player-loader-meter'));
   } finally { queued.unmount(); }
 
   const missed = await fixture();

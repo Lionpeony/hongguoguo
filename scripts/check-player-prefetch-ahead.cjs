@@ -307,7 +307,7 @@ const flushWithoutBuffering = async ui => {
       ui.episode(2);
       await flushWithoutBuffering(ui);
       assert.equal(ui.find(node => node.type === 'video').props.src, 'hongguo-stream://prefetched-second');
-      assert.equal(paragraph(ui, '正在连接片源…'), undefined);
+      assert.equal(paragraph(ui, '正在获取片源'), undefined);
       assert.equal(ui.prepares.filter(item => item.vidIndex === 2).length, 1, 'switching must reuse the completed prefetch');
       ui.metadata();
       await flushWithoutBuffering(ui);
@@ -326,14 +326,14 @@ const flushWithoutBuffering = async ui => {
     try {
       ui.episode(2);
       renderWithoutBuffering(ui);
-      assert.ok(paragraph(ui, '正在连接片源…'), 'the pending prefetch must show preparation immediately');
+      assert.ok(paragraph(ui, '正在获取片源'), 'the pending prefetch must show preparation immediately');
       await flushWithoutBuffering(ui);
-      assert.ok(paragraph(ui, '正在连接片源…'), 'a pending prefetch must keep its preparation state visible');
+      assert.ok(paragraph(ui, '正在获取片源'), 'a pending prefetch must keep its preparation state visible');
       const next = pending.find(item => item.vidIndex === 2);
       assert.ok(next, 'the next episode must already be prefetching');
       next.resolve({ success: true, url: 'hongguo-stream://prefetched-second' });
       await flushWithoutBuffering(ui);
-      assert.equal(paragraph(ui, '正在连接片源…'), undefined);
+      assert.equal(paragraph(ui, '正在获取片源'), undefined);
       assert.equal(ui.find(node => node.type === 'video').props.src, 'hongguo-stream://prefetched-second');
       ui.metadata();
       await flushWithoutBuffering(ui);

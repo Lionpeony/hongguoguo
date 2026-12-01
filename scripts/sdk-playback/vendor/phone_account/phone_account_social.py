@@ -131,9 +131,17 @@ def receipt(root, kind='comments'):
         return {'state': 'rejected', 'message': '红果未接受此次发送（错误码 ' + str(code) + '）。草稿已保留。', 'commentId': ''}
     if str(code) != '0' or not isinstance(data, dict): return dict(UNKNOWN)
     is_reply=kind in ('replies','review-replies','danmaku-replies')
-    name = 'reply' if is_reply else 'comment'
+    is_review=kind in ('reviews','review-replies')
+    name = 'reply' if is_reply else 'review' if is_review else 'comment'
     comment = data.get(name) if isinstance(data.get(name), dict) else data
-    cid = str(comment.get('reply_id' if is_reply else 'comment_id') or '')
+    cid = ''
+    for key in (('reply_id',) if is_reply else ('review_id', 'comment_id') if is_review else ('comment_id',)):
+        cid = str(comment.get(key) or '')
+        if cid: break
+    if not cid:
+        for key in ('reply_id', 'review_id', 'comment_id'):
+            cid = str(data.get(key) or '')
+            if cid: break
     if not re.fullmatch(r'[0-9]{5,30}', cid): return dict(UNKNOWN)
     return {'state': 'accepted', 'message': '已提交给红果，公开展示可能稍有延迟。', 'commentId': cid}
 

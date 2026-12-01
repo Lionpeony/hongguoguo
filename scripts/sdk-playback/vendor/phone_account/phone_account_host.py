@@ -41,6 +41,10 @@ class AccountHost:
         self.store.expire(self.flow)
         if not self.flow.uid:self.clear_progress_consent()
         value = self.flow.status()
+        if self.flow.uid:
+            # Author id is required to delete the account's own public content.
+            value['userId'] = self.flow.uid
+            value['writeReady'] = bool(self.flow.transport.token)
         value.update(rememberLogin=self.store.remember, sessionSaved=self.store.saved, sessionNotice=self.store.notice)
         # A fresh installation is usable without registering merely by opening
         # the app. Component/context validation still happens locally.

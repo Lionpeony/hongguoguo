@@ -27,6 +27,8 @@ function parsePublicDetails(html, seriesId, vid = '', options = {}) {
   const social = data.seriesSocialInfo || {};
   return { success: true, series_id: seriesId, episode_id: vid || null,
     ...publicMetadata(data.seriesDetail),
+    series_title: typeof data.seriesDetail.series_name === 'string' ? data.seriesDetail.series_name : '',
+    total: count(data.seriesDetail.episode_cnt),
     description: typeof data.seriesDetail.series_intro === 'string' ? data.seriesDetail.series_intro : '',
     cover: typeof data.seriesDetail.series_cover === 'string' ? data.seriesDetail.series_cover : '',
     rating: count(social.rating), rating_count: count(social.rating_count),

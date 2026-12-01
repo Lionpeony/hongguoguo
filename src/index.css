@@ -209,3 +209,94 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
 .layout-portrait .toolbar-actions .btn { flex-shrink: 0; }
 .layout-portrait .toolbar-actions .pin-toggle { width: 30px; padding-inline: 5px; }
 .toolbar-actions .portrait-episodes-toggle[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-text); }
+
+/* 横屏播放页进入影院模式：收起侧栏，舞台铺满窗口，窗口工具栏改为深色。 */
+.layout-landscape.player-focused .sidebar { display: none; }
+.layout-landscape.player-focused .window-toolbar {
+  background: #0b0a0e;
+  border-bottom-color: rgba(255, 255, 255, .08);
+  color: #f4f4f5;
+}
+.platform-mac.layout-landscape.player-focused .window-toolbar { padding-left: 92px; }
+.layout-landscape.player-focused .toolbar-location { color: #f4f4f5; }
+.layout-landscape.player-focused .toolbar-search-trigger { display: none; }
+.layout-landscape.player-focused .toolbar-actions .btn {
+  color: rgba(255, 255, 255, .72);
+  border-color: transparent;
+  background: transparent;
+}
+.layout-landscape.player-focused .toolbar-actions .btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+  border-color: transparent;
+}
+.layout-landscape.player-focused .toolbar-actions .pin-toggle[aria-pressed="true"] {
+  background: rgba(244, 63, 94, .18);
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, .35);
+}
+.layout-landscape.player-focused .main-content[data-page="player"] {
+  padding: 0;
+  height: calc(100vh - 44px);
+  overflow-y: auto;
+  background: #060608;
+  color: #e7e7ea;
+}
+.layout-landscape.player-focused .main-content[data-page="player"] .player-container {
+  background: #060608;
+}
+.layout-landscape.player-focused .main-content[data-page="player"] .player-tools-summary {
+  background: transparent;
+}
+.layout-landscape.player-focused .main-content[data-page="player"] .player-tools-summary:hover {
+  background: rgba(255, 255, 255, .06);
+}
+.layout-landscape.player-focused .player-container { max-width: none; }
+.layout-landscape.player-focused .main-content[data-page="player"] .player-viewing-layout {
+  --player-hero-h: clamp(420px, calc(100vh - 160px), 900px);
+}
+.layout-landscape.player-focused .main-content[data-page="player"] .player-viewing-layout {
+  --player-hero-h: calc(100vh - 44px);
+  height: calc(100vh - 44px);
+}
+.layout-landscape.player-focused .main-content[data-page="player"] .player-stage:not(.player-window-fill) {
+  height: calc(100vh - 44px);
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.layout-landscape.player-focused .main-content[data-page="player"] .player-tools {
+  margin: 12px 16px 16px;
+}
+
+/* 推荐视频页：同样进入深色沉浸壳，feed 自己负责全部浮层。 */
+.layout-landscape.recommend-focused .sidebar { display: none; }
+.layout-landscape.recommend-focused .window-toolbar {
+  background: #0b0a0e;
+  border-bottom-color: rgba(255, 255, 255, .08);
+  color: #f4f4f5;
+}
+.platform-mac.layout-landscape.recommend-focused .window-toolbar { padding-left: 92px; }
+.layout-landscape.recommend-focused .toolbar-location { color: #f4f4f5; }
+.layout-landscape.recommend-focused .toolbar-search-trigger { display: none; }
+.layout-landscape.recommend-focused .toolbar-actions .btn {
+  color: rgba(255, 255, 255, .72);
+  border-color: transparent;
+  background: transparent;
+}
+.layout-landscape.recommend-focused .toolbar-actions .btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+  border-color: transparent;
+}
+.layout-landscape.recommend-focused .toolbar-actions .pin-toggle[aria-pressed="true"] {
+  background: rgba(244, 63, 94, .18);
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, .35);
+}
+.layout-landscape.recommend-focused .main-content[data-page="recommend"] {
+  padding: 0;
+  height: calc(100vh - 44px);
+  overflow: hidden;
+}
+.layout-landscape.recommend-focused .recommend-feed { height: 100%; }

@@ -64,13 +64,20 @@ rm -rf "$STAGE/venv-$ARCH"
 
 (
     cd "$BUILD_ROOT"
-    "$STAGE/venv-$ARCH/bin/pyinstaller" --noconfirm --clean --onefile \
+    "$PYTHON" "$ROOT/scripts/sdk-playback/generate-account-integrity.py" "$BUILD_ROOT/phone_account"
+    set -- --noconfirm --clean --onefile \
         --name hongguo-sdk-playback \
         --collect-all unicorn --collect-all Crypto \
-        --paths "$BUILD_ROOT/phone_account" \
-        --add-data "$BUILD_ROOT/phone_account/vendor:vendor" \
+        --paths "$BUILD_ROOT/phone_account"
+    for source_file in "$BUILD_ROOT/phone_account"/*.py; do
+        set -- "$@" --add-data "$source_file:."
+    done
+    set -- "$@" \
         --add-data "$BUILD_ROOT/phone_account/medusa_wire_tables.json:." \
+        --add-data "$BUILD_ROOT/phone_account/protocol-integrity.json:." \
+        --add-data "$BUILD_ROOT/phone_account/vendor:vendor" \
         "$BUILD_ROOT/resolve_cli.py"
+    "$STAGE/venv-$ARCH/bin/pyinstaller" "$@"
 )
 
 cp "$BUILD_ROOT/dist/hongguo-sdk-playback" "$WORK/darwin-$ARCH/hongguo-sdk-playback"

@@ -1,0 +1,418 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '../../i18n';
+import { formatCount, formatTime } from './feedModel.mjs';
+import FeedAccount from './FeedAccount';
+import { X, MessageSquare, Danmaku, RefreshCw, ThumbsUp } from '../icons';
+import './FeedComments.css';
+
+const PAGE_SIZE = 20;
+const LIMITS = { reviews: 500, comments: 500, danmaku: 50 };
+const TARGET_LABEL = { reviews: '剧评', comments: '本集评论', danmaku: '弹幕' };
+const PANEL_TARGET = { reviews: 'reviews', episode: 'comments', danmaku: 'danmaku' };
+
+const emptyPage = () => ({ items: [], total: 0, hasMore: false, next: 0, loading: false, error: '', loaded: false, notice: '', sourceLimited: false });
+const uid = () => crypto.randomUUID();
+const formatDate = value => {
+  if (!value) return '';
+  try {
+    return new Date(value).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch { return ''; }
+};
+
+export default function FeedComments({
+  open, initialTab = 'reviews', onClose, seriesId, videoId, episodeIndex = 1, title,
+  duration = 0, currentTime = 0, danmaku, onSeek, onNotice,
+}) {
+  const [panel, setPanel] = useState(initialTab);
+  const [account, setAccount] = useState(null);
+  const [reviews, setReviews] = useState(emptyPage);
+  const [episode, setEpisode] = useState(emptyPage);
+  const [danmakuList, setDanmakuList] = useState({ items: [], loading: false, error: '', notice: '', loaded: false });
+  const [target, setTarget] = useState(PANEL_TARGET[initialTab] || 'reviews');
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const version = useRef(0);
+  const bodyRef = useRef(null);
+
+  useEffect(() => { if (open) setPanel(initialTab); }, [open, initialTab]);
+  useEffect(() => { setTarget(PANEL_TARGET[panel] || 'reviews'); }, [panel]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = event => { if (event.key === 'Escape') { event.preventDefault(); onClose?.(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open || !seriesId) return undefined;
+    setText('');
+    setConfirming(false);
+    setFormError('');
+    setDeleteTarget(null);
+    return undefined;
+  }, [open, seriesId, videoId]);
+
+  const loadReviews = useCallback(async (offset = 0, append = false) => {
+    if (!seriesId) return;
+    setReviews(prev => ({ ...prev, loading: true, error: '' }));
+    const result = await window.electronAPI.getPcComments?.({
+      seriesId, groupId: seriesId, scope: 'series', offset, count: PAGE_SIZE,
+    });
+    if (!result?.success) {
+      setReviews(prev => ({ ...prev, loading: false, loaded: true, error: result?.error || '剧评加载失败，请重试' }));
+      return;
+    }
+    setReviews(prev => {
+      const seen = new Set(prev.items.map(item => String(item.id)));
+      const incoming = result.items.filter(item => item && !seen.has(String(item.id)));
+      return {
+        ...prev,
+        loading: false,
+        loaded: true,
+        items: append ? [...prev.items, ...incoming] : incoming,
+        total: result.total,
+        hasMore: result.has_more === true,
+        next: result.next_offset ?? offset + result.items.length,
+        notice: '',
+      };
+    });
+  }, [seriesId]);
+
+  const loadEpisode = useCallback(async () => {
+    if (!seriesId || !videoId) {
+      setEpisode({ ...emptyPage(), loaded: true, error: '请先选择可播放的分集' });
+      return;
+    }
+    setEpisode(prev => ({ ...prev, loading: true, error: '' }));
+    const pc = await window.electronAPI.getPcComments?.({
+      seriesId, groupId: videoId, scope: 'episode', offset: 0, count: PAGE_SIZE,
+    });
+    if (pc?.success && Array.isArray(pc.items) && pc.items.length) {
+      setEpisode({
+        items: pc.items, total: pc.total, hasMore: pc.has_more === true, next: pc.next_offset ?? pc.items.length,
+        loading: false, error: '', loaded: true, notice: '', sourceLimited: false,
+      });
+      return;
+    }
+    const fallback = await window.electronAPI.getEpisodeComments?.({ seriesId, episodeId: videoId, cursor: null, limit: 30 });
+    if (fallback?.success && fallback.items?.length) {
+      setEpisode({
+        items: fallback.items.map(item => ({ id: item.id, content: item.content, author: '红果用户', avatar: '',
+          createdAt: null, likes: 0, replies: 0, rating: null, mine: false })),
+        total: fallback.total ?? fallback.items.length,
+        hasMore: false, next: 0, loading: false, error: '', loaded: true,
+        notice: fallback.notice || '官网仅提供部分评论，更多评论请到红果短剧 App 查看。', sourceLimited: true,
+      });
+      return;
+    }
+    // The official episode-comment endpoint is not always public; keep the
+    // comment panel useful by showing the series reviews instead of an error.
+    const series = await window.electronAPI.getPcComments?.({
+      seriesId, groupId: seriesId, scope: 'series', offset: 0, count: PAGE_SIZE,
+    });
+    if (series?.success && series.items?.length) {
+      setEpisode({
+        items: series.items, total: series.total, hasMore: series.has_more === true, next: series.next_offset ?? series.items.length,
+        loading: false, error: '', loaded: true, sourceLimited: true,
+        notice: '本集评论暂未开放，先显示这部剧的剧评。',
+      });
+      return;
+    }
+    const message = fallback?.source_limited
+      ? (fallback.error || fallback.notice || '官网未开放本集评论，请到红果短剧 App 查看')
+      : (pc?.error || fallback?.error || series?.error || '本集评论加载失败');
+    setEpisode(prev => ({ ...prev, loading: false, loaded: true, error: message }));
+  }, [seriesId, videoId]);
+
+  const loadDanmaku = useCallback(async () => {
+    if (!seriesId || !videoId) {
+      setDanmakuList({ items: [], loading: false, loaded: true, error: '请先选择可播放的分集', notice: '' });
+      return;
+    }
+    setDanmakuList(prev => ({ ...prev, loading: true, error: '' }));
+    const result = await window.electronAPI.getEpisodeDanmaku?.({ seriesId, vid: videoId });
+    if (!result) {
+      setDanmakuList({ items: [], loading: false, loaded: true, error: '弹幕接口不可用，可稍后重试', notice: '' });
+      return;
+    }
+    if (!result.success && !(Array.isArray(result.items) && result.items.length)) {
+      setDanmakuList({ items: [], loading: false, loaded: true, error: result.error || result.notice || '弹幕加载失败，可稍后重试', notice: '' });
+      return;
+    }
+    setDanmakuList({
+      items: (result.items || []).map(item => ({ ...item, id: `${item.time}:${item.text}` })),
+      loading: false, loaded: true, error: '', notice: result.notice || '',
+    });
+  }, [seriesId, videoId]);
+
+  const lastKey = useRef('');
+  useEffect(() => {
+    if (!open) return;
+    const key = `${seriesId}:${videoId}`;
+    if (lastKey.current === key) return;
+    lastKey.current = key;
+    setReviews(emptyPage());
+    setEpisode(emptyPage());
+    setDanmakuList({ items: [], loading: false, error: '', notice: '', loaded: false });
+  }, [open, seriesId, videoId]);
+
+  useEffect(() => {
+    if (!open || !seriesId || panel !== 'reviews' || reviews.loaded || reviews.loading) return;
+    loadReviews(0, false);
+  }, [open, seriesId, panel, reviews.loaded, reviews.loading, loadReviews]);
+
+  useEffect(() => {
+    if (!open || !seriesId || panel !== 'episode' || episode.loaded || episode.loading) return;
+    loadEpisode();
+  }, [open, seriesId, panel, episode.loaded, episode.loading, loadEpisode, videoId]);
+
+  useEffect(() => {
+    if (!open || !seriesId || panel !== 'danmaku' || danmakuList.loaded || danmakuList.loading) return;
+    loadDanmaku();
+  }, [open, seriesId, panel, danmakuList.loaded, danmakuList.loading, loadDanmaku, videoId]);
+
+  const activePage = panel === 'reviews' ? reviews : episode;
+  const loading = activePage.loading;
+  const error = activePage.error;
+  const items = activePage.items;
+  const limit = LIMITS[target] || 500;
+  const trimmed = text.trim();
+  const canSend = Boolean(account?.authenticated) && account?.writeReady !== false && trimmed.length > 0 && [...trimmed].length <= limit
+    && (target !== 'danmaku' || duration > 0) && !sending;
+
+  const submit = () => {
+    setFormError('');
+    if (!account?.authenticated) { setFormError('请先扫码登录红果账号'); return; }
+    if (!trimmed) { setFormError('请输入内容'); return; }
+    if ([...trimmed].length > limit) { setFormError(`最多 ${limit} 字`); return; }
+    if (target === 'comments' && !videoId) { setFormError('请先选择可播放的分集'); return; }
+    if (target === 'danmaku' && (!(duration > 0) || currentTime >= duration)) { setFormError('当前播放位置无法发送弹幕'); return; }
+    setConfirming(true);
+  };
+
+  const confirmSend = async () => {
+    if (!canSend || sending) return;
+    setSending(true);
+    setFormError('');
+    const payload = {
+      kind: target,
+      seriesId,
+      videoId: target === 'reviews' ? seriesId : videoId,
+      text: trimmed,
+      offsetMs: target === 'danmaku' ? Math.max(0, Math.round(currentTime * 1000)) : 0,
+      durationMs: target === 'danmaku' ? Math.max(1, Math.round(duration * 1000)) : 0,
+      requestId: uid(),
+    };
+    try {
+      const result = await window.electronAPI.publishSocial?.(payload);
+      if (!result?.success) { setFormError(result?.error || '发布失败，请稍后重试'); setConfirming(false); return; }
+      if (result.state === 'accepted') {
+        const item = {
+          id: result.commentId || randomId(), content: trimmed, author: account?.displayName || '我',
+          avatar: '', createdAt: Date.now(), likes: 0, replies: 0, rating: null, mine: true,
+        };
+        if (target === 'reviews') setReviews(prev => ({ ...prev, items: [item, ...prev.items], total: prev.total + 1 }));
+        else if (target === 'comments') setEpisode(prev => ({ ...prev, items: [item, ...prev.items], total: prev.total + 1 }));
+        else setDanmakuList(prev => ({ ...prev, items: [...prev.items, { id: item.id, time: currentTime, text: trimmed, mine: true }] }));
+        setText('');
+        setConfirming(false);
+        onNotice?.(result.message || '已提交给红果，公开展示可能稍有延迟');
+      } else if (result.state === 'unknown') {
+        setFormError(result.message || '发送结果尚未确认，请先在手机红果检查，勿重复发送。');
+        setConfirming(false);
+      } else {
+        setFormError(result.message || `红果未接受此次发送${result.commentId ? '' : '，草稿已保留'}`);
+        setConfirming(false);
+      }
+    } catch (cause) {
+      setFormError(cause.message || '发布失败，请稍后重试');
+      setConfirming(false);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const askDelete = (kind, item) => {
+    if (!account?.authenticated || !account.userId) { setFormError('需要登录当前发布账号才能删除'); return; }
+    setDeleteTarget({ kind, item });
+    setConfirming(false);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setFormError('');
+    try {
+      const result = await window.electronAPI.deleteSocialComment?.({
+        kind: deleteTarget.kind,
+        seriesId,
+        commentId: String(deleteTarget.item.id),
+        authorId: String(account.userId),
+        requestId: uid(),
+      });
+      if (!result?.success) { setFormError(result?.error || '删除失败'); return; }
+      if (result.state === 'accepted') {
+        const id = String(deleteTarget.item.id);
+        if (deleteTarget.kind === 'reviews') setReviews(prev => ({ ...prev, items: prev.items.filter(item => String(item.id) !== id), total: Math.max(0, prev.total - 1) }));
+        else if (deleteTarget.kind === 'comments') setEpisode(prev => ({ ...prev, items: prev.items.filter(item => String(item.id) !== id), total: Math.max(0, prev.total - 1) }));
+        else setDanmakuList(prev => ({ ...prev, items: prev.items.filter(item => String(item.id) !== id) }));
+        setDeleteTarget(null);
+        onNotice?.('已删除');
+      } else {
+        setFormError(result.message || '删除结果尚未确认，请先在手机红果核对');
+      }
+    } catch (cause) {
+      setFormError(cause.message || '删除失败');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const changePanel = next => {
+    setPanel(next);
+    setConfirming(false);
+    setFormError('');
+    bodyRef.current?.scrollTo({ top: 0 });
+  };
+
+  const count = useMemo(() => [...trimmed].length, [trimmed]);
+  if (!open) return null;
+
+  return (
+    <div className="feed-comments-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget) onClose?.(); }}>
+      <section className="feed-comments" role="dialog" aria-modal="true" aria-label={t('评论与弹幕')}>
+        <header className="feed-comments-head">
+          <div>
+            <strong>{t(title || '评论与弹幕')}</strong>
+            <span>{t('第 {0} 集', [episodeIndex])}</span>
+          </div>
+          <button type="button" className="feed-icon-btn" aria-label={t('关闭评论')} onClick={onClose}><X size={18} /></button>
+        </header>
+
+        <div className="feed-comments-tabs" role="tablist" aria-label={t('评论分类')}>
+          <button type="button" role="tab" aria-selected={panel === 'reviews'} className={panel === 'reviews' ? 'is-active' : ''} onClick={() => changePanel('reviews')}>
+            {t('剧评')}{reviews.loaded ? ` ${formatCount(reviews.total)}` : ''}
+          </button>
+          <button type="button" role="tab" aria-selected={panel === 'episode'} className={panel === 'episode' ? 'is-active' : ''} onClick={() => changePanel('episode')}>
+            {t('本集评论')}{episode.loaded ? ` ${formatCount(episode.total)}` : ''}
+          </button>
+          <button type="button" role="tab" aria-selected={panel === 'danmaku'} className={panel === 'danmaku' ? 'is-active' : ''} onClick={() => changePanel('danmaku')}>
+            {t('弹幕')}
+          </button>
+        </div>
+
+        <div className="feed-comments-body" ref={bodyRef}>
+          {panel === 'danmaku' ? (
+            <>
+              {danmakuList.loading && <p className="feed-comments-state" role="status"><RefreshCw size={15} className="spin" />{t('正在加载弹幕…')}</p>}
+              {danmakuList.error && <p className="feed-comments-state is-error" role="alert">{danmakuList.error}</p>}
+              {!danmakuList.loading && !danmakuList.error && !danmakuList.items.length && <p className="feed-comments-state">{t('本集暂无弹幕')}</p>}
+              {danmakuList.items.length > 0 && <ul className="feed-danmaku-list">
+                {[...danmakuList.items].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0)).map(item => (
+                  <li key={item.id}>
+                    <button type="button" className="feed-danmaku-time" onClick={() => onSeek?.(Number(item.time) || 0)}>{formatTime(item.time)}</button>
+                    <span>{item.text}</span>
+                    {item.mine && <button type="button" className="feed-comment-delete" onClick={() => askDelete('danmaku', item)}>{t('删除')}</button>}
+                  </li>
+                ))}
+              </ul>}
+              {danmakuList.notice && <p className="feed-comments-note">{danmakuList.notice}</p>}
+            </>
+          ) : (
+            <>
+              {loading && !items.length && <p className="feed-comments-state" role="status"><RefreshCw size={15} className="spin" />{t('正在加载评论…')}</p>}
+              {error && !items.length && <p className="feed-comments-state is-error" role="alert">{error}<button type="button" className="feed-account-link" onClick={() => (panel === 'reviews' ? loadReviews(0, false) : loadEpisode())}>{t('重试')}</button></p>}
+              {!loading && !error && !items.length && <p className="feed-comments-state">{t(panel === 'reviews' ? '暂无剧评' : '本集暂无公开评论')}</p>}
+              {items.length > 0 && <ul className="feed-comment-list">
+                {items.map(item => (
+                  <li className="feed-comment" key={item.id}>
+                    <span className="feed-comment-avatar">{(item.author || '红').slice(0, 1)}</span>
+                    <div className="feed-comment-main">
+                      <div className="feed-comment-meta">
+                        <strong>{item.author || '红果用户'}</strong>
+                        {item.createdAt && <time>{formatDate(item.createdAt)}</time>}
+                        {item.rating ? <span className="feed-comment-rating">{t('评分')} {item.rating}</span> : null}
+                      </div>
+                      <p className="feed-comment-content">{item.content}</p>
+                      <div className="feed-comment-actions">
+                        <span><ThumbsUp size={13} />{formatCount(item.likes) || 0}</span>
+                        <span><MessageSquare size={13} />{formatCount(item.replies) || 0}</span>
+                        {item.mine && <button type="button" className="feed-comment-delete" onClick={() => askDelete(panel === 'reviews' ? 'reviews' : 'comments', item)}>{t('删除')}</button>}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>}
+              {activePage.notice && <p className="feed-comments-note">{activePage.notice}</p>}
+              {activePage.hasMore && !activePage.sourceLimited && (
+                <button type="button" className="feed-comments-more" disabled={loading} onClick={() => (panel === 'reviews' ? loadReviews(activePage.next, true) : null)}>
+                  {t(loading ? '加载中…' : '加载更多')}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
+        <footer className="feed-composer">
+          <FeedAccount onStatus={setAccount} />
+          {account?.authenticated ? (
+            <>
+              <div className="feed-composer-target" role="group" aria-label={t('发布到')}>
+                <span>{t('发布到')}</span>
+                {['reviews', 'comments', 'danmaku'].map(value => (
+                  <button key={value} type="button" className={target === value ? 'is-active' : ''} onClick={() => { setTarget(value); setFormError(''); }}>
+                    {t(TARGET_LABEL[value])}
+                  </button>
+                ))}
+                {target === 'danmaku' && <span className="feed-composer-time">{formatTime(currentTime)}</span>}
+              </div>
+              <div className="feed-composer-row">
+                <textarea
+                  value={text}
+                  maxLength={limit}
+                  rows={2}
+                  placeholder={t(target === 'danmaku' ? '发一条弹幕…' : target === 'reviews' ? '写一条剧评…' : '说点什么…')}
+                  onChange={event => { setText(event.target.value); setFormError(''); setConfirming(false); }}
+                />
+                <div className="feed-composer-send">
+                  <span className={count > limit ? 'is-over' : ''}>{count}/{limit}</span>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={!canSend || confirming} onClick={submit}>{t('发送')}</button>
+                </div>
+              </div>
+              {confirming && (
+                <div className="feed-composer-confirm" role="alertdialog" aria-label={t('确认发布')}>
+                  <span>{t('将公开发布到红果，确认发送？')}</span>
+                  <div>
+                    <button type="button" className="btn btn-outline btn-sm" disabled={sending} onClick={() => setConfirming(false)}>{t('取消')}</button>
+                    <button type="button" className="btn btn-primary btn-sm" disabled={sending} onClick={confirmSend}>{t(sending ? '发送中…' : '确认发送')}</button>
+                  </div>
+                </div>
+              )}
+              {deleteTarget && (
+                <div className="feed-composer-confirm" role="alertdialog" aria-label={t('确认删除')}>
+                  <span>{t('删除这条公开内容？')}</span>
+                  <div>
+                    <button type="button" className="btn btn-outline btn-sm" disabled={deleting} onClick={() => setDeleteTarget(null)}>{t('取消')}</button>
+                    <button type="button" className="btn btn-primary btn-sm" disabled={deleting} onClick={confirmDelete}>{t(deleting ? '删除中…' : '确认删除')}</button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="feed-composer-locked"><Danmaku size={15} />{t('登录后可以发布评论、弹幕与剧评')}</p>
+          )}
+          {formError && <p className="feed-composer-error" role="alert">{formError}</p>}
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+function randomId() {
+  try { return crypto.randomUUID(); } catch { return String(Date.now()); }
+}

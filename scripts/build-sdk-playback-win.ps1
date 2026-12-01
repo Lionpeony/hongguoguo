@@ -48,14 +48,26 @@ try {
 & $VenvPip install --quiet unicorn==2.1.4 requests==2.34.2 pycryptodome==4.6.0
 if ($LASTEXITCODE) { throw 'Failed to install SDK playback build dependencies' }
 
+& $Python (Join-Path $Root 'scripts\sdk-playback\generate-account-integrity.py') $TargetAccount
+if ($LASTEXITCODE) { throw 'Failed to generate the account protocol integrity manifest' }
+
+# AccountTransport verifies the source files named in the manifest, so the
+# top-level .py files must ship as data too (PyInstaller otherwise only packs .pyc).
+$AddData = @()
+Get-ChildItem -Path $TargetAccount -Filter *.py -File | ForEach-Object {
+    $AddData += @('--add-data', "$($_.FullName);.")
+}
+$AddData += @('--add-data', "$TargetAccount\vendor;vendor")
+$AddData += @('--add-data', "$TargetAccount\medusa_wire_tables.json;.")
+$AddData += @('--add-data', "$TargetAccount\protocol-integrity.json;.")
+
 Push-Location $BuildRoot
 try {
     & $VenvPyInstaller --noconfirm --clean --onefile `
         --name hongguo-sdk-playback `
         --collect-all unicorn --collect-all Crypto `
         --paths $TargetAccount `
-        --add-data "$TargetAccount\vendor;vendor" `
-        --add-data "$TargetAccount\medusa_wire_tables.json;." `
+        @AddData `
         (Join-Path $BuildRoot 'resolve_cli.py')
     if ($LASTEXITCODE) { throw 'PyInstaller failed to build hongguo-sdk-playback.exe' }
 } finally {

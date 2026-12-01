@@ -1,0 +1,88 @@
+// 推荐流纯数据模型：分类、归一化、去重与计数格式化。
+// 组件只负责取数与播放，形状兼容逻辑集中在这里，便于单测。
+
+export const FEED_TABS = [
+  { id: 'following', label: '关注' },
+  { id: 'comic', label: '漫剧' },
+  { id: 'real', label: '真人剧' },
+  { id: 'recommended', label: '推荐' },
+  { id: 'guess', label: '猜你喜欢' },
+];
+
+const text = value => typeof value === 'string' ? value.trim() : '';
+const httpsCover = value => typeof value === 'string' && /^https?:\/\//i.test(value) ? value : '';
+const number = value => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+};
+
+export function normalizeFeedItem(item, source = '') {
+  if (!item || typeof item !== 'object') return null;
+  const seriesId = String(item.series_id || item.id || '').trim();
+  const seriesTitle = text(item.series_title) || text(item.series_name) || text(item.title) || text(item.book_name);
+  if (!/^\d{6,30}$/.test(seriesId) || !seriesTitle || item.locked === true) return null;
+  const tags = Array.isArray(item.tags)
+    ? [...new Set(item.tags.filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim()))].slice(0, 8)
+    : [];
+  return {
+    series_id: seriesId,
+    series_title: seriesTitle,
+    cover: httpsCover(item.cover) || httpsCover(item.series_cover) || httpsCover(item.series_cover_url) || httpsCover(item.thumb_url),
+    episode_count: number(item.episode_count) || number(item.episode_cnt) || number(item.total),
+    tags,
+    intro: text(item.intro) || text(item.description) || text(item.series_intro),
+    content_type: text(item.content_type) || text(item.contentType),
+    source: text(source) || text(item.source),
+    account: item.account === true,
+    favorite: item.favorite === true,
+  };
+}
+
+export function mergeFeedItems(...lists) {
+  const seen = new Set();
+  const merged = [];
+  for (const list of lists) {
+    for (const raw of Array.isArray(list) ? list : []) {
+      const item = raw && raw.series_title ? raw : normalizeFeedItem(raw);
+      if (!item || seen.has(item.series_id)) continue;
+      seen.add(item.series_id);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+export function filterDismissed(items, dismissed) {
+  const hidden = dismissed instanceof Set ? dismissed : new Set(Array.isArray(dismissed) ? dismissed : []);
+  return (Array.isArray(items) ? items : []).filter(item => item && !hidden.has(String(item.series_id)));
+}
+
+export function guessFeed({ history = [], favorites = [], local = [], browsePages = [] } = {}) {
+  const known = mergeFeedItems(history, favorites, local);
+  const fresh = mergeFeedItems(...browsePages);
+  const knownIds = new Set(known.map(item => item.series_id));
+  return [...known, ...fresh.filter(item => !knownIds.has(item.series_id))];
+}
+
+export function formatCount(value) {
+  const count = Number(value);
+  if (!Number.isFinite(count) || count <= 0) return '';
+  if (count < 10000) return String(Math.floor(count));
+  if (count < 100000000) {
+    const amount = count / 10000;
+    const shown = amount >= 10 ? Math.floor(amount) : Math.floor(amount * 10) / 10;
+    return `${shown}万`;
+  }
+  const amount = count / 100000000;
+  const shown = amount >= 10 ? Math.floor(amount) : Math.floor(amount * 10) / 10;
+  return `${shown}亿`;
+}
+
+export function formatTime(value) {
+  const seconds = Math.max(0, Math.floor(Number(value) || 0));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export function tabLabel(id) {
+  return FEED_TABS.find(tab => tab.id === id)?.label || '';
+}

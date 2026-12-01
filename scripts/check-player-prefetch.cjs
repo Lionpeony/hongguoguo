@@ -103,7 +103,7 @@ const prepareOk = async payload => ({ success: true, url: `hongguo-stream://${pa
       ui.document.hasFocus = () => true;
       ui.events.get('focus')?.();
       ui.render();
-      for (const [id, timer] of [...ui.timers]) if (timer.delay === 400) { ui.timers.delete(id); timer.fn(); }
+      for (const [id, timer] of [...ui.timers]) if (timer.delay === 120) { ui.timers.delete(id); timer.fn(); }
       await ui.flush();
       assert.ok(ui.prepares.some(item => item.prefetch === true && item.vidIndex === 1),
         'auto preload must prepare the selected episode: ' + JSON.stringify(ui.prepares));

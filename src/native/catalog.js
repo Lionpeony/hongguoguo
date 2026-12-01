@@ -21,7 +21,17 @@ function publicMetadata(item) {
   const timestamp = raw < 1e12 ? raw * 1000 : raw;
   // create_time is not an established release date, and numeric series_status has no verified mapping.
   const published_at = Number.isFinite(timestamp) && timestamp > 0 && timestamp <= Date.now() ? timestamp : null;
-  return { episode_label, completion_status, published_at };
+  const tags = Array.isArray(item?.tags)
+    ? [...new Set(item.tags.filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim()))].slice(0, 8)
+    : [];
+  const cast = Array.isArray(item?.celebrities)
+    ? item.celebrities.filter(person => person && typeof person.nickname === 'string' && person.nickname.trim())
+      .slice(0, 8).map(person => ({
+        name: person.nickname.trim().slice(0, 80),
+        role: typeof person.sub_title === 'string' ? person.sub_title.trim().slice(0, 120) : '',
+      }))
+    : [];
+  return { episode_label, completion_status, published_at, tags, cast };
 }
 
 // Read only the JSON assignment; never execute scripts received from the website.

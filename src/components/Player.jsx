@@ -18,7 +18,8 @@ import VideoEnhancement, { useVideoEnhancement } from './VideoEnhancement';
 import SeriesPicker from './SeriesPicker';
 import PlayerDialogs from './PlayerDialogs';
 import './Player.css';
-import { Play, Film, Download, Check, RefreshCw, Layers, Trash2, ChevronDown, Zap } from './icons';
+import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
+import { Play, Film, Download, Check, RefreshCw, Layers, Trash2, ChevronDown, ChevronLeft, Zap, X, Heart, Share2, MessageSquare, Danmaku, Info, Settings } from './icons';
 
 const localMediaKey = (seriesId, episode) => JSON.stringify([seriesId, episode?.vid, episode?.vid_index, episode?.fileUrl, episode?.fileSize, episode?.taskId]);
 // 预取失败后短暂退避，避免 timeupdate 4Hz 反复撞同一个坏节点。
@@ -122,6 +123,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [loading, setLoading] = useState(false);
   const [merging, setMerging] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);   // 剧集选择面板
+  const [episodesRailOpen, setEpisodesRailOpen] = useState(() => window.innerWidth >= 1280); // 横屏选集栏
   const [pickerQuery, setPickerQuery] = useState('');
 
   // 在线播放（按需流式或临时准备后缓存）
@@ -152,6 +154,14 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [decodeFailed, setDecodeFailed] = useState(false);    // 当前集解不出画面
   const [playbackError, setPlaybackError] = useState('');
   const [playbackVersion, setPlaybackVersion] = useState(0);
+  const [ambientFrame, setAmbientFrame] = useState('');
+  const [localLibrary, setLocalLibrary] = useState(() => {
+    try { return typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [], error: '' }; }
+    catch { return { items: [], error: '' }; }
+  });
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [infoDetail, setInfoDetail] = useState(null);
+  const [infoLoading, setInfoLoading] = useState(false);
   const [playbackRequested, setPlaybackRequested] = useState(false);
   const [compatCache, setCompatCache] = useState({ files: 0, bytes: 0 });
   const [mergeAsk, setMergeAsk] = useState(false);            // 合并格式选择
@@ -159,8 +169,12 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
 
   const videoRef = useRef(null);
   const transitionFrameRef = useRef(null);
+  const ambientCanvasRef = useRef(null);
+  const ambientCaptureRef = useRef(0);
   const stageRef = useRef(null);
   const downloadToolsRef = useRef(null);
+  const toolsRef = useRef(null);
+  const communityRef = useRef(null);
   const fullscreenScrollRef = useRef(null);
   const playbackRateRef = useRef(playbackPreferences.rate);
   const preferredRateRef = useRef(playbackPreferences.rate);
@@ -220,6 +234,12 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const retryAutoplayRef = useRef(false);
   const onlineQualityVersion = useRef(0);
 
+  useEffect(() => {
+    if (typeof subscribeLocalLibrary !== 'function') return undefined;
+    return subscribeLocalLibrary(setLocalLibrary);
+  }, []);
+  useEffect(() => { setInfoOpen(false); setInfoDetail(null); }, [activeSeriesId, currentIndex]);
+
   const holdVideoFrame = useCallback(() => {
     const media = loadedMediaRef.current;
     const video = videoRef.current;
@@ -239,6 +259,26 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
       setHoldingFrame(true);
     } catch { setHoldingFrame(false); }
+  }, []);
+
+  // 用当前画面生成低分辨率环境底图，让竖屏两侧的环境光跟随片源颜色。
+  const captureAmbientFrame = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+    const now = Date.now();
+    if (now - ambientCaptureRef.current < 2500) return;
+    ambientCaptureRef.current = now;
+    try {
+      const canvas = ambientCanvasRef.current || (ambientCanvasRef.current = document.createElement('canvas'));
+      const width = 48;
+      const height = Math.max(1, Math.round(width * video.videoHeight / video.videoWidth));
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      context.drawImage(video, 0, 0, width, height);
+      setAmbientFrame(canvas.toDataURL('image/jpeg', 0.45));
+    } catch { /* 跨域或解码器未就绪时保持封面/渐变底图 */ }
   }, []);
 
   // 只有收到当前片源的 metadata 后才保存，避免旧元素的 pause 覆盖新集断点。
@@ -336,6 +376,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     setDecodeFailed(false);
     setCompatError('');
     setPlaybackError('');
+    setAmbientFrame('');
+    ambientCaptureRef.current = 0;
     lastSavedRef.current = 0;
   }, [persistPosition, holdVideoFrame, releaseOnline, cancelCompat, releasePrefetch]);
 
@@ -913,6 +955,40 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   }, [holdingFrame, loading, canPlay, videoSrc, playbackVersion, softwareDecode]);
 
   const playableCount = episodes.filter((e) => e.status === 'completed').length;
+  const favorite = (localLibrary?.items || []).some(item => item.id === String(activeSeriesId) && item.favorite);
+
+  const toggleFavorite = () => {
+    if (!detail || typeof saveLocalSeries !== 'function') return;
+    const next = saveLocalSeries({ id: String(activeSeriesId), title: detail.series_title || '', cover: detail.cover || '', favorite: !favorite });
+    setLocalLibrary(next);
+    if (next.error) showToast(next.error);
+    else showToast(favorite ? '已取消收藏' : '已收藏到本机');
+  };
+
+  const shareSeries = async () => {
+    try {
+      await navigator.clipboard.writeText(`https://hongguoduanju.com/detail?series_id=${encodeURIComponent(String(activeSeriesId))}`);
+      showToast('官方分享链接已复制');
+    } catch { showToast('复制失败，请重试'); }
+  };
+
+  const openToolsAndScroll = (targetRef) => {
+    if (toolsRef.current) toolsRef.current.open = true;
+    if (portrait) setEpisodesOpen(true);
+    requestAnimationFrame(() => targetRef.current?.scrollIntoView({
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'instant' : 'smooth', block: 'center',
+    }));
+  };
+
+  const openInfo = async () => {
+    setInfoOpen(true);
+    setInfoLoading(true);
+    try {
+      const res = await window.electronAPI.getPublicDetails(activeSeriesId, current?.vid);
+      if (res?.success) setInfoDetail(res);
+    } catch { /* 公开简介不可达时保留本机信息 */ }
+    finally { setInfoLoading(false); }
+  };
 
   /** 转码当前集为 H.264 后播放（解决本机无法解码 HEVC 的黑屏问题） */
   const startCompatPlay = useCallback(
@@ -1402,13 +1478,13 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     if (!active || loading || qualityLoading || playbackRequested || playbackError || onlineProgress
       || waitingFor != null || compatProgress || decodeFailed || !detail || !current || current.locked || !current.vid
       || cacheNext === false || usableLocal(current, String(activeSeriesId)) || isOnlinePlaying) return undefined;
-    if (document.hidden || typeof document.hasFocus !== 'function' || !document.hasFocus()) return undefined;
+    if (document.hidden) return undefined;
     const timer = setTimeout(() => {
-      if (document.hidden || !document.hasFocus()) return;
+      if (document.hidden) return;
       const latest = stateRef.current.detail?.episodes.find(episode => episode.vid_index === current.vid_index);
       if (!latest || latest.locked || !latest.vid || usableLocal(latest, String(activeSeriesId))) return;
       autoPrefetchRef.current = prefetchEpisode(latest) || null;
-    }, 400);
+    }, 120);
     return () => clearTimeout(timer);
   }, [active, loading, qualityLoading, playbackRequested, playbackError, !!onlineProgress, waitingFor, !!compatProgress,
     decodeFailed, detail?.series_id, current?.vid, current?.vid_index, cacheNext, activeSeriesId, onlineQuality,
@@ -1527,6 +1603,51 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     if (compatMap[currentIndex]) releaseOnline();
     if (activeRef.current && pendingAutoplayRef.current) v.play().catch(() => { if (playbackVersion === mediaVersion.current) setAutoAdvancing(false); });
   };
+
+  // 让弹幕层跟随视频内容框，而不是铺满整块黑色/环境光舞台。
+  useEffect(() => {
+    const video = videoRef.current;
+    const stage = stageRef.current;
+    if (!video || !stage || typeof video.getBoundingClientRect !== 'function' || typeof stage.getBoundingClientRect !== 'function') return undefined;
+    const sync = () => {
+      const frame = stage.getBoundingClientRect();
+      const vw = Number(video.videoWidth) || 0;
+      const vh = Number(video.videoHeight) || 0;
+      if (!frame.width || !frame.height || !vw || !vh) return;
+      if (stage.dataset.pictureMode === 'width') {
+        stage.style.setProperty('--video-left', '0px');
+        stage.style.setProperty('--video-top', '0px');
+        stage.style.setProperty('--video-width', `${frame.width}px`);
+        stage.style.setProperty('--video-height', `${frame.height}px`);
+        return;
+      }
+      const scale = Math.min(frame.width / vw, frame.height / vh);
+      const width = vw * scale;
+      const height = vh * scale;
+      stage.style.setProperty('--video-left', `${(frame.width - width) / 2}px`);
+      stage.style.setProperty('--video-top', `${(frame.height - height) / 2}px`);
+      stage.style.setProperty('--video-width', `${width}px`);
+      stage.style.setProperty('--video-height', `${height}px`);
+    };
+    const Observer = typeof ResizeObserver === 'function' ? ResizeObserver : null;
+    const observer = Observer ? new Observer(sync) : null;
+    sync();
+    observer?.observe(video);
+    observer?.observe(stage);
+    video.addEventListener('loadedmetadata', sync);
+    video.addEventListener('loadeddata', sync);
+    video.addEventListener('resize', sync);
+    video.addEventListener('playing', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      observer?.disconnect();
+      video.removeEventListener('loadedmetadata', sync);
+      video.removeEventListener('loadeddata', sync);
+      video.removeEventListener('resize', sync);
+      video.removeEventListener('playing', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, [videoSrc, softwareDecode, canPlay]);
 
   const restoreFullscreenScroll = useCallback(() => {
     const saved = fullscreenScrollRef.current;
@@ -1933,36 +2054,105 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   }
 
   return (
-    <div className={`player-container ${episodesOpen ? '' : 'episodes-collapsed'}`}>
+    <div className={`player-container ${episodesOpen ? '' : 'episodes-collapsed'} ${episodesRailOpen ? '' : 'episodes-rail-collapsed'}`}>
       {/* 极简单行影院顶条：剧名 + 切换剧集 + 毛玻璃播放设置浮层 + 下载直达 */}
+
+      {pickerOpen && !actionsHidden && (
+        <SeriesPicker
+          seriesList={seriesList}
+          activeSeriesId={activeSeriesId}
+          pickerQuery={pickerQuery}
+          setPickerQuery={setPickerQuery}
+          downloadedMap={downloadedMap}
+          storageMap={storageMap}
+          storageTotal={storageTotal}
+          cacheInfo={cacheInfo}
+          compatCache={compatCache}
+          current={current}
+          onlineUrl={onlineUrl}
+          compatMap={compatMap}
+          currentIndex={currentIndex}
+          selectedSeriesRef={selectedSeriesRef}
+          fmtSize={fmtSize}
+          onClose={() => setPickerOpen(false)}
+          onSwitchSeries={switchSeries}
+          onConfirmAsk={setConfirmAsk}
+          onStopPlayback={stopPlayback}
+          onDeleteDownloadedFiles={deleteDownloadedFiles}
+          onRemoveSeries={removeSeries}
+          onClearCache={clearCache}
+          onClearCompatCache={clearCompatCache}
+        />
+      )}
+
+      {detail && detailError && (
+        <div className="alert alert-error player-detail-error" role="alert">
+          <span>{t("更新分集状态失败，当前显示上次结果：")}{t(detailError)}</span>
+          <button className="btn btn-outline btn-sm" onClick={() => loadDetail(activeSeriesId)}>{t("重试")}</button>
+        </div>
+      )}
+
+      <div className="player-viewing-layout">
+      {/* 播放区 */}
+      <div className="player-floating-slot" ref={floatingPlayer.attachSlot}>
+        {floatingPlayer.floating && <div className="player-floating-placeholder" role="status">
+          <p>{t("正在悬浮窗播放《")}{detail?.series_title}》</p>
+          <button className="btn btn-outline" onClick={floatingPlayer.toggle}>{t("返回主窗口")}</button>
+        </div>}
+      </div>
+      {createPortal(
+      <div className={`player-stage ${windowFill ? 'player-window-fill' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
+        onPointerEnter={() => prefetchEpisode(current, { hover: true })}
+        onDoubleClick={(event) => {
+          if (event.target.closest('.player-controls, button, input, select, textarea, a, [role="dialog"]')) return;
+          clearTimeout(videoClickTimer.current);
+          if (canPlay) return toggleFullscreen();
+        }}>
       <div className="player-top-bar" hidden={actionsHidden || (mobile && controlsHidden)}>
         <div className="player-series-current">
+          <span className="player-eyebrow">
+            <button type="button" className="player-back-btn" aria-label={t("返回发现短剧")} title={t("返回发现短剧")}
+              onClick={() => onNavigate?.('browse')}>
+              <ChevronLeft size={15} />
+            </button>
+            {t('正在观看 · 第 {0} / {1} 集', [currentIndex, episodes.length || 0])}
+          </span>
           <span className="player-series-name" title={detail ? detail.series_title : ''}>
             {detail ? detail.series_title : '—'}
           </span>
-          <span className="player-stat-pill">
-            {t(mobile ? `第 ${currentIndex} / ${episodes.length || 0} 集` : `第 ${currentIndex} / ${episodes.length || 0} 集 · 已下载 ${playableCount}`)}
-          </span>
+          <span className="player-stat-pill" hidden={playableCount === 0}>{t('已下载 {0}', [playableCount])}</span>
         </div>
 
         {!mobile && (
           <div className="player-top-actions">
+            {!portrait && (
+              <button type="button" className={`player-pill-btn ${episodesRailOpen ? 'is-active' : ''}`}
+                aria-pressed={episodesRailOpen} aria-label={t(episodesRailOpen ? '收起选集栏' : '展开选集栏')}
+                title={t(episodesRailOpen ? '收起选集栏' : '展开选集栏')}
+                onClick={() => setEpisodesRailOpen(value => !value)}>
+                <Layers size={16} />
+                <span>{t('选集')}</span>
+                <b className="player-pill-label-count">{episodes.length || 0}</b>
+                <span className="player-visually-hidden">{t("选集栏")}</span>
+              </button>
+            )}
             <button
               type="button"
               aria-expanded={pickerOpen}
+              aria-label={t("切换剧集")}
+              title={t("切换剧集")}
               className={`player-pill-btn ${pickerOpen ? 'is-active' : ''}`}
               onClick={() => setPickerOpen((v) => !v)}
             >
-              <span>{t("切换剧集")}</span>
-              <span className="series-count">{t(seriesList.length)}</span>
-              <ChevronDown size={14} />
+              <Film size={16} />
+              <span>{t('剧库')}</span>
+              <b className="player-pill-label-count">{seriesList.length}</b>
+              <span className="player-visually-hidden">{t("切换剧集")}</span>
             </button>
 
             <details className="player-settings-menu">
-              <summary className="player-pill-btn">
-                <Zap size={13} />
-                <span>{t("播放设置")}</span>
-                <ChevronDown size={14} />
+              <summary className="player-pill-btn is-icon" aria-label={t("播放设置")} title={t("播放设置")}>
+                <Settings size={17} />
               </summary>
               <div className="player-settings-popover">
                 <div className="ps-section">
@@ -2041,72 +2231,68 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                 </div>
               </div>
             </details>
-
-            <button type="button" className="player-pill-btn player-download-jump" aria-controls="player-management"
-              onClick={() => {
-                if (portrait) setEpisodesOpen(true);
-                requestAnimationFrame(() => downloadToolsRef.current?.scrollIntoView({
-                  behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'instant' : 'smooth', block: 'center',
-                }));
-              }}>
-              <Download size={13} />
-              <span>{t("下载与投屏")}</span>
-            </button>
           </div>
         )}
       </div>
 
-      {detail && detailError && (
-        <div className="alert alert-error player-detail-error" role="alert">
-          <span>{t("更新分集状态失败，当前显示上次结果：")}{t(detailError)}</span>
-          <button className="btn btn-outline btn-sm" onClick={() => loadDetail(activeSeriesId)}>{t("重试")}</button>
+      {!mobile && !floatingPlayer.floating && !nativePictureInPicture && !actionsHidden && (
+        <div className="player-action-rail" role="group" aria-label={t("播放操作")}>
+          <button type="button" className={`player-rail-btn ${favorite ? 'is-active' : ''}`} aria-pressed={favorite}
+            title={t(favorite ? '取消收藏' : '收藏到本机')} onClick={toggleFavorite}>
+            <Heart size={19} /><span>{t(favorite ? '已收藏' : '收藏')}</span>
+          </button>
+          <button type="button" className="player-rail-btn" title={t("复制分享链接")} onClick={shareSeries}>
+            <Share2 size={19} /><span>{t("分享")}</span>
+          </button>
+          <button type="button" className="player-rail-btn" title={t("打开剧评与收藏")}
+            onClick={() => { openToolsAndScroll(communityRef); showToast('已打开剧评与收藏'); }}>
+            <MessageSquare size={19} /><span>{t("评论")}</span>
+          </button>
+          {showDanmakuControls && danmaku?.supported && (
+            <button type="button" className={`player-rail-btn ${danmaku.enabled ? 'is-active' : ''}`} aria-pressed={danmaku.enabled}
+              title={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} onClick={danmaku.toggle}>
+              <Danmaku size={19} /><span>{t(danmaku.enabled ? '弹幕开' : '弹幕')}</span>
+            </button>
+          )}
+          <button type="button" className="player-rail-btn" title={t("下载、投屏与更多")} onClick={() => openToolsAndScroll(downloadToolsRef)}>
+            <Download size={19} /><span>{t("下载")}</span>
+          </button>
+          <button type="button" className="player-rail-btn" title={t("剧集简介")} onClick={openInfo}>
+            <Info size={19} /><span>{t("简介")}</span>
+          </button>
         </div>
       )}
 
-      {pickerOpen && !actionsHidden && (
-        <SeriesPicker
-          seriesList={seriesList}
-          activeSeriesId={activeSeriesId}
-          pickerQuery={pickerQuery}
-          setPickerQuery={setPickerQuery}
-          downloadedMap={downloadedMap}
-          storageMap={storageMap}
-          storageTotal={storageTotal}
-          cacheInfo={cacheInfo}
-          compatCache={compatCache}
-          current={current}
-          onlineUrl={onlineUrl}
-          compatMap={compatMap}
-          currentIndex={currentIndex}
-          selectedSeriesRef={selectedSeriesRef}
-          fmtSize={fmtSize}
-          onClose={() => setPickerOpen(false)}
-          onSwitchSeries={switchSeries}
-          onConfirmAsk={setConfirmAsk}
-          onStopPlayback={stopPlayback}
-          onDeleteDownloadedFiles={deleteDownloadedFiles}
-          onRemoveSeries={removeSeries}
-          onClearCache={clearCache}
-          onClearCompatCache={clearCompatCache}
-        />
+      {infoOpen && (
+        <div className="player-info-backdrop" onClick={() => setInfoOpen(false)}>
+          <section className="player-info-card" role="dialog" aria-modal="true" aria-labelledby="player-info-title"
+            onClick={event => event.stopPropagation()}>
+            <header className="player-info-head">
+              <h3 id="player-info-title">{detail?.series_title || ''}</h3>
+              <button type="button" className="icon-btn" aria-label={t("关闭简介")} title={t("关闭简介")} onClick={() => setInfoOpen(false)}>
+                <X size={16} />
+              </button>
+            </header>
+            <p className="player-info-meta">{t('第 {0} / {1} 集 · 已下载 {2}', [currentIndex, episodes.length || 0, playableCount])}</p>
+            {infoLoading
+              ? <p className="player-info-text">{t("正在读取简介…")}</p>
+              : infoDetail?.description
+              ? <p className="player-info-text">{infoDetail.description}</p>
+              : <p className="player-info-text">{t("当前来源未提供简介。")}</p>}
+            {(infoDetail?.rating != null || infoDetail?.favorite_count != null || infoDetail?.like_count != null) && (
+              <div className="player-info-stats">
+                {infoDetail.rating != null && <span>{t('评分 {0}', [infoDetail.rating])}</span>}
+                {infoDetail.like_count != null && <span>{t('{0} 人喜欢', [infoDetail.like_count])}</span>}
+                {infoDetail.favorite_count != null && <span>{t('{0} 人收藏', [infoDetail.favorite_count])}</span>}
+              </div>
+            )}
+            {current?.title && <p className="player-info-sub">{t('本集：{0}', [current.title])}</p>}
+          </section>
+        </div>
       )}
 
-      <div className="player-viewing-layout">
-      {/* 播放区 */}
-      <div className="player-floating-slot" ref={floatingPlayer.attachSlot}>
-        {floatingPlayer.floating && <div className="player-floating-placeholder" role="status">
-          <p>{t("正在悬浮窗播放《")}{detail?.series_title}》</p>
-          <button className="btn btn-outline" onClick={floatingPlayer.toggle}>{t("返回主窗口")}</button>
-        </div>}
-      </div>
-      {createPortal(
-      <div className={`player-stage ${windowFill ? 'player-window-fill' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
-        onPointerEnter={() => prefetchEpisode(current, { hover: true })}
-        onDoubleClick={(event) => {
-          if (event.target.closest('.player-controls, button, input, select, textarea, a, [role="dialog"]')) return;
-          clearTimeout(videoClickTimer.current);
-          if (canPlay) return toggleFullscreen();
-        }}>
+
+
           {rateNotice !== null && <div className="player-rate-notice" role="status" aria-live="polite">{t(rateNotice)}×</div>}
           <VideoElement
             {...(softwareDecode ? { videoRef, onBeforeDestroy: () => persistPosition(true) } : { ref: videoRef })}
@@ -2128,7 +2314,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
               }, 300);
             }}
             onLoadedMetadata={handleMetadata}
-            onTimeUpdate={prepareNextEpisode}
+            onTimeUpdate={(event) => { prepareNextEpisode(event); captureAmbientFrame(); }}
             onPlay={(event) => {
               const media = loadedMediaRef.current;
               if (bossHiddenRef.current || !activeRef.current || !canPlay || playbackVersion !== mediaVersion.current || !media || media.version !== mediaVersion.current || media.element !== event.currentTarget) {
@@ -2152,7 +2338,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             }}
             onEnded={() => { if (activeRef.current && canPlay && playbackVersion === mediaVersion.current && (!videoRef.current || loadedMediaRef.current?.version === mediaVersion.current)) handleEnded(); }}
             onPause={() => persistPosition(true)}
-            onPlaying={(event) => { handlePlaying(event); prepareNextEpisode(event); }}
+            onPlaying={(event) => { handlePlaying(event); prepareNextEpisode(event); captureAmbientFrame(); }}
             onWaiting={() => { if (canPlay && playbackVersion === mediaVersion.current) setMediaBuffering(true); }}
             onCanPlay={() => { if (canPlay && playbackVersion === mediaVersion.current) setMediaBuffering(false); }}
             onError={(event) => {
@@ -2181,9 +2367,11 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
               if (failedDecode && !unavailableOnline) tryAutoCompat(currentIndex);
             }}
           />
-        {bufferingPoster && (!canPlay || mediaBuffering) && (
-          <div className="player-buffering-poster" style={{ backgroundImage: `url("${bufferingPoster}")` }} aria-hidden="true" />
+        {(ambientFrame || bufferingPoster) && (
+          <div className="player-ambient" style={{ backgroundImage: `url("${ambientFrame || bufferingPoster}")` }} aria-hidden="true" />
         )}
+        <div className="player-side-scrim" aria-hidden="true" />
+        <div className="player-video-frame" aria-hidden="true" />
         <canvas ref={transitionFrameRef} className="player-transition-frame" aria-hidden="true"
           style={{ visibility: holdingFrame ? 'visible' : 'hidden' }} />
         <VideoEnhancement videoRef={videoRef} source={mediaSource} available={visualActive} enhancement={enhancement} />
@@ -2252,6 +2440,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                   </div>
                 )}
                 <span className="player-loader-meta">{t(loadingMeta)}</span>
+                {['downloading', 'decrypting', 'transcoding'].includes(onlineProgress?.phase) && (
+                  <span className="player-loader-hint">{t('首次播放需准备片源，之后会自动预加载')}</span>
+                )}
                 <button type="button" className="player-loader-cancel" onClick={() => stopPlayback()}>{t("取消播放")}</button>
               </div>
             ) : mobile && localFileUrl && !localUrl ? (
@@ -2373,15 +2564,23 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             <h3>{t("选集")}</h3>
             <span>{t(`${currentIndex} / ${episodes.length || 0}`)}</span>
           </div>
-          <button
-            type="button"
-            aria-pressed={autoNext}
-            className={`episode-autonext-pill ${autoNext ? 'is-on' : ''}`}
-            onClick={() => setAutoNext(!autoNext)}
-            title={t(`播完自动播放下一集（${formatShortcut(shortcuts.autoNext, t)}）`)}
-          >
-            {t(autoNext ? '连播开' : '连播关')}
-          </button>
+          <div className="episode-panel-head-actions">
+            <button
+              type="button"
+              aria-pressed={autoNext}
+              className={`episode-autonext-pill ${autoNext ? 'is-on' : ''}`}
+              onClick={() => setAutoNext(!autoNext)}
+              title={t(`播完自动播放下一集（${formatShortcut(shortcuts.autoNext, t)}）`)}
+            >
+              {t(autoNext ? '连播开' : '连播关')}
+            </button>
+            {!portrait && (
+              <button type="button" className="icon-btn episode-panel-close" aria-label={t("收起选集")} title={t("收起选集")}
+                onClick={() => setEpisodesRailOpen(false)}>
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </div>
       )}
       {/* 播放中的集信息 */}
@@ -2454,8 +2653,17 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       </section>
       </div>
 
-      {/* 下方双模块工作台：左/上为离线下载与导出，右/下为投屏与互动追剧 */}
-      <div className="player-bottom-dock" hidden={actionsHidden}>
+      {/* 下载、投屏与收藏收进折叠抽屉，首屏只保留播放与选集 */}
+      <details className="player-tools" hidden={actionsHidden} ref={toolsRef}>
+        <summary className="player-tools-summary">
+          <span className="player-tools-icon"><Download size={16} /></span>
+          <span className="player-tools-copy">
+            <b>{t("下载、投屏与更多")}</b>
+            <em>{t("离线下载、合并导出、投屏与剧评收藏")}</em>
+          </span>
+          <ChevronDown size={16} className="player-tools-chevron" />
+        </summary>
+        <div className="player-bottom-dock">
         <section className="player-dock-card player-management" id="player-management" ref={downloadToolsRef} aria-labelledby="player-download-heading">
           <div className="dock-card-head">
             <h3 id="player-download-heading">{t("离线下载与导出")}</h3>
@@ -2504,7 +2712,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           </div>
         </section>
 
-        <section className="player-dock-card player-footer">
+        <section className="player-dock-card player-footer" ref={communityRef}>
           {!mobile && <CastPanel seriesId={activeSeriesId} episode={current} title={detail?.series_title} videoRef={videoRef} />}
           {/^[0-9]{6,30}$/.test(String(activeSeriesId)) ? (
             <CommunityPanel seriesId={activeSeriesId} episodeId={current?.vid} title={detail?.series_title || ''} cover={detail?.cover || ''}>
@@ -2516,7 +2724,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             </div>
           )}
         </section>
-      </div>
+        </div>
+      </details>
       {toast && <div className="dm-toast dm-toast-success" onClick={() => setToast(null)}>{t(toast)}</div>}
 
       <PlayerDialogs

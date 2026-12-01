@@ -60,6 +60,22 @@ export const MessageSquare = (p) => (
   </svg>
 );
 
+export const Danmaku = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <rect x="3" y="5" width="18" height="12" rx="3.5" />
+    <path d="M7 9h7M7 12h10M7 15h5" />
+    <path d="M8 17l-1.5 2.5" />
+  </svg>
+);
+
+export const Info = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5" />
+    <circle cx="12" cy="8" r=".7" fill="currentColor" stroke="none" />
+  </svg>
+);
+
 export const Flame = (p) => (
   <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
     <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5Z" />
@@ -159,9 +175,35 @@ export const ChevronRight = (p) => (
   </svg>
 );
 
+export const ChevronLeft = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <polyline points="15 18 9 12 15 6" />
+  </svg>
+);
+
 export const ChevronDown = (p) => (
   <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
     <polyline points="6 9 12 15 18 9" />
+  </svg>
+);
+
+export const ChevronUp = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <polyline points="18 15 12 9 6 15" />
+  </svg>
+);
+
+export const Volume2 = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+    <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+  </svg>
+);
+
+export const VolumeX = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+    <path d="m16 9 5 5m0-5-5 5" />
   </svg>
 );
 
@@ -388,5 +430,56 @@ export const CheckSquare = (p) => (
 export const Square = (p) => (
   <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
     <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+  </svg>
+);
+
+export const ThumbsUp = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <path d="M7 10v11H4a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1h3Z" />
+    <path d="M7 10l4.2-6.3a1.6 1.6 0 0 1 2.9.9V9h4.4a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.3 20H7" />
+  </svg>
+);
+
+export const EyeOff = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19" />
+    <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3 8 10 8a9.7 9.7 0 0 0 5.4-1.6" />
+    <line x1="2" y1="2" x2="22" y2="22" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+  </svg>
+);
+
+export const Maximize = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3" />
+  </svg>
+);
+
+export const Minimize = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <path d="M8 3v3a2 2 0 0 1-2 2H3M16 3v3a2 2 0 0 0 2 2h3M21 16h-3a2 2 0 0 0-2 2v3M3 16h3a2 2 0 0 1 2 2v3" />
+  </svg>
+);
+
+export const Gauge = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <path d="M12 14l4-4" />
+    <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+    <circle cx="12" cy="14" r="1" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const RectangleHorizontal = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <rect x="2" y="6" width="20" height="12" rx="2" />
+  </svg>
+);
+
+export const ListVideo = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+    <path d="M16 3h5v5" />
+    <path d="M21 3 12 12" />
+    <path d="M7 13h4M7 17h6" />
   </svg>
 );

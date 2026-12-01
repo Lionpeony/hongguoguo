@@ -242,6 +242,7 @@ class QRChallenge:
     text: str = field(repr=False)
     token: str = field(repr=False)
     expires_at: float
+    image: str = ""
 
 
 class QRStartSession:
@@ -272,6 +273,10 @@ class QRStartSession:
         token, code = data.get('token'), data.get('qrcode_index_url')
         if not all(isinstance(v, str) and 0 < len(v) <= 8192 and not any(ord(c) < 32 for c in v) for v in (token, code)):
             raise QRUnavailable('二维码信息不完整，请稍后重试。')
+        image = data.get('qrcode')
+        if not (isinstance(image, str) and image.startswith('data:image/png;base64,')
+                and len(image) <= 1024 * 1024):
+            image = ''
         uri = urllib.parse.urlsplit(code)
         if uri.scheme != 'https' or not uri.hostname or uri.username or uri.password:
             raise QRUnavailable('二维码地址不可用，请重新获取。')
@@ -284,7 +289,7 @@ class QRStartSession:
             if self.closed:
                 self.transport.close()
                 raise QRUnavailable('二维码会话已取消。')
-            self.challenge = QRChallenge(secrets.token_hex(16), code, token, self.now() + duration)
+            self.challenge = QRChallenge(secrets.token_hex(16), code, token, self.now() + duration, image)
             return self.challenge
 
     def state(self):

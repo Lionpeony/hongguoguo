@@ -38,7 +38,8 @@ class QRLoginController:
                 self.session = self.factory()
                 challenge = self.session.start()
                 self.session_id = challenge.id
-                return {**self.session.snapshot(), 'sessionId': challenge.id, 'qrText': challenge.text}
+                return {**self.session.snapshot(), 'sessionId': challenge.id,
+                        'qrText': challenge.text, 'qrImage': getattr(challenge, 'image', '')}
             session = self.current(request.get('sessionId'))
             if action == 'qr_cancel':
                 return self.cancel()

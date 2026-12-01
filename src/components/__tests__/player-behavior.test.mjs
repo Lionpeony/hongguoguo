@@ -122,7 +122,8 @@ function mountPlayer(props, { api, softwareDecode = false, shortcuts } = {}) {
     './PlayerDialogs': 'PlayerDialogs',
     './VideoEnhancement': { default: 'VideoEnhancement', useVideoEnhancement: () => ({}) },
     './Player.css': {},
-    './icons': Object.fromEntries(['Play', 'Film', 'Download', 'Check', 'RefreshCw', 'Layers', 'X', 'Trash2', 'ChevronDown', 'Zap'].map(name => [name, name])),
+    './icons': Object.fromEntries(['Play', 'Film', 'Download', 'Check', 'RefreshCw', 'Layers', 'X', 'Trash2', 'ChevronDown', 'ChevronLeft', 'Zap', 'Heart', 'Share2', 'MessageSquare', 'Danmaku', 'Info', 'Settings'].map(name => [name, name])),
+    '../localLibrary': { readLocalLibrary: () => ({ items: [], error: '' }), saveLocalSeries: () => ({ items: [], error: '' }), subscribeLocalLibrary: () => () => {} },
   };
   const module = { exports: {} };
   const source = transformSync(fs.readFileSync(new URL('../Player.jsx', import.meta.url), 'utf8'), { loader: 'jsx', format: 'cjs' }).code;

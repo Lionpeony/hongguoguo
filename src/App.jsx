@@ -9,6 +9,7 @@ import Player from './components/Player';
 import Browse from './components/Browse';
 import PageMenu from './components/PageMenu';
 import WatchHistory from './components/WatchHistory';
+import RecommendFeed from './components/RecommendFeed';
 import { initializeTheme } from './theme';
 import useStealthWindow from './components/useStealthWindow';
 import './components/StealthWindow.css';
@@ -20,6 +21,7 @@ import AccountManagement from './components/AccountManagement';
 
 const MENU = [
   { id: 'browse', label: '发现短剧', icon: Home, group: '发现' },
+  { id: 'recommend', label: '推荐视频', icon: Film, group: '发现' },
   { id: 'download', label: '搜索与下载', icon: Search, group: '发现' },
   { id: 'player', label: '我的剧库', icon: Play, group: '我的' },
   { id: 'history', label: '观看记录', icon: Clock, group: '我的' },
@@ -72,6 +74,10 @@ export default function App({ platformPages = {} }) {
       setAppInfo(info);
     });
   }, []);
+
+  useEffect(() => {
+    window.electronAPI.setWindowChrome?.((page === 'player' || page === 'recommend') && layout === 'landscape' ? 'dark' : 'light')?.catch?.(() => {});
+  }, [page, layout]);
 
   useEffect(() => window.electronAPI.onStorageError?.((data) => {
     setStorageError(data === null ? '' : data?.error || '数据保存失败，请检查磁盘空间和目录权限后重试。');
@@ -126,6 +132,8 @@ export default function App({ platformPages = {} }) {
     switch (id) {
       case 'browse':
         return <Browse active={page === id} onNavigate={navigate} />;
+      case 'recommend':
+        return page === id ? <RecommendFeed active onNavigate={navigate} /> : null;
       case 'player':
         return playerMounted ? <Player portrait={layout === 'portrait'} episodesOpen={episodesOpen} setEpisodesOpen={setEpisodesOpen} actionsHidden={actionsHidden || (borderless && layout === 'portrait')} active={page === id} target={playerTarget} onSeriesSelected={rememberPlayerSeries} onFloatingChange={setFloatingPlayer} onNavigate={navigate} /> : null;
       case 'feed':
@@ -191,7 +199,7 @@ export default function App({ platformPages = {} }) {
   const currentPage = MENU.find((item) => item.id === page);
 
   return (
-    <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-${layout} ${page === 'player' ? 'player-focused' : ''} ${borderless && page === 'player' && layout === 'portrait' ? 'player-borderless' : ''}`}>
+    <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-${layout} ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${borderless && page === 'player' && layout === 'portrait' ? 'player-borderless' : ''}`}>
       <aside className="sidebar" aria-label={t("主导航")}>
         <div className="sidebar-window-drag" aria-hidden="true" />
         <div className="sidebar-brand">

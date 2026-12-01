@@ -31,6 +31,7 @@ for _candidate in (ROOT / "phone_account", ROOT / "vendor" / "phone_account"):
         break
 
 from phone_account_device import parse_identity, prepare_registration, registration_cookies
+from phone_account_host import main as account_host_main
 from phone_playback_request_v5 import HOST as PLAYBACK_HOST, PATH as PLAYBACK_PATH, prepare_playback_v5
 from phone_sdk_assets_v5 import load_assets
 from phone_sdk_bootstrap_v5 import prepare_bootstrap, sign_prepared_v5
@@ -529,9 +530,14 @@ def main():
     target.add_argument("--video")
     target.add_argument("--videos")
     target.add_argument("--serve", action="store_true")
+    parser.add_argument("--account-host", action="store_true",
+                        help="run the private account host on stdin/stdout")
     parser.add_argument("--cache", type=Path, default=None)
     parser.add_argument("--content-type", default="1004", choices=("1001", "1004"))
     args = parser.parse_args()
+    if args.account_host:
+        # The host owns stdin/stdout until the parent closes the pipe.
+        return account_host_main()
     if not args.serve and not args.video and not args.videos:
         parser.error("--video, --videos, or --serve is required")
     cache = (args.cache or default_cache_dir()).resolve()

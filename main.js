@@ -75,8 +75,10 @@ const { createAnnouncementService } = require('./src/native/app-announcements');
 const { createSourcePackService } = require('./src/native/source-pack');
 const playbackSourceOrder = require('./src/native/source-order');
 const { fetchPublicDetails } = require('./src/native/public-details');
+const { fetchPcComments } = require('./src/native/pc-comments');
 const { fetchEpisodeComments } = require('./src/native/episode-comments');
 const { fetchDanmaku, setDeviceIdentityFile } = require('./src/native/danmaku');
+const { AccountHost } = require('./src/native/account-host');
 const { exportSeriesText } = require('./src/native/text-export');
 const { prepareNasExport, inspectNasEpisode, copyNasEpisode, nasEpisodeFilename, checkNasDirectory, nasDirectoryIdentityCurrent } = require('./src/native/nas-export');
 const mediaAccess = require('./src/native/media-access').createMediaAccess(process.env.VITE_DEV_SERVER_URL);
@@ -5497,6 +5499,57 @@ ipcMain.handle('get-episode-comments', async (event, options) => {
   return fetchEpisodeComments(options);
 });
 
+ipcMain.handle('get-pc-comments', async (event, options) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) return { success: false, error: 'Window unavailable' };
+  return fetchPcComments(options);
+});
+
+let accountHostService = null;
+function accountHost() {
+  if (accountHostService) return accountHostService;
+  accountHostService = new AccountHost({
+    app,
+    devicePath: path.join(app.getPath('userData'), 'account-device.bin'),
+  });
+  return accountHostService;
+}
+async function accountHostResult(run) {
+  try { return { success: true, ...(await run()) }; }
+  catch (error) { return { success: false, code: error.code || 'ACCOUNT_HOST_FAILED', error: error.message || '账号操作失败' }; }
+}
+function accountHostAllowed(event) {
+  return Boolean(mainWindow && event.sender === mainWindow.webContents
+    && event.senderFrame === mainWindow.webContents.mainFrame);
+}
+ipcMain.handle('account-host-status', event => accountHostAllowed(event) ? accountHostResult(() => accountHost().status()) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('account-host-qr-start', event => accountHostAllowed(event) ? accountHostResult(() => accountHost().qrStart()) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('account-host-qr-poll', (event, sessionId) => accountHostAllowed(event) ? accountHostResult(() => accountHost().qrPoll(sessionId)) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('account-host-qr-commit', (event, sessionId) => accountHostAllowed(event) ? accountHostResult(() => accountHost().qrCommit(sessionId)) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('account-host-qr-cancel', (event, sessionId) => accountHostAllowed(event) ? accountHostResult(() => accountHost().qrCancel(sessionId)) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('account-host-send-code', (event, phone) => accountHostAllowed(event) ? accountHostResult(() => accountHost().sendCode(phone)) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('account-host-login', (event, phone, code) => accountHostAllowed(event) ? accountHostResult(() => accountHost().login(phone, code)) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('account-host-continue', event => accountHostAllowed(event) ? accountHostResult(() => accountHost().continueVerification()) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('account-host-logout', event => accountHostAllowed(event) ? accountHostResult(() => accountHost().logout()) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('publish-social', (event, payload) => {
+  if (!accountHostAllowed(event)) return { success: false, error: 'Window unavailable' };
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { success: false, code: 'ACCOUNT_HOST_INVALID', error: '发布内容无效' };
+  const { kind, seriesId, videoId, text, offsetMs, durationMs, requestId } = payload;
+  return accountHostResult(() => accountHost().publish({ kind, seriesId, videoId, text, offsetMs, durationMs, requestId }));
+});
+ipcMain.handle('delete-social-comment', (event, payload) => {
+  if (!accountHostAllowed(event)) return { success: false, error: 'Window unavailable' };
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { success: false, code: 'ACCOUNT_HOST_INVALID', error: '删除内容无效' };
+  const { kind, seriesId, commentId, authorId, requestId } = payload;
+  return accountHostResult(() => accountHost().deleteComment({ kind, seriesId, commentId, authorId, requestId }));
+});
+ipcMain.handle('delete-social-comment-status', (event, payload) => {
+  if (!accountHostAllowed(event)) return { success: false, error: 'Window unavailable' };
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { success: false, code: 'ACCOUNT_HOST_INVALID', error: '删除状态无效' };
+  const { kind, seriesId, commentId, authorId } = payload;
+  return accountHostResult(() => accountHost().deleteStatus({ kind, seriesId, commentId, authorId }));
+});
+app.on('will-quit', () => { accountHostService?.dispose(); accountHostService = null; });
+
 ipcMain.handle('get-episode-danmaku', async (_event, options) => {
   if (!options || typeof options !== 'object' || Array.isArray(options)) return fetchDanmaku(null);
   const { seriesId, vid, fresh, limit } = options;
@@ -5634,6 +5687,16 @@ ipcMain.handle('set-stealth-mode', async (event, enabled) => {
 });
 const episodePanel = createEpisodePanelController({ ipcMain, screen, getMainWindow: () => mainWindow, getLayout: () => windowLayout });
 ipcMain.handle('get-window-layout', () => windowLayout);
+ipcMain.handle('set-window-chrome', (event, mode) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !['light', 'dark'].includes(mode)) {
+    return { success: false, error: '无法切换窗口配色' };
+  }
+  if (process.platform === 'win32' && typeof mainWindow.setTitleBarOverlay === 'function') {
+    mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: mode === 'dark' ? '#f4f4f5' : '#71717a', height: 44 });
+  }
+  return { success: true };
+});
+
 ipcMain.handle('set-window-layout', async (event, mode) => {
   if (!mainWindow || event.sender !== mainWindow.webContents || !['portrait', 'landscape'].includes(mode)) {
     return { success: false, error: '无法切换窗口布局' };

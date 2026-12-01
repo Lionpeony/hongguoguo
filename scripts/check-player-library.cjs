@@ -16,7 +16,7 @@ const { mount } = require('./check-player-resume.cjs');
   }
   const ui = mount({ props: { target: null, onNavigate() {} } }); await ui.flush();
   const panel = () => ui.find(n => n.props.id === 'player-management');
-  assert.equal(panel().props.hidden, false, 'download actions remain visible below episode selection');
+  assert.notEqual(panel()?.props.hidden, true, 'download actions stay available in the tools drawer');
   assert.ok(ui.button('下载未完成集')); assert.ok(ui.button('合并导出全集'));
   let scrolled;
   panel().props.ref.current = { scrollIntoView: options => { scrolled = options; } };

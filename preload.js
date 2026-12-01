@@ -4,6 +4,18 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
   getPublicDetails: (seriesId, vid) => ipcRenderer.invoke('get-public-details', seriesId, vid),
+  getPcComments: options => ipcRenderer.invoke('get-pc-comments', options),
+  accountHostStatus: () => ipcRenderer.invoke('account-host-status'),
+  accountHostQrStart: () => ipcRenderer.invoke('account-host-qr-start'),
+  accountHostQrPoll: sessionId => ipcRenderer.invoke('account-host-qr-poll', sessionId),
+  accountHostQrCommit: sessionId => ipcRenderer.invoke('account-host-qr-commit', sessionId),
+  accountHostQrCancel: sessionId => ipcRenderer.invoke('account-host-qr-cancel', sessionId),
+  accountHostSendCode: phone => ipcRenderer.invoke('account-host-send-code', phone),
+  accountHostLogin: (phone, code) => ipcRenderer.invoke('account-host-login', phone, code),
+  accountHostContinue: () => ipcRenderer.invoke('account-host-continue'),
+  accountHostLogout: () => ipcRenderer.invoke('account-host-logout'),
+  publishSocial: payload => ipcRenderer.invoke('publish-social', payload),
+  deleteSocialComment: payload => ipcRenderer.invoke('delete-social-comment', payload),
   getEpisodeComments: options => ipcRenderer.invoke('get-episode-comments', options),
   getEpisodeDanmaku: options => ipcRenderer.invoke('get-episode-danmaku', options),
   onTextExportDone: cb => {
@@ -220,6 +232,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   getWindowLayout: () => ipcRenderer.invoke('get-window-layout'),
   setWindowLayout: (mode) => ipcRenderer.invoke('set-window-layout', mode),
+  setWindowChrome: (mode) => ipcRenderer.invoke('set-window-chrome', mode),
   changeWindowZoom: (direction) => ipcRenderer.invoke('change-window-zoom', direction),
   onInterfaceZoomChanged: (cb) => {
     const listener = (_event, zoom) => cb(zoom);
