@@ -7,6 +7,7 @@ import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { Film, RefreshCw, ExternalLink, Download, Play, Check, X, Search } from './icons';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { rememberCatalogTitles } from '../searchHistory';
+import RandomDrama from './RandomDrama';
 
 const PAGE_CACHE_TTL_MS = 60_000;
 const LIST_TIMEOUT_MS = 25_000;
@@ -64,6 +65,7 @@ function Browse({ onNavigate, active = true }) {
   const [category, setCategory] = useState('real-drama');
   const [genre, setGenre] = useState('');
   const [genresExpanded, setGenresExpanded] = useState(false);
+  const [randomOpen, setRandomOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [completion, setCompletion] = useState('all');
 
@@ -120,7 +122,7 @@ function Browse({ onNavigate, active = true }) {
     setOpeningId('');
   }, []);
 
-  useEffect(() => { if (!active) closeDetail(); }, [active, closeDetail]);
+  useEffect(() => { if (!active) { closeDetail(); setRandomOpen(false); } }, [active, closeDetail]);
 
   useEffect(() => () => {
     detailRequest.current++;
@@ -654,6 +656,9 @@ function Browse({ onNavigate, active = true }) {
         {!mobile && (
           <div className="browse-inline-controls">
             {completion !== 'all' && <span className="browse-filter-count" role="status">{t("本页 ")}{t(visibleResults.length)}/{t(results.length)}</span>}
+            <button type="button" className="browse-ctrl-btn is-accent" onClick={() => setRandomOpen(true)} title={t("不知道看什么？摇一摇随机抽一部")}>
+              <Film size={12} /><span>{t("摇一摇")}</span>
+            </button>
             <button type="button" className="browse-ctrl-btn" disabled={loading || sourcesLoading || meta.cursorExpired || page !== displayedPage || !hasNextBatch} onClick={() => gotoPage(displayedPage + 1)} title={t("换一批")}>
               <RefreshCw size={12} /><span>{t("换一批")}</span>
             </button>
@@ -973,6 +978,26 @@ function Browse({ onNavigate, active = true }) {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ===== 摇一摇随机抽剧弹窗 ===== */}
+      {randomOpen && (
+        <div className="browse-drawer-mask" onClick={() => setRandomOpen(false)}>
+          <div className="browse-drawer browse-random-modal" role="dialog" aria-modal="true" aria-label={t("摇一摇抽剧")} tabIndex={-1} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && setRandomOpen(false)}>
+            <div className="browse-drawer-head">
+              <div className="browse-drawer-title">
+                <Film size={17} />
+                <span>{t("剧荒摇一摇")}</span>
+              </div>
+              <button className="icon-btn" onClick={() => setRandomOpen(false)} title={t("关闭")} aria-label={t("关闭")}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="browse-random-body">
+              <RandomDrama active={active && randomOpen} onNavigate={(next) => { setRandomOpen(false); onNavigate?.(next); }} />
+            </div>
           </div>
         </div>
       )}

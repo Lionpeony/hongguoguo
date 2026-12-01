@@ -20,7 +20,6 @@ import AccountManagement from './components/AccountManagement';
 
 const MENU = [
   { id: 'browse', label: '发现短剧', icon: Home, group: '发现' },
-  { id: 'feed', label: '热播推荐', icon: Film, group: '发现' },
   { id: 'download', label: '搜索与下载', icon: Search, group: '发现' },
   { id: 'player', label: '我的剧库', icon: Play, group: '我的' },
   { id: 'history', label: '观看记录', icon: Clock, group: '我的' },
