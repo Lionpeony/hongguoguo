@@ -1,0 +1,2642 @@
+
+> hongguo-downloader@8.5.0 test
+> node scripts/test.cjs
+
+✔ changing episodes while preparing a cast cancels its request and never casts the stale episode (5.658ms)
+✔ failed replacement applies the authoritative inactive status (2.0105ms)
+✔ canceling a device scan releases the UI and stale results cannot replace a new scan (2.2417ms)
+✔ canceling a connecting cast keeps releasing its request and sends Stop (2.0306ms)
+✔ 评论按完整相同内容聚合，分页重复ID不增加计数，显示保留计数 (2.8458ms)
+✔ settings reject malformed storage and clamp supported numeric values (0.342ms)
+✔ scheduler bounds lanes, avoids overlaps, pauses and clamps long frame gaps (4.3024ms)
+✔ reduced motion keeps one stationary comment and replaces it after reading time (0.4383ms)
+✔ 缩小播放器保留可见弹幕并重排，不能压行或重播已消费内容 (1.9276ms)
+✔ consumed comments never loop and appended pages continue from current position (1.2389ms)
+✔ paged feed deduplicates IDs and stops on unchanged or cycling cursors (0.7313ms)
+✔ filter checks full comment before shortening; custom words work with built-in filter disabled (0.2998ms)
+✔ fully filtered pages can advance, but five empty pages stop until user continues (0.2786ms)
+✔ limited source preserves the exact limitation and full text until display (0.3433ms)
+✔ all three comment densities emit more distinct comments while keeping their order (2.178ms)
+✔ 少量评论滚出后轮播，追加的新评论优先，屏蔽和暂停有效 (7.5318ms)
+✔ current episode comments open directly and stale episode results stay out of the new episode (40.2837ms)
+✔ empty and partial episode comments are identified without inventing a complete list (7.4332ms)
+✔ episode hearts stay local per episode while comments and the whole-series favorite keep working (5.2042ms)
+✔ episode heart is disabled and unpressed without an episode id (2.3571ms)
+✔ folder actions surface backend failures and rejected IPC calls (12.3271ms)
+✔ bulk pause and resume catch rejected IPC calls and show their errors (2.7834ms)
+✔ periodic refresh does not stack slow task scans (2.6866ms)
+✔ feed cache separates App and website while other sources keep one catalog (2.3288ms)
+✔ feed cache is isolated by source revision, source and category (1.0264ms)
+✔ feed cache never stores empty lists or malformed keys (0.2253ms)
+✔ feed cache keeps the newest entries and drops the oldest (0.2638ms)
+✔ clearFeedCache drops every revision and source (0.4884ms)
+✔ highest known season leads a family; explicit manual exclusions survive regrouping (1.9418ms)
+✔ missing manual targets fall back to exact families; stored decisions cannot combine sources (0.7714ms)
+✔ automatic and manual groups stay within each provider (0.2682ms)
+✔ group suggestions omit members and deduplicate external titles without losing their origin (0.3699ms)
+✔ only unread external sequels create a group sequel dot; fuzzy and internal matches never do (0.2867ms)
+✔ Chinese systems use Chinese; all other or unknown locales use English (1.7273ms)
+✔ saved selection overrides system; unknown preferences follow system (0.2434ms)
+✔ Linux locale priority follows LC_ALL, LC_MESSAGES, LANG (0.197ms)
+✔ preference survives new reads and failed writes do not change it (0.4411ms)
+✔ English UI translates messages while preserving dynamic source titles and non-text nodes (3.5346ms)
+✔ English fragments preserve separation from adjacent numbers (0.3347ms)
+✔ complete messages distinguish page, rank and episode labels without changing source values (0.9161ms)
+✔ observed discovery filters and comment controls have English labels (0.4067ms)
+✔ download fallback and proxy results preserve quality, status and raw error codes (0.3388ms)
+✔ shortcut labels translate each key and action, including Shift combinations (75.1767ms)
+✔ language changes update the native bridge; bridge failure cannot undo UI or preference (40.769ms)
+✔ known proxy failures translate with elapsed time while unknown raw errors stay unchanged (0.374ms)
+(node:9940) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/AI/hongguoguo/src/localLibrary.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\D:\AI\hongguoguo\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ old series entries gain an empty episode heart list without losing existing series data (2.4318ms)
+✔ storage failure keeps the previous episode heart state and reports the error (0.4204ms)
+✔ source registry accepts named custom sources and filters disabled or malformed entries (2.289ms)
+✔ shared source loading coalesces consumers and drops responses from older refreshes (0.5822ms)
+✔ failed registry refresh surfaces an error without erasing the last working list (0.3424ms)
+✔ 弹幕表情代码显示为图片表情，未知代码保持原文 (1.4017ms)
+✔ 时间轴相同内容只聚合首条起五秒内，重取不累计，远处重复仍按原时间出现 (2.082ms)
+✔ 弹幕源只接受已知取值，其余一律回落官方弹幕 (0.1588ms)
+✔ lowerBoundTime 定位到第一条不早于给定时间的弹幕 (0.2504ms)
+✔ appendOfficialPage 合并、去重、按时间排序，并保留失败说明 (0.3341ms)
+✔ appendOfficialPage 拒绝身份不匹配的响应（防止串集） (0.3181ms)
+✔ 弹幕只在时间到点时投放，不会提前出现 (2.0324ms)
+✔ 全屏和半屏在已有轨道放不下时扩展相邻行，不拉大行距 (6.8072ms)
+✔ 密集半屏短弹幕复用已有空位，不因还有空行而留下整屏横向空档 (2.2975ms)
+✔ 三个密度档都提高突发投放量，并保持递增 (2.0285ms)
+✔ 进入和退出全屏保留在屏弹幕、时间光标与播放进度 (2.1972ms)
+✔ 倒退跳转：重建后续光标并保留在屏弹幕 (0.6779ms)
+✔ 快进跳转：不把中间整段弹幕一次性倒到屏幕上 (0.5352ms)
+✔ 严重迟到的弹幕被丢弃，不补发 (0.1773ms)
+✔ 屏蔽词命中的弹幕被跳过，且不占用通道 (0.203ms)
+✔ 同一道内允许续发：前一条走出足够距离后可以再发 (0.4257ms)
+✔ 真实密度下不丢弹幕：0.5 条/秒的 100 条应全部投放 (23.7868ms)
+✔ 突发弹幕不会互相追尾：同道内前后两条始终保持间距 (17.3719ms)
+✔ 多道模式下同屏弹幕不重叠 (10.0165ms)
+✔ 减少动态效果时改为静态轮换：只留一条、停在左侧、读完替换 (1.9678ms)
+✔ 暂停时不推进：位置与时间都不变 (0.2741ms)
+✔ 容器过小或列表为空时不抛异常，也不谎报变化 (0.1414ms)
+✔ 长弹幕被截断到 80 字，并保留原文供设置变更时重新计算 (0.1315ms)
+✔ 状态出口：失败绝不说成"暂无弹幕" (0.2971ms)
+✔ 不完整响应不能当成本集没有弹幕 (0.3297ms)
+✔ 部分结果与截断结果始终说明限制 (0.2138ms)
+✔ backward seek never duplicates a comment that is still visible (0.1197ms)
+✔ 少量时间轴弹幕轮播补空档，新到点优先且不提前或同屏重复 (8.6991ms)
+✔ 密集模式新弹幕供应充足时不轮播 (20.4444ms)
+✔ 轮播遇到快进、倒退和缓冲保留在屏内容，暂停不补发 (0.7781ms)
+✔ 稀疏真实时间点从52秒续播立即补空档，不提前投放未来内容 (2.8154ms)
+✔ 重新开启和空屏跳转只补少量去重历史，保留现有轨迹与回放队列 (0.4586ms)
+✔ 历史补空档沿用密度目标且缓冲、减少动态效果不补发 (0.7181ms)
+✔ 丰富片源中途续播不为历史回放挤占新到点弹幕 (10.7304ms)
+(node:35440) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/AI/hongguoguo/src/shortcuts.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\D:\AI\hongguoguo\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ a retained player syncs auto-delete and danmaku controls from a settings save (111.7966ms)
+✔ S/D use the real configured speed step for repeated keyboard changes (33.8035ms)
+✔ the speed-step label follows the current slower and faster bindings (4.7056ms)
+✔ saving playback settings dispatches the retained-player sync event (14.4495ms)
+✔ software decode ends the buffering overlay on metadata and stays paused (25.5358ms)
+✔ a saved decoder position is not overwritten by the parent cleanup after destroy (27.9869ms)
+✔ clock uses a zero-padded 24 hour minute display (2.9979ms)
+✔ quality meta reports the shorter side and real pixels (0.2403ms)
+✔ pool keeps available sources, validates IDs and deduplicates (2.7012ms)
+✔ single-source pool never requests other sources and reports empty directories (0.3175ms)
+✔ draw excludes the previous ID and the same title across sources (0.2277ms)
+✔ slow source times out without discarding a working source (25.5163ms)
+✔ cancelling a pending pool rejects promptly (1.0405ms)
+✔ playback uses the chosen source ID and skips locked episodes (1.4343ms)
+✔ mismatched, locked-only and cancelled resolutions never open the player (0.4346ms)
+✔ all-source draw includes enabled custom registries and rejects a different custom source ID (0.3807ms)
+✔ recommendation resumes the saved playable episode (0.2902ms)
+✔ recommendation starts at the first playable episode without a saved record (0.4085ms)
+✔ a locked or missing saved episode falls back to the first playable one (0.3528ms)
+✔ search details preserve real metadata, fold long intros, and ignore stale or failed public details (100.3872ms)
+✔ leaving the resolve page clears a pending resolve so the button re-enables (8.9866ms)
+✔ a stale batch download success does not close a newer drawer or navigate (19.3629ms)
+✔ normalization ignores width, spaces and punctuation (13.1275ms)
+✔ punctuation differences still rank as a title match (0.4553ms)
+✔ partial titles rank between exact and unrelated results (7.0245ms)
+✔ duplicates are dropped per source and missing titles are ignored (0.4181ms)
+✔ fuzzy results sort before unrelated results but after title matches (0.4261ms)
+✔ content matches rank after title matches but before unrelated results (0.4157ms)
+✔ App new-release reverse matches rank as title matches (0.2104ms)
+✔ CPU decoder disables native codecs/MSE, keeps timeline, speed and pause (8.1389ms)
+✔ source change cancels stale imports, decode events and playback (3.5132ms)
+✔ media errors are reported; clearing source releases old media (0.9115ms)
+✔ immediate resume waits for the asynchronous decoder pause (1.2523ms)
+✔ media getters stay safe while source analysis is pending (0.7138ms)
+✔ destroy flags the element so a later persist cannot write the native clock (1.1383ms)
+✔ re-attach on the same element clears the destroy flag (2.7436ms)
+✔ a timed-out load cannot later fire metadata or autoplay (17.93ms)
+✔ percentage fields reject blank/nonfinite/outside/minimum values and keep exact edges valid (2.0463ms)
+✔ drag and resize remain within the window and preserve minimum dimensions (0.2402ms)
+✔ wake area saves only its own setting; failure retains the draft without a saved notice (75.0072ms)
+✔ pointer move and resize update preview; save pending blocks a second change and submission (11.2941ms)
+✔ toolbar navigates to wake settings only after a successful native exit (9.4952ms)
+✔ wake region labels and native validation error have English translations (2.2849ms)
+✔ 画面按住300ms临时2倍速，松开恢复偏好且不改变暂停状态 (4.7055ms)
+✔ 短按、滚动和暂停画面不启动临时倍速 (0.5867ms)
+✔ 取消、失焦及卸载恢复速度，旧计时器不会再次启动 (1.1314ms)
+✔ account controller scopes resume positions and registers the existing IPC contract (4.7703ms)
+✔ account history parser keeps current APP rows with display metadata (1.9208ms)
+✔ official favorites parser reads the cloud shelf with nested video data (0.7897ms)
+✔ official favorites parser reports an empty shelf but rejects a changed format (1.1803ms)
+✔ official favorites parser keeps only well formed series ids and de-duplicates (0.3773ms)
+✔ large account episode IDs stay exact strings (0.3537ms)
+✔ QR payload accepts server image data without exposing cookies (0.3046ms)
+✔ encrypted session store never writes the raw cookie (8.6902ms)
+✔ session store refuses basic_text backend, stays compatible without the API (9.6077ms)
+[Account] QR status: 3 redirect
+[Account] Login session cookie: present
+[Account] Profile verify: start
+✔ restore returns a cached profile before background session verification finishes (71.6906ms)
+[Account] Profile verify: done
+[Account] QR status: 3 no-redirect
+[Account] Login session cookie: present
+[Account] Profile verify: start
+[Account] Profile verify: done
+[Account] QR status: 3 no-redirect
+[Account] Login session cookie: present
+[Account] Profile verify: start
+[Account] QR status: 3 no-redirect
+[Account] Login session cookie: present
+[Account] Profile verify: start
+✔ website QR flow verifies account, loads APP history and keeps credentials out of renderer data (159.7653ms)
+✔ verified website login does not require an anonymous playback device (7.6265ms)
+✔ confirmed QR login does not require an anonymous playback device (7.6982ms)
+✔ logout during lazy device registration cannot send the old account cookie (8.2079ms)
+✔ cancelLogin prevents a pending confirmation from saving credentials (1.8291ms)
+✔ logout prevents a pending confirmation from saving credentials (1.4922ms)
+✔ closing during the cookie read cannot start login verification (1.1288ms)
+✔ multiple cookie events share verification and closed windows receive no success (0.3099ms)
+✔ a rejected verification reaches the login error handler (0.2561ms)
+✔ service factory exists before exercising the announcement contract (1.2333ms)
+✔ normal fetched once per process; urgent-only polling never initializes normal (5.629ms)
+✔ day suppression prevents normal requests, follows local day and expires on upgrade (0.8701ms)
+✔ version suppression survives days, expires on upgrade and preserves urgent read IDs (0.6034ms)
+✔ unread emergency wins over normal and survives suppression until explicitly acknowledged (1.19ms)
+✔ normal stays available after emergency acknowledgement without refetching normal (0.2761ms)
+✔ concurrent checks share both requests; emergency attempts rate-limit even after failure (0.5486ms)
+✔ failed normal request never retries within process; emergency failure does not hide normal (0.3775ms)
+✔ only bounded plain JSON with strict schema accepted; fixed anonymous HTTPS configuration (1.7675ms)
+✔ preview or proxy startup fallback makes no requests (0.2717ms)
+✔ preferences default on, persist across versions and outrank all other announcement rules (0.633ms)
+✔ disabled normal does not initialize one-time promise; enabling allows first fetch (0.2927ms)
+✔ normal request invalidated by off/on stays discarded when a new check starts while pending (0.3798ms)
+✔ normal request invalidated by off/on stays discarded when a new check starts while settled (0.1563ms)
+✔ switching off during requests discards late responses, including off/on race (0.3466ms)
+✔ failed acknowledgement reports safe error and prevents repeats within process; next save can persist all read IDs (0.38ms)
+✔ failed suppression/preferences writes preserve data and keep previous preferences (0.2681ms)
+✔ store announcement patch is independent of settings and rollback preserves original data (37.6078ms)
+✔ manual viewing ignores automatic switches and suppression without changing preferences or read IDs (0.4714ms)
+✔ manually received urgent IDs can be acknowledged without preventing manual rereads (0.2286ms)
+✔ manual reads neither consume nor replace the automatic one-time normal request (0.2122ms)
+✔ manual reads do not start or reset the automatic emergency interval (0.1904ms)
+✔ concurrent manual reads share both fixed requests and the next manual read fetches fresh data (0.1885ms)
+✔ manual empty, failed or invalid responses give readable feedback and allow retry (0.9668ms)
+✔ manual reads block preview or proxy fallback before and after requests without acknowledging IDs (0.1505ms)
+✔ preload forwards contracts and preference subscription can unsubscribe (1.4597ms)
+✔ main IPC uses trusted main-window/frame guard, broadcasts only saved preferences and blocks preview/fallback network (4.8209ms)
+✔ checked-in announcement files pass service parser and respect their active flags (1.1734ms)
+✔ empty V5 responses recover through the current episode video_tab with the same identity (302.9222ms)
+✔ empty current routes keep the failure bounded and never accept the preview page (1846.2308ms)
+✔ an empty route is reprobed with the same identity instead of registering again (525.4683ms)
+✔ business code 110001 rotates the anonymous identity and retries (3.179ms)
+✔ a timeout is surfaced without immediately rotating the anonymous identity (2.5164ms)
+✔ missing inline encryption metadata recovers through one verified fallback (31.9697ms)
+✔ complete inline metadata does not request fallback (4.9872ms)
+✔ verified fallback accepts its top-level unencrypted flag: false (4.5473ms)
+✔ verified fallback accepts its top-level unencrypted flag: 0 (3.3588ms)
+✔ verified fallback accepts its top-level unencrypted flag: "0" (3.5441ms)
+✔ verified fallback accepts its top-level unencrypted flag: "false" (2.3493ms)
+✔ verified fallback still rejects missing keys without a plaintext flag: true (4.464ms)
+✔ verified fallback still rejects missing keys without a plaintext flag: 1 (2.953ms)
+✔ verified fallback still rejects missing keys without a plaintext flag: "1" (5.3928ms)
+✔ verified fallback still rejects missing keys without a plaintext flag: "true" (3.824ms)
+✔ verified fallback still rejects missing keys without a plaintext flag: undefined (4.4638ms)
+✔ ByteVC2-only episodes retain the codec and validated dimensions for conversion (2.6151ms)
+✔ normal codecs stay preferred when a ByteVC2 rendition is also present (2.9848ms)
+✔ ByteVC2 conversion requires complete identity, duration and actual dimensions: {} (4.4139ms)
+✔ ByteVC2 conversion requires complete identity, duration and actual dimensions: {"video_duration":0} (3.3434ms)
+✔ ByteVC2 conversion requires complete identity, duration and actual dimensions: {} (3.2077ms)
+✔ ByteVC2 conversion requires complete identity, duration and actual dimensions: {"video_list":[{"codec_type":"bytevc2","quality_desc":"1080p","vwidth":0,"vheight":2160,"main_url":"https://qznovelvod.com/fixture.mp4","encrypt_info":{"encrypt":false}}]} (3.9153ms)
+✔ verified fallback decodes key_seed URLs and preserves validated backups (6.8104ms)
+✔ every recovered variant respects the original resolution floor (7.2904ms)
+✔ verified fallback accepts a valid content key using the existing decoder (5.8395ms)
+✔ unsafe fallback endpoint is rejected before another network request (4.7356ms)
+✔ small duration rounding differences are accepted (4.2586ms)
+✔ verified fallback rejects different video (7.5447ms)
+✔ verified fallback rejects missing video ID (3.1544ms)
+✔ verified fallback rejects preview (4.0864ms)
+✔ verified fallback rejects missing duration (3.3169ms)
+✔ verified fallback rejects non-positive duration (3.33ms)
+✔ verified fallback rejects duration outside tolerance (4.2197ms)
+✔ verified fallback rejects unknown encryption (3.0881ms)
+✔ verified fallback rejects encrypted without key (3.1398ms)
+✔ verified fallback rejects invalid key (2.4125ms)
+✔ verified fallback rejects lower resolution (5.2339ms)
+✔ verified fallback rejects unconfirmed dimensions (3.2643ms)
+✔ verified fallback rejects unsafe media URL (2.401ms)
+✔ allowLowerQuality cannot downgrade the original inline resolution during recovery (2.4353ms)
+✔ ineligible inline model does not use fallback: {} (2.5957ms)
+✔ ineligible inline model does not use fallback: {"video_id":9007199254740992} (3.1112ms)
+✔ ineligible inline model does not use fallback: {} (2.1422ms)
+✔ ineligible inline model does not use fallback: {"video_duration":0} (3.3368ms)
+✔ ineligible inline model does not use fallback: {"video_list":[{"codec_type":"h264","quality_desc":"1080p","vwidth":0,"vheight":2160,"main_url":"https://qznovelvod.com/fixture.mp4"}]} (1.9756ms)
+✔ ineligible inline model does not use fallback: {"video_list":[{"codec_type":"h264","quality_desc":"1080p","vwidth":1080,"vheight":2160,"main_url":"https://qznovelvod.com/fixture.mp4","encrypt_info":{"encrypt":true}}]} (1.7019ms)
+✔ ineligible inline model does not use fallback: {"video_list":[{"codec_type":"h264","quality_desc":"1080p","vwidth":1080,"vheight":2160,"main_url":"https://qznovelvod.com/fixture.mp4","spade_a":"invalid"}]} (1.522ms)
+✔ fallback failure is terminal without another model request: {"status":403} (1.8152ms)
+✔ fallback failure is terminal without another model request: {"status":429} (1.7066ms)
+✔ fallback failure is terminal without another model request: {"code":1} (1.9721ms)
+✔ fallback failure is terminal without another model request: {"empty":true} (3.3744ms)
+✔ Parallel SDK-first downloads resolve without consuming playback pacing (19.3727ms)
+✔ Online SDK-first playback waits for a FIFO slot and one-second pacing (2.4908ms)
+✔ content type 1001 is sent and parsed through the 1001 model bucket (17.232ms)
+✔ V8 official route is attempted before SDK fallback for downloads (4.4448ms)
+✔ App-only provider never falls through to SDK, and SDK-only never probes V8 (8.4143ms)
+✔ an empty preferred V8 route opens the circuit and moves directly to SDK (4.5529ms)
+✔ queued consumers share the V8 failure probe and enter SDK in parallel (7.4301ms)
+✔ V8 circuit expires after sixty seconds and probes the preferred route again (7.3699ms)
+✔ SDK unavailable under preferSdk still falls back to the official route (3.4946ms)
+✔ SDK failure detail remains attached when App playback also fails (5.0148ms)
+✔ concurrent playback and prefetch register and request serially with a one-second gap (9.629ms)
+✔ cancelling a queued consumer returns immediately without consuming another consumer or registering (7.206ms)
+✔ cancelling the source cooldown does not send a request or extend the next consumer cooldown (6.2888ms)
+✔ empty current routes stop after one probe plus one bounded fallback pass (19.478ms)
+✔ explicit HTTP refusal remains terminal for queued consumers and permits a later action (5.2784ms)
+✔ timeout is surfaced without rotating the shared identity or probing later routes (2.3372ms)
+✔ 110001 rotates the identity once before retrying a single route (4.7157ms)
+✔ production playback uses current-app preload first and the exact episode (22.8908ms)
+✔ signed source policy can reorder, disable and change official request fields (9.8837ms)
+✔ v5 accepts existing flat, video_model_data and new 1004 model maps (4.3197ms)
+✔ v5 accepts existing flat, video_model_data and new 1004 model maps (2.5935ms)
+✔ v5 accepts existing flat, video_model_data and new 1004 model maps (3.1923ms)
+✔ backup_url_1 remains available when the primary media URL is rejected (3.8598ms)
+✔ empty v5 model retains the bounded signed legacy fallback (1582.2058ms)
+✔ v5 empty response stops within the existing request budget (1833.6747ms)
+✔ v5 invalid JSON stops within the existing request budget (2.8471ms)
+✔ v5 business rejection stops within the existing request budget (2.9983ms)
+✔ v5 missing episode stops within the existing request budget (3.2793ms)
+✔ v5 malformed model stops within the existing request budget (3.7224ms)
+✔ v5 HTTP rejection stops within the existing request budget (2.6875ms)
+✔ an empty current response retains the successful legacy recovery (1596.3344ms)
+✔ current-app V5 preload is a signed fallback and is preferred after success (1017.2012ms)
+✔ incompatible official model negotiates the App codec fallback (2.5659ms)
+✔ explicit legacy rejection remains terminal (200) (1571.4147ms)
+✔ explicit legacy rejection remains terminal (429) (1572.66ms)
+✔ cancellation during v5 prevents any further route or registration (2.0127ms)
+✔ v5 retains media URL and key validation: {"main_url":"https://127.0.0.1/private"} (2.2872ms)
+✔ v5 retains media URL and key validation: {"encrypt_info":{"encrypt":true}} (2.0889ms)
+✔ empty primary host recovers on another official route without registration churn (1040.112ms)
+✔ alternate official host HTTP 403 stops without legacy (792.3419ms)
+✔ alternate official host HTTP 429 stops without legacy (794.8193ms)
+✔ cancelling on the alternate host stops without legacy (788.9196ms)
+✔ v5 rejects signed redirects before forwarding headers: api5-normal-sinfonlinea.fqnovel.com (3.1211ms)
+✔ v5 rejects signed redirects before forwarding headers: api5-normal-sinfonlineb.fqnovel.com (1.5533ms)
+✔ arm64 Mac uses calibrated hardware H264 encoding without changing dimensions or audio (19.0879ms)
+✔ hardware encoder initialization failure retries original software encoding once (16.6024ms)
+✔ removable output survives an empty hardware failure and software fallback (12.0591ms)
+✔ hardware attempt never retries terminal input or storage failure: No space left on device (7.532ms)
+✔ hardware attempt never retries terminal input or storage failure: Permission denied (7.5151ms)
+✔ hardware attempt never retries terminal input or storage failure: Input/output error (7.0238ms)
+✔ hardware attempt never retries terminal input or storage failure: Invalid data found when processing input (7.3612ms)
+✔ hardware output hitting the existing byte limit gets one bounded software fallback (8.1746ms)
+✔ both encoders failing cleans output and releases the queue (encoder error) (12.1191ms)
+✔ both encoders failing cleans output and releases the queue (byte limit) (12.325ms)
+✔ canceling hardware conversion does not start the software retry (5.4397ms)
+✔ ByteVC2 converts to H.264, copies audio and never exposes native diagnostics (5.059ms)
+✔ conversion queue serializes helpers and prioritizes playback without restarting work (13.5953ms)
+✔ conversion reports queued work separately from the active converter (10.0234ms)
+✔ queued cancellation removes work before creating output (signal) (89.2717ms)
+✔ queued cancellation removes work before creating output (download token) (9.0836ms)
+✔ failed conversion releases the queue for the next episode (9.59ms)
+✔ missing helper fails before creating output (3.5426ms)
+✔ invalid encryption keys are rejected before running a process (3.3909ms)
+✔ conversion never overwrites an existing output (4.9984ms)
+✔ output reservation is owned before writing and a failed final close removes it (8.161ms)
+✔ external output reservation is acquired only after the conversion slot and remains caller-owned (10.9732ms)
+✔ external reservation removes a failed output without closing the caller handle (5.3263ms)
+✔ download conversion keeps a negative-ID output reservation through outer verification and publish (19.1738ms)
+✔ failed conversion preserves an output replaced by an unrelated file (6.6218ms)
+✔ an unavailable file identity never authorizes deleting a replaced output (8.6101ms)
+✔ successful conversion cannot publish an unrelated replacement output (7.6478ms)
+✔ hardware fallback cannot truncate an unrelated replacement output (7.038ms)
+✔ native failure removes only the partial output and hides diagnostics (6.0155ms)
+✔ partial duration cannot be published as a complete episode (5.1724ms)
+✔ online conversion respects the output byte limit (5.4991ms)
+✔ pre-cancelled conversion does not create files or processes (2.634ms)
+✔ cancelling active conversion stops the helper and removes partial output (5.1299ms)
+✔ download cancellation tokens also stop conversion without exposing their reason (7.2227ms)
+✔ fast conversion probes the actual encrypted input and uses NVENC with bounded CPU decoding (5.2816ms)
+✔ fast conversion reports unavailable hardware and safely uses software once (5.2969ms)
+✔ fast conversion uses VideoToolbox on an actually probed Mac encoder (5.2865ms)
+✔ fast conversion makes one software fallback and reports encoder-failed (6.5976ms)
+✔ fast conversion makes one software fallback and reports encoder-failed (6.6653ms)
+✔ fast conversion makes one software fallback and reports encoder-failed (6.6139ms)
+✔ fast conversion makes one software fallback and reports output-too-large (7.0918ms)
+✔ fast conversion does not retry NVENC terminal failure: No space left on device (6.3118ms)
+✔ fast conversion does not retry NVENC terminal failure: Invalid data found when processing input (5.3216ms)
+✔ fast conversion cancellation during hardware probing spawns no conversion and removes its reservation (4.12ms)
+✔ default conversion does not probe or increase the original decoder threads (4.5424ms)
+✔ device description pins control requests to the discovered private host (3.2903ms)
+✔ single byte ranges handle suffixes and reject invalid/multiple ranges (1.1206ms)
+✔ casting serves only a selected capability, supports seek, and revokes it on stop (55.3908ms)
+✔ closing during television handshake revokes the URL without a late Play (5.238ms)
+✔ invalid replacement preserves the active session and its pin (2.1107ms)
+✔ failed replacement keeps the active session when the old television will not stop (5.3455ms)
+✔ Stop preempts an in-flight control request and revokes the capability (3.8668ms)
+✔ device URLBase and namespace-qualified services resolve without leaving the device (1.5212ms)
+✔ 向量文件记录了参考实现来源，避免用到来路不明的期望值 (0.9924ms)
+✔ 构建出的 raw query 与参考实现一致（含参数排序与编码） (0.4459ms)
+✔ X-Gorgon 与参考实现逐字节一致 (1.3883ms)
+✔ X-Ladon 与参考实现逐字节一致 (2.2614ms)
+✔ X-Argus 与参考实现逐字节一致 (7.1092ms)
+✔ 整组头部与参考实现一致 (5.6267ms)
+✔ 设备指纹是 19 位数字串，且两次生成不同 (3.6809ms)
+✔ nonce 契约是 11 字节：长度不对会算出服务端拒绝的签名 (0.2671ms)
+✔ SM3 与标准向量一致，且与系统 Node 的 native 实现互为印证 (1.375ms)
+✔ SM3 走仓库共用的实现，且不依赖运行时是否提供 sm3 (0.7277ms)
+✔ 签名结果随 query、时间戳与各自 nonce 段变化（防止退化成常量） (1.9613ms)
+✔ 重启后复用本机匿名标识，避免上游重新分配少量弹幕子集 (16.7768ms)
+✔ 本机标识损坏时保留文件并报告配置问题，不静默重新生成 (3.1749ms)
+✔ 非红果编号直接拒绝，且不打网络 (0.3388ms)
+✔ 把毫秒偏移换算成秒，并按时间升序返回 (3.4618ms)
+✔ 分页信号之一：extra.next_query_danmaku_list_time 推进游标 (125.8547ms)
+✔ 分页信号之二：common_list_info 的 has_more 与 cursor 同样能推进（extra 为空时唯一来源） (125.4631ms)
+✔ has_more=false 时即便带 cursor 也必须停止（避免把"没有了"翻成多页空转） (1.7888ms)
+✔ 连续空页提前停止，不会把整集翻满 (137.7032ms)
+✔ 丢掉脏数据：非本视频、非正常状态、超长文本 (1.353ms)
+✔ 控制字符被清洗，且按（时间, 文本）去重 (1.2581ms)
+✔ 颜色归一：数字、0x 前缀与非法值 (0.3089ms)
+✔ 越界时间被丢弃（负数或超过 7 天） (0.0713ms)
+✔ 成功结果进缓存：第二次调用不打网络 (0.7908ms)
+✔ 并发调用合并在途请求（只打一次上游） (25.4839ms)
+✔ 源不可用时给出人话说明，绝不改口成"本集暂无弹幕" (1.733ms)
+✔ 失败结果命中缓存时，仍然如实报告失败（回归：曾被洗成"本集暂无弹幕"） (1.2415ms)
+✔ 部分成功后中断：保留已获取的弹幕，并注明中断 (136.503ms)
+✔ limit 只裁剪条数，不改变失败说明 (122.2048ms)
+✔ 请求体与签名头符合接口契约 (1.0547ms)
+✔ 拒绝无效 options、非字符串编号和无效 limit，不发起请求 (0.1844ms)
+✔ 无效响应和错误不暴露请求签名，也不能伪装成没有弹幕 (5.7815ms)
+✔ 请求有超时、响应上限和禁止重定向，并复用环境代理 (0.5355ms)
+✔ 刷新绕过失败缓存；limit 不污染缓存且分集隔离 (1.7912ms)
+✔ 最多保存3000条，单页超量也不越界 (10.7745ms)
+✔ 重复游标、空页和分页上限标注截断，不谎称全部载入 (4992.1006ms)
+✔ 颜色与时间严格过滤，不将非法值变成合法时间轴数据 (0.3943ms)
+✔ 主进程与预加载桥接接入受信任 IPC，且不接受测试注入 (1.2317ms)
+✔ 预取消先于缓存、身份、签名和实际窗口请求；无效signal安全拒绝 (1.0654ms)
+✔ 调用方abort传到真实transport signal，清监听且取消不污染缓存 (1.1144ms)
+✔ 分页间隔可取消；取消后不发第二页，不缓存已取部分 (2.5417ms)
+✔ 忽略abort的迟到成功不解析、不翻页、不覆盖新缓存 (1.3691ms)
+✔ 带signal独立在途与取消；无signal仍合并，独立finally不删共享pending (1.4491ms)
+✔ 成功窗口移除调用方监听；内部20秒超时仍中止transport且不是调用方取消 (1.8743ms)
+✔ T4-R1：完成任务写缓存后、外层await交接前取消返回安全结果并保留好缓存 (2.3231ms)
+✔ removable input and decoded output survive truncation with exact persisted identities (26.9966ms)
+✔ an initially positive output reservation follows its first-write identity (13.3931ms)
+✔ removable cancellation before writing cleans only its reserved files (10.4503ms)
+✖ an active output reservation rejects a symbolic-link replacement (13.6221ms)
+✔ removable files truncated back to empty can be verified and safely removed (12.8778ms)
+✔ removable input replacement stays protected (11.9935ms)
+✔ removable output replacement stays protected (15.1354ms)
+✔ persisted negative identities never authorize deletion without a live reservation (11.2316ms)
+✔ persistently negative file identities can use and clean their live reservation (9.0717ms)
+✔ a persistently negative exFAT directory identity still cleans its owned files (9.3117ms)
+✖ a replaced stable directory never inherits a copied owner marker (8.0557ms)
+✖ negative directory fallback never adopts replacement files from a copied marker (5.5113ms)
+✔ unknown files retain the marker so owned leftovers can be cleaned on retry (9.7144ms)
+✔ failed file deletion keeps its marker and receipt usable on retry (8.8304ms)
+✔ failed directory deletion restores the marker for a later retry (8.513ms)
+✔ cancellation after marker removal preserves a recoverable directory (9.3054ms)
+✔ new unknown files during rmdir survive and leave the marker recoverable (11.2146ms)
+✔ marker restoration never grants ownership to a directory replaced during rmdir (9.8546ms)
+✔ stable directories can be cleaned when opening a directory is unsupported (6.5596ms)
+✔ legacy v1 receipts still require exact positive directory identities (4.1836ms)
+ℹ Error: A resource generated asynchronous activity after the test ended. This activity created the error "Error: A FileHandle object was closed during garbage collection. This used to be allowed with a deprecation warning but is now considered an error. Please close FileHandle objects explicitly. File descriptor: 3 (\\?\C:\Users\Administrator\AppData\Local\Temp\hg-removable-hZLQ5P\.hongguo-download-RQ79sV\input.enc.tmp)" which triggered an uncaughtException event, caught by the test runner.
+✔ DramaBox searches and browses real upstream pages with bounded requests (30.2363ms)
+✔ DramaBox keeps full episode identity and refuses unknown access, even with zero price or a preview URL (3.3958ms)
+✔ DramaBox rejects truncated, duplicate, non-contiguous and foreign chapter lists (4.5246ms)
+✔ DramaBox accepts only official HTTPS MP4 media and checks redirect destinations (1.6895ms)
+✔ DramaBox share IDs are scoped and network errors are sanitized (1.9942ms)
+✔ DramaBox enforces English even when Next locale is only at the root (2.5367ms)
+✔ DramaBox registry, source labels and desktop permission routes retain their source identity (4.8532ms)
+episode comments: validation, stable IDs, dedupe, source limits, cache and episode isolation passed
+✔ src\native\episode-comments.test.cjs (180.1107ms)
+episode dock: expansion, restore, manual resize, edges, repeat, reload, permissions and pin passed
+✔ src\native\episode-panel.test.cjs (74.5741ms)
+✔ empty playback responses retain transport evidence without guessing the cause (19.8547ms)
+✔ empty playback responses keep their classification through the public source entry (1885.4262ms)
+✔ registration retains the old protocol and adds only whitelisted DNS/connection/TLS details (16.1929ms)
+✔ active and late registration cancellation do not poison cooldown or shared identity (3.0057ms)
+✔ pre-cancellation wins over an existing failure cooldown (1.441ms)
+✔ HTTP/business/security and unknown errors keep their existing safe cooldown classification (7.3348ms)
+✔ raw transport cancellation is sanitized and never starts registration cooldown (1.9078ms)
+✔ actual request boundary sanitizes network errors and still supports no signal (12.7152ms)
+✔ late model, metadata and redirect responses cannot return success or start a fallback (18.7029ms)
+✔ canceling one lookup leaves another lookup and shared search/account registration alive (1014.1597ms)
+✔ registration and models retain separate 8s/12s budgets across route recovery (1581.6151ms)
+✔ cancellation mapping preserves ERR_CANCELED instead of retryable NETWORK_ERROR (0.7291ms)
+✔ internal registration timeout aborts its transport and retains failure cooldown (3.6263ms)
+✔ model timeout stays terminal without rotating identity or probing another route (2.9501ms)
+✔ hongguo fixed and automatic lookup both preserve cancellation without another source request (4.7404ms)
+✔ shared registration cancellation clears the failed promise without a ten-second cooldown (1.5308ms)
+✔ diagnostic subtypes accept primitive whitelist strings only (0.9278ms)
+✔ same-realm model handoff rejects cancellation at microtask 2 (2092.8483ms)
+✔ same-realm fallback handoff rejects cancellation at microtask 2 (2067.8509ms)
+✔ same-realm encryption-metadata handoff rejects cancellation at microtask 2 (2052.6926ms)
+✔ same-realm fallback handoff rejects cancellation at microtask 3 (2044.4967ms)
+✔ same-realm encryption-metadata handoff rejects cancellation at microtask 3 (2056.3099ms)
+✔ same-realm alternate handoff rejects cancellation at microtask 2 (2309.6509ms)
+✔ same-realm registration handoff rejects cancellation at microtask 2 (1532.2661ms)
+✔ caller cancellation closes the real axios socket during registration (43.7832ms)
+✔ caller cancellation closes the real axios socket during model (549.3019ms)
+✔ caller cancellation closes the real axios socket during alternate (795.7422ms)
+✔ caller cancellation closes the real axios socket during model-a (1056.3136ms)
+✔ caller cancellation closes the real axios socket during model-c (1321.0679ms)
+✔ caller cancellation closes the real axios socket during video-tab (264.3442ms)
+✔ caller cancellation closes the real axios socket during fallback (264.792ms)
+✔ caller cancellation closes the real axios socket during encryption-metadata (273.1929ms)
+✔ an already canceled lookup performs no registration or transport (3.3604ms)
+✔ listed NVENC must encode the current input before selection, with bounded threads and no output file (20.1426ms)
+✔ missing encoder or unsupported platform does not spawn an encode (2.1791ms)
+✔ Windows AMD AMF is selected after NVENC is unavailable (2.567ms)
+✔ Windows probes AMF when the listed NVENC candidate fails on real input (3.0045ms)
+✔ Linux does not probe Windows-only AMF (1.3729ms)
+✔ Apple hardware probe refuses software VideoToolbox fallback (2.6075ms)
+✔ unavailable driver returns null, while corrupt input throws a redacted terminal error (5.3642ms)
+✔ a successful exit without an encoded frame cannot prove usable hardware (1.9548ms)
+✔ explicit decoder and memory errors never become hardware-unavailable fallback (6.8483ms)
+✔ already cancelled and active aborts never select hardware and stop the running child (3.269ms)
+✔ Axios cancellation and timeout stop an active probe without exposing diagnostics (11.7463ms)
+✔ only trusted local input argument shapes reach the executable (0.9549ms)
+✔ new-release rows keep today flag, tags and a compatible cover (1.9316ms)
+✔ duplicate ids from real and AI lists merge without losing today (0.4066ms)
+✔ new-release matching tolerates punctuation and partial season titles (1.438ms)
+✔ today releases rank before older new releases with the same title score (0.2207ms)
+✔ both genres page through the App list, cache the full result and stay queryable (10.2387ms)
+✔ one unavailable genre still returns the other and is not cached as complete (7.5347ms)
+✔ detailed search preserves a partial catalog result (2.3662ms)
+✔ a past deadline fails before requesting (0.361ms)
+✔ default search walks two pages per genre and finds a second-page today release (3.2077ms)
+✔ one-page cache does not satisfy a later two-page search (6.1183ms)
+✔ search and pagination sign with the registered identity instead of new random IDs (12.1303ms)
+✔ registration failure never sends a search with an unregistered fallback identity (0.8951ms)
+✔ search signing requires a valid registered identity (0.2359ms)
+✔ App search parses titles, ids, covers and cursors (0.7983ms)
+✔ HEIC covers become a placeholder instead of a broken image (0.2102ms)
+✔ creator collections map their album identity and episode count (0.2589ms)
+✔ short-drama results remain visible while episode count is not filled yet (0.1991ms)
+✔ the signed request uses branch-0 search headers and carries the keyword (4.0095ms)
+✔ pagination requires a cursor and business/schema errors are classified (2.7239ms)
+✔ invalid next offsets stay absent and signed requests fall back to the page offset (16.0775ms)
+✔ a search id without an offset still advances to later pages (2.5727ms)
+✔ invalid pages are rejected before signing or requesting (0.7482ms)
+✔ the final supported page does not advertise another page (0.6566ms)
+✔ pre-canceled consumers neither start requests nor remove a valid cache hit (24.3328ms)
+✔ synchronous final cancellation stops the deferred provider before any transport starts (1.2398ms)
+✔ directory API keeps its old no-signal concurrency and successful cache reuse (14.8906ms)
+✔ cancel one consumer preserves the other, including no-signal=false (1.9413ms)
+✔ cancel one consumer preserves the other, including no-signal=true (1.4053ms)
+✔ last consumer aborts the owned request; an ignored late success cannot poison recovery/cache (1.4056ms)
+✔ force preserves separate request ownership/cache when oldFirst=true (1.891ms)
+✔ force preserves separate request ownership/cache when oldFirst=false (0.9979ms)
+✔ canceling forced request does not abort old consumers or give the old request cache ownership (1.1477ms)
+✔ failure is not cached and old directory no-signal calls still share/cache successfully (1.8911ms)
+✔ canceling old consumers preserves the forced request and its pending/cache ownership (1.0317ms)
+✔ same-realm 1080p result handoff cannot revive a canceled consumer or fill cache (0.7388ms)
+✔ same-realm auto result handoff cannot revive a canceled consumer or fill cache (0.7198ms)
+✔ caller timeout remains ETIMEDOUT and does not abort a live independent consumer (1.2562ms)
+✔ auto cancellation reaches web-first and does not request a subsequent source (1.5837ms)
+✔ auto cancellation reaches web-second and does not request a subsequent source (1.6629ms)
+✔ auto cancellation reaches app and does not request a subsequent source (0.7778ms)
+✔ auto cancellation reaches legacy and does not request a subsequent source (0.7809ms)
+✔ auto cancellation reaches web-final and does not request a subsequent source (1.116ms)
+✔ shared native consumers cancel a real axios registration socket only after the final release (19.5331ms)
+✔ creator album response maps ordered uploads to the existing episode contract (1.7355ms)
+✔ creator album response fails closed on incomplete or mismatched identity (0.6141ms)
+✔ creator album request uses the signed album endpoint and retries only empty responses (0.4831ms)
+✔ official public fallback supplies a complete 360p MP4 when App playback is empty (34.5879ms)
+✔ public fallback rejects expired, private, unsupported or failed responses (3.9508ms)
+✔ a restricted public episode stops before the player-page fallback hides the reason (1.1365ms)
+✔ search payload maps to app results, cleans covers and drops duplicates (1.6746ms)
+✔ empty video_data falls back to the item keyword id and name (0.1816ms)
+✔ unsafe covers are dropped and HTML entities are decoded (0.1223ms)
+✔ missing searchList is a format error so the caller can fall back to page sniffing (0.3514ms)
+✔ an error code with an empty list stays an error and is not cached as an empty success (403.6123ms)
+✔ a non-empty list without recognizable video entries is a format error, not an empty result (0.3041ms)
+✔ request errors are classified for retry and fallback decisions (0.451ms)
+✔ a transient failure is retried once and then succeeds (403.4315ms)
+✔ format errors are not retried because another attempt cannot fix the shape (0.2995ms)
+✔ successful lookups are cached briefly (0.2925ms)
+✔ an expired total deadline rejects without starting another request (0.1202ms)
+✔ empty keywords are rejected without a request (0.065ms)
+[Search] 失败: 此来源已关闭，可在设置中重新开启
+✔ builtin source preferences persist without changing custom sources or other settings (1.4047ms)
+✔ IPC persists source changes, notifies every window, and blocks disabled search and catalogs (17.5883ms)
+✔ new exports keep basic TV identity, omit episode NFO and create an optional series folder (23.3336ms)
+✔ a same-path replacement of the NAS target directory is rejected by its saved identity (7.4123ms)
+✔ concurrent prepares for different series sharing a directory reject the loser without mixing metadata (8.2905ms)
+✔ a foreign tvshow added while metadata is pending rejects without writing this series metadata (4.3005ms)
+✔ wrong orphan NFO blocks the video and legacy matching NFO stays readable and untouched (16.8001ms)
+✔ same-path NAS completion adds index identity and concurrent copies retain every episode (29.0389ms)
+✖ index ownership, links and size are validated before reuse (9.0439ms)
+✔ index writes reject JSON bytes above the read limit before touching the index (24.6824ms)
+✔ openhongguo provider maps compatible streams and uses the highest quality by default (1.8087ms)
+✔ openhongguo returns every episode with numeric playback IDs (1.1284ms)
+✔ openhongguo rejects a partial series batch instead of returning preview episodes (0.4702ms)
+✔ openhongguo list resets rejected anonymous device once and preserves SDK content_type (0.4179ms)
+✔ openhongguo axios transport preserves raw bodies and inherits ambient proxy handling (0.3664ms)
+✔ explicit quality prefers a stream that meets the target before allowing lower fallback (0.2741ms)
+✔ a failed openhongguo initialization is not cached permanently (0.2297ms)
+✔ openhongguo quality, key and cancellation failures stay explicit (0.3209ms)
+✔ device rejection resets once through the official SDK recovery path (0.5895ms)
+✔ anonymous limits cool down before another openhongguo request (0.3486ms)
+✔ concurrent DEVICE_REJECTED failures coalesce resetDevice and reject plaintext http media URLs (3.8717ms)
+✔ openhongguo transport validates redirect Location instead of local proxy host (0.3438ms)
+✔ fresh playback registrations honor the failure cooldown without reusing a successful device (7.8211ms)
+✔ lazy registration shares one promise and one exact identity across concurrent and later playback (1.8542ms)
+✔ binary request decrypts to authenticated gzip JSON with the fixed anonymous phone profile (1.532ms)
+✔ synchronous and asynchronous failures share a safe error during cooldown (1.9925ms)
+✔ initial registration failure recovers after cooldown without a restart or concurrent device churn (1.499ms)
+✔ a repeated registration failure starts a new cooldown instead of a retry storm (0.9274ms)
+✔ registration reports only whitelisted failure reasons without retaining response or credentials (9.5041ms)
+✔ fallback IDs accept only positive digit strings or safe integers without losing precision (3.0746ms)
+✔ zero, unsafe, malformed or missing IDs reject safely and cannot create a retry device (18.955ms)
+✔ business rejection cannot be accepted even if IDs are present (1.2937ms)
+✔ primary ProtoBuf exact bean and signed/overflow uint32 varints (1.0623ms)
+✔ primary Simon ciphertext and final four expanded round keys (1.2855ms)
+✔ primary Ladon fixed random four-byte golden (0.8248ms)
+✔ primary Argus hash vectors and independently computed raw JSON MD5/SM3 (0.5876ms)
+✔ primary Argus551 exact ciphertext vector 1 (5.2845ms)
+✔ primary Argus551 exact ciphertext vector 2 (3.2669ms)
+✔ primary Argus551 exact ciphertext vector 3 (2.2054ms)
+✔ primary Argus551 exact ciphertext vector 4 (4.6765ms)
+✔ final query bytes/time and actual raw body bind signatures; iid never becomes field16 (10.9999ms)
+✔ only the playback entry point is exported; normal Node loading needs no SDK (12.1877ms)
+✔ cross-realm plain options and values work, but class instances and custom prototypes stay rejected (2.9599ms)
+✔ independent f13 vectors match all 32 timestamp rotation classes (5.2737ms)
+✔ independent carrier vectors match all four timestamp permutations, without changing source (1.8822ms)
+✔ final encoded query, exact gzip bytes and original second bind all 32 classes (56.706ms)
+✔ bodyless v5 uses the empty-body digest without body-describing headers (3.821ms)
+✔ current-app preload can select wire field21 312 without changing the default profile (5.8428ms)
+✔ registered identity and profile enter both query and serialized Medusa, with no fallback identity (6.6698ms)
+✔ body bytes, query bytes, iid and cdid each affect signatures with randomness held fixed (9.9704ms)
+✔ Helios independently decrypts to the original timestamp, v5 license and aid (3.153ms)
+✔ ticket search stops after exactly 1024 misses without randomness or clock retries (15.0111ms)
+✔ last allowed ticket succeeds, default now is sampled once and explicit query ts stays unified (17.3375ms)
+✔ strict inputs reject malformed URLs, imprecise identities, non-string queries and non-gzip bodies (2.7252ms)
+preview startup: explicit directory preserved; default directory retained
+✔ src\native\preview-startup.test.cjs (61.6007ms)
+✔ proxy password is encrypted at rest and decrypted only through the runtime getter (23.2073ms)
+✔ legacy plaintext and proxy host credentials are migrated and scrubbed (8.5957ms)
+✔ unavailable secure storage keeps the password in memory without writing it (8.0615ms)
+✔ Linux basic_text backend keeps the password in memory without writing weak ciphertext (7.741ms)
+✔ undecryptable ciphertext survives unrelated saves and recovers with the original key (14.1084ms)
+✔ disk write failure rolls back the runtime password and ciphertext (13.1942ms)
+✔ 公开详情默认仍为50条，导出可取1000条，不改字段协议和身份校验 (15.4463ms)
+✔ 50与1000条缓存独立，同上限并发去重，失败后可重新请求 (9.518ms)
+✔ 同源同剧锁集跳转明确不可获取，不跟随或返回其他分集评论 (0.5303ms)
+✔ 跨站跨剧与普通跳转、HTTP错误和超时不误报来源未开放 (0.936ms)
+✔ ReelShort is opt-in and source preferences survive storage (2.0455ms)
+✔ official catalog/search retain order, deduplicate and never invent pagination (22.1408ms)
+✔ homepage books without IDs resolve through exact official search within the same budget (2.3665ms)
+✔ episode list, public playback and locked/mismatched episodes use the same identity (2.2904ms)
+✔ missing, locked, private or mismatched playback data never becomes a playable URL (5.9111ms)
+✔ region rejection is explicit, bounded and does not leak remote diagnostics (1.5101ms)
+✔ frontend registry and random recommendations recognize enabled overseas identities (2.9765ms)
+✔ desktop routes catalog, search, share links and episodes to ReelShort; downloads reject foreign or locked episodes (5.7422ms)
+✔ desktop media transfer uses the existing public-network guard and source headers (1.9818ms)
+✔ diagnostic text removes signed URLs and credentials while retaining local paths (1.2493ms)
+✔ IPC boundary sanitizes error fields and thrown messages (14.4026ms)
+✔ local media children receive no proxy credentials (0.1577ms)
+✔ download task view computes shared-path conflicts once and preserves status ordering (0.4252ms)
+✔ proxy config snapshots system routing and keeps credentials out of public URLs (0.7806ms)
+✔ executablePath resolves macOS arm64/x64 and Windows x64 binaries (1.4437ms)
+✔ SDK helpers are capped at three concurrent processes and report failures (6.6646ms)
+✔ SDK timeout and cancellation clean up helper processes (19.0783ms)
+✔ batchVids coalesces concurrent episodes and caches remaining models (1.5269ms)
+✔ batch cancellation preserves other waiters and falls back to single lookup (0.9981ms)
+✔ resolveSdkPlaybackBatch filters requested models and content type (0.6083ms)
+✔ batch failure is reported without rerunning the same episode as a single request (0.4204ms)
+✔ createSdkPlaybackSession reuses one --serve process across requests (0.885ms)
+✔ createSdkPlaybackSession reports a failed response immediately and keeps the worker reusable (0.706ms)
+✔ playback source order drops unknowns, duplicates and appends missing providers (1.0587ms)
+✔ signed packs update after persistence, persist raw envelopes, and roll back (19.5086ms)
+✔ remote verification never mutates runtime policy before version acceptance (4.5514ms)
+✔ newer bundled pack wins over an older signed saved pack after upgrade (3.7075ms)
+✔ mirrors are tried in order and invalid signatures leave the active pack untouched (5.9285ms)
+✔ rollback suppresses automatic reinstall but a manual check can opt back in (12.6298ms)
+✔ checked-in playback pack verifies with a built-in active or standby key (1.7685ms)
+✔ decodeEnvelope rejects prototype property names as keyId (0.5501ms)
+✔ a single persistence failure does not poison future source pack operations (6.84ms)
+✔ source policy accepts bounded route changes and rejects unsafe expansion (1.7865ms)
+✔ active policy reorders and disables routes without changing the default set (1.1994ms)
+✔ old settings return the full-window region and save through the existing IPC whitelist (12.6086ms)
+✔ invalid regions are rejected before persistence and corrupt saved values use the default (14.5002ms)
+✔ failed durable save preserves both the active region and the on-disk preference (11.5955ms)
+✔ legacy playback migrates to a small file and later progress saves leave the main store untouched (30.3313ms)
+✔ oversized local records fail without replacing the previous durable data (4.4531ms)
+✔ failed playback writes keep disk and memory at the durable snapshot and report once (4.1961ms)
+✔ playback updates merge from the newest durable map instead of overwriting a stale snapshot (20.6355ms)
+✔ newer playback written by an older version is merged back after re-upgrade (15.2992ms)
+✔ text export follows an existing task destination after settings change (137.9671ms)
+✔ text export uses repaired task paths and ignores renderer supplied destinations (10.0958ms)
+✔ text export runs in background and returns request identity and submitted kinds (8.1318ms)
+✔ text export failure is reported without failing the video submission (8.1667ms)
+✔ failed queue persistence and non-Hongguo sources do not start text exports (15.7451ms)
+✔ text export preferences are editable and reduced to known boolean fields (4.1288ms)
+✔ preload text export subscription removes its own listener (1.4366ms)
+✔ 空弹幕明确统计为零条和空文件，JSON使用可读缩进 (11.9117ms)
+✔ 锁集评论单独统计未开放，不创建空文件或覆盖已有部分评论 (4.1807ms)
+✔ 三类JSON跟随实际视频路径和reviewsPath，保留协议与受限统计 (20.8514ms)
+✔ 未选类型及非红果ID不请求、不落盘，跳过只计所选类型 (1.4059ms)
+✔ 完整已有JSON跳过，不重复请求；兼容未带partial的旧文件 (2.9012ms)
+✔ 首次翻页中断标记partial并计ok；重试fresh绕过缓存并原子替换 (13.4636ms)
+✔ partial旧文件重试返回失败、部分失败或抛异常，原文件字节不变 (4.9248ms)
+✔ 写入或rename失败保留旧文件、清理临时文件，释放目标锁供重试 (17.7349ms)
+✔ fetch等待后写入前核验目录身份，核验失败不覆盖外来同名JSON (5.3985ms)
+✔ 等待期间出现外来同名target不覆盖，保留未知文件且不留随机临时文件 (3.4589ms)
+✖ 写入成功时使用随机临时文件，不跟随固定.tmp符号链接 (2.4111ms)
+✔ partial旧文件在等待期间被替换，保留替换文件不覆盖 (2.6995ms)
+✔ 同目标跨批并发只取写一次，不能被迟到请求覆盖 (7.4892ms)
+✔ 默认每批最多四集并发，单集及剧评异常不影响其余文件 (108.2995ms)
+✔ 截断弹幕也标记partial；真实零条成功仍生成JSON (19.7637ms)
+✔ 无效目标路径单项失败，不覆盖其他文件或写相对路径 (13.4201ms)
+ℹ tests 635
+ℹ suites 0
+ℹ pass 630
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15059.4665
+
+✖ failing tests:
+
+test at src\native\download-temporary.test.cjs:111:1
+✖ an active output reservation rejects a symbolic-link replacement (13.6221ms)
+  Error: EPERM: operation not permitted, symlink 'C:\Users\Administrator\AppData\Local\Temp\hg-removable-nKxaHC\.hongguo-download-YbOJMA\decoded.mp4.original' -> 'C:\Users\Administrator\AppData\Local\Temp\hg-removable-nKxaHC\.hongguo-download-YbOJMA\decoded.mp4'
+      at Object.symlinkSync (node:fs:2359:11)
+      at TestContext.<anonymous> (D:\AI\hongguoguo\src\native\download-temporary.test.cjs:117:8)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hg-removable-nKxaHC\\.hongguo-download-YbOJMA\\decoded.mp4.original',
+    dest: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hg-removable-nKxaHC\\.hongguo-download-YbOJMA\\decoded.mp4'
+  }
+
+test at src\native\download-temporary.test.cjs:227:1
+✖ a replaced stable directory never inherits a copied owner marker (8.0557ms)
+  Error: EPERM: operation not permitted, rename 'C:\Users\Administrator\AppData\Local\Temp\hg-removable-luF4L7\.hongguo-download-9cBxzS' -> 'C:\Users\Administrator\AppData\Local\Temp\hg-removable-luF4L7\.hongguo-download-9cBxzS.original'
+      at Object.renameSync (node:fs:1357:11)
+      at TestContext.<anonymous> (D:\AI\hongguoguo\src\native\download-temporary.test.cjs:234:8)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'rename',
+    path: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hg-removable-luF4L7\\.hongguo-download-9cBxzS',
+    dest: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hg-removable-luF4L7\\.hongguo-download-9cBxzS.original'
+  }
+
+test at src\native\download-temporary.test.cjs:247:1
+✖ negative directory fallback never adopts replacement files from a copied marker (5.5113ms)
+  Error: EPERM: operation not permitted, rename 'C:\Users\Administrator\AppData\Local\Temp\hg-removable-hZLQ5P\.hongguo-download-RQ79sV' -> 'C:\Users\Administrator\AppData\Local\Temp\hg-removable-hZLQ5P\.hongguo-download-RQ79sV.original'
+      at Object.renameSync (node:fs:1357:11)
+      at D:\AI\hongguoguo\src\native\download-temporary.test.cjs:252:8
+      at async withPersistentNegativeDirectory (D:\AI\hongguoguo\src\native\download-temporary.test.cjs:30:12)
+      at async TestContext.<anonymous> (D:\AI\hongguoguo\src\native\download-temporary.test.cjs:249:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'rename',
+    path: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hg-removable-hZLQ5P\\.hongguo-download-RQ79sV',
+    dest: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hg-removable-hZLQ5P\\.hongguo-download-RQ79sV.original'
+  }
+
+test at src\native\nas-export.test.cjs:143:1
+✖ index ownership, links and size are validated before reuse (9.0439ms)
+  Error: EPERM: operation not permitted, symlink 'C:\Users\Administrator\AppData\Local\Temp\hongguo-nas-index-w6LaPH\outside.json' -> 'C:\Users\Administrator\AppData\Local\Temp\hongguo-nas-index-w6LaPH\.hongguo-nas.json'
+      at Object.symlinkSync (node:fs:2359:11)
+      at TestContext.<anonymous> (D:\AI\hongguoguo\src\native\nas-export.test.cjs:156:6)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hongguo-nas-index-w6LaPH\\outside.json',
+    dest: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hongguo-nas-index-w6LaPH\\.hongguo-nas.json'
+  }
+
+test at src\native\text-export.test.cjs:193:1
+✖ 写入成功时使用随机临时文件，不跟随固定.tmp符号链接 (2.4111ms)
+  Error: EPERM: operation not permitted, symlink 'C:\Users\Administrator\AppData\Local\Temp\hg-text-export-Dekygg\旧目录\foreign.json' -> 'C:\Users\Administrator\AppData\Local\Temp\hg-text-export-Dekygg\旧目录\自定前缀_冲突修复.danmaku.json.tmp'
+      at Object.symlinkSync (node:fs:2359:11)
+      at TestContext.<anonymous> (D:\AI\hongguoguo\src\native\text-export.test.cjs:199:6)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hg-text-export-Dekygg\\旧目录\\foreign.json',
+    dest: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hg-text-export-Dekygg\\旧目录\\自定前缀_冲突修复.danmaku.json.tmp'
+  }
+FAIL node --test src/components/touchHoldSpeed.test.mjs src\components\__tests__\cast-panel.test.mjs src\components\__tests__\comment-danmaku.test.mjs src\components\__tests__\community-panel.test.mjs src\components\__tests__\download-manager.test.mjs src\components\__tests__\feed-cache.test.mjs src\components\__tests__\history-groups.test.mjs src\components\__tests__\language.test.mjs src\components\__tests__\local-library.test.mjs src\components\__tests__\media-sources.test.mjs src\components\__tests__\official-danmaku.test.mjs src\components\__tests__\player-behavior.test.mjs src\components\__tests__\player-display.test.mjs src\components\__tests__\random-drama.test.mjs src\components\__tests__\search-details.test.mjs src\components\__tests__\search-ranking.test.mjs src\components\__tests__\software-video.test.mjs src\components\__tests__\stealth-wake-region.test.mjs src\native\account-controller.test.cjs src\native\account-session.test.cjs src\native\account-web-login.test.cjs src\native\app-announcements.test.cjs src\native\app-source-current-recovery.test.cjs src\native\app-source-inline-fallback.test.cjs src\native\app-source-pacing.test.cjs src\native\app-source-video-tab.test.cjs src\native\bytevc2.test.cjs src\native\casting.test.cjs src\native\danmaku-sign.test.cjs src\native\danmaku.test.cjs src\native\download-temporary.test.cjs src\native\dramabox.test.cjs src\native\episode-comments.test.cjs src\native\episode-panel.test.cjs src\native\github-127-diagnostics.test.cjs src\native\github-127-handoff.test.cjs src\native\github-127-transport.test.cjs src\native\hardware-encoder.test.cjs src\native\hongguo-app-new.test.cjs src\native\hongguo-app-search.test.cjs src\native\hongguo-cancellation.test.cjs src\native\hongguo-creator-album.test.cjs src\native\hongguo-public-fallback.test.cjs src\native\hongguo-search.test.cjs src\native\media-sources.test.cjs src\native\nas-export.test.cjs src\native\openhongguo-source.test.cjs src\native\playback-device.test.cjs src\native\playback-signature.test.cjs src\native\playback-v5.test.cjs src\native\preview-startup.test.cjs src\native\proxy-secret.test.cjs src\native\public-details.test.cjs src\native\reelshort.test.cjs src\native\runtime-hardening.test.cjs src\native\sdk-playback.test.cjs src\native\source-order.test.cjs src\native\source-pack.test.cjs src\native\source-policy.test.cjs src\native\stealth-region.test.cjs src\native\store-playback.test.cjs src\native\text-export-integration.test.cjs src\native\text-export.test.cjs
+PASS builtin sources settings lock hongguo and persist toggles with failure recovery
+FAIL builtin source changes invalidate global search and catalogs including late responses: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:163:14
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:151:3
+PASS catalog integration page failure keeps actual page and retries without skipping
+FAIL catalog integration expired cursor keeps actual page and offers bounded first-page recovery: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:238:24
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:228:3
+FAIL catalog integration cancelled or timed-out next page stays retryable and ignores late cards: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:254:47
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:245:3
+PASS catalog integration feed refresh preserves inactive Browse third page
+FAIL catalog integration failed forced refresh blocks stale cursor navigation until retry: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:290:22
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:281:3
+PASS catalog integration first-page failure isolates old pagination: new-genre
+PASS catalog integration first-page failure isolates old pagination: expired-back
+PASS catalog integration web genre failure blocks old numbered pages and retries the new first page
+PASS catalog integration feed renders App description
+FAIL catalog integration hema and xifan keep hasMore pagination without totalPages: TypeError: ui.find(...).props.onChange is not a function
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:357:60
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:350:3
+PASS feed source switching recovers from failure and cancels stale lists and playback
+PASS feed channel defaults to App and remembers its own route without changing discovery
+PASS feed channel stays switchable after App timeout without automatic fallback
+PASS feed channel isolates cached playlists and cancels stale list and playback callbacks
+PASS feed channel repeated App refresh reuses the existing in-flight transport
+PASS feed keeps the current playlist during background refresh and after failures
+PASS feed preserves selection made while a cached category revalidates
+PASS feed cancels pending playback when source configuration changes
+FAIL browse categories: empty refresh preserves cached cards and pagination: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:639:30
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:621:3
+FAIL closing a loading detail ignores its late result: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:660:26
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:655:3
+FAIL browse play starts an undownloaded episode: AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+undefined !== 1
+
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:669:53
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:665:3
+PASS late old online prepare cannot replace latest episode, and unmount releases it
+PASS browse navigation prepares the requested missing episode without waiting for a download
+PASS download latest parse wins over a late earlier parse
+FAIL download play opens the selected series in the library without downloading: D:\AI\hongguoguo\src\components\check-ui-state.cjs:79
+        if (!hit) throw new Error(`Cannot resolve ${spec} from ${resolved}`);
+                  ^
+
+Error: Cannot resolve ../../i18n from D:\AI\hongguoguo\src\components\feed\FeedComments.jsx
+    at localRequire (D:\AI\hongguoguo\src\components\check-ui-state.cjs:79:25)
+    at D:\AI\hongguoguo\src\components\feed\FeedComments.jsx:34:19
+    at Script.runInContext (node:vm:150:12)
+    at Object.runInContext (node:vm:302:6)
+    at loadModule (D:\AI\hongguoguo\src\components\check-ui-state.cjs:85:8)
+    at localRequire (D:\AI\hongguoguo\src\components\check-ui-state.cjs:80:16)
+    at D:\AI\hongguoguo\src\components\RecommendFeed.jsx:39:35
+    at Script.runInContext (node:vm:150:12)
+    at Object.runInContext (node:vm:302:6)
+    at loadModule (D:\AI\hongguoguo\src\components\check-ui-state.cjs:85:8)
+PASS download play disables fully locked series
+PASS download play prevents duplicate requests and exposes failures
+PASS download ignores search selection after leaving its search panel
+PASS download includes App fallback episodes by default and bounds enormous ranges
+PASS reselecting active search tab preserves pending search selection
+FAIL browse categories: comic then real returns cached cards and ignores late comic: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:767:20
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:762:3
+PASS browse categories: timeout ends skeleton and retry rejects the old response
+PASS browse keeps the current cards while a genre refresh is pending
+FAIL browse shows the last persisted page immediately on the next launch: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:817:26
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:808:3
+PASS browse only requests a genre after it is selected
+FAIL browse App route defaults to dynamic genres and cursor paging with a first-page preview: AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+undefined !== 'app'
+
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:855:12
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:843:3
+FAIL browse category clicks advance each discovery catalog while four heat rankings stay fixed: AssertionError [ERR_ASSERTION]: returning to a category continues from its last successful batch
+
+1 !== 3
+
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:906:12
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:885:3
+PASS browse category batches wrap at the end and retry failed cursors without skipping
+FAIL browse change batch follows real App cursors without repeating the fixed first page: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:963:28
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:948:3
+FAIL browse change batch supports numbered catalogs and preserves genre filters: TypeError: ui.find(...).props.onChange is not a function
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:995:58
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:984:3
+FAIL browse forced catalog refresh reports recovery and isolates stale results: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:1042:28
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:1006:3
+FAIL browse catalog route switching isolates late replies and remembers the web preference: TypeError: route(...).props.onChange is not a function
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:1112:19
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:1098:3
+PASS browse App revisiting the second page always asks the backend for its current session
+FAIL browse App route failure waits for an explicit switch to web: TypeError: ui.find(...).props.onChange is not a function
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:1158:60
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:1149:3
+FAIL browse custom sources ignore persisted pages and refresh after configuration changes: TypeError: ui.find(...).props.onChange is not a function
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:1177:58
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:1163:3
+PASS browse invalidation without a replacement request still clears the skeleton
+FAIL browse categories: cancel is immediate and cached cards survive refresh errors: AssertionError [ERR_ASSERTION]: cached results need an explicit refresh
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:1200:65
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:1197:3
+FAIL xifan browse source switch rejects late lists and opens the current source URL: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:1215:22
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:1210:3
+PASS all-source search merges both sources and resolves the original source ID
+PASS season search ranks matching titles and exposes supplemental failures without hiding results
+PASS all-source search keeps successful results when the other source fails
+PASS all-source search failures are not shown as an empty successful search
+PASS load more locks duplicate clicks before a render
+PASS load more stale completion preserves the new lock after keyword
+PASS load more stale completion preserves the new lock after source
+PASS load more stale completion preserves the new lock after search
+PASS load more stale completion preserves the new lock after active
+PASS load more deadline keeps completed sources and retries only the unfinished page
+PASS load more follows the first-page channel and merges results
+PASS empty hongguo results open the source page for the searched keyword
+PASS a search timeout still keeps results from sources that already finished
+PASS a failed progressive search pick stops loading and permits the same search again
+PASS a stuck all-source search stops spinning after the safety timeout
+PASS xifan search source change ignores late searches and detail picks
+PASS xifan locked episodes are excluded from every download selection
+PASS HongguoDownload text export completion before response stays completed
+PASS HongguoDownload text export snapshot keeps failures and partial after checkbox changes
+PASS HongguoDownload text export distinguishes empty files from actual content
+PASS HongguoDownload text export ignores older requestId for the same series
+PASS HongguoDownload text export labels source unavailable separately from empty and failure
+PASS HongguoDownload text export ignores late results after changing series
+PASS HongguoDownload text export keeps unsent choices across active changes and refreshes quality
+PASS HongguoDownload text export is hidden and disabled for non Hongguo sources
+PASS HongguoDownload text export preference save failure does not claim video failure
+PASS HongguoDownload text export preference save rejection does not claim video failure
+PASS HongguoDownload text export failed submission clears pending and does not save preferences
+FAIL xifan browse locks selection and starts the first unlocked episode: AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(ui.button('下载选中 (1)'))
+
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:1548:12
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:1544:3
+PASS xifan player skips locked episodes in auto next and download missing
+PASS xifan merge progress retains completed episode count
+FAIL app navigation keeps visited pages and marks background pages inactive: D:\AI\hongguoguo\src\components\check-ui-state.cjs:79
+        if (!hit) throw new Error(`Cannot resolve ${spec} from ${resolved}`);
+                  ^
+
+Error: Cannot resolve ../../i18n from D:\AI\hongguoguo\src\components\feed\FeedComments.jsx
+    at localRequire (D:\AI\hongguoguo\src\components\check-ui-state.cjs:79:25)
+    at D:\AI\hongguoguo\src\components\feed\FeedComments.jsx:34:19
+    at Script.runInContext (node:vm:150:12)
+    at Object.runInContext (node:vm:302:6)
+    at loadModule (D:\AI\hongguoguo\src\components\check-ui-state.cjs:85:8)
+    at localRequire (D:\AI\hongguoguo\src\components\check-ui-state.cjs:80:16)
+    at D:\AI\hongguoguo\src\components\RecommendFeed.jsx:39:35
+    at Script.runInContext (node:vm:150:12)
+    at Object.runInContext (node:vm:302:6)
+    at loadModule (D:\AI\hongguoguo\src\components\check-ui-state.cjs:85:8)
+FAIL app ordinary navigation preserves the last playback target: D:\AI\hongguoguo\src\components\check-ui-state.cjs:79
+        if (!hit) throw new Error(`Cannot resolve ${spec} from ${resolved}`);
+                  ^
+
+Error: Cannot resolve ../../i18n from D:\AI\hongguoguo\src\components\feed\FeedComments.jsx
+    at localRequire (D:\AI\hongguoguo\src\components\check-ui-state.cjs:79:25)
+    at D:\AI\hongguoguo\src\components\feed\FeedComments.jsx:34:19
+    at Script.runInContext (node:vm:150:12)
+    at Object.runInContext (node:vm:302:6)
+    at loadModule (D:\AI\hongguoguo\src\components\check-ui-state.cjs:85:8)
+    at localRequire (D:\AI\hongguoguo\src\components\check-ui-state.cjs:80:16)
+    at D:\AI\hongguoguo\src\components\RecommendFeed.jsx:39:35
+    at Script.runInContext (node:vm:150:12)
+    at Object.runInContext (node:vm:302:6)
+    at loadModule (D:\AI\hongguoguo\src\components\check-ui-state.cjs:85:8)
+PASS download keeps its search panel mounted while selecting episodes
+PASS search keyboard ignores IME confirmation and duplicate Enter
+PASS resolve keyboard ignores IME confirmation and duplicate Enter
+PASS HongguoDownload range accepts Chinese separators and rejects partial numbers without changing selection
+FAIL Browse range accepts Chinese separators and rejects partial numbers without changing selection: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\src\components\check-ui-state.cjs:1630:12
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\src\components\check-ui-state.cjs:124:116)
+    at async D:\AI\hongguoguo\src\components\check-ui-state.cjs:1624:53
+PASS proxy test ignores results after the draft changes or closes
+PASS proxy password save and clear refresh the UI without replaying credentials
+PASS settings failed save reports the reason and retains the draft
+PASS settings reactivation reflects playback switches while keeping the draft
+PASS settings retained drafts preserve newer playback options and retry explicit edits
+FAIL node src/components/check-ui-state.cjs
+Release configuration: PASS
+PASS Linux AppImage configuration
+PASS GitHub and purchase remain links; the email button copies only its address without navigation
+PASS clipboard rejection replaces prior success with a selectable manual-copy fallback
+PASS missing clipboard support shows manual-copy guidance without claiming success
+PASS closing and switching announcements clear copy success and ignore a late clipboard response
+PASS manual viewing bypasses automatic switches and can reopen the same announcement without changing preferences
+PASS the whole AI service paragraph is one external purchase link
+PASS external browser failure keeps the announcement and shows a useful error
+PASS fullscreen announcement stays inside visible container, without duplicate read marks or timer reset
+PASS normal preference changes at 4m59s preserve the 5-minute emergency network check
+PASS announcement closes at 30 seconds
+PASS hidden windows do not consume an emergency read mark before it is displayed
+PASS catalog consumer scopes isolate cursor refresh and reject unbounded scope keys
+PASS catalog covers use only the verified public JPEG object variant
+PASS three categories use dynamic theme IDs and retain honest metadata
+PASS four rankings select their explicit hot-play lists and reject wrong types
+PASS content types follow the category and combined ranking retains live-action dramas
+PASS pagination uses server cursor and keeps previous pages in memory
+PASS refresh before dispatch cancels safely and refreshing an old page discards later cursors
+PASS cache is bounded while the first page remains usable for back navigation
+PASS pending work is deduplicated and a first-page refresh invalidates old cursors
+PASS TTL, input and response errors cannot create guessed pages or retry loops
+PASS four-second deadline cancels transport without fallback or a second budget
+PASS metadata signing has stable in-process identity and a narrow endpoint allowlist
+12/12 App catalogue checks passed
+PASS app prepare decrypts with bundled ffmpeg before exposing media
+PASS app download publishes decrypted bytes and removes intermediate files
+PASS cancel during native decryption kills child and removes partial output
+PASS native failure does not expose keys or retain partial output
+PASS invalid content key is rejected before launching native code
+PASS app search IPC: opt-in App first, website fallback, pinned cursor pagination, new-release supplement
+PASS website page two returns success with the real native response shape
+PASS hema forwards page two and hasMore=true
+PASS hema forwards page two and hasMore=false
+PASS xifan forwards page two and hasMore=true
+PASS xifan forwards page two and hasMore=false
+PASS custom:fixture forwards page two and hasMore=true
+PASS custom:fixture forwards page two and hasMore=false
+PASS app page fifty terminates pagination even if the provider advertises more
+PASS app rejects invalid and out-of-range pages before calling the provider
+PASS web page fifty terminates pagination even if the provider advertises more
+PASS web rejects invalid and out-of-range pages before calling the provider
+PASS hema page fifty terminates pagination even if the provider advertises more
+PASS hema rejects invalid and out-of-range pages before calling the provider
+PASS xifan page fifty terminates pagination even if the provider advertises more
+PASS xifan rejects invalid and out-of-range pages before calling the provider
+PASS custom:fixture page fifty terminates pagination even if the provider advertises more
+PASS custom:fixture rejects invalid and out-of-range pages before calling the provider
+PASS app source recovery: empty response, legacy quality lock, inline URLs/keys and trust boundaries
+PASS sequential and concurrent signed lookups preserve the same valid device identity
+PASS App H264 takes priority over higher-resolution HEVC
+PASS App invalid or missing main URL keeps validated same-stream backup
+PASS App skips unusable same-tier candidates but never ignores an invalid encryption key
+PASS legacy parser prefers H264 and keeps a usable backup
+PASS legacy parser uses actual dimensions before quality labels
+PASS forced lookup bypasses settled play URL cache
+PASS old in-flight lookup cannot overwrite forced cache or remove forced pending
+PASS pure JS SM3 vectors
+PASS signed exact-episode model, fallback and compatible media
+PASS no wrong-episode fallback
+PASS URL boundary and redirect validation
+PASS invalid input and invalid key rejected
+13/13 passed; Node 26.13.0; OpenSSL SM3=true
+PASS update flow: fixed feed, explicit download/install, progress, deduplication, busy guard and native installation error
+PASS validation: downgrade, prerelease, changed release and failed checksum cannot install
+PASS preference: disabled, check cancellation and late download completion never install
+PASS manual cancellation: late events cannot install and queued retry completes independently
+PASS queued cancellation: cancelled retry never restarts after an old check resolves
+PASS Mac: real updater methods retry native preparation without duplicate installation
+PASS Mac guards: busy state at native readiness, cancellation and synchronous native errors cannot quit
+PASS retry: synchronous updater checks cannot leave a completed operation locked
+PASS update proxy: applied before download, connection reset, credential boundary, direct/system switching
+App update UI: 15 passed, 0 failed
+PASS update IPC: opt-out, persisted preference, versions, stable releases, fixed GitHub destination, timeout and late-response suppression
+PASS Windows main close requests normal quit even when a hidden search window survives
+PASS repeat merge chooses a new filename and preserves existing collections
+PASS startup cleans abandoned merge work only in recorded output directories
+PASS quit cancels downloads and retries, waits for temporary cleanup and does not start the queue
+PASS compat rejects non-positive, fractional and path episode indices through both IPC entries
+PASS cache trimming retains temporary inputs and active files under budget pressure
+PASS oversized completed output survives its own trim
+PASS first cache access cleans abandoned parts without deleting completed output
+PASS successful store retry clears only transient write failures
+PASS non-App providers never gain a Hongguo Referer on 403
+PASS delete waiting retry releases timer and update blocker immediately
+PASS quit waits for compat and merge cleanup; closing a Mac window keeps merge alive
+PASS real transcode IPC waits for child close and removes temporary output before quitting
+PASS merge IPC registers cleanup until completion and idle update quit stays unblocked
+PASS stalled transcode cancels quit within ten seconds; late close cannot finish a newer quit
+PASS predecessor and cache-clear waits share the quit deadline and late cleanup cannot quit
+PASS cache clearing alone is included in the bounded quit wait
+PASS merge timeout preserves records and lets late finally save without quitting
+18/18 backend lifecycle checks passed
+PASS boss key: combo recorder, cancel/delete/Alt/Space boundaries, explicit save, registration, persistence, main/PiP/panel hide-restore, pause/mute, rapid toggle, conflict, disk failure and owned cleanup
+✔ offline calendar playback: dismissed=false, saved=false (22.2926ms)
+✔ offline calendar playback: dismissed=false, saved=true (7.7014ms)
+✔ offline calendar playback: dismissed=true, saved=false (9.664ms)
+✔ offline calendar playback: dismissed=true, saved=true (7.1929ms)
+✔ only a missing archive resolves online, then sends a real play command (2.4242ms)
+✔ explicit first-episode playback restores a dismissed archive: saveError=false (7.0653ms)
+✔ explicit first-episode playback restores a dismissed archive: saveError=true (0.8694ms)
+✔ download deletion refreshes detail and storage after success: all=false (17.8189ms)
+✔ download deletion refreshes detail and storage after partial: all=false (17.0994ms)
+✔ download deletion refreshes detail and storage after ipc: all=false (17.6746ms)
+✔ download deletion refreshes detail and storage after records: all=false (15.4893ms)
+✔ download deletion refreshes detail and storage after success: all=true (14.6503ms)
+✔ download deletion refreshes detail and storage after partial: all=true (14.9471ms)
+✔ download deletion refreshes detail and storage after ipc: all=true (15.2086ms)
+✔ download deletion refreshes detail and storage after records: all=true (15.7119ms)
+✔ failed online resolution keeps calendar visible and reports the source error (1.4167ms)
+✔ failed archive restoration stays local and retains its dismissed state (1.1597ms)
+✔ blocked playback does not turn into online resolution (1.0452ms)
+✔ leaving calendar during archive resolution cancels retry: return=false (1.629ms)
+✔ leaving calendar during archive resolution cancels retry: return=true (1.7802ms)
+✔ calendar suppresses repeated playback clicks until resolution completes (1.6859ms)
+✔ history missing-archive resolution respects leave (8.2531ms)
+✔ history missing-archive resolution respects return (5.2431ms)
+✔ history missing-archive resolution respects unmount (4.5188ms)
+✔ history missing-archive resolution respects repeat (4.0466ms)
+✔ history resolve before passive cleanup cannot retry: return=false (4.1542ms)
+✔ history resolve before passive cleanup cannot retry: return=true (4.0748ms)
+✔ history acknowledges successful retry even when playback navigation commits immediately (3.8777ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 235.6928
+PASS invalid/replacement casts preserve existing pins; release is owned and idempotent
+PASS catalog routing: App default, explicit website, source isolation and proxy guard
+PASS browse budget: no second timeout window
+PASS ranking routes: valid page wins; slow proxy preserved without direct fallback
+PASS catalog Chromium transport: reset isolation, category/ranking, HTTP errors, bounded response and timeout
+PASS catalog: category isolation, SSR parsing, comic distinction, dedup/cache/refresh, filters/pagination, bounded timeout and invalid data
+check-code-hygiene: 150 source files + 3 JSON files passed
+PASS cancel during source permission lookup prevents media and encoder work
+PASS same episode retry waits for old work; stale cancel cannot kill the retry
+PASS locked source remains blocked even when compatibility cache exists
+PASS clear cache cancels permission-pending jobs before they can publish output
+PASS cancel after duration probe never starts encoder discovery
+PASS preparation error removes temporary input and releases its job
+PASS cancelling one shared request keeps the other client alive
+PASS new requests wait until cache clearing has finished
+PASS actual hardware failure retries once with software and reports final encoder
+PASS software fallback failure stops after two attempts and cleans temporary files
+PASS cancelling hardware transcode never starts software fallback
+PASS force rebuild bypasses both caches and encoder probes
+PASS force preserves downloaded original and uses it before online input
+PASS forced software failure stops after one attempt
+PASS empty hardware transcode output falls back to software instead of publishing corrupt cache
+PASS custom IPC persistence rollback, source list, HLS disk Range/cache download, disabled cleanup and local preservation
+✔ validates public JSON endpoints and configuration identity before any network (14.4378ms)
+✔ catalog/search use MacCMS parameters, stable prefixed ids and categories (3.1041ms)
+✔ detail groups direct media lines once; playback candidates keep individual URLs and formats (2.4038ms)
+✔ identities and permission flags are rechecked without cached authorization (2.827ms)
+✔ disabled, deleted and changed sources stop requests including an in-flight redirect (1.8443ms)
+✔ private DNS/redirects, non-JSON, wrong schema and raw error secrets never become valid sources (2.4541ms)
+✔ source probe can validate an unsaved draft without persisting configuration (1.4023ms)
+✔ requests retain the existing proxy configuration and allow its local socket lookup (1.9647ms)
+✔ hongguo routes custom identities without built-in cache or source fallback (13.3407ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 48.3683
+✔ playing fullscreen transition frame gap retains current overlay (47.1088ms)
+✔ paused fullscreen visibility transition restores existing overlay immediately (7.6873ms)
+✔ waiting and playing around fullscreen keep existing overlay (6.9088ms)
+✔ forward and backward seeks preserve and animate visible comments without emitting skipped comments (22.5086ms)
+✔ brief buffering keeps comments moving and emptied clears the old source (6.585ms)
+✔ hidden resize restore immediately keeps an originally visible item inside the new layer (7.2633ms)
+✔ explicit disable or inactive player restore realigns instead of reviving old time overlays (22.3072ms)
+✔ temporary hidden state keeps overlay mounted and frozen; explicit disable removes it (6.9123ms)
+✔ comment-source overlays also keep moving through forward/backward seek and buffering (8.8985ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 140.9053
+PASS frontend source wiring: default/selective fetch/shared preferences/retry/stale response/episode switch/control-bar bounds/source attribution
+PASS decrypt worker: parity, event-loop yield, file integrity, error and cancellation
+✔ manual pause is durable before source abort; late success cannot revive queue or erase foreign files (154.1196ms)
+✔ failed pause persistence rolls status back and does not abort the source before a durable pause (44.5741ms)
+✔ explicit DEVICE_REGISTRATION_FAILED retries only the failed episode while the pending queue remains available (30.8976ms)
+✔ explicit HTTP_403 retries only the failed episode while the pending queue remains available (31.0714ms)
+✔ explicit HTTP_429 retries only the failed episode while the pending queue remains available (15.8602ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 280.909
+✔ desktop consumers share native lookup; canceling one preserves the other consumer (127.338ms)
+✔ online session release preserves another session sharing its preparation (14.9236ms)
+✔ last online session cancels source and a late result cannot restore sessions/preparation/cache (15.6903ms)
+✔ lookup timeout releases only its consumer, allows recovery, shared=false (30.9506ms)
+✔ lookup timeout releases only its consumer, allows recovery, shared=true (30.7927ms)
+✔ all lookup timeouts abort each exclusive source and remain bounded to three recovery rounds (77.3872ms)
+✔ pre-canceled job never invokes provider or consumes existing playInfo (15.0246ms)
+✔ existing playInfo keeps the original no-lookup path and cleans job listeners (14.9131ms)
+✔ SDK priority reaches the provider lookup (8.9022ms)
+✔ desktop downloads use V8-first lookup and pass SDK batch fallback metadata (23.4775ms)
+✔ Hongguo online playback uses official sources first with SDK fallback priority (14.5058ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 378.6996
+✔ delete-all reports running merges skipped alongside success=true (30.6973ms)
+✔ delete-all reports running merges skipped alongside success=false (19.9024ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 54.8218
+TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\scripts\check-download-following.cjs:47:25
+FAIL node scripts\check-download-following.cjs
+Download manager: 23 passed, 0 failed
+✔ a finished Hongguo download leaves one second before replacement even if the queue is pumped again (4.9713ms)
+✔ resume orders episodes within the existing series slots instead of reversing the whole queue (1.8124ms)
+✔ batch retry keeps an existing other-series task first and restores the same-series episode order (1.3908ms)
+✔ an automatic retry joins the earlier episode slot without moving another series (1.6007ms)
+✔ episode ordering retains running-path and concurrent-download protection (1.6434ms)
+✔ a failed resume persistence restores the queue before any sorted work starts (1.4796ms)
+✔ source cooldown keeps transfer concurrency and does not stall another source (1.5366ms)
+✔ a pending download paused during cooldown cannot be revived by its timer (1.4701ms)
+✔ quitting clears the scheduler timer without starting waiting work (1.4833ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21.6915
+PASS issue157 plain completes despite open-handle EPERM cleanup
+PASS issue157 plain completes despite persistent EPERM cleanup
+PASS issue157 ByteVC2 completes despite open-handle EPERM cleanup
+PASS issue157 ByteVC2 completes despite persistent EPERM cleanup
+PASS issue157 CENC completes despite open-handle EPERM cleanup
+PASS issue157 CENC completes despite persistent EPERM cleanup
+PASS issue157 spadeA completes despite open-handle EPERM cleanup
+PASS issue157 spadeA completes despite persistent EPERM cleanup
+PASS issue157 copy failure keeps its original error when decoded cleanup also hits EPERM
+PASS issue150 missing ByteVC2 component stops before transfer and is classified locally
+PASS issue150 ByteVC2 launch failure never redownloads lower candidates and allows a fresh manual retry
+PASS issue150 packaged Windows component discovery rescans resources and ignores developer PATH
+PASS removable disk finishes a plain download and removes its task record
+PASS removable disk finishes ByteVC2 output and cleans temporary files
+PASS removable disk finishes CENC output and cleans temporary files
+PASS large file IDs finish downloads and allow removing records
+PASS large file IDs finish ByteVC2 output without weakening cleanup
+PASS large file IDs finish CENC output without weakening cleanup
+PASS large file ID receipts survive JSON persistence and clean only their owned files
+PASS large file IDs distinguish replacements even when Number and timestamps collide
+FAIL legacy safe numeric file ID receipts clean files: Expected values to be strictly equal:
+
+false !== true
+
+PASS legacy unsafe numeric file ID receipts retain files
+PASS disk cache download preserves ownership and allows deleting its record
+PASS astra receipt is saved before media transfer
+PASS astra input plain rejects a source replaced during validation
+PASS astra input cache rejects a source replaced during validation
+PASS astra input hls rejects a source replaced during validation
+PASS temporary workspace preserves legacy input and decoded conflicts while finishing a download
+PASS temporary workspace preserves a raced unknown output instead of deleting it
+PASS temporary workspace waits for a cancelled converter and cleans only its own files
+PASS temporary workspace preserves a CENC output replaced during a failed decrypt
+PASS temporary workspace cannot publish a CENC output replaced during a successful decrypt
+PASS late cancellation after publishing the verified file keeps the task completed
+RETRY real Hongguo catalog once (APP_TIMEOUT)
+RETRY real Hongguo catalog once (APP_TIMEOUT)
+PASS real footage catalog retries one timeout and preserves terminal failures
+REAL Hongguo source {"seriesId":"7706404415887903806","title":"嫌疑人的秘密2藏金生死线","vid":"7706406383884717080","episode":26}
+PASS real decoder recovers corrupt Web through healthy App and rejects probeable corrupt App once
+PASS batch snapshots chosen quality and passes it through to source lookup
+PASS single download accepts override and falls back to saved default
+PASS download accepts lower measured quality and reports it without an early failure
+PASS failed higher variants exhaust all tiers, including after four addresses, before reporting an error
+PASS all tiers unavailable reports one failure only after lower candidates were attempted
+PASS disk errors and cancellation never trigger a lower-quality download
+PASS missing probe tool stops without downloading lower candidates
+PASS fast task snapshots defer disk probes while explicit verification and load recovery fail closed
+PASS unverifiable resolution fails closed for explicit quality
+PASS existing low-resolution file remains unchanged and is not counted as 1080
+PASS different quality cannot silently reuse an in-flight task
+PASS invalid quality is rejected before adding any tasks
+PASS automatic downloads reject an invalid media probe before publishing
+PASS all modes reject missing or nonfinite video duration
+PASS existing invalid file is retained and cannot be completed in auto mode
+PASS complete matching decrypted cache avoids a second media transfer
+PASS 1080p prepared cache satisfies auto and 720p downloads without another transfer
+PASS cross-quality prepared cache still rejects foreign identity and incomplete results
+PASS download waits for the same in-progress episode instead of preparing it twice
+PASS canceling a download waiting for shared preparation leaves playback running
+PASS failed shared episode preparation lets the download recover independently
+PASS completed preparation racing a rejected lower-quality cache is reused without another transfer
+PASS mismatched or unconfirmed cache cannot be downloaded
+PASS cached 720p is not published for 1080p and fetches the requested quality
+PASS cancel during cached media verification prevents publication
+PASS a file appearing during verification is never overwritten
+PASS matching 1080 cache satisfies explicit quality without refetching
+PASS third-party cache cannot bypass a newly locked episode
+PASS list refresh never starts a media probe
+PASS exclusive copy publishes downloads without linking temporary file identities
+PASS publication preserves raced existing files and reports failed copies
+65/66 passed
+FAIL node scripts\check-download-quality-integration.cjs
+PASS download fallback keeps all lower tiers in descending order without changing strict playback
+PASS download fallback cache never leaks lower variants into strict playback
+PASS 1080 rejects a fake label with only 720 pixels
+PASS 1080 chooses real dimensions before codec and returns measured metadata
+PASS 720 chooses smallest adequate tier and H264 within that tier
+PASS fixed quality avoids ByteVC2 when another complete encoding meets the same minimum
+PASS explicit tiers reject absent, unknown-size and unsupported streams
+PASS auto preserves H264 priority and accepts legacy missing dimensions
+PASS auto uses actual dimensions when labels are missing or overstate quality
+PASS unknown quality is rejected before network or third-party dispatch
+PASS quality caches are separate, force refresh is confined to its tier
+PASS explicit App failure returns no URL and never silently falls back to web
+PASS third-party source keeps its authorized URL for later local resolution check
+PASS shared quality validator handles landscape, portrait, missing and higher dimensions
+14/14 download quality checks passed
+PASS startup trusts established file identity without re-reading every completed download
+PASS issue150 removes missing or conflicting records without touching unknown neighboring files
+PASS issue150 explicit record removal preserves unverified temporary contents
+PASS issue150 record removal rolls back on persistence failure without deleting any file
+PASS astra location snapshot delete-task retains A after NAS relocation to B (gate 1)
+PASS astra location snapshot delete-episode-file retains A after NAS relocation to B (gate 1)
+PASS astra location snapshot delete-series-files retains A after NAS relocation to B (gate 1)
+PASS astra location snapshot delete-series-files retains A after NAS relocation to B (gate 2)
+PASS astra persisted temporary survives restart and delete-task
+PASS astra persisted temporary survives restart and delete-episode-file
+PASS astra persisted temporary survives restart and delete-series-files
+PASS astra persisted temporary retains unknown replacements and their recovery record
+PASS astra persisted temporary with an invalid owner marker is retained and counted explicitly
+PASS astra persisted temporary protects active work and never adopts foreign directories
+PASS astra persisted temporary migration leaves legacy records without receipts valid
+PASS astra persisted temporary stops recovery when a task becomes active during cleanup
+PASS astra persisted temporary warning has one complete English template
+PASS issue150 explicit record removal succeeds when its directory cannot be listed
+PASS astra persisted temporary remains reachable after a successful retry
+PASS astra persisted temporary rejects another episode owner without adopting its files
+PASS download verification rejects video shorter than the source declaration
+PASS G2 desktop diagnostics translate complete DNS connection and TLS messages
+PASS NAS deletion rejects a changed mount and retains the task and foreign file
+PASS ordinary download records retain directory identity and reject replacement mounts
+PASS queued ordinary downloads refuse a changed directory before resolving media
+PASS deletion rechecks recorded directory after temporary cleanup: delete-task
+PASS deletion rechecks recorded directory after temporary cleanup: delete-tasks
+PASS deletion rechecks recorded directory after temporary cleanup: delete-series-files
+PASS deletion rechecks recorded directory after temporary cleanup: delete-all-downloaded
+PASS deletion rechecks recorded directory after temporary cleanup: delete-episode-file
+PASS deletion rechecks recorded directory after temporary cleanup: cleanup-watched-episode
+PASS deletion rechecks legacy directory after temporary cleanup: delete-task
+PASS deletion rechecks legacy directory after temporary cleanup: delete-tasks
+PASS deletion rechecks legacy directory after temporary cleanup: delete-series-files
+PASS deletion rechecks legacy directory after temporary cleanup: delete-all-downloaded
+PASS deletion rechecks legacy directory after temporary cleanup: delete-episode-file
+PASS deletion rechecks legacy directory after temporary cleanup: cleanup-watched-episode
+PASS deletion rechecks NAS directory after temporary cleanup: delete-task
+PASS deletion rechecks NAS directory after temporary cleanup: delete-tasks
+PASS deletion rechecks NAS directory after temporary cleanup: delete-series-files
+PASS deletion rechecks NAS directory after temporary cleanup: delete-all-downloaded
+PASS deletion rechecks NAS directory after temporary cleanup: delete-episode-file
+PASS deletion rechecks scanned directory without task records: delete-series-files
+PASS deletion rechecks scanned directory without task records: delete-all-downloaded
+PASS deletion rechecks scanned directory without task records: delete-episode-file
+PASS deletion rechecks scanned directory without task records: cleanup-watched-episode
+FAIL deletion rechecks a same-device ordinary replacement directory after temporary cleanup: delete-task must preserve the foreign same-name file
+
+false !== true
+
+PASS deletion preserves a replaced same-path file with a different identity
+FAIL episode deletion keeps its record when the directory becomes an empty replacement: Expected values to be strictly equal:
+
+true !== false
+
+PASS deleting downloads preserves active online sessions and cached episodes
+PASS all deletion entry points count only successfully removed bytes
+PASS series cleanup removes owned temporary files and empty directories but protects active downloads
+PASS failed temporary cleanup reports failure without counting its bytes
+PASS temporary cleanup preserves files registered to another series in a shared directory
+PASS shared directory cleanup preserves foreign merges and concat, including conflicting registrations
+PASS includeMerged false preserves both merge outputs and historical concat
+PASS unregistered cleanup preserves files without download identity
+PASS record persistence failure preserves deleted stats and in-memory task records
+PASS delete-task restores records on save failure with deleteFiles=true
+PASS delete-task restores records on save failure with deleteFiles=false
+PASS delete-tasks restores records on save failure with deleteFiles=true
+PASS delete-tasks restores records on save failure with deleteFiles=false
+PASS failed task-record deletion preserves concurrent additions and state changes during cancellation
+PASS shared directory ownership agrees across storage, record cleanup, listing, purge, merge and delete
+PASS merge deletes only captured source episodes after successful output
+PASS merge output verification failure preserves every source episode
+PASS shared directory unregistered same-title episodes remain ambiguous and preserved
+PASS delete-all reports skipped running merges for all-skipped and mixed results
+PASS task deletion cancels scheduled source retries even when record persistence fails
+PASS retry and resume roll back task state when queue persistence fails
+PASS shared directory ignores unregistered episode names from templates without the series title
+PASS cross-series registrations sharing both path and vid remain unowned for scan and deletion
+PASS task deletion preserves shared, active and merged file families
+PASS single and automatic episode deletion preserve registrations belonging to other owners
+PASS single and automatic episode cleanup removes only files with a recorded owner
+PASS episode cleanup retains its recovery record when only a temporary file fails deletion
+PASS automatic episode cleanup skips when auto delete is currently off
+PASS automatic cleanup rechecks the switch after the temporary-cleanup await
+PASS series deletion rechecks a same-series merge started during temporary cleanup
+PASS completed NAS episode rejects a wrong-mount same-name file
+PASS legacy nasTargets copies keep a local completed episode complete and still validated
+PASS text export writes beside a local savePath when only legacy nasTargets exist
+PASS text export rechecks task and directory identity across the remote fetch gate
+PASS task deletion rechecks the same task after cancellation wait before touching files or records
+PASS deletion cancels and persists scheduled retries even when records remain: delete-task
+PASS deletion cancels and persists scheduled retries even when records remain: delete-tasks
+PASS deletion cancels and persists scheduled retries even when records remain: delete-series-files
+PASS deletion cancels and persists scheduled retries even when records remain: delete-all-downloaded
+PASS deletion cancels and persists scheduled retries even when records remain: delete-episode-file
+PASS deletion cancels and persists scheduled retries even when records remain: cleanup-watched-episode
+PASS retry cancellation respects series and episode scope and running merge protection
+PASS invalid merge metadata fails before changing retry or files: delete-series-files
+PASS invalid merge metadata fails before changing retry or files: delete-all-downloaded
+PASS invalid merge metadata fails before changing retry or files: delete-episode-file
+PASS invalid merge metadata fails before changing retry or files: cleanup-watched-episode
+PASS merge list excludes online-only and deleted files without hiding the library
+PASS record-only deletion keeps downloaded files mergeable for built-in naming formats
+PASS title-only preset keeps episode destinations unique
+PASS same-title series use independent directories; legacy records still resolve
+PASS missing completed file is shown missing and can be downloaded again
+PASS issue167 metadata-only identity drift keeps a completed file playable
+PASS issue167 metadata-only identity drift cannot authorize file deletion
+PASS issue167 valid legacy records remain playable and can be cleaned
+PASS issue167 same-millisecond legacy start and end remain recoverable
+PASS issue167 invalid legacy task dates cannot claim an arbitrary existing file
+PASS issue167 a file older than the legacy download start cannot be claimed
+PASS deletion quarantine preserves a same-path file replaced after the identity check
+PASS issue167 same-size in-place rewrite cannot remain completed
+PASS issue167 a same-path replacement still cannot remain completed
+PASS delete downloaded files preserves active and waiting downloads
+PASS delete all finds merged files after record cleanup and preserves unknown directories
+PASS auto-delete uses task identity with title suffixes
+PASS explicit task deletion waits for an active lookup to finish cancelling
+PASS failed file deletion keeps the task record
+PASS task file deletion preserves running merge inputs and records
+PASS merge episode selection retains the newest task regardless of array order
+PASS store save failure is reported and retains the durable snapshot
+PASS folder names reject Windows reserved device names without splitting emoji
+FAIL show-in-folder reveals only real files inside the download root: EPERM: operation not permitted, symlink 'C:\Users\Administrator\AppData\Local\Temp\hongguo-safety-RqLVQ1\outside.exe' -> 'C:\Users\Administrator\AppData\Local\Temp\hongguo-safety-RqLVQ1\215\linked.mp4'
+PASS playback transcode rejects an existing file outside the download root
+PASS settings omit the proxy password and ignore undeclared keys
+PASS old download records remain playable and revealable after changing the root
+FAIL historical media authorization rejects siblings, mismatched episodes and symlink escapes: EPERM: operation not permitted, symlink 'C:\Users\Administrator\AppData\Local\Temp\hongguo-safety-RqLVQ1\historical-safety\unregistered.mp4' -> 'C:\Users\Administrator\AppData\Local\Temp\hongguo-safety-RqLVQ1\historical-safety\one.mp4'
+PASS registered media and directory scans reject a replaced directory
+PASS IPv6 proxy rules have one bracket pair and matching login challenges receive credentials
+PASS credentials pasted in a proxy URL are hidden and survive settings round trips
+PASS system proxy restores the startup environment and proxy auth stays out of proxy rules
+PASS ALL_PROXY follows direct, custom and system proxy mode changes
+PASS all_proxy follows direct, custom and system proxy mode changes
+PASS proxy connectivity test keeps a saved password when the draft leaves it blank
+PASS proxy status and test result never expose credentials
+PASS failed queue persistence returns failure and leaves no ghost submission
+4 download safety regressions
+
+4 !== 0
+
+FAIL node scripts\check-download-safety.cjs
+PASS download selection delete: visible beside select-all, zero disabled, cross-page count, existing safe confirmation and failure preservation
+PASS rejection retries only the failing episode; waiting episodes stay queued
+PASS transient registration timeouts gate numeric work instead of failing the queue
+PASS non-Hongguo success keeps the shared Hongguo rejection backoff
+PASS only a fresh Hongguo source clears rejection backoff
+PASS source retry exhaustion stops after six attempts without a seventh timer
+PASS manual pause cancels its timer and a late callback cannot revive stopped work
+PASS thrown registration failures and empty replies schedule per-episode retries
+PASS active transfer completes while a gated numeric task and another source continue
+PASS ordinary episode errors and media HTTP errors do not pause the source
+PASS unstructured error messages and other-source structured errors cannot stop numeric tasks
+PASS manual retry, selected retry and resume take over a waiting retry
+PASS source rejection raised during consumption stops before trying quality alternatives
+12/12 download source rejection checks passed
+Error: EPERM: operation not permitted, symlink 'C:\Users\Administrator\AppData\Local\Temp\hongguo-external-goppLt\outside\outside.mp4' -> 'C:\Users\Administrator\AppData\Local\Temp\hongguo-external-goppLt\episode.mp4'
+    at Object.symlinkSync (node:fs:2359:11)
+    at D:\AI\hongguoguo\scripts\check-external-player.cjs:39:30 {
+  errno: -4048,
+  code: 'EPERM',
+  syscall: 'symlink',
+  path: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hongguo-external-goppLt\\outside\\outside.mp4',
+  dest: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hongguo-external-goppLt\\episode.mp4'
+}
+FAIL node scripts\check-external-player.cjs
+PASS fast conversion main: strict setting, hardware IPC, explicit CPU fallback, forced repair
+PASS Windows falls back to quoted PATH directories when bundled tools are absent
+PASS Windows keeps bundled tools first and unquoted PATH fallback working
+PASS Windows retains WinGet fallback with no PATH entry
+PASS Packaged builds ignore PATH and WinGet
+PASS Missing tools explain recovery before native decryption starts
+PASS macOS bundled executable discovery remains unchanged
+PASS floating host: one media node, dynamic title, close restoration, blocked popup, and unmount cleanup
+PASS floating host: one media node, dynamic title, close restoration, blocked popup, and unmount cleanup
+PASS floating player window: dynamic content ratio, frame compensation, shrink/enlarge, display bounds, IPC trust, size memory and lifecycle
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /mediaSources\.map\(\(\{ id, label \}\) => <option key=\{id\} value=\{id\}>\{id\.startsWith\('custom:'\) \? label : t\(label\)\}<\/option>\)/. Input:
+
+"import { t, useLanguage } from '../i18n';\r\n" +
+  "import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';\r\n" +
+  "import useDialogKeyboard from './useDialogKeyboard';\r\n" +
+  "import './Browse.css';\r\n" +
+  "import useMediaSources from './useMediaSources';\r\n" +
+  "import { mediaSourceLabel } from './mediaSourcesModel.mjs';\r\n" +
+  "import { Film, RefreshCw, ExternalLink, Download, Play, Check, X, Search } from './icons';\r\n" +
+  "import { isSubmitKey, parseEpisodeRange } from './episodeRange';\r\n" +
+  "import { rememberCatalogTitles } from '../searchHistory';\r\n" +
+  "import RandomDrama from './RandomDrama';\r\n" +
+  '\r\n' +
+  'const PAGE_CACHE_TTL_MS = 60_000;\r\n' +
+  'const LIST_TIMEOUT_MS = 25_000;\r\n' +
+  "const PAGE_CACHE_KEY = 'hongguo.catalog.page.v1';\r\n" +
+  "const CATALOG_CHANNEL_KEY = 'hongguo.catalog.channel.v1';\r\n" +
+  'const PAGE_CACHE_MAX = 8;\r\n' +
+  'const PAGE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;\r\n' +
+  '\r\n' +
+  'function readPageCacheFile() {\r\n' +
+  '  try {\r\n' +
+  "    if (typeof localStorage === 'undefined') return [];\r\n" +
+  "    const parsed = JSON.parse(localStorage.getItem(PAGE_CACHE_KEY) || '[]');\r\n" +
+  '    if (!Array.isArray(parsed)) return [];\r\n' +
+  '    const cutoff = Date.now() - PAGE_CACHE_MAX_AGE_MS;\r\n' +
+  "    return parsed.filter(entry => entry && typeof entry.key === 'string' && Array.isArray(entry.results)\r\n" +
+  '      && Number(entry.savedAt) >= cutoff).slice(0, PAGE_CACHE_MAX);\r\n' +
+  '  } catch (_) { return []; }\r\n' +
+  '}\r\n' +
+  '\r\n' +
+  'function readPersistedPage(key) {\r\n' +
+  '  return readPageCacheFile().find(entry => entry.key === key) || null;\r\n' +
+  '}\r\n' +
+  '\r\n' +
+  'function writePersistedPage(key, page) {\r\n' +
+  '  try {\r\n' +
+  "    if (typeof localStorage === 'undefined') return;\r\n" +
+  '    const entries = readPageCacheFile().filter(entry => entry.key !== key);\r\n' +
+  '    entries.unshift({ key, ...page });\r\n' +
+  '    localStorage.setItem(PAGE_CACHE_KEY, JSON.stringify(entries.slice(0, PAGE_CACHE_MAX)));\r\n' +
+  '  } catch (_) { /* quota or disabled storage: memory cache still works */ }\r\n' +
+  '}\r\n' +
+  '\r\n' +
+  '/**\r\n' +
+  ' * Browse —— 分类淘剧\r\n' +
+  ' *\r\n' +
+  ' * 数据链路：\r\n' +
+  ' *   独立来源目录 -> 卡片(series_id/剧名/封面/集数/标签)\r\n' +
+  ' *   点卡片 -> 复用 search-resolve 拉全集并写入短剧档案\r\n' +
+  ' *         -> 复用 get-series-episodes 拿到每集「已下载/下载中/未下载」状态\r\n' +
+  ' *         -> 跳播放器 或 走既有批量下载\r\n' +
+  ' */\r\n' +
+  'function Browse({ onNavigate, active = true }) {\r\n' +
+  '  useLanguage();\r\n' +
+  "  const mobile = window.electronAPI.platform === 'android';\r\n" +
+  "  const FilterContainer = mobile ? 'details' : 'div';\r\n" +
+  '  const [selectingDownloads, setSelectingDownloads] = useState(false);\r\n' +
+  "  const [source, setSource] = useState('hongguo');\r\n" +
+  '  const [catalogChannel, setCatalogChannel] = useState(() => {\r\n' +
+  "    try { return localStorage.getItem(CATALOG_CHANNEL_KEY) === 'web' ? 'web' : 'app'; }\r\n" +
+  "    catch (_) { return 'app'; }\r\n" +
+  '  });\r\n' +
+  "  const appCatalog = source === 'hongguo' && catalogChannel === 'app';\r\n" +
+  '  const { sources: mediaSources, revision: sourceRevision, loading: sourcesLoading, error: sourcesError } = useMediaSources();\r\n' +
+  '  const [categories, setCategories] = useState([]);\r\n' +
+  "  const [category, setCategory] = useState('real-drama');\r\n" +
+  "  const [genre, setGenre] = useState('');\r\n" +
+  '  const [genresExpanded, setGenresExpanded] = useState(false);\r\n' +
+  '  const [randomOpen, setRandomOpen] = useState(false);\r\n' +
+  '  const [page, setPage] = useState(1);\r\n' +
+  "  const [completion, setCompletion] = useState('all');\r\n" +
+  '\r\n' +
+  '  const [results, setResults] = useState([]);\r\n' +
+  '  const [meta, setMeta] = useState({ total: 0, totalPages: 0, genres: [] });\r\n' +
+  '  const [loading, setLoading] = useState(false);\r\n' +
+  "  const [error, setError] = useState('');\r\n" +
+  "  const [refreshNotice, setRefreshNotice] = useState('');\r\n" +
+  '  const [unsupported, setUnsupported] = useState(false);\r\n' +
+  "  const [sourceUrl, setSourceUrl] = useState('');\r\n" +
+  '\r\n' +
+  '  // 详情抽屉\r\n' +
+  '  const [detail, setDetail] = useState(null); // { series_id, series_title, cover, episodes: [...] }\r\n' +
+  '  const [detailLoading, setDetailLoading] = useState(false);\r\n' +
+  "  const [openingId, setOpeningId] = useState('');\r\n" +
+  "  const [rangeInput, setRangeInput] = useState('');\r\n" +
+  "  const [rangeError, setRangeError] = useState('');\r\n" +
+  '  const [selectedIdx, setSelectedIdx] = useState(new Set());\r\n' +
+  '  const [submitting, setSubmitting] = useState(false);\r\n' +
+  '  const detailRequest = useRef(0);\r\n' +
+  '  const listRequest = useRef(0);\r\n' +
+  '  const loadingRequest = useRef(0);\r\n' +
+  '  const pageCache = useRef(new Map()).current;\r\n' +
+  '  const discoveryPages = useRef(new Map()).current;\r\n' +
+  '  const refreshFirstPage = useRef(false);\r\n' +
+  '  const refreshToFirstPage = useRef(false);\r\n' +
+  "  const viewRef = useRef({ source: '', category: '', channel: '', genre: '', page: 0 });\r\n" +
+  '  const resultsRef = useRef(results);\r\n' +
+  '  const listTimer = useRef(null);\r\n' +
+  '  const toastTimer = useRef(null);\r\n' +
+  '  resultsRef.current = results;\r\n' +
+  '\r\n' +
+  '  const invalidateList = useCallback(() => {\r\n' +
+  "    if (mobile) { detailRequest.current++; setOpeningId(''); }\r\n" +
+  '    listRequest.current++;\r\n' +
+  '    loadingRequest.current = 0;\r\n' +
+  '    clearTimeout(listTimer.current);\r\n' +
+  '    // A cleanup can invalidate a request without starting a replacement. Clear the\r\n' +
+  '    // skeleton here; a subsequent loadList immediately claims the token and shows it again.\r\n' +
+  '    setLoading(false);\r\n' +
+  '  }, []);\r\n' +
+  '\r\n' +
+  '  const cancelList = () => {\r\n' +
+  '    invalidateList();\r\n' +
+  '    loadingRequest.current = 0;\r\n' +
+  '    setLoading(false);\r\n' +
+  "    setError('已取消加载，可重新加载或切换分类。');\r\n" +
+  '  };\r\n' +
+  '\r\n' +
+  '  const closeDetail = useCallback(() => {\r\n' +
+  '    detailRequest.current++;\r\n' +
+  '    setDetail(null);\r\n' +
+  '    setDetailLoading(false);\r\n' +
+  "    setOpeningId('');\r\n" +
+  '  }, []);\r\n' +
+  '\r\n' +
+  '  useEffect(() => { if (!active) { closeDetail(); setRandomOpen(false); } }, [active, closeDetail]);\r\n' +
+  '\r\n' +
+  '  useEffect(() => () => {\r\n' +
+  '    detailRequest.current++;\r\n' +
+  '    invalidateList();\r\n' +
+  '    clearTimeout(toastTimer.current);\r\n' +
+  '  }, [invalidateList]);\r\n' +
+  '\r\n' +
+  '  // 已下载统计（按 series_id -> 已下载集数）\r\n' +
+  '  const [downloadedMap, setDownloadedMap] = useState({});\r\n' +
+  '  const [toast, setToast] = useState(null);\r\n' +
+  '\r\n' +
+  "  const showToast = useCallback((text, type = 'success') => {\r\n" +
+  '    setToast({ text, type });\r\n' +
+  '    clearTimeout(toastTimer.current);\r\n' +
+  '    toastTimer.current = setTimeout(() => setToast(null), 3000);\r\n' +
+  '  }, []);\r\n' +
+  '\r\n' +
+  '  const progressRequest = useRef(0);\r\n' +
+  '  const loadDownloadedMap = useCallback(async (visibleIds) => {\r\n' +
+  '    const requestId = ++progressRequest.current;\r\n' +
+  '    try {\r\n' +
+  '      const res = await window.electronAPI.getSeriesProgress();\r\n' +
+  '      if (requestId !== progressRequest.current || !res?.success) return;\r\n' +
+  '      const map = { ...(res.progress || {}) };\r\n' +
+  '      setDownloadedMap(map);\r\n' +
+  '      const known = new Set(visibleIds.map(String));\r\n' +
+  '      for (const seriesId of res.pending || []) {\r\n' +
+  '        if (requestId !== progressRequest.current) return;\r\n' +
+  '        if (!known.has(String(seriesId))) continue;\r\n' +
+  '        const warmed = await window.electronAPI.warmSeriesProgress(seriesId);\r\n' +
+  '        if (requestId !== progressRequest.current || !warmed?.success) continue;\r\n' +
+  '        map[String(seriesId)] = warmed.progress;\r\n' +
+  '        setDownloadedMap({ ...map });\r\n' +
+  '      }\r\n' +
+  '    } catch (_) {}\r\n' +
+  '  }, []);\r\n' +
+  '\r\n' +
+  '  const loadCategories = useCallback(async () => {\r\n' +
+  '    try {\r\n' +
+  '      const list = await window.electronAPI.browseCategories();\r\n' +
+  '      if (Array.isArray(list) && list.length) {\r\n' +
+  '        setCategories(list);\r\n' +
+  '      }\r\n' +
+  '    } catch (_) {}\r\n' +
+  '  }, []);\r\n' +
+  '\r\n' +
+  '  const loadList = useCallback(\r\n' +
+  '    async (cat, gen, pg, forceRefresh = false) => {\r\n' +
+  '      invalidateList();\r\n' +
+  '      const request = listRequest.current;\r\n' +
+  "      const channel = source === 'hongguo' ? catalogChannel : '';\r\n" +
+  '      const key = JSON.stringify([sourceRevision, source, channel, cat, gen, pg]);\r\n' +
+  '      const persistedKey = JSON.stringify([source, channel, cat, gen, pg]);\r\n' +
+  '      const queryKey = JSON.stringify([source, channel, cat, gen]);\r\n' +
+  '      const previousBatch = discoveryPages.get(queryKey);\r\n' +
+  '      // First-page App cards are safe to show as a stale preview; page 2+ depends on a live cursor.\r\n' +
+  "      const canPersist = !source.startsWith('custom:') && (!appCatalog || pg === 1);\r\n" +
+  '      let cached = pageCache.get(key);\r\n' +
+  '      if (!cached && canPersist) {\r\n' +
+  '        cached = readPersistedPage(persistedKey);\r\n' +
+  '        if (cached) pageCache.set(key, cached);\r\n' +
+  '      }\r\n' +
+  '      const sameView = viewRef.current.source === source && viewRef.current.category === cat && viewRef.current.channel === channel;\r\n' +
+  '      const sameQuery = sameView && viewRef.current.genre === gen;\r\n' +
+  '      const samePage = viewRef.current.page === pg;\r\n' +
+  '      const resettingToFirstPage = forceRefresh && refreshToFirstPage.current;\r\n' +
+  '      viewRef.current = { source, category: cat, channel, genre: gen, page: pg };\r\n' +
+  '      // A stale App first page is a useful cold-start preview, but must not replace the\r\n' +
+  '      // page the user is already on when refreshing another page or after an expired back.\r\n' +
+  '      const useCached = cached && (!appCatalog || !sameView || samePage);\r\n' +
+  "      const fallbackUrl = source === 'hongguo' && catalogChannel === 'web'\r\n" +
+  "        ? `https://hongguoduanju.com/${cat.startsWith('hot-') ? 'rank' : 'category'}/${encodeURIComponent(cat)}${gen ? `/${encodeURIComponent(gen)}` : ''}${pg > 1 ? `?page=${pg}` : ''}` : '';\r\n" +
+  '      setUnsupported(false);\r\n' +
+  "      setError('');\r\n" +
+  "      setRefreshNotice('');\r\n" +
+  '      const previousResults = forceRefresh && !resettingToFirstPage && sameQuery && samePage && resultsRef.current.length\r\n' +
+  '        ? resultsRef.current : null;\r\n' +
+  '      // Keep the current grid during a genre/page refresh instead of replacing it with skeletons.\r\n' +
+  '      if (useCached) {\r\n' +
+  '        setResults(cached.results);\r\n' +
+  '        setMeta({ ...cached.meta, page: pg });\r\n' +
+  '        setSourceUrl(cached.sourceUrl || fallbackUrl);\r\n' +
+  '      } else {\r\n' +
+  '        setResults(prev => previousBatch?.results || (sameView ? prev : []));\r\n' +
+  '        setMeta(prev => previousBatch?.meta || (sameView ? prev : { total: 0, totalPages: 0, genres: [] }));\r\n' +
+  '        setSourceUrl(prev => sameView ? prev : fallbackUrl);\r\n' +
+  '      }\r\n' +
+  '      if (!forceRefresh && cached && !appCatalog && Date.now() - cached.savedAt < PAGE_CACHE_TTL_MS) {\r\n' +
+  '        setLoading(false);\r\n' +
+  '        return;\r\n' +
+  '      }\r\n' +
+  '      setLoading(true);\r\n' +
+  '      // A new query or App first-page request may replace the old cursor chain even without forceRefresh.\r\n' +
+  '      if ((!sameQuery && !previousBatch) || (appCatalog && (forceRefresh || pg === 1))) setMeta(prev => ({ ...prev, cursorE'... 41082 more characters
+
+    at check (D:\AI\hongguoguo\scripts\check-hema-browse.cjs:81:10) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: "import { t, useLanguage } from '../i18n';\r\n" +
+    "import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';\r\n" +
+    "import useDialogKeyboard from './useDialogKeyboard';\r\n" +
+    "import './Browse.css';\r\n" +
+    "import useMediaSources from './useMediaSources';\r\n" +
+    "import { mediaSourceLabel } from './mediaSourcesModel.mjs';\r\n" +
+    "import { Film, RefreshCw, ExternalLink, Download, Play, Check, X, Search } from './icons';\r\n" +
+    "import { isSubmitKey, parseEpisodeRange } from './episodeRange';\r\n" +
+    "import { rememberCatalogTitles } from '../searchHistory';\r\n" +
+    "import RandomDrama from './RandomDrama';\r\n" +
+    '...',
+  expected: /mediaSources\.map\(\(\{ id, label \}\) => <option key=\{id\} value=\{id\}>\{id\.startsWith\('custom:'\) \? label : t\(label\)\}<\/option>\)/,
+  operator: 'match',
+  diff: 'simple'
+}
+FAIL node scripts\check-hema-browse.cjs
+PASS 河马搜索分页、74集/69收费、实时权限、身份归属、HTTPS、无加密回退、错误与超时
+PASS staging reserves space for the final output
+PASS simultaneous jobs cannot spend the same output reservation
+PASS available space is checked again immediately before FFmpeg
+PASS space loss during remux cancels the child and releases reservations
+PASS hongguo search IPC: API first, format fallback, no page wait after timeout and bounded relaxed retries
+✔ removing history survives a pending update without deleting series or files (147.6256ms)
+✔ permanent list removal stays out of restore but history can deliberately resume (41.2801ms)
+✔ watched cleanup removes only the exact episode across local, memory and compatible caches (38.8506ms)
+✔ watched cleanup rejects invalid indexes and active work without deleting files (19.7415ms)
+✔ permanent removal survives a pending history refresh (41.1399ms)
+✔ failed disk cache deletion retains its index for a real retry (21.4527ms)
+✔ a pending online session protects its episode before entry is available (17.0687ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 331.9831
+PASS Mac finds bundled executables without .exe
+PASS Mac development resolves arm64 resource directory
+PASS Missing and non-executable tools are reported unavailable
+PASS PATH fallback resolves an actual file
+PASS Windows bundled .exe remains supported
+[Proxy] mode=direct
+[SourcePack] 内置动态取源包不可用: ENOENT: no such file or directory, open 'C:\Users\Administrator\AppData\Local\Temp\hongguo-macos-hXZvsK\darwin-1dzU2U\source-packs\hongguo-playback.pack.json'
+PASS Dock reopens main window when hidden search window exists
+[Proxy] mode=direct
+[SourcePack] 内置动态取源包不可用: ENOENT: no such file or directory, open 'C:\Users\Administrator\AppData\Local\Temp\hongguo-macos-hXZvsK\darwin-ugRblE\source-packs\hongguo-playback.pack.json'
+PASS Mac native menu supplies editing and quit shortcuts
+[Proxy] mode=direct
+[SourcePack] 内置动态取源包不可用: ENOENT: no such file or directory, open 'C:\Users\Administrator\AppData\Local\Temp\hongguo-macos-hXZvsK\darwin-O2z43e\source-packs\hongguo-playback.pack.json'
+PASS Mac zoom persists through activation and window recreation; failed saves preserve it
+[Proxy] mode=direct
+[SourcePack] 内置动态取源包不可用: ENOENT: no such file or directory, open 'C:\Users\Administrator\AppData\Local\Temp\hongguo-macos-hXZvsK\darwin-EsfRdk\source-packs\hongguo-playback.pack.json'
+PASS Mac About panel displays only the public two-part version
+PASS 14 main-window state checks
+PASS media access async identity: non-blocking issuance and complete identity required
+PASS media access: stable opaque capability, fail-closed identity, no path fallback, origin checks, cleanup
+PASS download refreshes a failed address without another click
+PASS download tries valid backup after primary HTTP 404
+PASS transient network source is refreshed during playback preparation
+PASS empty source stops playback preparation without another lookup
+PASS stream recovers before headers and preserves requested Range
+PASS broken prefetch body retries complete transfer and caches only final bytes
+PASS broken download retries without keeping partial bytes
+PASS stream fallback decrypts a new candidate before serving Range
+PASS a stream never mixes byte offsets from different media after first response
+PASS late stream interruption marks Web failed before a time-based reconnect
+PASS concurrent first Range requests cannot race into two media representations
+PASS HEAD fallback and pending GET stay on one media representation
+PASS two sessions sharing preparation never mutate each other media entry
+PASS HTML error page tries backup and never becomes completed media
+PASS media request retains provider UA and Referer
+PASS permanent failure stops within bounded attempts and leaves no file
+PASS stop during retry wait cancels all later requests
+PASS unresponsive source lookup has a finite wait instead of leaving playback loading
+PASS space preflight: copy and normalized peaks reject before spawn
+PASS publish: hard-link, unsupported-filesystem fallback, no overwrite, failed-copy/source preservation
+PASS hardware decode eligibility: per-episode H.264/HEVC, 8bit, pixel aspect and encoder
+PASS merge planning: dynamic H.264 copy, lossless HEVC TS remux, mixed-codec encode, audio repair, source bitrate and duration
+✔ NAS folder creation defaults on and can be disabled for an existing series directory (43.6328ms)
+✖ NAS download UI calls the bridge, reports results, and isolates series changes (6.8204ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 55.1179
+
+✖ failing tests:
+
+test at scripts\check-nas-download-ui.cjs:132:1
+✖ NAS download UI calls the bridge, reports results, and isolates series changes (6.8204ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /trailingAction=/. Input:
+  
+  "import { t, useLanguage } from '../i18n';\r\n" +
+    "import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';\r\n" +
+    "import { createPortal } from 'react-dom';\r\n" +
+    "import useFloatingPlayer from './useFloatingPlayer';\r\n" +
+    "import useDialogKeyboard from './useDialogKeyboard';\r\n" +
+    "import PlayerControls from './PlayerControls';\r\n" +
+    "import SoftwareVideo from './SoftwareVideo';\r\n" +
+    "import { bindTouchHoldSpeed } from './touchHoldSpeed.mjs';\r\n" +
+    "import CommentDanmaku, { useCommentDanmaku } from './CommentDanmaku';\r\n" +
+    "import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';\r\n" +
+    "import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';\r\n" +
+    "import { SHORTCUT_ACTIONS, adjustPlaybackRate, formatShortcut, ignoresPlaybackShortcut, readShortcuts, shortcutKey, subscribeShortcuts } from '../shortcuts';\r\n" +
+    "import CommunityPanel from './CommunityPanel';\r\n" +
+    "import SequelFinder from './SequelFinder';\r\n" +
+    "import NasDownload from './NasDownload';\r\n" +
+    "import CastPanel from './CastPanel';\r\n" +
+    "import VideoEnhancement, { useVideoEnhancement } from './VideoEnhancement';\r\n" +
+    "import SeriesPicker from './SeriesPicker';\r\n" +
+    "import PlayerDialogs from './PlayerDialogs';\r\n" +
+    "import './Player.css';\r\n" +
+    "import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';\r\n" +
+    "import { Play, Film, Download, Check, RefreshCw, Layers, Trash2, ChevronDown, ChevronLeft, Zap, X, Heart, Share2, MessageSquare, Danmaku, Info, Settings } from './icons';\r\n" +
+    '\r\n' +
+    'const localMediaKey = (seriesId, episode) => JSON.stringify([seriesId, episode?.vid, episode?.vid_index, episode?.fileUrl, episode?.fileSize, episode?.taskId]);\r\n' +
+    '// 预取失败后短暂退避，避免 timeupdate 4Hz 反复撞同一个坏节点。\r\n' +
+    'const PREFETCH_RETRY_MS = 15 * 1000;\r\n' +
+    '// 播放期间最多预取后续两集；跳到更远时再按新位置补齐。\r\n' +
+    'const PREFETCH_AHEAD = 2;\r\n' +
+    "const AUTO_ONLINE_QUALITIES = ['1080p', '720p', 'auto'];\r\n" +
+    "const playbackQualities = (quality, seriesId) => quality === 'auto' && !/^(xifan|hema|reelshort|dramabox|custom):/.test(seriesId)\r\n" +
+    "  ? AUTO_ONLINE_QUALITIES : [quality === 'compat' ? 'auto' : quality];\r\n" +
+    "const rejectsPlaybackSource = result => /^(?:DEVICE_REGISTRATION_FAILED|BUSINESS_REJECTED|SECURITY_BLOCKED)$/.test(result?.code || '')\r\n" +
+    "  || Array.isArray(result?.sources) && result.sources.some(item => item.source === 'app'\r\n" +
+    '    && /^(?:DEVICE_REGISTRATION_FAILED|HTTP_(?:403|429)|BUSINESS_REJECTED|SECURITY_BLOCKED)$/.test(item.code));\r\n' +
+    '// Every quality asks for the same complete model; a different tier cannot repair an empty response.\r\n' +
+    "const stopsQualityFallback = result => result?.cancelled === true || result?.code === 'ERR_CANCELED' || rejectsPlaybackSource(result)\r\n" +
+    "  || result?.code === 'EMPTY_RESPONSE' || Array.isArray(result?.sources)\r\n" +
+    "    && result.sources.some(item => item.source === 'app' && item.code === 'EMPTY_RESPONSE');\r\n" +
+    "const PLAYBACK_PREFERENCES_KEY = 'hongguo:playback-preferences';\r\n" +
+    'const readPlaybackPreferences = () => {\r\n' +
+    '  let saved;\r\n' +
+    '  try { saved = JSON.parse(window.localStorage.getItem(PLAYBACK_PREFERENCES_KEY)); } catch {}\r\n' +
+    '  return {\r\n' +
+    '    rate: Number.isFinite(saved?.rate) && saved.rate >= 0.25 && saved.rate <= 4 ? saved.rate : 1,\r\n' +
+    '    volume: Number.isFinite(saved?.volume) && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 0.5,\r\n' +
+    '    muted: saved?.muted === true,\r\n' +
+    '  };\r\n' +
+    '};\r\n' +
+    '\r\n' +
+    "const prefetchKey = (seriesId, vid, quality) => JSON.stringify([String(seriesId || ''), String(vid || ''), quality || 'auto']);\r\n" +
+    '\r\n' +
+    '/**\r\n' +
+    ' * Player —— 内置播放器\r\n' +
+    ' *\r\n' +
+    ' * 设计要点：\r\n' +
+    ' *  - 直接播本地 file:// 文件（实测支持 seek），无需流服务器\r\n' +
+    ' *  - 「边下边看」：下一集若还在下载，显示等待态并轮询，下完自动接上\r\n' +
+    ' *  - 断点续播：按 series_id 记住看到第几集、第几秒\r\n' +
+    ' */\r\n' +
+    'function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active = true, portrait = false, actionsHidden = false, episodesOpen = false, setEpisodesOpen }) {\r\n' +
+    '  useLanguage();\r\n' +
+    "  const mobile = window.electronAPI.platform === 'android';\r\n" +
+    '  const enhancement = useVideoEnhancement();\r\n' +
+    '  const [shortcuts, setShortcuts] = useState(readShortcuts);\r\n' +
+    '  const [showDanmakuControls, setShowDanmakuControls] = useState(false);\r\n' +
+    '  useEffect(() => subscribeShortcuts(setShortcuts), []);\r\n' +
+    '  const [playbackSettingSaving, setPlaybackSettingSaving] = useState(false);\r\n' +
+    '  const playbackSettingPending = useRef(false);\r\n' +
+    '  const playbackSettingRevision = useRef(0);\r\n' +
+    '  const [windowFill, setWindowFill] = useState(false);\r\n' +
+    '  const [controlsHidden, setControlsHidden] = useState(false);\r\n' +
+    '  useEffect(() => {\r\n' +
+    "    const layout = document.querySelector('.app-layout');\r\n" +
+    "    layout?.classList.toggle('player-controls-hidden', !!controlsHidden);\r\n" +
+    "    return () => layout?.classList.remove('player-controls-hidden');\r\n" +
+    '  }, [controlsHidden]);\r\n' +
+    '  useEffect(() => { setWindowFill(false); }, [portrait, active]);\r\n' +
+    '  const [seriesList, setSeriesList] = useState([]);\r\n' +
+    "  const [activeSeriesId, setActiveSeriesId] = useState('');\r\n" +
+    '  const [pictureChoice, setPictureChoice] = useState(null);\r\n' +
+    '  const savedPictureMode = useMemo(() => {\r\n' +
+    "    try { return window.localStorage.getItem(`hongguo:picture-mode:${activeSeriesId}`) === 'width' ? 'width' : 'fit'; }\r\n" +
+    "    catch { return 'fit'; }\r\n" +
+    '  }, [activeSeriesId]);\r\n' +
+    '  const pictureMode = pictureChoice?.seriesId === activeSeriesId ? pictureChoice.mode : savedPictureMode;\r\n' +
+    '  const changePictureMode = mode => {\r\n' +
+    "    if (!activeSeriesId || !['fit', 'width'].includes(mode)) return;\r\n" +
+    '    setPictureChoice({ seriesId: activeSeriesId, mode });\r\n' +
+    '    try { window.localStorage.setItem(`hongguo:picture-mode:${activeSeriesId}`, mode); }\r\n' +
+    "    catch { showToast('画面模式已切换，但未能保存；下次打开可能恢复默认'); }\r\n" +
+    '  };\r\n' +
+    '  const [detail, setDetail] = useState(null); // { series_title, episodes: [...], total, completedCount }\r\n' +
+    "  const [detailError, setDetailError] = useState('');\r\n" +
+    '  const [currentIndex, setCurrentIndex] = useState(1);\r\n' +
+    '  const [nativePictureInPicture, setNativePictureInPicture] = useState(false);\r\n' +
+    '  useEffect(() => window.electronAPI.onNativePictureInPicture?.(enabled => {\r\n' +
+    '    setNativePictureInPicture(enabled); onFloatingChange?.(enabled);\r\n' +
+    '  }), [onFloatingChange]);\r\n' +
+    "  const floatingPlayer = useFloatingPlayer(t('{0} · 第 {1} 集', [detail?.series_title || t('红果短剧'), currentIndex]), onFloatingChange, snapshot => {\r\n" +
+    '    pendingSeekRef.current = snapshot.currentTime;\r\n' +
+    '    pendingAutoplayRef.current = !snapshot.paused;\r\n' +
+    '  });\r\n' +
+    '  const playbackActive = active || floatingPlayer.floating || nativePictureInPicture;\r\n' +
+    '  const [autoNext, setAutoNext] = useState(true);\r\n' +
+    '  const [autoAdvancing, setAutoAdvancing] = useState(false);\r\n' +
+    '  const [cacheNext, setCacheNext] = useState(true);\r\n' +
+    '  const [focusRevision, setFocusRevision] = useState(0);\r\n' +
+    '  const [playbackPreferences] = useState(readPlaybackPreferences);\r\n' +
+    '  const [playbackRate, setPlaybackRate] = useState(playbackPreferences.rate);\r\n' +
+    "  const [downloadQuality, setDownloadQuality] = useState('auto');\r\n" +
+    '  const [followingDownload, setFollowingDownload] = useState(false);\r\n' +
+    '  const followingDownloadRef = useRef(false);\r\n' +
+    '  const [onlineQualityChoice, setOnlineQualityChoice] = useState(() => {\r\n' +
+    "    try { const value = window.localStorage.getItem('hongguo:online-quality'); return ['720p', '1080p', 'compat'].includes(value) ? value : 'auto'; }\r\n" +
+    "    catch { return 'auto'; }\r\n" +
+    '  });\r\n' +
+    '  const supportsOnlineQuality = !/^(xifan|hema|reelshort|dramabox|custom):/.test(activeSeriesId);\r\n' +
+    "  const onlineQuality = supportsOnlineQuality ? onlineQualityChoice : 'auto';\r\n" +
+    '  const [qualityLoading, setQualityLoading] = useState(true);\r\n' +
+    '  const [waitingFor, setWaitingFor] = useState(null); // 正在等待下载的集号\r\n' +
+    '  const [toast, setToast] = useState(null);\r\n' +
+    '  const [rateNotice, setRateNotice] = useState(null);\r\n' +
+    '  const [loading, setLoading] = useState(false);\r\n' +
+    '  const [merging, setMerging] = useState(false);\r\n' +
+    '  const [pickerOpen, setPickerOpen] = useState(false);   // 剧集选择面板\r\n' +
+    '  const [episodesRailOpen, setEpisodesRailOpen] = useState(() => window.innerWidth >= 1280); // 横屏选集栏\r\n' +
+    "  const [pickerQuery, setPickerQuery] = useState('');\r\n" +
+    '\r\n' +
+    '  // 在线播放（按需流式或临时准备后缓存）\r\n' +
+    '  const [onlineVid, setOnlineVid] = useState(null);\r\n' +
+    "  const [onlineUrl, setOnlineUrl] = useState('');\r\n" +
+    '  const [mediaBuffering, setMediaBuffering] = useState(false);\r\n' +
+    '  const [holdingFrame, setHoldingFrame] = useState(false);\r\n' +
+    '  const [frameWaiting, setFrameWaiting] = useState(false);\r\n' +
+    '  const [onlineProgress, setOnlineProgress] = useState(null); // {percent, phase}\r\n' +
+    '  const [cacheInfo, setCacheInfo] = useState({ count: 0, bytes: 0 });\r\n' +
+    '  const [downloadedRevision, setDownloadedRevision] = useState(0);\r\n' +
+    '  const [downloadedMap, setDownloadedMap] = useState({}); // series_id -> {completed,total}\r\n' +
+    '  const [storageMap, setStorageMap] = useState({});       // series_id -> {files,bytes}\r\n' +
+    '  const [storageTotal, setStorageTotal] = useState({ files: 0, bytes: 0 });\r\n' +
+    '  const [autoDelete, setAutoDelete] = useState(false);    // 看完自动删本地文件\r\n' +
+    '  const [confirmAsk, setConfirmAsk] = useState(null);     // {title, message, danger, onOk}\r\n' +
+    '\r\n' +
+    '  // 兼容模式：本机解不了 HEVC 时转码为 H.264\r\n' +
+    '  const [autoCompat, setAutoCompat] = useState(true);\r\n' +
+    '  const [softwareDecode, setSoftwareDecode] = useState(() => {\r\n' +
+    "    try { return window.localStorage.getItem('hongguo:software-decode') === 'true'; } catch { return false; }\r\n" +
+    '  });\r\n' +
+    '  const [fastConversion, setFastConversion] = useState(false);\r\n' +
+    "  const VideoElement = softwareDecode ? SoftwareVideo : 'video';\r\n" +
+    '  const [compatMap, setCompatMap] = useState({});         // vidIndex -> 转码后 url\r\n' +
+    '  const [compatProgress, setCompatProgress] = useState(null); // {vidIndex, percent}\r\n' +
+    "  const [compatError, setCompatError] = useState('');\r\n" +
+    '  const [decodeFailed, setDecodeFailed] = useState(false);    // 当前集解不出画面\r\n' +
+    "  const [playbackError, setPlaybackError] = useState('');\r\n" +
+    '  const [playbackVersion, setPlaybackVersion] = useState(0);\r\n' +
+    "  const [ambientFrame, setAmbientFrame] = useState('');\r\n" +
+    '  const [localLibrary, setLocalLibrary] = useState(() => {\r\n' +
+    "    try { return typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [], error: '' }; }\r\n" +
+    "    catch { return { items: [], error: '' }; }\r\n" +
+    '  });\r\n' +
+    '  const [infoOpen, setInfoOpen] = useState(false);\r\n' +
+    '  const [infoDetail, setInfoDetail] = useState(null);\r\n' +
+    '  const [infoLoa'... 131667 more characters
+  
+      at TestContext.<anonymous> (D:\AI\hongguoguo\scripts\check-nas-download-ui.cjs:233:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: "import { t, useLanguage } from '../i18n';\r\nimport React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';\r\nimport { createPortal } from 'react-dom';\r\nimport useFloatingPlayer from './useFloatingPlayer';\r\nimport useDialogKeyboard from './useDialogKeyboard';\r\nimport PlayerControls from './PlayerControls';\r\nimport SoftwareVideo from './SoftwareVideo';\r\nimport { bindTouchHoldSpeed } from './touchHoldSpeed.mjs';\r\nimport CommentDanmaku, { useCommentDanmaku } from './CommentDanmaku';\r\nimport OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';\r\n...",
+    expected: /trailingAction=/,
+    operator: 'match',
+    diff: 'simple'
+  }
+FAIL node scripts\check-nas-download-ui.cjs
+✔ public metadata uses the matching source introduction and cover (1.5216ms)
+✔ NAS writes actual-format poster, readable introduction and escaped NFO; supplements missing files (22.3197ms)
+✔ NAS copies with season/episode numbering, reuses identical files and preserves conflicts (34.5581ms)
+✔ NAS refuses an orphan NFO that belongs to another episode (10.3838ms)
+✖ NAS rejects detached roots, unsafe folder names, symlinks and fake posters (3.1059ms)
+✔ NAS IPC downloads into the selected directory and opens that same directory (59.3599ms)
+✔ NAS reuses completed local tasks and does not restart video transfer for metadata-only retries (73.8934ms)
+✔ NAS cancel and queue persistence failure do not start unregistered export jobs (25.5697ms)
+✔ detached NAS fails in place without recreating a mount or falling back to ordinary downloads (22.5637ms)
+✔ preload NAS bridge forwards identity/quality/folder option and removes its subscription (1.6231ms)
+✔ ordinary downloads retain their original directory and legacy NAS tasks open their export directory (14.8996ms)
+✔ active downloads cannot be retargeted while their writer is still running (8.6786ms)
+✔ an existing NAS video is adopted without another download and another series cannot overwrite its metadata (23.9639ms)
+✔ NAS IPC can create a series folder while older callers retain the selected-directory behavior (11.2303ms)
+✔ ordinary downloads optionally save series metadata without retargeting videos or writing episode NFO (11.8328ms)
+✔ a copied video recovers its identity after index writing fails, without manual deletion (34.7774ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 365.7012
+
+✖ failing tests:
+
+test at scripts\check-nas-export.cjs:79:1
+✖ NAS rejects detached roots, unsafe folder names, symlinks and fake posters (3.1059ms)
+  Error: EPERM: operation not permitted, symlink 'C:\Users\Administrator\AppData\Local\Temp\hongguo-nas-lsLUSJ\foreign.nfo' -> 'C:\Users\Administrator\AppData\Local\Temp\hongguo-nas-DgUA9p\tvshow.nfo'
+      at Object.symlinkSync (node:fs:2359:11)
+      at TestContext.<anonymous> (D:\AI\hongguoguo\scripts\check-nas-export.cjs:83:6)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hongguo-nas-lsLUSJ\\foreign.nfo',
+    dest: 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\hongguo-nas-DgUA9p\\tvshow.nfo'
+  }
+FAIL node scripts\check-nas-export.cjs
+PASS App 源补齐网页缺失分集并复用短缓存
+TypeError: Cannot read properties of undefined (reading 'whiteSpace')
+    at D:\AI\hongguoguo\scripts\check-next-cache.cjs:13:49
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+FAIL node scripts\check-next-cache.cjs
+PASS shared HLS consumers own the disk file before cache eviction
+PASS real disk reader pins its file and retries disposal after close
+PASS quit waits for released online preparation cleanup
+PASS quit waits for protocol HLS fallback cleanup
+PASS quit waits for the actual disk reader close before removing its cache
+PASS PiP mode: persisted enum, invalid input, native/custom routing, background playback and keyboard isolation
+PASS picture-mode default, persistence, progress/node, episode and window-fill continuity
+✔ whole-file buffer reads reject declared and undeclared oversize even when a caller passes Infinity (102.6473ms)
+✔ decrypted file is checked before loading it into memory and its temporary directory is removed (8.5158ms)
+✔ online preparation returns actionable oversized error without caching bytes (5.1124ms)
+✔ a streaming source switching to oversized encrypted media notifies its matching player request (4.8067ms)
+✔ ordinary disk download can exceed the buffer budget and task changes notify playback (14.5334ms)
+✔ idle player avoids repeated directory scans while download events and page return refresh details (90.7698ms)
+✔ oversized prepare and protocol errors remain visible while automatic download recovery stays available (20.9996ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 256.933
+PASS playback speed range, shortcuts, control sync, episode continuity and real-play history
+PASS video controls: controlled custom floating-window toggle, source continuity, callback errors, cross-document listener rebinding; one-second pointer idle and quiet held-key boundaries; previous-to-auto-next continuity with stationary-pointer/video-focus/early-pause events; real movement/click/Tab/focused-control/manual-pause access; persistent-pause recovery; default/custom previous/next keydown/keyup/reset/preparation/source/metadata/playing, local/online shortcut matrix, input/menu boundaries, play/pause, seek, volume, lower-right 4× menu, fullscreen idle/reveal, auto-next pause/preparing/source/metadata/play continuity, local/online parent wiring, failure/end recovery, pause/menu/drag/focus guards, portrait and exit cleanup
+PASS late download reply cannot hijack episode selection
+PASS late download reply cannot hijack series selection
+PASS late download reply cannot hijack away-and-back selection
+PASS double clicking an episode cancels the delayed single-click playback
+PASS download source swap retains pause and second
+PASS download source swap retains play and second
+FAIL feed roundtrip consumes point-play once and restores the latest series/episode/second: Cannot read properties of undefined (reading 'props')
+FAIL node scripts\check-player-download-state.cjs
+PASS episode frame handoff: double-speed auto-next, early/not-ready/stale/cancelled callbacks, decoder recovery, local, forced DOM reload, online preparation, first-frame timing, rapid switching, series isolation, auto-delete and paused fallback
+PASS failed prepare refreshes and chooses an already completed local file
+PASS online failure queues selected quality once and plays the completed download
+PASS enqueue failure revokes autoplay until an explicit retry
+PASS response enqueue failure permits a fresh explicit retry without a phantom task
+PASS throw enqueue failure permits a fresh explicit retry without a phantom task
+PASS a removed download does not leave a phantom attempt blocking a later explicit retry
+PASS retry waits for an existing pending download without submitting again
+PASS retry uses refreshed local instead of a stale online choice
+PASS failed download ends waiting without repeated automatic enqueue
+PASS stopped download ends waiting without repeated automatic enqueue
+PASS missing download ends waiting without repeated automatic enqueue
+PASS cancel only revokes playback intent and leaves shared downloads alone
+PASS late enqueue reply cannot override cancel
+PASS late enqueue reply cannot override episode
+PASS late enqueue reply cannot override series
+PASS automatic recovery retains paused intent and playback second
+PASS failed online decode conversion also reaches one download fallback
+PASS exhausted online media error 2 downloads once and retains paused position
+PASS exhausted online media error 4 downloads once and retains paused position
+PASS local recovery gives explicit retry one fresh local attempt without downloading again
+PASS local recovery decoder switch restores local paused position after a rejected load
+PASS local recovery explains fixed quality mismatch (720p) without redownloading
+PASS local recovery explains fixed quality mismatch (unknown) without redownloading
+PASS desktop menu explains GPU conversion and Android keeps its two modes
+PASS auto and GPU conversion save only the backend preference without interrupting playback
+PASS failed backend save keeps decoder, media state and local preference untouched
+PASS backend fast preference survives remount and overrides legacy software preference
+PASS software and native decoder transitions preserve pause, seek and volume
+PASS rapid decoder changes and other playback settings share the existing save lock
+PASS an older settings refresh cannot overwrite a decoder preference saved afterward
+PASS only current online and compatibility requests may show GPU fallback notices
+PASS hold/release/blur speed, short-press seek; full playback area double click, both picture modes, pause state and control/menu boundaries
+AssertionError [ERR_ASSERTION]: download actions remain visible below episode selection
++ actual - expected
+
++ undefined
+- false
+
+    at D:\AI\hongguoguo\scripts\check-player-library.cjs:19:10
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: undefined,
+  expected: false,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+FAIL node scripts\check-player-library.cjs
+PASS leaving pauses and returning preserves the selected source and second
+PASS late online prepare cannot autoplay after a navigation roundtrip
+PASS late manual retry cannot autoplay after a navigation roundtrip
+PASS late library initialization retains revoked autoplay intent
+PASS late manual download acknowledgement cannot restore waiting after leaving
+PASS pending downloads scan only after state events and progress stays lightweight
+FAIL library return refreshes new titles without resetting playback and storage is lazy: Cannot read properties of undefined (reading 'props')
+FAIL completion invalidates storage until the next management-panel open: Cannot read properties of undefined (reading 'props')
+PASS empty library return selects its first episode without playback
+PASS storage recovery event clears the displayed failure
+FAIL node scripts\check-player-navigation-refresh.cjs
+PASS navigation: library retention without hidden playback remount
+PASS picture-in-picture: navigation, local/online background controls, auto-next, exit saving, and ordinary pause
+PASS custom floating overlays: navigation retains enhancement and danmaku; background close disables both
+PASS old computer choice persists and prefetch uses compatible source selection
+PASS old computer mode converts known HEVC before exposing the original video
+PASS old computer mode respects disabled automatic conversion and retains downloaded originals
+PASS old computer proactive conversion cancels cleanly and ignores a late previous episode
+PASS old computer conversion failure is bounded and downloads with compatible quality
+PASS automatic playback requests 1080 first and prepares the next episode at 1080
+PASS response 1080 preparation failure automatically selects 720 without downloading
+PASS throw 1080 preparation failure automatically selects 720 without downloading
+PASS automatic runtime media error 2 advances quality and preserves paused position
+PASS automatic runtime media error 3 advances quality and preserves paused position
+PASS automatic runtime media error 4 advances quality and preserves paused position
+PASS late automatic quality failure cannot affect a newly selected episode
+PASS automatic exhaustion submits one 1080-priority download and explicit retry restarts at 1080
+PASS automatic quality handoff retains autoplay and restarting an episode prefers 1080 again
+PASS late automatic failure cannot downgrade a new manual quality choice
+PASS decoder exhaustion reaches one download after all automatic quality steps
+PASS automatic 1080 decoding can retain quality through compatibility before downgrading
+PASS automatic decoder failure changes quality when compatibility is disabled
+FAIL compatible media keeps its quality step and exhausts recovery once (online): decoder recovery must reach the final tier without repeating 720P
++ actual - expected
+
+  [
+    '1080p',
+    '720p',
+-   'auto'
+  ]
+
+FAIL compatible media keeps its quality step and exhausts recovery once (local first): decoder recovery must reach the final tier without repeating 720P
++ actual - expected
+
+  [
+    '1080p',
+-   '720p',
+-   'auto'
+  ]
+
+PASS third-party online playback never requests unsupported 1080 or 720 tiers
+PASS scheduled source retry stays waiting and terminal error remains visible
+PASS local choice requires consent for existing 720p file
+PASS local choice requires consent for existing unknown file
+PASS local choice requires consent for waited 720p file
+PASS local choice requires consent for waited unknown file
+PASS local choice restores paused position after an online runtime failure
+PASS local choice revalidates episode, registration and complete file before granting playback
+PASS local choice is hidden for locked, incomplete and non-file registrations
+PASS late local choice cannot override an episode, series, quality or navigation change
+PASS local choice grant expires on quality, episode and series changes
+PASS local choice grant expires on file changes, stopping and quality changes while locked
+PASS local choice never reopens a rejected file or requeues it automatically
+PASS local choice intent is revoked while locked (720p)
+PASS local choice intent is revoked while locked (720p then 1080p)
+PASS local choice intent still accepts an unchanged selection
+PASS local choice messages use the existing English translator
+PASS online selection preserves time through prefetch, reconnect, transcode and episode switch
+PASS online fallback keeps explicit quality independent of download selection
+PASS quality switching preserves files until the ended episode is cleaned
+PASS remembered explicit quality skips unverified files and third-party keeps automatic playback
+FAIL node scripts\check-player-online-quality.cjs
+PASS player preferences: volume/mute/rate across episodes, series and restart; temporary 2x and blocked/corrupt storage
+PASS foreground thrown cancellation and rejection stop the quality ladder
+PASS empty App models stop foreground quality retries and allow an explicit retry
+PASS empty App prefetch models use one attempt per cooldown and remain recoverable
+PASS a website-only empty result does not stop an independent App quality attempt
+PASS every prefetch quality attempt carries only cloneable IPC fields
+PASS App rejection stays blocked past cooldown and automatic reconnect, until manual retry
+PASS one App refusal blocks lower-quality work on both queued targets until the episode changes
+PASS a released old episode refusal cannot block the newly selected episode prefetch
+PASS automatic prefetch falls back to 720p and hands off its actual quality
+PASS automatic prefetch falls back to auto and hands off its actual quality
+PASS fixed quality, compatible mode and other sources never use the automatic prefetch ladder
+PASS explicit App rejection and cancellation stop automatic prefetch quality retries
+PASS disabling prefetch during a quality attempt prevents lower-quality work after cancellation
+PASS switching into an in-flight prefetch retains its bounded fallback and excludes stale episodes
+PASS playback prefetches at most the next two online episodes
+PASS locked and local episodes are skipped without shrinking the two-ahead window
+PASS switching to the next episode consumes its preparation and keeps the following one
+PASS switching to a completed prefetch has no buffering overlay in any observed render
+PASS switching to a still-preparing prefetch keeps the preparation state visible
+PASS switching to a downloaded episode preserves prefetches after it
+PASS one failed target retries after cooldown without duplicating the other target
+PASS disabling cache releases every queued prefetch request
+PASS prefetch IPC preserves only safe source codes for quality and explicit rejection decisions
+PASS prefetch starts from timeupdate even when the played flag was not recorded
+PASS a failed prefetch is cleared and retried after the cooldown
+PASS hovering a far episode prepares it and is not pruned by next-episode prefetch
+PASS opening the player auto-prepares the selected episode once focused
+PASS switching away releases an in-flight prefetch request
+PASS cache-next disabled never prefetches
+PASS removed history stays removed through hidden player unload and new playback can record again
+PASS history completion forwards valid media duration and the ended event without auto-delete
+PASS fullscreen scroll restores the player page after button and Escape exits
+PASS fullscreen scroll is restored after a rejected request and remains usable
+PASS fixed-quality online unsupported-source error reconnects once without decoder certainty or automatic transcode
+PASS saved online episode resumes after metadata
+PASS local episode saves exact position before switching and on hide
+FAIL fixed-quality online decoding error auto-falls back once and retains time: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\scripts\check-player-resume.cjs:253:67
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\scripts\check-player-resume.cjs:169:108)
+    at async D:\AI\hongguoguo\scripts\check-player-resume.cjs:243:3
+PASS same-url fast compatibility rebuild restores the DOM source after batched state updates
+PASS compatibility rebuild releases the old source and ignores obsolete results
+PASS manual compatibility retry forces rebuilding and automatic compatibility can stay off
+PASS failed automatic transcode does not loop on repeated decode events
+PASS reconnecting online does not transcode the failed local download again
+PASS failed local conversion followed by unavailable online source does not invent a decode failure
+PASS fixed-quality network failure refreshes the same episode once and retains position
+PASS failed local conversion falls back online once without deleting the download
+PASS retry keeps online recovery instead of returning to the broken local file
+FAIL aborted local loading exposes retry and preserves the second: TypeError: Cannot read properties of undefined (reading 'props')
+    at D:\AI\hongguoguo\scripts\check-player-resume.cjs:375:67
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async test (D:\AI\hongguoguo\scripts\check-player-resume.cjs:169:108)
+    at async D:\AI\hongguoguo\scripts\check-player-resume.cjs:370:3
+PASS transcode request identity ignores old progress and cancels the original request
+PASS fullscreen playback keeps the video key across local auto-next and compatibility changes
+PASS fullscreen playback retains video and last source while the next online episode prepares
+PASS merge quality mode preserves the dialog on 1080P rejection and supports fallback modes
+FAIL node scripts\check-player-resume.cjs
+Player review 2.5: 14 passed, 0 failed
+PASS Space on focused video toggles once before control listeners, keyup and repeat
+PASS holding Space plays at temporary 2x, restores the preferred speed and never toggles on release
+PASS independently configured play, hold-speed and fullscreen keys take effect and persist
+PASS episode-button focus keeps Space and episode arrows usable without button activation
+PASS left/right seek exactly five seconds and prevent scrolling, including unknown duration
+PASS inputs, editable content, menus and modified keys keep their own actions
+PASS closed menu trigger focus releases playback keys and retains native Space/Enter
+PASS sidebar Space retains default button activation without toggling playback
+PASS four-episode playback: 8 online cache refreshes, 1 download storage scan
+PASS NAS relocation preserves the current episode position and pause/play intent
+PASS non-Windows keeps the system data directory
+PASS missing portable variable keeps the system data directory
+PASS portable version copies settings next to the program once
+PASS a portable ZIP marker next to the executable selects the program folder
+PASS an unwritable portable location falls back with a visible reason
+PASS a failed migration rolls back and keeps using the old data directory
+PASS portable migration is guarded by the single-instance lock
+PASS applying portable data switches both userData and sessionData
+PASS session data failure is reported without losing the portable user data path
+PASS an incomplete migration marker is cleaned and the migration retries
+PASS an unrecoverable incomplete migration falls back to the system directory
+PASS portable configuration directories and migration
+PASS preview shortcuts: defaults, recording keys, conflicts, persistence, live updates, reset, input boundaries
+PASS system draft tests startup route without changing the active proxy
+PASS snapshot routing matches installed proxy-from-env for protocol, priority and bypass
+PASS test reports actual direct or proxy route, including HTTP-only and NO_PROXY
+PASS public details: explicit metadata, source identity, public reviews, malformed data and URL boundary
+PASS rankings: four live-source fixtures, streamed JSON and semantic HTML, rank/heat, page 2, cache, retry and malformed data
+✔ one search history term is removed and a failed write keeps stored history (42.7574ms)
+✔ favorite poster survives toggle and removal preserves other records and corrupt storage (17.0008ms)
+✔ search x deletes a term without selecting it or starting a search (7.9605ms)
+✔ search dismisses native suggestions on container scroll and resize without losing the keyword (5.7767ms)
+✔ watch row removal calls only the removal API and retains row on error (9.0479ms)
+✔ watch filters require completion evidence and retain resume, removal, counts and update behavior (16.1149ms)
+✔ calendar displays saved poster and removes only the selected entry (5.7639ms)
+✔ legacy calendar uses local catalog posters without restoring removed rows (5.5816ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 116.6615
+Redirect security: cross-realm credentials stripped, same-origin headers preserved, Axios 1.20.0 integration passed
+PASS 4624 version pairs, equivalent versions, invalid versions and unpublished releases (8.5 official)
+PASS equivalent file URL encodings and Windows drives; other files, queries and encoded separators remain denied
+PASS renderer security: sandbox, trusted IPC/frame/page, navigation/popups, external schemes and production CSP
+(node:38660) ExperimentalWarning: vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS installation errors retain verified download and retry without downloading
+PASS installation error UI retries installation using the retained download
+PASS sequel matching preserves year suffixes and accepts explicit and modest bracket seasons
+PASS synthetic encrypted sample entries preserve AVC/HEVC codecs and reject ambiguity
+Native review 2.5: 4 passed, 0 failed
+PASS search deadline: hema/xifan requests fit the remaining budget and skip expired work
+PASS separate search windows and timeout recovery
+PASS remote permission denial and trusted fullscreen/clipboard
+PASS search timeout: late-loaded cards, empty results, loading/DOM/metadata/title deadlines, window recovery, queue continuation and late-work suppression
+✔ next-season discovery is manual, labeled cautiously, and collapsible (41.5331ms)
+✔ local result opens directly from episode one without resolving online (3.8416ms)
+✔ only a missing archive resolves and retries the first unlocked episode (2.4596ms)
+✔ other play failures remain visible and never resolve online (3.3036ms)
+✔ failed query can retry and an empty partial result does not claim no sequel exists (2.7888ms)
+✔ local candidates remain playable while remote discovery is pending or fails (2.8742ms)
+✔ remote season order takes priority while local-only candidates remain at the end (3.0613ms)
+✔ playing a local candidate invalidates pending remote results (2.4873ms)
+✔ pending query cannot repopulate after series (2.7616ms)
+✔ pending query cannot repopulate after page (2.2257ms)
+✔ pending query cannot repopulate after close (2.471ms)
+✔ switching series during missing-archive resolution cancels the playback retry (2.1729ms)
+✔ Player exposes the finder for its current series and passes page activity (0.6509ms)
+✔ successful empty query reports no result without claiming query failure (3.2939ms)
+✔ a late first query cannot clear the retry timeout (118.1789ms)
+✔ a hanging query times out with retry instead of spinning forever (46.9351ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 245.9708
+PASS per-series cleanup uses canonical cache names, waits for own transcode, preserves other files, and keeps concurrent registry updates
+PASS series progress: cached badge snapshot, single-series warm, async detail, stale-job invalidation
+PASS short titles supplement the first missing season with at most two extra queries
+PASS explicit season stays exact-first and falls back to the base once when absent
+PASS supplement failure preserves initial results and reports a partial search
+PASS sequel matching is same-source, same-base, explicit and nearest-season-first
+PASS bracketed years remain part of the base title while unsafe explicit seasons are rejected
+PASS local sequel candidates survive remote failure and localOnly makes no requests
+PASS sequel search uses the current season even when the source base query omits it
+PASS non-contiguous search seasons supplement the first missing season
+PASS non-contiguous sequel candidates never skip the missing season after the current one
+PASS an expired total budget skips supplements but keeps the primary results
+PASS missing or unsupported identities never trigger remote searches
+PASS merged UI results rank exact and contained titles, dedupe within source and retain other sources
+PASS real IPC supplements the selected source and exposes local-first sequel candidates
+AssertionError [ERR_ASSERTION]: main navigation includes the account entry
+    at D:\AI\hongguoguo\scripts\check-settings-picture-in-picture.cjs:23:10
+    at Object.<anonymous> (D:\AI\hongguoguo\scripts\check-settings-picture-in-picture.cjs:121:3)
+    at Module._compile (node:internal/modules/cjs/loader:1968:14)
+    at Object..js (node:internal/modules/cjs/loader:2108:10)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: '\r\n' +
+    "          {['发现', '我的'].map((group) => (\r\n" +
+    '            <div className="sidebar-group" key={group}>\r\n' +
+    '              <div className="sidebar-group-label">{t(group)}</div>\r\n' +
+    '              {MENU.filter((item) => item.group === group).map((item) => {\r\n' +
+    '                const Icon = item.icon;\r\n' +
+    '                return (\r\n' +
+    "                  <button key={item.id} className={`sidebar-item ${page === item.id ? 'active' : ''}`}\r\n" +
+    "                    aria-current={page === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}>\r\n" +
+    '                    <Icon size={19} /><span>{t(item.label)}</span>\r\n' +
+    '...',
+  expected: /MENU\.filter\(\(item\) => item\.id !== 'settings'\)\.map/,
+  operator: 'match',
+  diff: 'simple'
+}
+FAIL node scripts\check-settings-picture-in-picture.cjs
+Share security: input, private destinations, redirects, socket DNS/rebinding, official URL fixtures, gzip limit and dependency checks passed
+✔ second process quits before readiness, data load, queued jobs or a window (131.9128ms)
+✔ lock owner starts once; repeated launches restore its existing window (18.0484ms)
+✔ update support treats portable marker and fallback modes as manual updates (2.1128ms)
+✔ portable marker keeps manual updates when an explicit profile skips migration (3.6372ms)
+✔ quit waits for an online preparation job to finish cleanup (7.3358ms)
+✔ startup initialization failure reports its stage and exits without exposing raw errors (2.4113ms)
+✔ pending proxy initialization is bounded and opens the window without auto-start (3.3606ms)
+✔ successful startup clears its deadline and opens exactly one window (2.8505ms)
+✔ a slow download volume is not scanned before opening the main window (213.4799ms)
+✔ saved paused and completed tasks remain loaded without automatic restart (4.9156ms)
+✔ a rejected Electron proxy configuration falls back to direct and still opens the window (3.4124ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 497.9067
+PASS Hema search reaches its own adapter
+PASS Hema queue rechecks locked state and rejects cross-source IDs
+PASS Hema cached playback and compatibility still enforce current access
+PASS Hema queued download rechecks access before trusting existing files
+PASS Hema detail and play routes never fall through to Hongguo
+PASS Hema media uses its own directory
+PASS Missing explicit quality remains distinct from incompatible automatic sources without leaking raw messages
+PASS Registration failures retain safe details and remain retryable only for transient causes
+PASS App network failures retain only safe codes and aggregate into distinct reasons
+PASS App distinguishes HTTP, business refusal, absent model, parsing and unsafe media
+PASS Web keeps null compatibility but reports actual failures on first and final fallback
+PASS Playback route budgets reach App after Web timeout and bound legacy API to one attempt
+PASS Web rejects wrong or missing current episode identity even when vid_list contains the request
+PASS Episode list retries both web routes, then retries a transient network failure
+PASS Episode list turns repeated aborts and empty responses into one readable failure
+PASS Episode list prefers openhongguo full batch, rejects incomplete web preview and bounds SDK timeout
+PASS Episode list falls back to signed App video_detail/v1 preserving 64-bit series_id and full numeric vids
+PASS Web public fallback maps numeric vid to v1_ token via cached episode index when numeric fallback is unavailable
+PASS Protected website SEO preview never replaces the complete App episode
+PASS Web accepts only an identity-bound VideoObject and ignores earlier recommended media
+PASS Web accepts the current series canonical URL only with episode-bound official media
+PASS Media 403 switches App/API Referer once and preserves ranges, cancellation and other sources
+PASS App preserves safe alternates and binds keys and request identity to each candidate
+PASS Strict quality alternatives never include smaller or unknown-size streams
+PASS Recent web failure prefers App but allows fresh web as final recovery
+PASS Unavailable source reports safe per-route reasons without declaring web metadata a global block
+PASS User source priority controls App, SDK and web dispatch order
+PASS Explicit quality moves the lower-quality web provider behind HD-capable providers
+22/22 source recovery checks passed
+PASS source retry policy: App rejection stops mixed-route automatic retries; upstream recovery is not promised
+ok - real media error wrapping preserves a security block without deferred retries
+ok - network outages and incomplete bodies recover with a bounded short delay
+ok - short retry succeeds without overwriting completed files and stops on cancellation
+ok - disk errors, security blocks and access refusals never schedule transport retries
+ok - web 404 plus missing App model schedules bounded delayed retries
+ok - App business refusal, security and third-party failures are not deferred
+ok - temporary App-only failures retry later without losing selected quality
+ok - temporary transfer failures retry later while explicit refusals stay manual
+ok - media 404/410 do not defer App-only explicit quality, but preserve automatic quality retries
+ok - expired retry waiting for a slot survives the actual startup loading path
+ok - pausing a deferred task waiting for a slot clears its plan and budget
+ok - pause and stop preserve a durable retry plan when saving fails
+ok - timer persistence failure is contained and leaves manual retry available
+ok - manual retry and pause take over a scheduled retry
+ok - a stale timer after deletion does nothing; success clears the budget
+PASS compatibility cache and shared preparation cannot bypass source access
+PASS source URL accepts only the exact HTTPS origin
+PASS different sources and same-title Xifan series use different folders
+PASS queue rejects spoofed lock state before filesystem writes
+4/4 checks passed
+PASS stealth window: conceal/reveal, restore, native panel, live renderer transfer, native close and cleanup
+✔ usage counts dismissed and task-only series that delete-all removes (199.9719ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 204.8506
+✔ broken JSON stays intact, startup survives, all writes stay blocked until explicit reload (25.4326ms)
+✔ read permission failure preserves valid data and reports the original cause (2.8022ms)
+✔ invalid JSON document shapes are protected instead of silently discarded (10.7938ms)
+✔ missing file initializes normally; successful saves retain unrelated and future fields (17.6291ms)
+✔ interrupted write, fsync or rename keeps disk and memory at their last durable state without leaking handles (26.6662ms)
+✔ temporary contents are synced and the handle is closed before replacing saved data (13.6196ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 102.2252
+PASS web: stream, prefetch, download and compatibility input retain browser identity
+PASS web: transient HTTP failures retry once with identical method, Range and identity
+PASS web: persistent GET failure records only failed web episode; HEAD and cancellation do not
+PASS web: App identity and non-transient responses keep existing retry policy
+PASS web: real provider switches cached failed episode to App for five minutes, isolates episodes and expires
+PASS prefetch: plain bytes are cached and reused without another media request
+PASS prefetch: cancellation and rejected sources do not populate cache
+PASS prefetch: cancel during source validation prevents a late download; oversized media is skipped
+PASS plain source returns before downloading a single byte
+PASS Range is forwarded; opaque sessions are released
+PASS release aborts active upstream body
+PASS cancel during address lookup prevents stale ready state
+PASS encrypted fallback retains bytes and correct suffix/invalid Range
+PASS broken upstream settles failed download and removes partial file
+PASS stop during lookup stays stopped and retry cannot overlap old run
+PASS immediate retry cannot let cancelled lookup start a competing media writer
+PASS extra: enqueue reuses failed task instead of competing destination writers
+PASS extra: concurrent compatibility requests share one encoder and result
+PASS recovery: forced reconnect bypasses cached bytes and refreshes source
+PASS recovery: forced reconnect avoids stale pending prefetch and stale cache publication
+PASS recovery: releasing superseded prefetch cancels only its own transfer
+PASS recovery: forced compatibility input asks native provider for fresh URL
+PASS recovery: partial response never becomes playback cache
+PASS recovery: short-partial response never becomes playback cache
+PASS recovery: empty response never becomes playback cache
+PASS recovery: error-page response never becomes playback cache
+PASS recovery: missing response never becomes playback cache
+PASS recovery: empty download never publishes a completed file
+PASS recovery: complete 206 response remains usable for full prefetch
+PASS recovery: 403 retries once with provider Referer and preserves valid body
+PASS recovery: unknown and third-party sources never acquire the App Referer
+PASS recovery: local files serve suffix and reject malformed or unsatisfiable Range
+PASS recovery: local readers protect files until completion or cancellation
+PASS recovery: cancelling local reads during seek never closes an already closed stream
+✔ 3.7 batch checks every season but searches the family sequel once (111.3481ms)
+✔ #97 missing lower seasons are not updates after a higher season was watched (8.8488ms)
+✔ #97 late checks use seasons watched while the network request was pending (14.5562ms)
+✔ 3.7 latest scope and single-row check touch only the requested row (6.3228ms)
+✔ 3.7 completed low seasons skip automatic 6-hour checks but remain manually checkable (3.1471ms)
+✔ 3.7 episode failures remain separate from sequel results (3.6428ms)
+✔ explicit season variants group safely; bare and changed titles only suggest a relation (2.3472ms)
+✔ remote fuzzy candidates survive refresh as hints without becoming updates or hidden seasons (3.0974ms)
+✔ a renamed candidate replaces its old fuzzy title and becomes a confirmed sequel (3.6738ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 160.9014
+✔ background hongguo refresh fills next missing season with bounded same-source searches (108.06ms)
+✔ background xifan refresh fills next missing season with bounded same-source searches (3.3061ms)
+✔ background hema refresh fills next missing season with bounded same-source searches (2.9898ms)
+✔ background refresh skips unsupported sequel sources: custom:fixture:2 (2.5995ms)
+✔ background refresh skips unsupported sequel sources: unknown:2 (2.686ms)
+✔ partial background sequel lookup keeps local candidates and exposes incomplete check (3.9769ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 127.8584
+PASS watch history display: #137 contiguous seasons; #131 recent groups, scans and lower-season rewatch; #97 group hints/dots, filtered heads, acknowledgement and failure safety; low-season hiding, filters, preferences, removal and stale loads
+PASS history IPC saves only watched entries and persists resume positions
+PASS removed history remains absent after retained player unload until fresh playback
+PASS completion evidence crosses IPC and survives persistence
+PASS manual refresh updates stored episodes and preserves acknowledged updates
+PASS refresh never rolls back a save or acknowledgement during network waits
+PASS refresh preserves a longer episode list registered during the network wait
+PASS acknowledging an older snapshot leaves later discoveries unread
+PASS background refresh preserves a longer dismissed registry until explicit resume
+PASS failed or empty detail responses preserve records and episode registry
+PASS failed sequel search retains known sequels and still applies new episodes
+PASS notifications are opt-in and deduplicated for episodes and sequels
+PASS play-series IPC forwards an explicit resume payload
+PASS watch history: watched-only, resume metadata, ordering, update baseline, sequel matching, acknowledgement
+PASS completion evidence: final episode end, replay persistence, new episodes, legacy and invalid metadata
+✔ local sequel starts from the first playable episode and preserves the origin episode updates (7.9708ms)
+✔ missing sequel archive resolves once and starts the first unlocked episode (1.7786ms)
+✔ sequel playback failure without the missing-archive code never resolves or acknowledges (2.5769ms)
+✔ sequel failure retains unread updates: {"missing":true,"resolveError":"offline"} (2.5681ms)
+✔ sequel failure retains unread updates: {"missing":true,"locked":true} (2.7719ms)
+✔ sequel failure retains unread updates: {"acknowledgeError":"保存失败"} (1.9387ms)
+✔ single-row detection calls the dedicated bridge and refreshes the row (2.3246ms)
+✔ batch detection forwards the selected scope (2.5527ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30.3471
+PASS catalog trusted DNS is opt-in, origin-bound and isolated from ordinary sockets
+PASS catalog trusted DNS still rejects private redirect destinations and their DNS answers
+PASS guarded Range requests reuse validated sockets without global agents
+PASS new connections revalidate DNS after a previously accepted public connection
+PASS trusted proxy sockets cannot later bypass direct media DNS validation
+PASS provider rejects local/private URLs and retains valid CDN hostnames
+PASS URL guard covers mapped IPv6 without confusing CDN names with IP prefixes
+PASS socket DNS lookup rejects private, mixed and mapped answers
+PASS Fake-IP fallback resolves ordinary media through trusted DNS and still rejects mixed private answers
+PASS official secure DNS survives an unavailable or hanging resolver and cancels the loser
+PASS secure DNS fails closed on redirect, invalid TLS, private and oversized responses
+PASS unguarded warm sockets cannot bypass a guarded request
+PASS public DNS preserves all/single lookup shape and trusts configured proxy resolution
+PASS redirect validation uses media Location, not the local proxy address
+PASS redirect DNS is guarded at connection time too
+PASS real Axios direct connection rejects a private DNS answer before opening a socket
+PASS real Axios proxy follows public redirects but blocks private destinations before a second request
+PASS main blocks an unsafe web transfer then uses existing bounded App recovery
+18/18 web media guard checks passed
+PASS window layout: portrait, round trip, moved display, small display, invalid mode
+PASS font size uses only the saved user zoom preference
+PASS user zoom: activation, resize/fullscreen, layout, reload, latest-setting merge, bounds, reset and save failure
+PASS responsive CSS preserves font sizes across window dimensions
+PASS poster size: presets, startup restore, invalid values and failed saves
+PASS prepare-amf-headers.sh exists
+PASS AMF prep pins official commit 57ee0cfb0e1a08d9041f77435653794c1b012be0
+PASS AMF prep pins official headers SHA256
+PASS AMF prep pins official license SHA256
+PASS AMF prep installs headers into prefix/include
+PASS AMF prep gates on AMF/core/Version.h
+PASS AMF prep verifies Factory.h and VideoEncoderVCE.h
+PASS AMF prep writes package license to artifacts/bin
+PASS AMF prep archives tarball, script and license to corresponding-source
+PASS Windows package requires AMF license member
+PASS Windows notice describes AMF and pinned source
+PASS Librempeg notice distinguishes Windows AMF from Linux
+PASS FFmpeg Windows runs AMF header prep
+PASS FFmpeg Windows configures --enable-amf
+PASS FFmpeg Windows enables h264_amf encoder
+PASS FFmpeg Windows asserts CONFIG_H264_AMF_ENCODER
+PASS Librempeg Windows only runs AMF header prep
+PASS Librempeg Windows configures --enable-amf
+PASS Librempeg Windows enables h264_amf encoder
+PASS Librempeg Linux branch excludes AMF
+PASS Linux FFmpeg excludes AMF
+PASS Windows media cache key includes AMF prep
+PASS Windows librempeg cache key includes AMF prep
+PASS Windows app cache key includes NV and AMF prep
+PASS Windows cache miss never routes through rejected historical media reuse
+PASS Windows build_only toolchain installs on a media cache miss
+PASS Windows build_only builds current FFmpeg on cache miss
+PASS Windows build_only builds current Librempeg on cache miss
+PASS Windows media combine step makes no unchanged claim
+PASS Linux media cache key excludes AMF prep
+
+All Windows AMF build contract checks passed
+PASS 西饭旧剧库、仅任务资料及缺失文件读取修正显示且不改原资料；其他来源、别名及已纠正标题不变（9项）
+PASS 西饭已核实冲突标题回退，保留剧名、分集身份、权限、媒体映射及其他别名
+PASS 西饭目录、搜索、分页、命名空间、实时锁定、URL边界与红果分发
+npm test: 16 command(s) failed
