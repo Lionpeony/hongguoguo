@@ -390,6 +390,18 @@
   background: #000;
 }
 
+/* 准备片源时用剧集封面兜底，避免纯黑画面让人觉得“卡住了” */
+.player-buffering-poster {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-size: cover;
+  background-position: center;
+  filter: blur(22px) brightness(.52) saturate(1.1);
+  transform: scale(1.08);
+  pointer-events: none;
+}
+
 .player-transition-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none; z-index: 2; }
 .player-placeholder.player-placeholder-over-frame { background: rgba(0, 0, 0, .25); }
 
@@ -405,6 +417,11 @@
   background: #20211f;
   text-align: center;
   padding: 20px;
+}
+
+.player-placeholder.player-placeholder-has-poster {
+  background: rgba(10, 11, 15, .58);
+  backdrop-filter: blur(2px);
 }
 
 .player-placeholder p {
