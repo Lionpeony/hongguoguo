@@ -15,7 +15,7 @@ const SEARCH_SAFETY_TIMEOUT_MS = 25000;
  * SearchPanel —— 按所选来源搜索短剧
  * 拿到 series_id 后交给父组件走既有的「拉全集 + 选集下载」流程。
  */
-function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = true }) {
+function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = true, focusSignal = 0, externalQuery = null }) {
   useLanguage();
   const [source, setSource] = useState('all');
   const { sources: mediaSources, revision: sourceRevision, loading: sourcesLoading, error: sourcesError } = useMediaSources();
@@ -55,6 +55,23 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
     clearTimeout(moreRequest.current?.timer);
     moreRequest.current = null;
   };
+
+  useEffect(() => {
+    if (!active || !focusSignal) return;
+    const timer = setTimeout(() => { inputRef.current?.focus(); }, 30);
+    return () => clearTimeout(timer);
+  }, [active, focusSignal]);
+
+  useEffect(() => {
+    if (!active || !externalQuery?.nonce || externalQuery?.mode !== 'search') return;
+    const q = String(externalQuery.query || '').trim();
+    if (!q) {
+      inputRef.current?.focus();
+      return;
+    }
+    setKeyword(q);
+    doSearch(q);
+  }, [active, externalQuery?.nonce]);
 
   useEffect(() => {
     if (!active) {
@@ -117,9 +134,9 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
     }
   };
 
-  const doSearch = async () => {
+  const doSearch = async (overrideKeyword) => {
     if (sourcesLoading) return;
-    const kw = keyword.trim();
+    const kw = (typeof overrideKeyword === 'string' ? overrideKeyword : keyword).trim();
     if (!kw) {
       setError('请输入剧名关键词');
       return;

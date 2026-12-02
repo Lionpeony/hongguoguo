@@ -11,6 +11,7 @@ import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
 import { SHORTCUT_ACTIONS, adjustPlaybackRate, formatShortcut, ignoresPlaybackShortcut, readShortcuts, shortcutKey, subscribeShortcuts } from '../shortcuts';
 import CommunityPanel from './CommunityPanel';
+import FeedComments from './feed/FeedComments';
 import SequelFinder from './SequelFinder';
 import NasDownload from './NasDownload';
 import CastPanel from './CastPanel';
@@ -174,6 +175,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const stageRef = useRef(null);
   const downloadToolsRef = useRef(null);
   const toolsRef = useRef(null);
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const communityRef = useRef(null);
   const fullscreenScrollRef = useRef(null);
   const playbackRateRef = useRef(playbackPreferences.rate);
@@ -2054,7 +2056,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   }
 
   return (
-    <div className={`player-container ${episodesOpen ? '' : 'episodes-collapsed'} ${episodesRailOpen ? '' : 'episodes-rail-collapsed'}`}>
+    <div className={`player-container ${episodesOpen ? '' : 'episodes-collapsed'} ${episodesRailOpen ? '' : 'episodes-rail-collapsed'} ${commentsOpen ? 'has-comments-dock' : ''}`}>
       {/* 极简单行影院顶条：剧名 + 切换剧集 + 毛玻璃播放设置浮层 + 下载直达 */}
 
       {pickerOpen && !actionsHidden && (
@@ -2244,8 +2246,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           <button type="button" className="player-rail-btn" title={t("复制分享链接")} onClick={shareSeries}>
             <Share2 size={19} /><span>{t("分享")}</span>
           </button>
-          <button type="button" className="player-rail-btn" title={t("打开剧评与收藏")}
-            onClick={() => { openToolsAndScroll(communityRef); showToast('已打开剧评与收藏'); }}>
+          <button type="button" className={`player-rail-btn ${commentsOpen ? 'is-active' : ''}`} aria-pressed={commentsOpen} title={t("评论")}
+            onClick={() => setCommentsOpen(open => !open)}>
             <MessageSquare size={19} /><span>{t("评论")}</span>
           </button>
           {showDanmakuControls && danmaku?.supported && (
@@ -2653,7 +2655,26 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       </section>
       </div>
 
-      {/* 下载、投屏与收藏收进折叠抽屉，首屏只保留播放与选集 */}
+      {/* 右侧非遮挡停靠评论/弹幕栏（不模糊视频、不阻塞视频交互、避开顶部 44px 标题栏） */}
+      {commentsOpen && (
+        <div className="player-comments-host">
+          <FeedComments
+            docked
+            open={commentsOpen}
+            initialTab="episode"
+            onClose={() => setCommentsOpen(false)}
+            seriesId={activeSeriesId}
+            videoId={current?.vid}
+            episodeIndex={currentIndex}
+            title={detail?.series_title || ''}
+            duration={videoRef.current?.duration || 0}
+            currentTime={videoRef.current?.currentTime || 0}
+            danmaku={danmaku}
+            onSeek={(sec) => { if (videoRef.current) videoRef.current.currentTime = sec; }}
+            onNotice={showToast}
+          />
+        </div>
+      )}
       <details className="player-tools" hidden={actionsHidden} ref={toolsRef}>
         <summary className="player-tools-summary">
           <span className="player-tools-icon"><Download size={16} /></span>

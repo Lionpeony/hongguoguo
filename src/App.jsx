@@ -1,12 +1,13 @@
 import { t, useLanguage } from './i18n';
 // 红果短剧：版本及发行状态见 package.json 和 docs/release-6.4.md。
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { Film, Download, Settings, Play, Home, Search, Clock, User } from './components/icons';
+import { Film, Download, Settings, Play, Home, Search, Clock, User, BarChart3, X } from './components/icons';
 import HongguoDownload from './components/HongguoDownload';
 import DownloadManager from './components/DownloadManager';
 import SettingsPage from './components/Settings';
 import Player from './components/Player';
 import Browse from './components/Browse';
+import Rankings from './components/Rankings';
 import PageMenu from './components/PageMenu';
 import WatchHistory from './components/WatchHistory';
 import RecommendFeed from './components/RecommendFeed';
@@ -21,8 +22,8 @@ import AccountManagement from './components/AccountManagement';
 
 const MENU = [
   { id: 'browse', label: '发现短剧', icon: Home, group: '发现' },
-  { id: 'recommend', label: '推荐视频', icon: Film, group: '发现' },
-  { id: 'download', label: '搜索与下载', icon: Search, group: '发现' },
+  { id: 'rankings', label: '热播刻度', icon: BarChart3, group: '发现' },
+  { id: 'recommend', label: '推荐流', icon: Film, group: '发现' },
   { id: 'player', label: '我的剧库', icon: Play, group: '我的' },
   { id: 'history', label: '观看记录', icon: Clock, group: '我的' },
   { id: 'calendar', label: '收藏与上新', icon: Clock, group: '我的' },
@@ -41,6 +42,9 @@ export default function App({ platformPages = {} }) {
   const { stealthMode, toggleStealth, stealthError } = useStealthWindow();
   const [wakeRegionFocus, setWakeRegionFocus] = useState(0);
   const [wakeSettingsOpening, setWakeSettingsOpening] = useState(false);
+  const [toolbarQuery, setToolbarQuery] = useState('');
+  const [searchOverlayOpen, setSearchOverlayOpen] = useState(false);
+  const [searchOverlayPayload, setSearchOverlayPayload] = useState(null);
   useLayoutEffect(() => initializeTheme(), []);
   const [layout, setLayout] = useState('landscape');
   const [layoutBusy, setLayoutBusy] = useState(false);
@@ -132,6 +136,8 @@ export default function App({ platformPages = {} }) {
     switch (id) {
       case 'browse':
         return <Browse active={page === id} onNavigate={navigate} />;
+      case 'rankings':
+        return <Rankings active={page === id} onNavigate={navigate} />;
       case 'recommend':
         return page === id ? <RecommendFeed active onNavigate={navigate} /> : null;
       case 'player':
@@ -139,7 +145,7 @@ export default function App({ platformPages = {} }) {
       case 'feed':
         return page === 'feed' ? <DramaFeed onNavigate={navigate} /> : null;
       case 'calendar':
-        return <ReleaseCalendar opening={calendarOpening} active={page === id} onPlay={async ({ seriesId }) => {
+        return <ReleaseCalendar opening={calendarOpening} active={page === id} onNavigate={navigate} onPlay={async ({ seriesId }) => {
           if (pageRef.current !== 'calendar' || calendarOpeningRef.current) return;
           const version = ++calendarRequest.current;
           calendarOpeningRef.current = true;
@@ -197,50 +203,105 @@ export default function App({ platformPages = {} }) {
   const isMac = appInfo?.platform === 'darwin' || (!appInfo?.platform && /Mac/.test(navigator.platform));
   const isWin = appInfo?.platform === 'win32' || (!appInfo?.platform && /Win/.test(navigator.platform));
   const currentPage = MENU.find((item) => item.id === page);
+  const PRIMARY_TABS = MENU.filter((item) => ['browse', 'rankings', 'recommend', 'player', 'calendar'].includes(item.id));
+  const UTILITY_TABS = MENU.filter((item) => ['history', 'manager', 'account', 'settings'].includes(item.id));
 
   return (
     <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-${layout} ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${borderless && page === 'player' && layout === 'portrait' ? 'player-borderless' : ''}`}>
-      <aside className="sidebar" aria-label={t("主导航")}>
-        <div className="sidebar-window-drag" aria-hidden="true" />
-        <div className="sidebar-brand">
-          <div className="logo"><Play size={18} /></div>
-          <div className="brand-text">{t(appInfo?.appName || '红果短剧')}</div>
-        </div>
-        <nav className="sidebar-menu">
-          {['发现', '我的'].map((group) => (
-            <div className="sidebar-group" key={group}>
-              <div className="sidebar-group-label">{t(group)}</div>
-              {MENU.filter((item) => item.group === group).map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button key={item.id} className={`sidebar-item ${page === item.id ? 'active' : ''}`}
-                    aria-current={page === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}>
-                    <Icon size={19} /><span>{t(item.label)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-        <div className="sidebar-footer">
-          <button className={`sidebar-item ${page === 'settings' ? 'active' : ''}`}
-            aria-current={page === 'settings' ? 'page' : undefined} onClick={() => navigate('settings')}>
-            <Settings size={19} /><span>{t("设置")}</span>
-          </button>
-          <div className="footer-note"><span>{t(appInfo?.preview ? '功能预览' : '红果短剧')}</span><span>{t(appInfo?.version ? `v${appInfo.version.replace(/^(\d+\.\d+)\.0$/, '$1')}` : '')}</span></div>
-        </div>
-      </aside>
       <div className="main-wrapper">
         <header className="window-toolbar">
-          {mobile ? <><button className="mobile-back btn btn-outline btn-sm" aria-label={t("返回上一页")} onClick={() => window.appBack?.()}>{t("返回")}</button><h1 className="toolbar-location">{t(currentPage?.label)}</h1></> : <span className="toolbar-location">{t(currentPage?.label)}</span>}
-          {page === 'player' && layout === 'portrait' && <PageMenu items={MENU} page={page} onNavigate={navigate} />}
-          {!mobile && page !== 'download' && layout !== 'portrait' && (
-            <button type="button" className="toolbar-search-trigger" onClick={() => navigate('download')}>
+          {mobile ? (
+            <div className="toolbar-left-cluster">
+              <button className="mobile-back btn btn-outline btn-sm" aria-label={t("返回上一页")} onClick={() => window.appBack?.()}>{t("返回")}</button>
+              <h1 className="toolbar-location">{t(currentPage?.label)}</h1>
+            </div>
+          ) : layout === 'portrait' ? (
+            <div className="toolbar-left-cluster">
+              <span className="toolbar-location">{t(currentPage?.label)}</span>
+              {page === 'player' && <PageMenu items={MENU} page={page} onNavigate={navigate} />}
+            </div>
+          ) : (
+            <div className="toolbar-left-cluster">
+              <div className="atelier-brand">
+                <div className="atelier-monogram"><span className="atelier-monogram-dot" /></div>
+                <span className="atelier-brand-name">{t(appInfo?.appName || '红果')}</span>
+                <span className="atelier-brand-sub">STUDIO</span>
+              </div>
+              <nav className="atelier-nav" aria-label={t("主导航")}>
+                {PRIMARY_TABS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`atelier-nav-tab ${page === item.id ? 'active' : ''}`}
+                    aria-current={page === item.id ? 'page' : undefined}
+                    onClick={() => navigate(item.id)}
+                  >
+                    <span>{t(item.label)}</span>
+                  </button>
+                ))}
+              </nav>
+            </div>
+          )}
+          {!mobile && layout !== 'portrait' && (
+            <form
+              className="toolbar-search-bar"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = toolbarQuery.trim();
+                const isLinkOrId = /^https?:\/\//i.test(q) || /hongguoduanju\.com/i.test(q) || /^\d{6,30}$/.test(q);
+                setSearchOverlayPayload({
+                  mode: isLinkOrId ? 'input' : 'search',
+                  query: q,
+                  nonce: Date.now(),
+                });
+                setSearchOverlayOpen(true);
+              }}
+            >
               <Search size={13} />
-              <span>{t("搜索短剧、粘贴链接或剧集 ID…")}</span>
-            </button>
+              <input
+                type="text"
+                className="toolbar-search-input"
+                aria-label={t("搜索短剧、粘贴链接或剧集 ID")}
+                placeholder={t("搜索短剧、粘贴链接或 ID…")}
+                value={toolbarQuery}
+                onChange={(e) => setToolbarQuery(e.target.value)}
+              />
+              {toolbarQuery && (
+                <button
+                  type="button"
+                  className="toolbar-search-clear"
+                  aria-label={t("清空搜索")}
+                  onClick={() => setToolbarQuery('')}
+                >
+                  <X size={12} />
+                </button>
+              )}
+              <button type="submit" className="toolbar-search-submit">
+                {t("搜索")}
+              </button>
+            </form>
           )}
           <div className="toolbar-actions">
+            {!mobile && layout !== 'portrait' && (
+              <div className="atelier-utility-dock" role="group" aria-label={t("工具与设置")}>
+                {UTILITY_TABS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`atelier-util-btn ${page === item.id ? 'active' : ''}`}
+                      aria-label={t(item.label)}
+                      title={t(item.label)}
+                      aria-current={page === item.id ? 'page' : undefined}
+                      onClick={() => navigate(item.id)}
+                    >
+                      <Icon size={15} />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {!mobile && page === 'player' && <button className="btn btn-outline btn-sm" onClick={() => { setEpisodesOpen(false); toggleStealth(true); }} title={t("小窗置顶播放并在支持的系统上跨虚拟桌面可见；鼠标移开时暂停隐藏，移回继续；Esc 退出")}>{t("小窗模式")}</button>}
             {!mobile && page === 'player' && layout === 'portrait' && <button className="btn btn-outline btn-sm portrait-episodes-toggle" aria-expanded={episodesOpen}
               aria-controls="player-episode-panel" onClick={() => setEpisodesOpen(open => !open)}>{t(episodesOpen ? '收起选集' : '选集')}</button>}
@@ -311,6 +372,36 @@ export default function App({ platformPages = {} }) {
           <button className="btn btn-outline" onClick={() => setMoreOpen(false)}>{t("关闭")}</button>
         </section></div>}
       </div>
+      {searchOverlayOpen && (
+        <div
+          className="search-sheet-backdrop"
+          onClick={() => setSearchOverlayOpen(false)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setSearchOverlayOpen(false); }}
+        >
+          <div className="search-sheet" role="dialog" aria-modal="true" aria-label={t("搜索与解析")} onClick={(e) => e.stopPropagation()}>
+            <div className="search-sheet-head">
+              <div className="search-sheet-title">
+                <Search size={15} />
+                <span>{t("搜索短剧与链接解析")}</span>
+              </div>
+              <button type="button" className="icon-btn" aria-label={t("关闭")} onClick={() => setSearchOverlayOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="search-sheet-body">
+              <HongguoDownload
+                embedded
+                active={searchOverlayOpen}
+                externalQuery={searchOverlayPayload}
+                onNavigate={(target) => {
+                  setSearchOverlayOpen(false);
+                  navigate(target);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

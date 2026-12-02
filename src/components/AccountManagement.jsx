@@ -1,6 +1,6 @@
 import { t, useLanguage, getLanguage } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, RefreshCw, User } from './icons';
+import { Play, RefreshCw, User, X } from './icons';
 import './AccountManagement.css';
 
 export default function AccountManagement({ active = true }) {
@@ -192,41 +192,134 @@ export default function AccountManagement({ active = true }) {
   if (loading) return <div className="account-page"><p role="status">{t("正在读取红果账号…")}</p></div>;
 
   return <div className="account-page">
-    <div className="account-page-header">
-      <User size={22} />
-      <div><h2>{t("红果账号")}</h2><p>{t("网页扫码登录红果账号，读取 APP 观看记录。")}</p></div>
+    <div className="account-workbench-head">
+      <div className="account-workbench-title">
+        <div className="studio-sub-left">
+          <span className="studio-breadcrumb">{t("控制台")} / {t("工作站配置")} / <strong className="account-crumb-active">{t("账号与安全中心")}</strong></span>
+        </div>
+        <div className="account-title-row">
+          <h1>{t("账号管理与鉴权中心")}</h1>
+          <span className="studio-station-id">STATION ID #HG-8941</span>
+        </div>
+        <p>{t("管理红果 App 扫码登录态、工作站云端同步授权与官方书架读取。")}</p>
+      </div>
+      <div className="account-telemetry-badge">
+        <span className={`studio-live-dot${account ? '' : ' offline'}`} />
+        <div className="account-telemetry-copy">
+          <strong>{t(account ? '当前状态: 移动端实时互联' : '当前状态: 访客离线模式')}</strong>
+          <small>{t(account ? '云端通道在线 · 已授权读取记录与收藏' : '登录后可同步 APP 观看记录与官方收藏')}</small>
+        </div>
+        {account && (
+          <button type="button" className="btn btn-outline btn-sm" disabled={busy || historyLoading || favoritesLoading} onClick={async () => {
+            setBusy(true); setError(''); setStatus('');
+            try { await Promise.all([loadHistory(true), loadFavorites()]); } finally { setBusy(false); }
+          }} title={t("强制刷新连接状态")}>
+            <RefreshCw size={14} className={historyLoading || favoritesLoading ? 'spin' : ''} />
+          </button>
+        )}
+      </div>
     </div>
-    {!account && <div><button className="btn btn-outline" disabled={busy} onClick={async () => { try { const result = await window.electronAPI.openAccountWebLogin(); if (!result?.success) throw new Error(result?.error || '打开官网登录失败'); } catch(e) { setError(e.message); } }}>{t("使用官网登录")}</button><p>{t("手机提示二维码无效时，可打开官网并使用官网当前提供的登录方式。")}</p></div>}
-    <section className="account-card" aria-label={t("红果账号状态")}>
-      {account ? <>
-        <div className="account-identity">
-          <span className="account-avatar"><User size={24} /></span>
-          <div><strong>{account.nickname}</strong><p>{t("已登录红果账号")}</p></div>
+
+    <div className="account-bento-grid">
+      <section className="account-card account-bento-main" aria-label={t("红果账号状态")}>
+        <div className="account-bento-head">
+          <span className="account-bento-eyebrow"><User size={16} />{t("工作站主操作者凭证")}</span>
+          <span className={`account-tier-pill${account ? ' active' : ''}`}>{t(account ? 'PRO TIER · 云端同步已授权' : 'GUEST · 未登录')}</span>
         </div>
-        <div className="account-summaries">
-          <div className="account-summary">
-            <span>{t("APP 观看记录")}</span>
-            <strong>{t(historyLoading && !rows.length ? '读取中' : `${rows.length} 部`)}</strong>
-            <small>{t("最近 50 部；不会批量导入本机记录")}</small>
+
+        {account ? (
+          <>
+            <div className="account-identity">
+              <span className="account-avatar-ring">
+                <span className="account-avatar"><User size={24} /></span>
+                <span className="account-avatar-verified" aria-hidden="true" />
+              </span>
+              <div className="account-identity-meta">
+                <strong>{account.nickname}</strong>
+                <div className="account-identity-sub">{t("已登录红果账号 · 移动端 App 云端书架与记录通道已打通")}</div>
+              </div>
+            </div>
+
+            <div className="account-telemetry-strip">
+              <div className="account-telemetry-cell">
+                <span>{t("APP 观看记录")}</span>
+                <strong>{t(historyLoading && !rows.length ? '读取中' : `${rows.length} 部`)}</strong>
+                <small>{t("最近 50 部；不会批量导入本机")}</small>
+              </div>
+              <div className="account-telemetry-cell">
+                <span>{t("官方收藏夹")}</span>
+                <strong>{t(favoritesLoading && !favorites.length ? '读取中' : `${favorites.length} 部`)}</strong>
+                <small>{t("红果 App「我的 → 收藏」")}</small>
+              </div>
+              <div className="account-telemetry-cell">
+                <span>{t("云端剧库读写")}</span>
+                <strong className="account-status-ok">{t("全通道已授权")}</strong>
+                <small>{t("本机加密保存登录态")}</small>
+              </div>
+            </div>
+
+            <div className="account-page-actions">
+              <button className="btn btn-outline" type="button" disabled={busy || historyLoading} onClick={async () => {
+                setBusy(true); setError(''); setStatus('');
+                try { await loadHistory(true); } finally { setBusy(false); }
+              }}><RefreshCw size={15} className={historyLoading ? 'spin' : ''} />{t("刷新记录")}</button>
+              <button className="btn btn-outline" type="button" disabled={busy || favoritesLoading} onClick={async () => {
+                setBusy(true); setError(''); setStatus('');
+                try { await loadFavorites(); } finally { setBusy(false); }
+              }}><RefreshCw size={15} className={favoritesLoading ? 'spin' : ''} />{t("刷新收藏")}</button>
+              <button className="btn btn-outline" type="button" disabled={busy} onClick={logout}><X size={15} />{t("退出账号")}</button>
+            </div>
+          </>
+        ) : (
+          <div className="account-login-copy">
+            <h3>{t("尚未绑定红果账号")}</h3>
+            <p>{t("使用右侧扫码站或官网登录方式授权当前桌面工作站。登录态由系统安全存储加密，普通资料备份不会包含账号凭据。")}</p>
+            <div className="account-page-actions">
+              <button className="btn btn-outline" disabled={busy} onClick={async () => { try { const result = await window.electronAPI.openAccountWebLogin(); if (!result?.success) throw new Error(result?.error || '打开官网登录失败'); } catch(e) { setError(e.message); } }}>{t("使用官网登录")}</button>
+            </div>
+            <p className="account-login-hint">{t("手机提示二维码无效时，可打开官网并使用官网当前提供的登录方式。")}</p>
           </div>
-          <div className="account-summary">
-            <span>{t("官方收藏夹")}</span>
-            <strong>{t(favoritesLoading && !favorites.length ? '读取中' : `${favorites.length} 部`)}</strong>
-            <small>{t("红果 App「我的 → 收藏」里的云端书架")}</small>
+        )}
+      </section>
+
+      <aside className="account-card account-bento-side" aria-label={t("扫码鉴权与会话站")}>
+        <div className="account-bento-head">
+          <span className="account-bento-eyebrow">{t("移动端扫码鉴权站")}</span>
+          <span className="studio-station-id">{account ? 'ACTIVE' : 'READY'}</span>
+        </div>
+        {account ? (
+          <div className="account-session-box">
+            <div className="account-session-row">
+              <span>{t("当前活跃会话")}</span>
+              <strong>{account.nickname}</strong>
+            </div>
+            <div className="account-session-row">
+              <span>{t("本地存储方式")}</span>
+              <span>{t("OS 安全凭据加密")}</span>
+            </div>
+            <div className="account-session-row">
+              <span>{t("同步范围")}</span>
+              <span>{t("APP 观看记录 / 官方收藏")}</span>
+            </div>
+            <p className="account-session-note">{t("点击「刷新记录」或「刷新收藏」可立即与手机端对齐最新观看位置与收藏书架。")}</p>
           </div>
-        </div>
-        <div className="account-page-actions">
-          <button className="btn btn-outline" type="button" disabled={busy || historyLoading} onClick={async () => {
-            setBusy(true); setError(''); setStatus('');
-            try { await loadHistory(true); } finally { setBusy(false); }
-          }}><RefreshCw size={15} />{t("刷新记录")}</button>
-          <button className="btn btn-outline" type="button" disabled={busy || favoritesLoading} onClick={async () => {
-            setBusy(true); setError(''); setStatus('');
-            try { await loadFavorites(); } finally { setBusy(false); }
-          }}><RefreshCw size={15} />{t("刷新收藏")}</button>
-          <button className="btn btn-outline" type="button" disabled={busy} onClick={logout}>{t("退出账号")}</button>
-        </div>
-        <div className="account-columns">
+        ) : (
+          <div className="account-qr-station">
+            <p>{t("使用手机红果 App → 我的 → 扫一扫确认授权。")}</p>
+            {qr && <div className="account-qr"><img src={qr.image} alt={t("红果登录二维码")} /><span>{t("手机红果 App → 我的 → 扫一扫")}</span></div>}
+            <div className="account-page-actions">
+              {qr ? <button className="btn btn-outline" type="button" onClick={cancelLogin}>{t("取消扫码")}</button>
+                : <button className="btn btn-primary" type="button" disabled={busy} onClick={beginLogin}>{t(busy ? '正在获取二维码…' : '获取登录二维码')}</button>}
+            </div>
+          </div>
+        )}
+        {status && <p className="account-page-status" role="status">{t(status)}</p>}
+        {error && <div className="history-error" role="alert"><span>{t(error)}</span></div>}
+      </aside>
+    </div>
+
+    {account && (
+      <div className="account-columns">
           <section className="account-column" aria-label={t("观看记录")}>
             <div className="account-history-heading">
               <h3>{t("观看记录")}</h3>
@@ -273,20 +366,7 @@ export default function AccountManagement({ active = true }) {
                 </button>
               </li>)}</ul>)}
           </section>
-        </div>
-      </> : <>
-        <div className="account-login-copy">
-          <h3>{t("扫码登录")}</h3>
-          <p>{t("使用手机红果 App 扫码并确认。登录态由系统安全存储加密，普通资料备份不会包含账号凭据。")}</p>
-        </div>
-        {qr && <div className="account-qr"><img src={qr.image} alt={t("红果登录二维码")} /><span>{t("手机红果 App → 我的 → 扫一扫")}</span></div>}
-        <div className="account-page-actions">
-          {qr ? <button className="btn btn-outline" type="button" onClick={cancelLogin}>{t("取消扫码")}</button>
-            : <button className="btn btn-primary" type="button" disabled={busy} onClick={beginLogin}>{t(busy ? '正在获取二维码…' : '获取登录二维码')}</button>}
-        </div>
-      </>}
-      {status && <p className="account-page-status" role="status">{t(status)}</p>}
-      {error && <div className="history-error" role="alert"><span>{t(error)}</span></div>}
-    </section>
+      </div>
+    )}
   </div>;
 }

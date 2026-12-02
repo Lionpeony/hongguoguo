@@ -149,6 +149,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   browseCategories: () => ipcRenderer.invoke('browse-categories'),
   browseList: (options) => ipcRenderer.invoke('browse-list', options),
+  getNewReleases: (options) => ipcRenderer.invoke('get-new-releases', options),
   playSeries: (payload) => ipcRenderer.invoke('play-series', payload),
   onNavigate: (cb) => {
     const listener = (_e, data) => cb(data);
@@ -192,7 +193,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cancelAccountLogin: (loginId) => ipcRenderer.invoke('cancel-account-login', loginId),
   logoutAccount: () => ipcRenderer.invoke('logout-account'),
   getAccountHistory: (options) => ipcRenderer.invoke('get-account-history', options),
-  getAccountFavorites: () => ipcRenderer.invoke('get-account-favorites'),
+  getAccountFavorites: (options) => ipcRenderer.invoke('get-account-favorites', options),
   playAccountFavorite: (seriesId) => ipcRenderer.invoke('play-account-favorite', seriesId),
   playAccountHistory: (seriesId) => ipcRenderer.invoke('play-account-history', seriesId),
   onAccountUpdated: (cb) => {

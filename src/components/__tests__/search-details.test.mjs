@@ -53,6 +53,7 @@ function mount(file, props, api) {
     './searchRanking.mjs': { rankSearchResults },
     './episodeRange': {},
     './RandomDrama': { __esModule: true, default: () => null },
+    './HongguoDownload': { __esModule: true, default: () => null },
     '../searchHistory': { readSearchHistory: () => [], saveSearchTerm: () => [], rememberCatalogTitles() {}, getSearchSuggestions: () => [] },
   };
   const module = { exports: {} };

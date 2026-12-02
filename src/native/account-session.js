@@ -260,6 +260,8 @@ function createAccountService({
   let profile = null;
   let history = [];
   let historyLoaded = false;
+  let favoritesCache = [];
+  let favoritesLoaded = false;
   let restorePromise = null;
   let generation = 0;
   let login = null;
@@ -308,6 +310,8 @@ function createAccountService({
           profile = null;
           history = [];
           historyLoaded = false;
+          favoritesCache = [];
+          favoritesLoaded = false;
           restorePromise = Promise.resolve(publicAccount());
           try { sessionStore.clear(); } catch {}
           onAccountExpired();
@@ -469,6 +473,7 @@ function createAccountService({
     },
 
     async refreshHistory() {
+      await ensureRestored();
       const current = credentials;
       if (!current || !profile) return { success: true, signedIn: false, account: null, results: [] };
       const token = generation;
@@ -486,6 +491,7 @@ function createAccountService({
     },
 
     async history({ refresh = false } = {}) {
+      await ensureRestored();
       const current = credentials;
       if (!current || !profile) return { success: true, signedIn: false, account: null, results: [] };
       if (!historyLoaded || refresh) return this.refreshHistory();
@@ -493,13 +499,17 @@ function createAccountService({
     },
 
     /** 官方「我的 → 收藏」里的剧集书架（云端，不是本机收藏）。 */
-    async favorites() {
+    async favorites({ refresh = false } = {}) {
+      await ensureRestored();
       const current = credentials;
       if (!current || !profile) return { success: true, signedIn: false, account: null, results: [] };
+      if (favoritesLoaded && !refresh) return publicAccount({ results: favoritesCache.map(row => ({ ...row })) });
       const token = generation;
       const rows = parseFavorites(await accountJson(current, '/reading/bookapi/bookshelf/video/info/v1/'));
       if (token !== generation) return { success: true, signedIn: false, account: null, results: [] };
-      return publicAccount({ results: rows.map(row => ({ ...row })) });
+      favoritesCache = rows.map(row => ({ ...row }));
+      favoritesLoaded = true;
+      return publicAccount({ results: favoritesCache.map(row => ({ ...row })) });
     },
 
     row(seriesId) {

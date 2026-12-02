@@ -184,7 +184,7 @@ export function advanceDanmaku(state, comments, elapsed, { width, height, settin
     if (!content) return changed;
     const text = danmakuText(content, count);
     const textWidth = (Array.from(text).length + 1) * settings.fontSize;
-    const x = reducedMotion ? 12 : state.nextId === 0 ? Math.max(12, width - textWidth - 12) : width;
+    const x = reducedMotion ? 12 : width;
     state.items.push({ id: state.nextId++, text, content, lane, x, y: top + lane * lineHeight, width: textWidth, age: 0 });
     state.cooldown = reducedMotion ? 6 : { sparse: 0.9, normal: 0.5, dense: 0.25 }[settings.density];
     changed = true;

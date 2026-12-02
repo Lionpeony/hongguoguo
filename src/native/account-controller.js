@@ -160,7 +160,7 @@ function createAccountController({
   });
   ipcMain.handle('get-account-history', async (_event, options) => action(current => current.history({ refresh: options?.refresh === true })));
   // 官方「我的 → 收藏」：读的是账号云端书架，不是本机收藏列表。
-  ipcMain.handle('get-account-favorites', async () => action(current => current.favorites()));
+  ipcMain.handle('get-account-favorites', async (_event, options) => action(current => current.favorites({ refresh: options?.refresh === true })));
   // 打开官方收藏里的剧：收藏接口只给剧号和封面，分集仍要走正常的取剧集流程。
   ipcMain.handle('play-account-favorite', async (_event, seriesId) => {
     try {

@@ -11,44 +11,67 @@
 .feed-comments {
   display: flex;
   flex-direction: column;
-  width: min(430px, 94%);
+  width: min(400px, 94%);
   height: 100%;
-  border-left: 1px solid rgba(255, 255, 255, .1);
-  background: rgba(12, 12, 17, .94);
+  border-left: 1px solid rgba(255, 255, 255, .08);
+  background: #121216;
   color: #ececf1;
-  box-shadow: -30px 0 80px -30px rgba(0, 0, 0, .95);
-  backdrop-filter: blur(28px) saturate(1.2);
+  box-shadow: -24px 0 64px -28px rgba(0, 0, 0, .85);
+}
+.feed-comments.is-docked {
+  width: 376px;
+  max-width: 42vw;
+  flex: 0 0 376px;
+  height: 100%;
+  min-height: 0;
+  background: #121216;
+  border-left: 1px solid rgba(255, 255, 255, .08);
+  box-shadow: none;
+  animation: feed-dock-in .22s cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes feed-dock-in {
+  from { opacity: .6; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 .feed-comments-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 18px 18px 10px;
+  gap: 10px;
+  padding: 14px 16px 10px;
 }
-.feed-comments-head strong { display: block; font-size: 15px; font-weight: 700; color: #fff; }
-.feed-comments-head span { display: block; margin-top: 3px; font-size: 11.5px; color: rgba(255, 255, 255, .5); }
-.feed-comments-head .feed-icon-btn { color: rgba(255, 255, 255, .6); }
+.feed-comments-title-wrap { min-width: 0; flex: 1; }
+.feed-comments-head strong { display: block; font-size: 14px; font-weight: 700; color: #f4f4f6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-comments-head span { display: block; margin-top: 2px; font-size: 11px; color: rgba(255, 255, 255, .48); }
+.feed-comments-head .feed-icon-btn { width: 28px; height: 28px; border-radius: 7px; color: rgba(255, 255, 255, .6); flex-shrink: 0; }
+.feed-comments-head .feed-icon-btn:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .feed-comments-tabs {
   display: flex;
-  gap: 4px;
-  padding: 0 14px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  gap: 3px;
+  margin: 0 14px 10px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .05);
 }
 .feed-comments-tabs button {
   flex: 1;
-  height: 34px;
+  height: 30px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 7px;
   background: transparent;
   color: rgba(255, 255, 255, .58);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: default;
+  transition: background .14s, color .14s;
 }
-.feed-comments-tabs button:hover { background: rgba(255, 255, 255, .07); color: #fff; }
-.feed-comments-tabs button.is-active { background: rgba(244, 63, 94, .16); color: #fda4af; }
-.feed-comments-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 6px 16px 14px; }
+.feed-comments-tabs button:hover { color: #fff; }
+.feed-comments-tabs button.is-active { background: rgba(255, 255, 255, .12); color: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.feed-comments-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 14px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .16) transparent; }
+.feed-comments-body::-webkit-scrollbar { width: 5px; }
+.feed-comments-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 99px; border: 0; }
+.feed-comments-body::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .28); }
+.feed-comments-body::-webkit-scrollbar-track { background: transparent; }
 .feed-comments-state {
   display: flex;
   align-items: center;
@@ -170,6 +193,7 @@
   color: #fecdd3;
 }
 .feed-account.is-signed-in { display: flex; align-items: center; gap: 8px; padding: 2px 0 8px; }
+.feed-account-compact { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
 .feed-account-name { font-weight: 650; color: #fda4af; }
 .feed-account-warn { color: #fbbf24; font-size: 10.5px; }
 .feed-account-note { flex: 1; color: rgba(255, 255, 255, .42); font-size: 11px; }

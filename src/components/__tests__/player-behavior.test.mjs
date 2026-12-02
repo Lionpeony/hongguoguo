@@ -123,6 +123,7 @@ function mountPlayer(props, { api, softwareDecode = false, shortcuts } = {}) {
     './VideoEnhancement': { default: 'VideoEnhancement', useVideoEnhancement: () => ({}) },
     './Player.css': {},
     './icons': Object.fromEntries(['Play', 'Film', 'Download', 'Check', 'RefreshCw', 'Layers', 'X', 'Trash2', 'ChevronDown', 'ChevronLeft', 'Zap', 'Heart', 'Share2', 'MessageSquare', 'Danmaku', 'Info', 'Settings'].map(name => [name, name])),
+    './feed/FeedComments': { default: 'FeedComments' },
     '../localLibrary': { readLocalLibrary: () => ({ items: [], error: '' }), saveLocalSeries: () => ({ items: [], error: '' }), subscribeLocalLibrary: () => () => {} },
   };
   const module = { exports: {} };

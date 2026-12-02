@@ -306,12 +306,12 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     } catch {}
   }, []);
 
-  const fetchBrowse = useCallback(async (source, categories, page) => {
+  const fetchBrowse = useCallback(async (source, categories, page, force = false) => {
     for (const category of categories) {
       try {
         const result = await withTimeout(window.electronAPI.browseList({
-          source: source.id, category, page, forceRefresh: page === 1,
-        }), 22000, '推荐加载超时');
+          source: source.id, category, page, forceRefresh: Boolean(force),
+        }), 9000, '推荐加载超时');
         if (result?.success && Array.isArray(result.results) && result.results.length) {
           return result.results.map(item => normalizeFeedItem({ ...item, source: source.id }, source.id)).filter(Boolean);
         }
@@ -367,13 +367,18 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         next = guessFeed({ history: historyItems, favorites: favoriteItems, local: localItems, browsePages: pages });
       } else {
         if (nextTab === 'recommended') {
-          const pages = await Promise.all(list.map(source => Promise.all(
-            ['hot-drama', 'real-drama', 'comic-drama'].map(category => fetchBrowse(source, [category], 1)),
-          )));
-          next = mergeFeedItems(...pages.flat());
+          const primarySource = list.find(source => source.id === 'hongguo') || list[0];
+          const primaryPages = await Promise.all(
+            ['hot-drama', 'real-drama'].map(category => fetchBrowse(primarySource, [category], 1, options.force)),
+          );
+          next = mergeFeedItems(...primaryPages);
+          if (!next.length) {
+            const fallbackPages = await Promise.all(list.map(source => fetchBrowse(source, ['hot-drama', 'real-drama', 'comic-drama'], 1, options.force)));
+            next = mergeFeedItems(...fallbackPages);
+          }
         } else {
           const categories = nextTab === 'comic' ? ['comic-drama', 'hot-comic-drama'] : ['real-drama', 'hot-real-drama'];
-          const pages = await Promise.all(list.map(source => fetchBrowse(source, categories, 1)));
+          const pages = await Promise.all(list.map(source => fetchBrowse(source, categories, 1, options.force)));
           next = mergeFeedItems(...pages);
         }
       }
@@ -561,7 +566,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     const onKey = event => {
       if (event.target.closest?.('input, select, textarea, [role="dialog"]')) return;
       showChrome(2600);
-      if (commentsOpen || episodesOpen || settingsOpen) return;
+      if (episodesOpen || settingsOpen) return;
       if (event.key === 'ArrowDown') { event.preventDefault(); goTo(indexRef.current + 1); }
       else if (event.key === 'ArrowUp') { event.preventDefault(); goTo(indexRef.current - 1); }
       else if (event.key === ' ') { event.preventDefault(); togglePlay(); }
@@ -690,7 +695,12 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   };
 
   const openComments = nextTab => {
-    setCommentsTab(nextTab || 'reviews');
+    const resolved = nextTab || 'reviews';
+    if (commentsOpen && commentsTab === resolved) {
+      setCommentsOpen(false);
+      return;
+    }
+    setCommentsTab(resolved);
     setCommentsOpen(true);
   };
 
@@ -745,11 +755,12 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const closePops = () => { setQualityOpen(false); setRateOpen(false); setFitOpen(false); setSettingsOpen(false); setEpisodesOpen(false); };
 
   return (
-    <div ref={feedRef} className={`recommend-feed ${fullscreen ? 'is-fullscreen' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`} aria-label={t('推荐视频')}
-      onPointerEnter={() => { pointerInside.current = true; showChrome(); }}
-      onPointerMove={event => { if (event.pointerType !== 'touch') showChrome(); }}
-      onPointerLeave={() => { pointerInside.current = false; hideChrome(); }}
-      onPointerDown={event => { showChrome(); if (event.pointerType === 'touch') hideChromeSoon(3000); }}>
+    <div ref={feedRef} className={`recommend-feed ${fullscreen ? 'is-fullscreen' : ''} ${commentsOpen ? 'has-comments' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`} aria-label={t('推荐视频')}>
+      <div className="recommend-stage"
+        onPointerEnter={() => { pointerInside.current = true; showChrome(); }}
+        onPointerMove={event => { if (event.pointerType !== 'touch') showChrome(); }}
+        onPointerLeave={() => { pointerInside.current = false; hideChrome(); }}
+        onPointerDown={event => { showChrome(); if (event.pointerType === 'touch') hideChromeSoon(3000); }}>
       <div className="feed-media">
         {current?.cover && <div className="feed-poster" style={{ backgroundImage: `url("${current.cover}")` }} aria-hidden="true" />}
         <div className="feed-side-scrim" aria-hidden="true" />
@@ -1026,7 +1037,16 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         </div>
       )}
 
+      {notice && (
+        <div className="feed-toast dm-toast dm-toast-success" role="status" onClick={() => setNotice(null)}>
+          <span>{notice.text}</span>
+          {notice.action && <button type="button" onClick={event => { event.stopPropagation(); notice.action.run(); }}>{notice.action.label}</button>}
+        </div>
+      )}
+      </div>
+
       <FeedComments
+        docked
         open={commentsOpen}
         initialTab={commentsTab}
         onClose={() => setCommentsOpen(false)}
@@ -1040,13 +1060,6 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         onSeek={value => { const video = videoRef.current; if (video) { video.currentTime = value; video.play().catch(() => {}); } }}
         onNotice={showNotice}
       />
-
-      {notice && (
-        <div className="feed-toast dm-toast dm-toast-success" role="status" onClick={() => setNotice(null)}>
-          <span>{notice.text}</span>
-          {notice.action && <button type="button" onClick={event => { event.stopPropagation(); notice.action.run(); }}>{notice.action.label}</button>}
-        </div>
-      )}
     </div>
   );
 }

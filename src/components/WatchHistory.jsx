@@ -17,6 +17,8 @@ export default function WatchHistory({ active = true, onNavigate }) {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [expanded, setExpanded] = useState({});
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [viewMode, setViewMode] = useState('grid');
   const [decisions, setDecisions] = useState(() => {
     try { const value = JSON.parse(localStorage.getItem('hongguo:history-groups')); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; }
   });
@@ -179,9 +181,141 @@ export default function WatchHistory({ active = true, onNavigate }) {
     ? filter === 'completed' ? '最高季里没有已看完的短剧' : '最高季里没有未看完的短剧'
     : filter === 'completed' ? '还没有已看完的短剧' : '没有未看完的短剧';
 
+  const normalizedQuery = historyQuery.trim().toLowerCase();
+  const filteredRows = normalizedQuery
+    ? visibleRows.filter(row => String(row.series_title || '').toLowerCase().includes(normalizedQuery))
+    : visibleRows;
+
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const todayCutoff = startOfToday.getTime();
+  const todayRows = filteredRows.filter(row => (row.updatedAt || 0) >= todayCutoff);
+  const earlierRows = filteredRows.filter(row => (row.updatedAt || 0) < todayCutoff);
+  const sections = [];
+  if (todayRows.length) sections.push({ key: 'today', title: '今天 · 正在观看', eyebrow: 'CONTINUED SCREENING', countLabel: `${todayRows.length} 部剧集正在监看序列中`, items: todayRows, live: true });
+  if (earlierRows.length) sections.push({ key: 'earlier', title: '更早历史记录', eyebrow: 'EARLIER ARCHIVE', countLabel: `${earlierRows.length} 部历史记录`, items: earlierRows, live: false });
+
+  const renderRowCard = row => {
+    const group = groupById.get(row.series_id);
+    const groupHeadId = group[0].series_id;
+    const isHead = visibleRows.find(item => groupById.get(item.series_id) === group) === row;
+    const { sequels, similarSeries: similar, hasUnreadSequels } = suggestionsByGroup.get(group);
+    const hasUpdates = row.unreadEpisodes > 0 || (isHead && hasUnreadSequels);
+    const progressPct = Math.min(100, Math.max(2, Math.round(((row.vid_index || 1) / Math.max(row.total || 1, 1)) * 100)));
+    const timeStr = `${Math.floor((row.currentTime || 0) / 60)}:${String(Math.floor((row.currentTime || 0) % 60)).padStart(2, '0')}`;
+    const watchedAt = new Date(row.updatedAt).toLocaleString(getLanguage(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+    if (viewMode === 'list') {
+      return <li className={`history-row ${!isHead ? 'history-child' : ''}`} key={row.series_id}>
+        <div className="history-main">
+          <button className="history-resume" onClick={() => resume(row)} disabled={!active || !!opening || !!removing} aria-label={t(`继续观看 ${row.series_title} 第${row.vid_index}集${hasUpdates ? `，有更新${row.unreadEpisodes ? `，新增${row.unreadEpisodes}集` : '，发现疑似续作'}` : ''}`)}>
+            <span className="history-cover-wrap">
+              <span className="history-cover history-cover-empty"><Play size={18} /></span>
+              {row.cover && <img className="history-cover" src={row.cover} alt="" loading="lazy" onError={event => { event.currentTarget.remove(); }} />}
+            </span>
+            <span className="history-copy">
+              <span className="history-name">{hasUpdates && <span className="history-dot" role="img" aria-label={t("有更新")} />}{row.series_title}</span>
+              <span className="history-progress">{t("看到第 ")}{t(row.vid_index)}{t(" 集 / 共 ")}{t(row.total)}{t(" 集 · ")}{t(timeStr)}</span>
+              <span className="history-progress-track" aria-hidden="true"><span className="history-progress-fill" style={{ width: `${progressPct}%` }} /></span>
+              <span className="history-time">{t("最近观看 ")}{t(watchedAt)}{row.completed && <span className="history-completed">{t(" · 已看完")}</span>}</span>
+              {t(decisions[row.series_id] === null ? <span className="history-group-state">{t("独立显示 · 手动")}</span> : group.length > 1 && group.some(item => Object.hasOwn(decisions, item.series_id)) && <span className="history-group-state">{t("手动分组")}</span>)}
+              {row.unreadEpisodes > 0 && <span className="history-update">{t("新增 ")}{t(row.unreadEpisodes)}{t(" 集")}</span>}
+            </span>
+            <span className="history-action"><Play size={15} />{t(opening === row.series_id ? '打开中…' : '继续观看')}</span>
+          </button>
+          <div className="history-row-actions">
+            <div className="history-group-actions">
+              {group.length > 1 && isHead && <button className="btn btn-outline btn-sm" aria-expanded={!hideLowSeasons || !!expanded[groupHeadId]} onClick={() => { if (!hideLowSeasons) savePreferences({ ...preferences, hideLowSeasons: true }); setExpanded(value => ({ ...value, [groupHeadId]: hideLowSeasons ? !value[groupHeadId] : false })); }}>{t(!hideLowSeasons || expanded[groupHeadId] ? '折叠组' : '展开组')}</button>}
+              {group.length > 1 && <button className="btn btn-outline btn-sm" onClick={() => decide(row.series_id, null)}>{t("独立显示")}</button>}
+              {Object.hasOwn(decisions, row.series_id) && <button className="btn btn-outline btn-sm" onClick={() => decide(row.series_id, undefined)}>{t("恢复自动分组")}</button>}
+            </div>
+            <div className="history-maintenance-actions">
+              <button type="button" className="btn btn-outline btn-sm history-check" disabled={checking || !!checkingRow || !!removing || !!opening} aria-label={t(`检测《${row.series_title}》的更新`)} title={t("只检测这一条观看记录")} onClick={() => checkRow(row)}>
+                <RefreshCw size={14} className={checkingRow === row.series_id ? 'spin' : ''} />{t(checkingRow === row.series_id ? '检测中…' : '检测')}
+              </button>
+              <button type="button" className="btn btn-outline btn-sm history-remove" disabled={!!removing || !!opening || !!checkingRow} aria-label={t(`移除观看记录《${row.series_title}》`)} title={t("仅移除观看记录，不删除视频文件")} onClick={() => remove(row)}>{t(removing === row.series_id ? '移除中…' : '移除')}</button>
+            </div>
+          </div>
+        </div>
+        {isHead && !!sequels.length && <div className="history-sequels"><span>{t("疑似续作")}</span>{sequels.map(sequel => <button key={sequel.series_id} className="btn btn-outline btn-sm" disabled={!active || !!opening || !!removing} onClick={() => resume(sequel.origin, sequel)}>{sequel.series_title}</button>)}</div>}
+        {isHead && !!similar.length && <div className="history-sequels" title={t("名称相近，仅供核对；不会用于隐藏低季或批量归组")}>
+          <span>{t("疑似同剧（仅提示）")}</span>{similar.map(candidate => <button key={candidate.series_id} className="btn btn-outline btn-sm" disabled={!active || !!opening || !!removing} onClick={() => resume(candidate.origin, candidate)}>{candidate.series_title}</button>)}
+          {similar.filter(candidate => rows.some(item => item.series_id === candidate.series_id)).map(candidate => <button key={`group:${candidate.series_id}`} className="btn btn-outline btn-sm" onClick={() => decide(candidate.series_id, row.series_id)}>{t("确认《")}{candidate.series_title}{t("》为同剧")}</button>)}
+        </div>}
+        {row.lastEpisodeCheckError && <p className="history-check-error">{t("分集更新检查未完成：")}{t(row.lastEpisodeCheckError)}</p>}
+        {row.lastSequelCheckError && <p className="history-check-error">{t("续作检查未完成：")}{t(row.lastSequelCheckError)}</p>}
+        {!row.lastEpisodeCheckError && !row.lastSequelCheckError && row.lastCheckError && <p className="history-check-error">{t("更新检查未完成：")}{t(row.lastCheckError)}</p>}
+      </li>;
+    }
+
+    return <article className={`history-card ${!isHead ? 'history-child' : ''}`} key={row.series_id}>
+      <div>
+        <div className="history-card-stage" onClick={() => { if (active && !opening && !removing) resume(row); }}>
+          <span className="history-cover history-cover-empty"><Play size={26} /></span>
+          {row.cover && <img className="history-card-img" src={row.cover} alt="" loading="lazy" onError={event => { event.currentTarget.remove(); }} />}
+          <span className="history-card-scrim" aria-hidden="true" />
+          <div className="history-card-badges">
+            <span className="history-ep-badge">EP.{String(row.vid_index || 1).padStart(2, '0')}</span>
+            {row.unreadEpisodes > 0 && <span className="history-update">{t("新增 ")}{t(row.unreadEpisodes)}{t(" 集")}</span>}
+            {row.completed && <span className="history-completed-badge">{t("已看完")}</span>}
+          </div>
+          <span className="history-card-timecode">{t(timeStr)}</span>
+          <span className="history-card-track" aria-hidden="true"><span className="history-progress-fill" style={{ width: `${progressPct}%` }} /></span>
+        </div>
+        <div className="history-card-body">
+          <div className="history-card-meta">
+            <span>{t("最近观看 ")}{t(watchedAt)}</span>
+            <span className="history-card-pct">{progressPct}%</span>
+          </div>
+          <h3 className="history-name">{hasUpdates && <span className="history-dot" role="img" aria-label={t("有更新")} />}{row.series_title}</h3>
+          <div className="history-progress">{t("看到第 ")}{t(row.vid_index)}{t(" 集 / 共 ")}{t(row.total)}{t(" 集")}</div>
+          {t(decisions[row.series_id] === null ? <span className="history-group-state">{t("独立显示 · 手动")}</span> : group.length > 1 && group.some(item => Object.hasOwn(decisions, item.series_id)) && <span className="history-group-state">{t("手动分组")}</span>)}
+        </div>
+      </div>
+      <div className="history-card-footer">
+        <div className="history-card-actions-main">
+          <button className="history-resume" onClick={() => resume(row)} disabled={!active || !!opening || !!removing} aria-label={t(`继续观看 ${row.series_title} 第${row.vid_index}集${hasUpdates ? `，有更新${row.unreadEpisodes ? `，新增${row.unreadEpisodes}集` : '，发现疑似续作'}` : ''}`)}>
+            <Play size={14} />{t(opening === row.series_id ? '打开中…' : `继续播放 (EP.${String(row.vid_index || 1).padStart(2, '0')})`)}
+          </button>
+          <button type="button" className="btn btn-outline btn-sm history-check" disabled={checking || !!checkingRow || !!removing || !!opening} aria-label={t(`检测《${row.series_title}》的更新`)} title={t("只检测这一条观看记录")} onClick={() => checkRow(row)}>
+            <RefreshCw size={14} className={checkingRow === row.series_id ? 'spin' : ''} />
+          </button>
+          <button type="button" className="btn btn-outline btn-sm history-remove" disabled={!!removing || !!opening || !!checkingRow} aria-label={t(`移除观看记录《${row.series_title}》`)} title={t("仅移除观看记录，不删除视频文件")} onClick={() => remove(row)}>{t(removing === row.series_id ? '移除中…' : '移除')}</button>
+        </div>
+        {(group.length > 1 || Object.hasOwn(decisions, row.series_id)) && <div className="history-group-actions">
+          {group.length > 1 && isHead && <button className="btn btn-outline btn-sm" aria-expanded={!hideLowSeasons || !!expanded[groupHeadId]} onClick={() => { if (!hideLowSeasons) savePreferences({ ...preferences, hideLowSeasons: true }); setExpanded(value => ({ ...value, [groupHeadId]: hideLowSeasons ? !value[groupHeadId] : false })); }}>{t(!hideLowSeasons || expanded[groupHeadId] ? '折叠组' : '展开组')}</button>}
+          {group.length > 1 && <button className="btn btn-outline btn-sm" onClick={() => decide(row.series_id, null)}>{t("独立显示")}</button>}
+          {Object.hasOwn(decisions, row.series_id) && <button className="btn btn-outline btn-sm" onClick={() => decide(row.series_id, undefined)}>{t("恢复自动分组")}</button>}
+        </div>}
+        {isHead && !!sequels.length && <div className="history-sequels"><span>{t("疑似续作")}</span>{sequels.map(sequel => <button key={sequel.series_id} className="btn btn-outline btn-sm" disabled={!active || !!opening || !!removing} onClick={() => resume(sequel.origin, sequel)}>{sequel.series_title}</button>)}</div>}
+        {isHead && !!similar.length && <div className="history-sequels" title={t("名称相近，仅供核对；不会用于隐藏低季或批量归组")}>
+          <span>{t("疑似同剧（仅提示）")}</span>{similar.map(candidate => <button key={candidate.series_id} className="btn btn-outline btn-sm" disabled={!active || !!opening || !!removing} onClick={() => resume(candidate.origin, candidate)}>{candidate.series_title}</button>)}
+          {similar.filter(candidate => rows.some(item => item.series_id === candidate.series_id)).map(candidate => <button key={`group:${candidate.series_id}`} className="btn btn-outline btn-sm" onClick={() => decide(candidate.series_id, row.series_id)}>{t("确认《")}{candidate.series_title}{t("》为同剧")}</button>)}
+        </div>}
+        {row.lastEpisodeCheckError && <p className="history-check-error">{t("分集更新检查未完成：")}{t(row.lastEpisodeCheckError)}</p>}
+        {row.lastSequelCheckError && <p className="history-check-error">{t("续作检查未完成：")}{t(row.lastSequelCheckError)}</p>}
+        {!row.lastEpisodeCheckError && !row.lastSequelCheckError && row.lastCheckError && <p className="history-check-error">{t("更新检查未完成：")}{t(row.lastCheckError)}</p>}
+      </div>
+    </article>;
+  };
+
   return <section className="history-container" aria-labelledby="history-title">
+    <div className="studio-sub-header">
+      <div className="studio-sub-left">
+        <span className="studio-eyebrow">AUDIT &amp; SCREENING TELEMETRY</span>
+        <span className="studio-breadcrumb">{t("控制台")} / {t("观看记录")}</span>
+        <span className="studio-station-id">SMPTE 24.00fps</span>
+      </div>
+      <div className="studio-sub-right">
+        <span className="studio-live-pill">
+          <span className="studio-live-dot" />
+          <span>{t(`本机存档 · ${rows.length} 部`)}</span>
+        </span>
+      </div>
+    </div>
+
     <div className="history-header">
-      <div><h1 id="history-title">{t("观看记录")}</h1><p>{t("继续上次的故事。记录仅保存在这台电脑。")}</p></div>
+      <div><h1 id="history-title">{t("播放历史与监看记录")} <span className="history-title-index">/ 01</span></h1><p>{t("继续上次的故事。记录仅保存在这台电脑，精准记录至集数与时码。")}</p></div>
       <div className="history-tools">
         <select className="history-scope" value={scope} onChange={event => savePreferences({ ...preferences, scope: event.target.value })} disabled={checking || !!checkingRow || loading} aria-label={t("批量检测范围")}>
           <option value="all">{t("全部记录")}</option>
@@ -194,8 +328,8 @@ export default function WatchHistory({ active = true, onNavigate }) {
         </button>
       </div>
     </div>
-    <p className="history-hint">{t("运行期间自动检查新集；同一部剧的多个季会共用一次续作搜索，已看完的低季每 24 小时检测一次。不同剧号的新一季标为“疑似续作”。批量检测范围只决定本次检查哪些记录，不会隐藏记录或清除已有红点。同组续作和疑似同剧汇总到组头，子级红点仅表示新增分集。可在设置中关闭检测或开启系统通知。")}</p>
-    <div className="history-filter-bar">
+
+    <div className="history-filter-bar history-toolbar-card">
       <div className="history-filter" role="group" aria-label={t("观看进度筛选")}>
         {[
           ['all', '全部', listedRows.length],
@@ -203,12 +337,32 @@ export default function WatchHistory({ active = true, onNavigate }) {
           ['completed', '已看完', completedCount],
         ].map(([value, label, count]) => <button key={value} type="button" aria-pressed={filter === value} disabled={loading} onClick={() => setFilter(value)}>{t(label)} {t(count)}</button>)}
       </div>
-      <label className="history-display-option" title={t("只调整当前列表；批量检测范围不变，也不会删除记录")}>
-        <input type="checkbox" checked={hideLowSeasons} disabled={loading} onChange={event => savePreferences({ ...preferences, hideLowSeasons: event.target.checked })} />
-        <span>{t("折叠同剧低季")}</span>
-      </label>
+      <div className="history-filter-right">
+        <input
+          type="search"
+          className="input-field history-search-input"
+          value={historyQuery}
+          onChange={event => setHistoryQuery(event.target.value)}
+          placeholder={t("在播放历史中检索剧名…")}
+          aria-label={t("检索观看记录")}
+        />
+        <label className="history-display-option" title={t("只调整当前列表；批量检测范围不变，也不会删除记录")}>
+          <input type="checkbox" checked={hideLowSeasons} disabled={loading} onChange={event => savePreferences({ ...preferences, hideLowSeasons: event.target.checked })} />
+          <span>{t("折叠同剧低季")}</span>
+        </label>
+        <div className="history-view-switch" role="group" aria-label={t("视图切换")}>
+          <button type="button" className={viewMode === 'grid' ? 'active' : ''} onClick={() => setViewMode('grid')}>{t("卡片")}</button>
+          <button type="button" className={viewMode === 'list' ? 'active' : ''} onClick={() => setViewMode('list')}>{t("列表")}</button>
+        </div>
+        <details className="history-rules-drawer">
+          <summary>{t("检测与归组规则")}</summary>
+          <div className="history-rules-body">
+            <p className="history-hint">{t("运行期间自动检查新集；同一部剧的多个季会共用一次续作搜索，已看完的低季每 24 小时检测一次。不同剧号的新一季标为“疑似续作”。批量检测范围只决定本次检查哪些记录，不会隐藏记录或清除已有红点。同组续作和疑似同剧汇总到组头，子级红点仅表示新增分集。可在设置中关闭检测或开启系统通知。")}</p>
+            <p className="history-hint">{t("按最近观看时间排序，检查更新不改变观看顺序。同组提醒汇总到首个可见记录。")}{t("按当前最后一集的片尾进度判断；隐藏低季后，计数仅代表列表中的季，旧记录可能显示未看完。")}</p>
+          </div>
+        </details>
+      </div>
     </div>
-    <p className="history-hint">{t("按最近观看时间排序，检查更新不改变观看顺序。同组提醒汇总到首个可见记录。")}{t("按当前最后一集的片尾进度判断；隐藏低季后，计数仅代表列表中的季，旧记录可能显示未看完。")}</p>
     {error && <div className="history-error" role="alert"><span>{t(error)}</span><button className="btn btn-outline btn-sm" onClick={load}>{t("重新加载")}</button></div>}
     {status && <p className="history-hint" role="status">{t(status)}</p>}
     {checking && progress?.total > 0 && <p className="history-hint" role="status">{t("正在检查 ")}{t((progress.checked || 0) + (progress.failed || 0) + (progress.skipped || 0))} / {t(progress.total)}{t(progress.current ? `：${progress.current}` : '')}
@@ -216,50 +370,29 @@ export default function WatchHistory({ active = true, onNavigate }) {
     {t(loading ? <p role="status">{t("正在读取观看记录…")}</p> : !rows.length ? <div className="history-empty">
       <Clock size={30} /><h2>{t("还没有观看记录")}</h2><p>{t("真正开始播放后，短剧和进度会出现在这里。")}</p>
       <button className="btn btn-primary" onClick={() => onNavigate?.('browse')}>{t("去发现短剧")}</button>
-    </div> : !visibleRows.length ? <div className="history-empty" role="status">
-      <Clock size={30} /><h2>{t(emptyTitle)}</h2>
-      <button type="button" className="btn btn-outline" onClick={() => setFilter('all')}>{t("查看全部")}</button>
-    </div> : <ul className="history-list">{visibleRows.map(row => {
-      const group = groupById.get(row.series_id);
-      const groupHeadId = group[0].series_id;
-      const isHead = visibleRows.find(item => groupById.get(item.series_id) === group) === row;
-      const { sequels, similarSeries: similar, hasUnreadSequels } = suggestionsByGroup.get(group);
-      const hasUpdates = row.unreadEpisodes > 0 || (isHead && hasUnreadSequels);
-      return <li className={`history-row ${!isHead ? 'history-child' : ''}`} key={row.series_id}>
-      <div className="history-main">
-      <button className="history-resume" onClick={() => resume(row)} disabled={!active || !!opening || !!removing} aria-label={t(`继续观看 ${row.series_title} 第${row.vid_index}集${hasUpdates ? `，有更新${row.unreadEpisodes ? `，新增${row.unreadEpisodes}集` : '，发现疑似续作'}` : ''}`)}>
-        {row.cover ? <img className="history-cover" src={row.cover} alt="" loading="lazy" /> : <span className="history-cover history-cover-empty"><Play size={20} /></span>}
-        <span className="history-copy">
-          <span className="history-name">{hasUpdates && <span className="history-dot" role="img" aria-label={t("有更新")} />}{row.series_title}</span>
-          <span className="history-progress">{t("看到第 ")}{t(row.vid_index)}{t(" 集 / 共 ")}{t(row.total)}{t(" 集 · ")}{t(Math.floor((row.currentTime || 0) / 60))}:{t(String(Math.floor((row.currentTime || 0) % 60)).padStart(2, '0'))}</span>
-          <span className="history-time">{t("最近观看 ")}{t(new Date(row.updatedAt).toLocaleString(getLanguage(), { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' }))}{row.completed && <span className="history-completed">{t(" · 已看完")}</span>}</span>
-          {t(decisions[row.series_id] === null ? <span className="history-group-state">{t("独立显示 · 手动")}</span> : group.length > 1 && group.some(item => Object.hasOwn(decisions, item.series_id)) && <span className="history-group-state">{t("手动分组")}</span>)}
-          {row.unreadEpisodes > 0 && <span className="history-update">{t("新增 ")}{t(row.unreadEpisodes)}{t(" 集")}</span>}
-        </span>
-        <span className="history-action"><Play size={15} />{t(opening === row.series_id ? '打开中…' : '继续观看')}</span>
-      </button>
-      <div className="history-row-actions">
-        <div className="history-group-actions">
-        {group.length > 1 && isHead && <button className="btn btn-outline btn-sm" aria-expanded={!hideLowSeasons || !!expanded[groupHeadId]} onClick={() => { if (!hideLowSeasons) savePreferences({ ...preferences, hideLowSeasons: true }); setExpanded(value => ({ ...value, [groupHeadId]: hideLowSeasons ? !value[groupHeadId] : false })); }}>{t(!hideLowSeasons || expanded[groupHeadId] ? '折叠组' : '展开组')}</button>}
-        {group.length > 1 && <button className="btn btn-outline btn-sm" onClick={() => decide(row.series_id, null)}>{t("独立显示")}</button>}
-        {Object.hasOwn(decisions, row.series_id) && <button className="btn btn-outline btn-sm" onClick={() => decide(row.series_id, undefined)}>{t("恢复自动分组")}</button>}
-        </div>
-        <div className="history-maintenance-actions">
-        <button type="button" className="btn btn-outline btn-sm history-check" disabled={checking || !!checkingRow || !!removing || !!opening} aria-label={t(`检测《${row.series_title}》的更新`)} title={t("只检测这一条观看记录")} onClick={() => checkRow(row)}>
-          <RefreshCw size={14} className={checkingRow === row.series_id ? 'spin' : ''} />{t(checkingRow === row.series_id ? '检测中…' : '检测')}
-        </button>
-        <button type="button" className="btn btn-outline btn-sm history-remove" disabled={!!removing || !!opening || !!checkingRow} aria-label={t(`移除观看记录《${row.series_title}》`)} title={t("仅移除观看记录，不删除视频文件")} onClick={() => remove(row)}>{t(removing === row.series_id ? '移除中…' : '移除')}</button>
-        </div>
+    </div> : !filteredRows.length ? <div className="history-empty" role="status">
+      <Clock size={30} /><h2>{t(normalizedQuery ? '没有匹配的观看记录' : emptyTitle)}</h2>
+      <button type="button" className="btn btn-outline" onClick={() => { setFilter('all'); setHistoryQuery(''); }}>{t("查看全部")}</button>
+    </div> : viewMode === 'list' ? (
+      <ul className="history-list">{filteredRows.map(renderRowCard)}</ul>
+    ) : (
+      <div className="history-sections">
+        {sections.map(section => (
+          <section className="history-section" key={section.key}>
+            <div className="history-section-head">
+              <div className="history-section-title">
+                <span className={`history-section-dot${section.live ? ' live' : ''}`} />
+                <h2>{t(section.title)}</h2>
+                <span className="history-section-eyebrow">{section.eyebrow}</span>
+              </div>
+              <span className="history-section-count">{t(section.countLabel)}</span>
+            </div>
+            <div className="history-card-grid">
+              {section.items.map(renderRowCard)}
+            </div>
+          </section>
+        ))}
       </div>
-      </div>
-      {isHead && !!sequels.length && <div className="history-sequels"><span>{t("疑似续作")}</span>{sequels.map(sequel => <button key={sequel.series_id} className="btn btn-outline btn-sm" disabled={!active || !!opening || !!removing} onClick={() => resume(sequel.origin, sequel)}>{sequel.series_title}</button>)}</div>}
-      {isHead && !!similar.length && <div className="history-sequels" title={t("名称相近，仅供核对；不会用于隐藏低季或批量归组")}>
-        <span>{t("疑似同剧（仅提示）")}</span>{similar.map(candidate => <button key={candidate.series_id} className="btn btn-outline btn-sm" disabled={!active || !!opening || !!removing} onClick={() => resume(candidate.origin, candidate)}>{candidate.series_title}</button>)}
-        {similar.filter(candidate => rows.some(item => item.series_id === candidate.series_id)).map(candidate => <button key={`group:${candidate.series_id}`} className="btn btn-outline btn-sm" onClick={() => decide(candidate.series_id, row.series_id)}>{t("确认《")}{candidate.series_title}{t("》为同剧")}</button>)}
-      </div>}
-      {row.lastEpisodeCheckError && <p className="history-check-error">{t("分集更新检查未完成：")}{t(row.lastEpisodeCheckError)}</p>}
-      {row.lastSequelCheckError && <p className="history-check-error">{t("续作检查未完成：")}{t(row.lastSequelCheckError)}</p>}
-      {!row.lastEpisodeCheckError && !row.lastSequelCheckError && row.lastCheckError && <p className="history-check-error">{t("更新检查未完成：")}{t(row.lastCheckError)}</p>}
-    </li>; })}</ul>)}
+    ))}
   </section>;
 }

@@ -8,7 +8,7 @@ import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 
 
-function HongguoDownload({ onNavigate, active = true }) {
+function HongguoDownload({ onNavigate, active = true, embedded = false, focusSignal = 0, externalQuery = null }) {
   useLanguage();
   const mobile = window.electronAPI.platform === 'android';
   const { sources: mediaSources, revision: sourceRevision } = useMediaSources();
@@ -62,6 +62,17 @@ function HongguoDownload({ onNavigate, active = true }) {
     });
     return () => { cancelled = true; };
   }, [seriesData, seriesDescription]);
+
+  useEffect(() => {
+    if (!active || !externalQuery?.nonce) return;
+    const mode = externalQuery.mode === 'input' ? 'input' : 'search';
+    const q = String(externalQuery.query || '').trim();
+    setTab(mode);
+    if (mode === 'input' && q) {
+      setInputUrl(q);
+      handleResolve(q);
+    }
+  }, [active, externalQuery?.nonce]);
 
   useEffect(() => () => { resolveRequest.current++; }, []);
   useEffect(() => { if (!active) { resolveRequest.current++; playPending.current = false; setLoading(false); pendingResolve.current = null; } }, [active]);
@@ -147,12 +158,13 @@ function HongguoDownload({ onNavigate, active = true }) {
   };
 
   // 解析红果短剧
-  const handleResolve = async () => {
-    if (!inputUrl.trim()) {
+  const handleResolve = async (overrideValue) => {
+    const raw = typeof overrideValue === 'string' ? overrideValue : inputUrl;
+    if (!raw.trim()) {
       setErrorMsg('请输入红果短剧分享链接或剧集 ID');
       return;
     }
-    const value = inputUrl.trim();
+    const value = raw.trim();
     if (pendingResolve.current?.value === value) return;
     const request = ++resolveRequest.current;
     pendingResolve.current = { value, request };
@@ -315,17 +327,19 @@ function HongguoDownload({ onNavigate, active = true }) {
   };
 
   return (
-    <div className="hongguo-container">
+    <div className={`hongguo-container${embedded ? ' is-embedded' : ''}`}>
       {/* 头部 Banner 区 */}
-      <div className="hongguo-hero">
-        <div className="hero-icon">
-          <Film size={32} />
+      {!embedded && (
+        <div className="hongguo-hero">
+          <div className="hero-icon">
+            <Film size={32} />
+          </div>
+          <div className="hero-text">
+            <h2>{t("找到下一部好剧")}</h2>
+            <p>{t(mobile ? '搜到就能看，也可单独查看详情、选择下载。' : '搜一个剧名，或粘贴分享链接。选择喜欢的集数，保存到本地慢慢看。')}</p>
+          </div>
         </div>
-        <div className="hero-text">
-          <h2>{t("找到下一部好剧")}</h2>
-          <p>{t(mobile ? '搜到就能看，也可单独查看详情、选择下载。' : '搜一个剧名，或粘贴分享链接。选择喜欢的集数，保存到本地慢慢看。')}</p>
-        </div>
-      </div>
+      )}
 
       {/* 方式切换 */}
       <div className="mode-tabs">
@@ -348,6 +362,8 @@ function HongguoDownload({ onNavigate, active = true }) {
       <div hidden={tab !== 'search'}>
         <SearchPanel
           active={active && tab === 'search'}
+          focusSignal={focusSignal}
+          externalQuery={externalQuery}
           onSelectSeries={handleSeriesFromSearch}
           onViewSeries={mobile ? data => handleSeriesFromSearch(data, true) : undefined}
           onSwitchToInput={() => switchTab('input')}

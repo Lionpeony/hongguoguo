@@ -1,5 +1,6 @@
-/* 推荐视频：全屏竖滑 feed，视频与环境光为底，信息/动作/控制为玻璃浮层。 */
-.recommend-feed { position: relative; height: 100%; min-height: 0; overflow: hidden; background: #060608; color: #fff; }
+/* 推荐视频：全屏竖滑 feed + 非遮挡右侧停靠分屏评论区。 */
+.recommend-feed { display: flex; position: relative; height: 100%; min-height: 0; overflow: hidden; background: #060608; color: #fff; }
+.recommend-stage { position: relative; flex: 1; min-width: 0; height: 100%; overflow: hidden; }
 
 .feed-media { position: absolute; inset: 0; z-index: 0; background: #050507; }
 .feed-poster {
@@ -125,21 +126,20 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  width: 54px;
-  min-height: 52px;
+  width: 52px;
+  min-height: 50px;
   padding: 4px 2px;
-  border: 1px solid rgba(255, 255, 255, .09);
-  border-radius: 14px;
-  background: rgba(10, 10, 14, .46);
+  border: 1px solid #262626;
+  border-radius: 4px;
+  background: rgba(10, 10, 10, .86);
   color: rgba(255, 255, 255, .78);
-  font-size: 11.5px;
+  font-size: 11px;
   cursor: default;
-  backdrop-filter: blur(18px) saturate(1.2);
-  box-shadow: 0 12px 30px -18px rgba(0, 0, 0, .8);
-  transition: background .15s, border-color .15s, color .15s;
+  backdrop-filter: blur(16px);
+  transition: background .15s, border-color .15s, color .15s, transform .15s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.feed-rail-btn:hover { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .18); color: #fff; }
-.feed-rail-btn.is-active { color: #fda4af; border-color: rgba(244, 63, 94, .35); background: rgba(244, 63, 94, .14); }
+.feed-rail-btn:hover { background: #1f1f1f; border-color: #3a3a3a; color: #fff; transform: translateY(-1px); }
+.feed-rail-btn.is-active { color: #ff4d57; border-color: rgba(229, 9, 20, .5); background: rgba(229, 9, 20, .15); }
 
 .feed-controls {
   position: absolute;
@@ -148,11 +148,11 @@
   bottom: 16px;
   z-index: 4;
   padding: 8px 12px 10px;
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: 16px;
-  background: rgba(10, 10, 14, .62);
-  box-shadow: 0 18px 50px -20px rgba(0, 0, 0, .9);
-  backdrop-filter: blur(22px) saturate(1.2);
+  border: 1px solid #262626;
+  border-radius: 4px;
+  background: rgba(10, 10, 10, .9);
+  box-shadow: 0 18px 50px -20px rgba(0, 0, 0, .92);
+  backdrop-filter: blur(20px);
 }
 .feed-progress {
   display: block;
@@ -189,10 +189,10 @@
   height: 40px;
   border: 0;
   border-radius: 50%;
-  background: linear-gradient(180deg, #f43f5e, var(--primary));
+  background: var(--primary);
   color: #fff;
   cursor: default;
-  box-shadow: 0 8px 22px -6px rgba(225, 29, 72, .5);
+  box-shadow: var(--shadow-accent);
 }
 .feed-time { font-size: 12px; color: rgba(255, 255, 255, .66); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .feed-icon-btn {
@@ -333,6 +333,40 @@
 .feed-info-sub { margin: 14px 0 0; font-size: 12px; color: rgba(255, 255, 255, .5); }
 
 .feed-toast { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); z-index: 8; }
+
+/* ===== Stitch 推荐刷剧页 动效与自隐藏 HUD ===== */
+.feed-top,
+.feed-rail,
+.feed-nav,
+.feed-controls,
+.feed-slide-copy {
+  transition: opacity .26s ease, transform .26s ease, visibility 0s linear 0s;
+}
+
+.recommend-feed.is-chrome-hidden .feed-top {
+  opacity: 0;
+  transform: translateY(-8px);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .26s ease, transform .26s ease, visibility 0s linear .26s;
+}
+
+.recommend-feed.is-chrome-hidden .feed-rail {
+  opacity: 0;
+  transform: translate(10px, -50%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .26s ease, transform .26s ease, visibility 0s linear .26s;
+}
+
+.recommend-feed.is-chrome-hidden .feed-nav,
+.recommend-feed.is-chrome-hidden .feed-controls,
+.recommend-feed.is-chrome-hidden .feed-slide-copy {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .26s ease, visibility 0s linear .26s;
+}
 
 @keyframes feed-spin { to { transform: rotate(1turn); } }
 

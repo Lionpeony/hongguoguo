@@ -4,8 +4,9 @@ import { X, RefreshCw } from '../icons';
 
 const POLL_MS = 2000;
 
-export default function FeedAccount({ onStatus }) {
+export default function FeedAccount({ onStatus, compact = false }) {
   const [status, setStatus] = useState(null);
+  const [expanded, setExpanded] = useState(false);
   const [qr, setQr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -37,9 +38,9 @@ export default function FeedAccount({ onStatus }) {
         if (cancelled || !alive.current) return;
         setStatus(value);
         if (value?.success && value.authenticated) onStatus?.(value);
-        else if (value && value.success === false) setError(value.error || '当前平台暂不支持发布');
+        else if (!compact && value && value.success === false) setError(value.error || '当前平台暂不支持发布');
       } catch (cause) {
-        if (!cancelled && alive.current) setError(cause.message || '账号状态读取失败');
+        if (!compact && !cancelled && alive.current) setError(cause.message || '账号状态读取失败');
       }
     })();
     return () => { cancelled = true; };
@@ -218,6 +219,15 @@ export default function FeedAccount({ onStatus }) {
     );
   }
 
+  if (compact && !expanded && !qr && mode !== 'sms') {
+    return (
+      <div className="feed-account feed-account-compact">
+        <span className="feed-account-note">{t('免登录可直接评论与写剧评（本机保存）')}</span>
+        <button type="button" className="feed-account-link" onClick={() => setExpanded(true)}>{t('登录公开同步')}</button>
+      </div>
+    );
+  }
+
   return (
     <div className="feed-account">
       {qr ? (
@@ -263,12 +273,13 @@ export default function FeedAccount({ onStatus }) {
         </div>
       ) : (
         <div className="feed-account-row">
-          <span>{t('登录红果账号后即可发布评论与弹幕')}</span>
+          <span>{t('登录红果账号后可公开发布')}</span>
           <div className="feed-account-actions">
             <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={startLogin}>
               {busy ? <RefreshCw size={14} className="spin" /> : null}{t(busy ? '获取二维码…' : '扫码登录')}
             </button>
             <button type="button" className="feed-account-link" onClick={() => { setMode('sms'); setError(''); }}>{t('手机号验证码')}</button>
+            {compact && <button type="button" className="feed-account-link" onClick={() => { setExpanded(false); setError(''); }}>{t('收起')}</button>}
           </div>
         </div>
       )}

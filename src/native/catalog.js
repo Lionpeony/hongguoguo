@@ -115,9 +115,13 @@ function parseRanking(html, category, page, sourceUrl) {
     const rank = Number(item.rank);
     if (!/^\d{6,}$/.test(id) || !title || !Number.isSafeInteger(rank) || rank < 1 || seen.has(id)) return null;
     seen.add(id);
+    const desc = [item.intro, item.description, item.seriesIntro, item.series_intro, item.abstract]
+      .find(v => typeof v === 'string' && v.trim())?.trim() || '';
+    const epCount = Number(item.episodeCnt || item.episode_cnt || 0) || (Array.isArray(item.episodeVids) ? item.episodeVids.length : 0);
     return { series_id: id, series_title: title,
       cover: typeof item.cover === 'string' && /^https?:\/\//.test(item.cover) ? item.cover : '',
-      episode_count: Array.isArray(item.episodeVids) ? item.episodeVids.length : 0,
+      episode_count: epCount,
+      description: desc,
       tags: Array.isArray(item.tags) ? item.tags.filter(tag => typeof tag === 'string').slice(0, 4) : [],
       rank, heat: typeof item.heatText === 'string' ? item.heatText.trim() : '',
       ...publicMetadata(item),

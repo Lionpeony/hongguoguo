@@ -1609,6 +1609,25 @@ ipcMain.handle('browse-list', async (_event, options) => {
   });
 });
 
+ipcMain.handle('get-new-releases', async (_event, options = {}) => {
+  try {
+    const forceRefresh = options?.forceRefresh === true;
+    const pages = Math.max(1, Math.min(4, Number(options?.pages) || 2));
+    const data = await require('./src/native/hongguo-app-new').listNewReleases({
+      pages,
+      useCache: !forceRefresh,
+    });
+    return {
+      success: true,
+      results: Array.isArray(data?.items) ? data.items : [],
+      partial: data?.partial === true,
+      cached: data?.cached === true,
+    };
+  } catch (error) {
+    return { success: false, results: [], error: error?.message || '上新列表加载失败' };
+  }
+});
+
 const normalizeSearchTitle = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
 
 /** 标点/空格导致原名搜不到时，给出最多两个去标点或取首段的补搜词。 */
@@ -5735,11 +5754,14 @@ ipcMain.handle('set-window-layout', async (event, mode) => {
 function createWindow() {
   windowLayout = 'landscape';
   landscapeBounds = null;
+  const workArea = screen.getPrimaryDisplay()?.workAreaSize || { width: 1440, height: 900 };
+  const defaultWidth = Math.min(1380, Math.max(960, workArea.width - 48));
+  const defaultHeight = Math.min(880, Math.max(640, workArea.height - 48));
   const options = {
-    width: 1100,
-    height: 750,
-    minWidth: 900,
-    minHeight: 620,
+    width: defaultWidth,
+    height: defaultHeight,
+    minWidth: 960,
+    minHeight: 640,
     ...(process.platform === 'darwin' ? restoreMainWindowBounds(store, screen) : {}),
     title: APP_TITLE,
     ...(process.platform === 'darwin' ? {
