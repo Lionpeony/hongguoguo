@@ -12,7 +12,7 @@
   right: 16%;
   width: 520px;
   height: 220px;
-  background: radial-gradient(ellipse at center, rgba(229, 9, 20, 0.14) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(230, 197, 136, 0.14) 0%, transparent 70%);
   filter: blur(48px);
   pointer-events: none;
   z-index: 0;
@@ -601,22 +601,22 @@
 
 .account-logout-btn {
   margin-left: auto;
-  border-color: rgba(229, 9, 20, 0.45) !important;
-  color: #ffb4aa !important;
-  background: rgba(229, 9, 20, 0.1) !important;
+  border-color: rgba(230, 197, 136, 0.45) !important;
+  color: #f0d6a3 !important;
+  background: rgba(230, 197, 136, 0.1) !important;
 }
 
 .account-logout-btn:hover:not(:disabled) {
-  border-color: #e50914 !important;
-  background: #e50914 !important;
-  color: #fff7f6 !important;
+  border-color: #e6c588 !important;
+  background: #e6c588 !important;
+ color: #110d06 !important;
 }
 
 .account-devices-card {
   margin-top: 16px;
   border-radius: 10px;
   border: 0;
-  background: #1c1b1b;
+  background: #16161b;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.36);
   display: flex;
   flex-direction: column;
@@ -706,8 +706,8 @@
 }
 
 .account-device-icon.is-active {
-  background: rgba(229, 9, 20, 0.15);
-  color: #ffb4aa;
+  background: rgba(230, 197, 136, 0.15);
+  color: #f0d6a3;
 }
 
 .account-device-copy {
@@ -726,12 +726,12 @@
 
 .account-device-name strong {
   font-size: 14px;
-  color: #e5e2e1;
+  color: #ececf2;
 }
 
 .account-device-copy small {
   font-size: 12.5px;
-  color: #8c8a89;
+  color: #8e8e9a;
 }
 
 .account-device-badge {
@@ -744,8 +744,8 @@
 }
 
 .account-device-badge.is-live {
-  background: #e50914;
-  color: #fff7f6;
+  background: #e6c588;
+ color: #110d06;
 }
 
 .account-device-right {
@@ -779,7 +779,7 @@
   gap: 10px;
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
-  color: #8c8a89;
+  color: #8e8e9a;
 }
 
 .account-status-footer-left {
@@ -792,7 +792,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #e5e2e1;
+  color: #ececf2;
 }
 
 @media (max-width: 1024px) {

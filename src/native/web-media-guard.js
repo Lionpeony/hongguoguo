@@ -24,7 +24,7 @@ for (const [address, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0',
   ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]]) {
   blocked.addSubnet(address, prefix, 'ipv4');
 }
-for (const [address, prefix] of [['2001:db8::', 32], ['2001::', 32], ['2002::', 16]]) {
+for (const [address, prefix] of [['2001:db8::', 32], ['2001:2::', 48], ['2001::', 32], ['2002::', 16]]) {
   blocked.addSubnet(address, prefix, 'ipv6');
 }
 const globalV6 = new BlockList();
@@ -34,6 +34,7 @@ const fakeV4 = new BlockList();
 fakeV4.addSubnet('198.18.0.0', 15, 'ipv4');
 const fakeV6 = new BlockList();
 fakeV6.addSubnet('fc00::', 18, 'ipv6');
+fakeV6.addSubnet('2001:2::', 48, 'ipv6');
 fakeV6.addSubnet('::ffff:198.18.0.0', 111, 'ipv6');
 
 function isPublicAddress(address) {

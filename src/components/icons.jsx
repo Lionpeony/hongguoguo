@@ -23,6 +23,15 @@ export const Home = (p) => (
   </svg>
 );
 
+export const LayoutGrid = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
+    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+  </svg>
+);
+
 export const Download = (p) => (
   <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -33,8 +42,67 @@ export const Download = (p) => (
 
 export const User = (p) => (
   <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
-    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-    <circle cx="12" cy="7" r="4" />
+    {p.filled ? (
+      <>
+        <circle cx="12" cy="7.5" r="4" fill="currentColor" stroke="none" />
+        <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0Z" fill="currentColor" stroke="none" />
+      </>
+    ) : (
+      <>
+        <path d="M19.5 20.5a7.5 7.5 0 0 0-15 0" />
+        <circle cx="12" cy="7.5" r="3.75" />
+      </>
+    )}
+  </svg>
+);
+
+export const NavExplore = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth || 2, p.className, p.style)}>
+    {p.filled ? (
+      <>
+        <circle cx="12" cy="12" r="9.5" fill="currentColor" stroke="none" />
+        <polygon points="15.8 8.2 13.7 13.7 8.2 15.8 10.3 10.3" fill="#110d06" stroke="none" />
+      </>
+    ) : (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <polygon points="15.4 8.6 13.5 13.5 8.6 15.4 10.5 10.5" />
+      </>
+    )}
+  </svg>
+);
+
+export const NavRecommend = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth || 2, p.className, p.style)}>
+    {p.filled ? (
+      <>
+        <circle cx="12" cy="12" r="9.5" fill="currentColor" stroke="none" />
+        <path d="M8 12.2v4.3h6.1c.6 0 1.1-.4 1.3-.9l1-2.8c.2-.6-.2-1.3-.9-1.3h-2.8l.4-2.2c.1-.5-.2-1-.7-1.1l-.5-.1-2.7 3.1c-.4.4-.6.9-.6 1.5z" fill="#110d06" stroke="none" />
+      </>
+    ) : (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9 12.5v3.5h4.8c.5 0 .9-.3 1.1-.7l.8-2.2c.1-.5-.2-1-.7-1h-2.3l.3-1.8c.1-.4-.2-.8-.6-.9l-.4-.1-2.1 2.4c-.3.3-.4.6-.4 1z" fill="currentColor" stroke="none" />
+      </>
+    )}
+  </svg>
+);
+
+export const NavHistory = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth || 2, p.className, p.style)}>
+    <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6l-2.5 2.5" />
+    <polyline points="3.5 4.5 3.5 8.5 7.5 8.5" />
+    <polyline points="12 7.5 12 12 15 13.8" />
+  </svg>
+);
+
+export const NavBookmark = (p) => (
+  <svg {...baseProps(p.size, p.strokeWidth || 2, p.className, p.style)}>
+    {p.filled ? (
+      <path d="M6.5 4.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16.5l-5.5-3.6-5.5 3.6V4.5Z" fill="currentColor" stroke="none" />
+    ) : (
+      <path d="M6.5 4.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16.2l-5.5-3.5-5.5 3.5V4.5Z" />
+    )}
   </svg>
 );
 
@@ -78,7 +146,14 @@ export const Info = (p) => (
 
 export const Flame = (p) => (
   <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
-    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5Z" />
+    {p.filled ? (
+      <>
+        <path d="M12.3 2.5c.6 2.7 2.2 4.7 4.1 6.3 1.9 1.6 2.9 3.6 2.9 5.7a7.3 7.3 0 1 1-14.6 0c0-1.5.6-3 1.7-4.3.6 1.2 1.6 1.8 2.6 1.8 1.2 0 2-.9 2-2.2 0-1.6-.6-3.3 1.3-7.3Z" fill="currentColor" stroke="none" />
+        <path d="M12 18.8a2.5 2.5 0 0 0 2.5-2.5c0-1.3-.9-2.2-1.8-3.1-.5 1-.9 1.6-1.5 1.9-.6.4-1.7 1.2-1.7 2.2a2.5 2.5 0 0 0 2.5 1.5Z" fill="#110d06" stroke="none" />
+      </>
+    ) : (
+      <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5Z" />
+    )}
   </svg>
 );
 
@@ -127,8 +202,17 @@ export const Megaphone = (p) => (
 
 export const Settings = (p) => (
   <svg {...baseProps(p.size, p.strokeWidth, p.className, p.style)}>
-    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-    <circle cx="12" cy="12" r="3" />
+    {p.filled ? (
+      <>
+        <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="12" r="3.2" fill="#110d06" stroke="none" />
+      </>
+    ) : (
+      <>
+        <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+        <circle cx="12" cy="12" r="3" />
+      </>
+    )}
   </svg>
 );
 

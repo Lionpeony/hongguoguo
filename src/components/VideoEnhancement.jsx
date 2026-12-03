@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { createAnime4KRenderer, normalizeEnhancement, sharpenKernel } from '../videoEnhancement';
+import { createAnime4KRenderer, createFrameInterpolationRenderer, normalizeEnhancement, sharpenKernel } from '../videoEnhancement';
 import './VideoEnhancement.css';
 
 const STORAGE_KEY = 'hongguo:video-enhancement';
@@ -18,6 +18,82 @@ export function useVideoEnhancement() {
     catch { setSaveError(true); }
   }, [settings]);
   return { ...settings, update, status, setStatus, saveError };
+}
+
+/**
+ * 实时统计视频源解码帧率与补帧输出帧率。
+ */
+export function useVideoFps(videoRef, { active = true, interpolated = false } = {}) {
+  const [fps, setFps] = useState({ sourceFps: 0, renderFps: 0 });
+  useEffect(() => {
+    const video = videoRef?.current;
+    if (!active || !video) {
+      setFps({ sourceFps: 0, renderFps: 0 });
+      return undefined;
+    }
+    let cancelled = false;
+    let srcCount = 0;
+    let srcStart = 0;
+    let latestSrc = 0;
+    let rCount = 0;
+    let rStart = 0;
+    let latestRender = 0;
+    let vfcId = null;
+    let rafId = null;
+
+    const tickVideo = now => {
+      if (cancelled) return;
+      if (!video.paused && !video.ended && !video.seeking) {
+        if (!srcStart) srcStart = now;
+        srcCount++;
+        const elapsed = now - srcStart;
+        if (elapsed >= 800) {
+          latestSrc = Math.max(1, Math.round((srcCount * 1000) / elapsed));
+          srcCount = 0;
+          srcStart = now;
+          setFps(prev => prev.sourceFps === latestSrc && (!interpolated || prev.renderFps === latestRender)
+            ? prev
+            : { sourceFps: latestSrc, renderFps: interpolated ? latestRender : 0 });
+        }
+      } else {
+        srcCount = 0;
+        srcStart = 0;
+      }
+      if (video.requestVideoFrameCallback) {
+        vfcId = video.requestVideoFrameCallback(tickVideo);
+      }
+    };
+
+    const tickRender = now => {
+      if (cancelled) return;
+      if (!video.paused && !video.ended && !video.seeking) {
+        if (!rStart) rStart = now;
+        rCount++;
+        const elapsed = now - rStart;
+        if (elapsed >= 800) {
+          latestRender = Math.max(1, Math.round((rCount * 1000) / elapsed));
+          rCount = 0;
+          rStart = now;
+          setFps(prev => prev.renderFps === latestRender && prev.sourceFps === latestSrc
+            ? prev
+            : { sourceFps: latestSrc, renderFps: latestRender });
+        }
+      } else {
+        rCount = 0;
+        rStart = 0;
+      }
+      rafId = requestAnimationFrame(tickRender);
+    };
+
+    if (video.requestVideoFrameCallback) vfcId = video.requestVideoFrameCallback(tickVideo);
+    if (interpolated) rafId = requestAnimationFrame(tickRender);
+    return () => {
+      cancelled = true;
+      if (vfcId !== null) video.cancelVideoFrameCallback?.(vfcId);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [videoRef, active, interpolated]);
+  return fps;
 }
 
 export function VideoEnhancementControls({ enhancement, available = true }) {
@@ -41,7 +117,7 @@ export function VideoEnhancementControls({ enhancement, available = true }) {
   </div>;
 }
 
-export default function VideoEnhancement({ videoRef, source, available = true, enhancement }) {
+export default function VideoEnhancement({ videoRef, source, available = true, enhancement, fit }) {
   useLanguage();
   const { mode, strength, setStatus } = enhancement;
   const canvasRef = useRef(null);
@@ -86,15 +162,40 @@ export default function VideoEnhancement({ videoRef, source, available = true, e
         ? '此片源限制画面处理；已恢复原画，可改用锐化'
         : (/^[\u4e00-\u9fff]/.test(error.message || '') ? error.message : '此片源暂不支持画质增强；已恢复原画，可改用锐化') });
     };
+    const isFps60 = mode === 'fps60';
+    const readyLabel = isFps60 ? '60FPS 补帧已开启' : 'Anime4K 2× 已开启';
+    const loadingLabel = isFps60 ? '正在准备 60FPS 补帧…' : '正在准备 Anime4K…';
     const schedule = () => {
       cancelFrame();
       if (abort.signal.aborted || failed || !visible() || video.paused || video.ended || video.seeking) return;
-      if (video.requestVideoFrameCallback) frameId = video.requestVideoFrameCallback(() => { frameId = null; draw(); });
+      if (!isFps60 && video.requestVideoFrameCallback) frameId = video.requestVideoFrameCallback(() => { frameId = null; draw(); });
       else rafId = requestAnimationFrame(() => { rafId = null; draw(); });
     };
     const draw = async () => {
       if (abort.signal.aborted || failed || !visible() || video.seeking || video.readyState < 2) return;
       if (!renderer) { await initialize(); return; }
+      if (isFps60 && renderer.drawSync) {
+        const drawRevision = revision;
+        try {
+          const rendered = renderer.drawSync();
+          if (!abort.signal.aborted && !failed && visible() && !video.seeking && drawRevision === revision && rendered) {
+            canvas.style.visibility = 'visible';
+            setStatus(current => current.state === 'ready' ? current : { state: 'ready', message: readyLabel });
+          }
+          schedule();
+        } catch (error) {
+          if (error?.code === 'DIMENSION_CHANGED') {
+            revision++;
+            canvas.style.visibility = 'hidden';
+            renderer?.dispose();
+            renderer = null;
+            if (!abort.signal.aborted && !failed) void initialize();
+            return;
+          }
+          fail(error);
+        }
+        return;
+      }
       if (drawing) { redraw = true; return; }
       drawing = true;
       const drawRevision = revision;
@@ -102,7 +203,7 @@ export default function VideoEnhancement({ videoRef, source, available = true, e
         const rendered = await renderer.draw();
         if (!abort.signal.aborted && !failed && visible() && !video.seeking && drawRevision === revision && rendered) {
           canvas.style.visibility = 'visible';
-          setStatus(current => current.state === 'ready' ? current : { state: 'ready', message: 'Anime4K 2× 已开启' });
+          setStatus(current => current.state === 'ready' ? current : { state: 'ready', message: readyLabel });
         }
       } catch (error) {
         if (error?.code === 'DIMENSION_CHANGED') {
@@ -125,9 +226,11 @@ export default function VideoEnhancement({ videoRef, source, available = true, e
     const initialize = async () => {
       if (pending || renderer || failed || abort.signal.aborted || !visible() || video.readyState < 2 || !video.videoWidth) return;
       pending = true;
-      setStatus({ state: 'loading', message: '正在准备 Anime4K…' });
+      setStatus({ state: 'loading', message: loadingLabel });
       try {
-        const next = await createAnime4KRenderer(video, canvas, { signal: abort.signal, onError: fail });
+        const next = isFps60
+          ? await createFrameInterpolationRenderer(video, canvas, { signal: abort.signal, onError: fail })
+          : await createAnime4KRenderer(video, canvas, { signal: abort.signal, onError: fail });
         if (abort.signal.aborted || failed) { next.dispose(); return; }
         renderer = next;
         draw();
@@ -165,6 +268,6 @@ export default function VideoEnhancement({ videoRef, source, available = true, e
         <feConvolveMatrix order="3" kernelMatrix={sharpenKernel(strength).join(' ')} divisor="1" bias="0" edgeMode="duplicate" preserveAlpha="true" />
       </filter></defs>
     </svg>
-    <canvas ref={canvasRef} className="video-enhancement-canvas" aria-hidden="true" />
+    <canvas ref={canvasRef} className="video-enhancement-canvas" style={fit ? { objectFit: fit } : undefined} aria-hidden="true" />
   </>;
 }

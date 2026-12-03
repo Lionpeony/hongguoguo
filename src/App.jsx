@@ -1,7 +1,7 @@
 import { t, useLanguage } from './i18n';
 // 红果短剧：版本及发行状态见 package.json 和 docs/release-6.4.md。
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { Film, Download, Settings, Play, Home, Search, Clock, User, BarChart3, X } from './components/icons';
+import { Film, Download, Settings, Play, Home, LayoutGrid, Flame, Heart, Bell, Search, Clock, User, BarChart3, X, NavExplore, NavRecommend, NavHistory, NavBookmark } from './components/icons';
 import HongguoDownload from './components/HongguoDownload';
 import DownloadManager from './components/DownloadManager';
 import SettingsPage from './components/Settings';
@@ -214,12 +214,45 @@ export default function App({ platformPages = {} }) {
   const isWin = appInfo?.platform === 'win32' || (!appInfo?.platform && /Win/.test(navigator.platform));
   const currentPage = MENU.find((item) => item.id === page);
   const PRIMARY_TABS = MENU.filter((item) => ['recommend', 'browse', 'rankings', 'history', 'calendar'].includes(item.id));
-  const UTILITY_TABS = MENU.filter((item) => ['manager', 'settings'].includes(item.id));
+  const UTILITY_TABS = MENU.filter((item) => ['settings'].includes(item.id));
+  const DISCOVER_SIDEBAR = [
+    { id: 'recommend', label: '推荐流', icon: NavRecommend },
+    { id: 'browse', label: '发现短剧', icon: NavExplore },
+    { id: 'rankings', label: '热播刻度', icon: Flame },
+    { id: 'history', label: '追剧与历史', icon: NavHistory },
+    { id: 'calendar', label: '收藏与上新', icon: NavBookmark },
+    { id: 'account', label: '账号中心', icon: User },
+    { id: 'settings', label: '设置', icon: Settings },
+  ];
+  const glassDiscover = !mobile && page !== 'player';
   const versionBadge = appInfo?.version ? `v${String(appInfo.version).replace(/^(\d+\.\d+).*/, '$1')} PRO` : 'v8.5 PRO';
 
+  const handleToolbarSearchSubmit = (e) => {
+    e.preventDefault();
+    const q = toolbarQuery.trim();
+    const isLinkOrId = /^https?:\/\//i.test(q) || /hongguoduanju\.com/i.test(q) || /^\d{6,30}$/.test(q);
+    setSearchOverlayPayload({
+      mode: isLinkOrId ? 'input' : 'search',
+      query: q,
+      nonce: Date.now(),
+    });
+    setSearchOverlayOpen(true);
+  };
+
+  const handleWindowControl = (action) => {
+    window.electronAPI?.windowControl?.(action)?.catch?.(() => {});
+  };
+
   return (
-    <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-landscape ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''}`}>
+    <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-landscape ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${glassDiscover ? 'glass-discover-mode' : ''}`}>
       <div className="main-wrapper">
+        {glassDiscover && (
+          <>
+            <div className="glass-ambient-glow-1" aria-hidden="true" />
+            <div className="glass-ambient-glow-2" aria-hidden="true" />
+          </>
+        )}
+        {!glassDiscover && (
         <header className="window-toolbar">
           {mobile ? (
             <div className="toolbar-left-cluster">
@@ -237,7 +270,7 @@ export default function App({ platformPages = {} }) {
               </div>
               <nav className="atelier-nav" aria-label={t("主导航")}>
                 {PRIMARY_TABS.map((item) => {
-                  const isActive = page === item.id || (item.id === 'history' && page === 'player');
+                  const isActive = page === item.id;
                   return (
                     <button
                       key={item.id}
@@ -256,17 +289,7 @@ export default function App({ platformPages = {} }) {
           {!mobile && (
             <form
               className="toolbar-search-bar"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const q = toolbarQuery.trim();
-                const isLinkOrId = /^https?:\/\//i.test(q) || /hongguoduanju\.com/i.test(q) || /^\d{6,30}$/.test(q);
-                setSearchOverlayPayload({
-                  mode: isLinkOrId ? 'input' : 'search',
-                  query: q,
-                  nonce: Date.now(),
-                });
-                setSearchOverlayOpen(true);
-              }}
+              onSubmit={handleToolbarSearchSubmit}
             >
               <Search size={15} className="toolbar-search-icon" />
               <input
@@ -352,8 +375,163 @@ export default function App({ platformPages = {} }) {
                 </span>
               </button>
             )}
+            {isWin && !mobile && (
+              <>
+                <span className="studio-toolbar-divider" aria-hidden="true" />
+                <div className="toolbar-win-controls">
+                  <button type="button" className="atelier-util-btn" aria-label={t('最小化')} title={t('最小化')} onClick={() => handleWindowControl('minimize')}>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                  </button>
+                  <button type="button" className="atelier-util-btn" aria-label={t('最大化')} title={t('最大化')} onClick={() => handleWindowControl('maximize')}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" /></svg>
+                  </button>
+                  <button type="button" className="atelier-util-btn toolbar-win-close" aria-label={t('关闭')} title={t('关闭')} onClick={() => handleWindowControl('close')}>
+                    <X size={14} />
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </header>
+        )}
+        <div className={glassDiscover ? 'glass-app-shell' : 'standard-app-shell'}>
+          {glassDiscover && (
+            <aside className="floating-sidebar-pill glass-panel" aria-label={t('主导航栏')}>
+              <div className="sidebar-group">
+                {DISCOVER_SIDEBAR.slice(0, 5).map((item) => {
+                  const Icon = item.icon;
+                  const isActive = page === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`floating-sidebar-btn ${isActive ? 'active' : ''}`}
+                      title={t(item.label)}
+                      aria-label={t(item.label)}
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => navigate(item.id)}
+                    >
+                      <Icon size={21} strokeWidth={2} filled={isActive} />
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="sidebar-divider" aria-hidden="true" />
+              <div className="sidebar-group sidebar-group-util">
+                {DISCOVER_SIDEBAR.slice(5).map((item) => {
+                  const Icon = item.icon;
+                  const isActive = page === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`floating-sidebar-btn ${isActive ? 'active' : ''}`}
+                      title={t(item.label)}
+                      aria-label={t(item.label)}
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => navigate(item.id)}
+                    >
+                      <Icon size={21} strokeWidth={2} filled={isActive} />
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+          )}
+          <div className={glassDiscover ? 'glass-main-window glass-panel' : 'standard-main-window'}>
+            {glassDiscover && (
+              <header className="glass-top-bar">
+                <div className="glass-top-left">
+                  <div className="glass-brand">
+                    <span className="glass-brand-dot" aria-hidden="true" />
+                    <span className="glass-brand-name">{t('红果')} · STUDIO</span>
+                  </div>
+                  <form className="glass-search-pill" onSubmit={handleToolbarSearchSubmit}>
+                    <Search size={15} className="glass-search-icon" />
+                    <input
+                      ref={searchInputRef}
+                      type="text"
+                      className="glass-search-input"
+                      aria-label={t('搜索剧名、题材...')}
+                      placeholder={t('搜索剧名、题材...')}
+                      value={toolbarQuery}
+                      onChange={(e) => setToolbarQuery(e.target.value)}
+                    />
+                    {toolbarQuery && (
+                      <button
+                        type="button"
+                        className="toolbar-search-clear"
+                        aria-label={t('清空搜索')}
+                        onClick={() => setToolbarQuery('')}
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </form>
+                </div>
+                <div className="glass-top-right">
+                  <div className="glass-utility-dock" role="group" aria-label={t('快捷工具')}>
+                    <button
+                      type="button"
+                      className={`glass-circle-btn ${alwaysOnTop ? 'active' : ''}`}
+                      aria-pressed={alwaysOnTop}
+                      disabled={pinBusy}
+                      title={t(alwaysOnTop ? '取消置顶' : '置顶')}
+                      aria-label={t(alwaysOnTop ? '取消置顶' : '置顶')}
+                      onClick={async () => {
+                        setPinBusy(true);
+                        try { setAlwaysOnTop(await window.electronAPI.setAlwaysOnTop(!alwaysOnTop)); }
+                        catch { setStorageError('置顶切换失败，请重试。'); }
+                        finally { setPinBusy(false); }
+                      }}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill={alwaysOnTop ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3h8l-1 6 4 4v2H5v-2l4-4-1-6Z" /><path d="M12 15v6" /></svg>
+                    </button>
+                    <button
+                      type="button"
+                      className="glass-circle-btn has-dot"
+                      title={t('通知')}
+                      aria-label={t('通知')}
+                      onClick={() => navigate('calendar')}
+                    >
+                      <Bell size={16} />
+                      <span className="glass-bell-dot" aria-hidden="true" />
+                    </button>
+                  </div>
+                  {isWin && (
+                    <div className="glass-win-controls" data-purpose="window-controls">
+                      <button
+                        type="button"
+                        className="glass-win-btn"
+                        aria-label={t('最小化')}
+                        title={t('最小化')}
+                        onClick={() => handleWindowControl('minimize')}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                      </button>
+                      <button
+                        type="button"
+                        className="glass-win-btn"
+                        aria-label={t('最大化')}
+                        title={t('最大化')}
+                        onClick={() => handleWindowControl('maximize')}
+                      >
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5" /></svg>
+                      </button>
+                      <button
+                        type="button"
+                        className="glass-win-btn is-close"
+                        aria-label={t('关闭')}
+                        title={t('关闭')}
+                        onClick={() => handleWindowControl('close')}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </header>
+            )}
         {!mobile && !appInfo?.preview && <AppUpdateNotice />}
         {!mobile && !appInfo?.preview && <AnnouncementNotice />}
         {stealthMode && <div className="stealth-toolbar"><span>{t("移开暂停隐藏 · 移回继续")}</span><div className="stealth-toolbar-actions">
@@ -387,6 +565,8 @@ export default function App({ platformPages = {} }) {
           })}
           <button className="btn btn-outline" onClick={() => setMoreOpen(false)}>{t("关闭")}</button>
         </section></div>}
+          </div>
+        </div>
       </div>
       {searchOverlayOpen && (
         <div

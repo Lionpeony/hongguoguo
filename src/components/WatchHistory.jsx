@@ -1,6 +1,7 @@
 import { t, useLanguage, getLanguage } from '../i18n';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Play, RefreshCw, Clock } from './icons';
+import { Play, RefreshCw, Clock, Trash2, Check, Bell, Download } from './icons';
+import CoverImage from './CoverImage';
 import './WatchHistory.css';
 import { groupHistory, historyGroupSuggestions } from './historyGroups.mjs';
 import { readLocalLibrary } from '../localLibrary';
@@ -489,46 +490,82 @@ export default function WatchHistory({ active = true, hasActivePlayer = false, o
 
     if (mode === 'poster') {
       const isCached = localIds.has(sid);
-      return <article className={`history-poster-card ${!isHead ? 'history-child' : ''}`} key={row.series_id}>
+      const isRemoving = removing === row.series_id;
+      return <article className={`history-poster-card ${!isHead ? 'history-child' : ''}${isRemoving ? ' is-removing' : ''}`} key={row.series_id}>
         <div className="history-poster-stage" onClick={() => { if (active && !opening && !removing) resume(row); }}>
-          <span className="history-cover history-cover-empty"><Play size={28} /></span>
-          {activeCover && <img className="history-poster-img" src={activeCover} alt="" decoding="async" onError={onCoverError} />}
+          <CoverImage
+            src={activeCover}
+            alt={row.series_title}
+            className="history-poster-img"
+            fallback={<span className="history-cover history-cover-empty"><Play size={28} /></span>}
+            onExhausted={onCoverError}
+          />
           <span className="history-poster-scrim" aria-hidden="true" />
           <div className="history-poster-top">
             {row.unreadEpisodes > 0 ? (
               <span className="history-poster-badge is-red">{t(`新增 ${row.unreadEpisodes} 集`)}</span>
             ) : row.completed ? (
-              <span className="history-poster-badge is-done">{t("已看完")}</span>
+              <span className="history-poster-badge is-done">{t("已完结")}</span>
             ) : (
-              <span className="history-poster-badge is-red">{t(`更新至 ${row.total || row.vid_index || 1} 集`)}</span>
+              <span className="history-poster-badge is-red">{t(`更新至第 ${row.total || row.vid_index || 1} 集`)}</span>
             )}
             <div className="history-poster-top-right">
-              {isCached && <span className="history-poster-cached" title={t("本地已缓存")}>↓</span>}
+              {isCached && <span className="history-poster-cached" title={t("已本地缓存")}><Download size={12} /></span>}
               {group.length > 1 && <span className="history-poster-series">{group.length}季</span>}
             </div>
           </div>
-          <div className="history-poster-hover">
-            <button type="button" className="history-poster-hover-btn" disabled={checking || !!checkingRow || !!removing || !!opening} aria-label={t(`检测《${row.series_title}》的更新`)} title={t("检测更新")} onClick={e => { e.stopPropagation(); checkRow(row); }}>
-              <RefreshCw size={13} className={checkingRow === row.series_id ? 'spin' : ''} />
+          <div className="history-poster-overlay">
+            <button
+              type="button"
+              className="history-poster-play"
+              onClick={e => { e.stopPropagation(); if (active && !opening && !removing) resume(row); }}
+              disabled={!active || !!opening || !!removing}
+              aria-label={t(`继续观看 ${row.series_title} 第${row.vid_index}集${hasUpdates ? `，有更新${row.unreadEpisodes ? `，新增${row.unreadEpisodes}集` : '，发现疑似续作'}` : ''}`)}
+            >
+              <Play size={15} />
+              <span>{t(opening === row.series_id ? '打开中…' : row.completed ? '重新观看' : '继续播放')}</span>
             </button>
-            <button type="button" className="history-poster-hover-btn is-danger" disabled={!!removing || !!opening || !!checkingRow} aria-label={t(`移除观看记录《${row.series_title}》`)} title={t("移除记录")} onClick={e => { e.stopPropagation(); remove(row); }}>
-              ×
-            </button>
-          </div>
-          <div className="history-poster-bottom">
-            <h3 className="history-name" title={row.series_title}>{hasUpdates && <span className="history-dot" role="img" aria-label={t("有更新")} />}{row.series_title}</h3>
-            <div className="history-poster-progress-row">
-              <span>{t(row.completed ? `已看完 ${row.total} / ${row.total} 集` : `看到第 ${row.vid_index} / ${row.total} 集`)}</span>
-              <strong>{progressPct}%</strong>
+            <div className="history-poster-overlay-actions">
+              <button
+                type="button"
+                className="history-poster-hover-btn"
+                disabled={checking || !!checkingRow || !!removing || !!opening}
+                aria-label={t(`检测《${row.series_title}》的更新`)}
+                title={t("检测更新")}
+                onClick={e => { e.stopPropagation(); checkRow(row); }}
+              >
+                <RefreshCw size={14} className={checkingRow === row.series_id ? 'spin' : ''} />
+              </button>
+              <button
+                type="button"
+                className="history-poster-hover-btn is-danger"
+                disabled={!!removing || !!opening || !!checkingRow}
+                aria-label={t(`移除观看记录《${row.series_title}》`)}
+                title={t("移出剧库")}
+                onClick={e => { e.stopPropagation(); remove(row); }}
+              >
+                <Trash2 size={14} />
+              </button>
             </div>
-            <span className="history-poster-track" aria-hidden="true">
-              <span className={`history-progress-fill${row.completed ? ' is-done' : ''}`} style={{ width: `${progressPct}%` }} />
-            </span>
           </div>
         </div>
-        <button className="history-resume history-poster-play" onClick={() => resume(row)} disabled={!active || !!opening || !!removing} aria-label={t(`继续观看 ${row.series_title} 第${row.vid_index}集${hasUpdates ? `，有更新${row.unreadEpisodes ? `，新增${row.unreadEpisodes}集` : '，发现疑似续作'}` : ''}`)}>
-          <Play size={13} />{t(opening === row.series_id ? '打开中…' : `继续播放 · EP.${String(row.vid_index || 1).padStart(2, '0')}`)}
-        </button>
+        <div className="history-poster-body">
+          <h3 className="history-poster-title" title={row.series_title}>
+            {hasUpdates && <span className="history-dot" role="img" aria-label={t("有更新")} />}
+            <span>{row.series_title}</span>
+          </h3>
+          <div className="history-poster-progress-row">
+            <span>{t(row.completed ? `已看完 ${row.total} / ${row.total} 集` : `看到第 ${row.vid_index} / ${row.total} 集`)}</span>
+            <strong className={row.completed ? 'is-done' : ''}>{progressPct}%</strong>
+          </div>
+          <span className="history-poster-track" aria-hidden="true">
+            <span className={`history-poster-fill${row.completed ? ' is-done' : ''}`} style={{ width: `${progressPct}%` }} />
+          </span>
+          <div className="history-poster-meta">
+            <span>{t(watchedAt)}</span>
+            <span>{t(isCached ? '已缓存' : 'Studio')}</span>
+          </div>
+        </div>
         {relatedBlock}
       </article>;
     }
@@ -643,20 +680,34 @@ export default function WatchHistory({ active = true, hasActivePlayer = false, o
 
     <div className="history-kpi-grid" aria-label={t("追剧统计")}>
       <div className="history-kpi-card">
-        <span>{t("正在追更")}</span>
-        <strong>{listedRows.length - completedCount} <small>{t("部未看完")}</small></strong>
+        <div className="history-kpi-copy">
+          <span>{t("正在追更")}</span>
+          <strong>{listedRows.length - completedCount} <small>{t("部未看完")}</small></strong>
+        </div>
+        <svg className="history-kpi-spark" fill="none" viewBox="0 0 64 32" aria-hidden="true">
+          <path d="M2 28 L14 22 L26 24 L38 12 L50 16 L62 4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" />
+        </svg>
       </div>
       <div className="history-kpi-card">
-        <span>{t("本地缓存剧库")}</span>
-        <strong>{localLibraryList.length} <small>{t("部离线剧集")}</small></strong>
+        <div className="history-kpi-copy">
+          <span>{t("今日观看")}</span>
+          <strong>{todayRows.length} <small>{t("部今日记录")}</small></strong>
+        </div>
+        <span className="history-kpi-icon is-coral" aria-hidden="true"><Check size={22} /></span>
       </div>
       <div className="history-kpi-card">
-        <span>{t("今日观看")}</span>
-        <strong>{todayRows.length} <small>{t("部今日记录")}</small></strong>
+        <div className="history-kpi-copy">
+          <span>{t("本地缓存剧库")}</span>
+          <strong>{localLibraryList.length} <small>{t("部离线剧集")}</small></strong>
+        </div>
+        <span className="history-kpi-icon is-well" aria-hidden="true"><Download size={18} /></span>
       </div>
       <div className="history-kpi-card">
-        <span>{t("待看更新提醒")}</span>
-        <strong className={updatesCount > 0 ? 'is-red' : ''}>{updatesCount} <small>{t("部有新集/续作")}</small></strong>
+        <div className="history-kpi-copy">
+          <span>{t("待看更新提醒")}</span>
+          <strong className={updatesCount > 0 ? 'is-red' : ''}>{updatesCount} <small>{t("部有新集/续作")}</small></strong>
+        </div>
+        <span className={`history-kpi-icon ${updatesCount > 0 ? 'is-crimson' : 'is-well'}`} aria-hidden="true"><Bell size={20} /></span>
       </div>
     </div>
 

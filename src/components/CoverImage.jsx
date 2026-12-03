@@ -26,6 +26,7 @@ export default function CoverImage({
   className,
   loading = 'lazy',
   fallback = null,
+  onExhausted,
 }) {
   const [attempt, setAttempt] = useState(0);
 
@@ -45,7 +46,11 @@ export default function CoverImage({
       className={className}
       loading={loading}
       referrerPolicy="no-referrer"
-      onError={() => setAttempt((prev) => prev + 1)}
+      onError={() => {
+        const next = attempt + 1;
+        setAttempt(next);
+        if (next >= candidates.length) onExhausted?.();
+      }}
     />
   );
 }

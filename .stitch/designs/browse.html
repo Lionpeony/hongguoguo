@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>红果 · STUDIO - 短剧发现片库</title>
+<!-- Tailwind CSS v3 CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Custom Configuration -->
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            hongguo: {
+              red: '#FF3B30',
+              amber: '#D99B52',
+            }
+          }
+        }
+      }
+    }
+  </script>
+<!-- Custom Styles: Ambient Backdrop & Glassmorphism -->
+<style data-purpose="ambient-backdrop">
+    body {
+      background: radial-gradient(circle at 75% 25%, #8c6239 0%, #3d2c1e 38%, #181412 80%, #0f0d0c 100%);
+      min-height: 100vh;
+      color: #ffffff;
+      overflow-x: hidden;
+    }
+    .ambient-glow-1 {
+      position: fixed;
+      top: -10%;
+      right: 10%;
+      width: 55vw;
+      height: 55vw;
+      background: radial-gradient(circle, rgba(217, 155, 82, 0.22) 0%, rgba(217, 155, 82, 0) 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .ambient-glow-2 {
+      position: fixed;
+      bottom: -15%;
+      left: 5%;
+      width: 45vw;
+      height: 45vw;
+      background: radial-gradient(circle, rgba(168, 92, 50, 0.16) 0%, rgba(168, 92, 50, 0) 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+  </style>
+<!-- Custom Styles: Scrollbar & Utilities -->
+<style data-purpose="scrollbar-and-glass">
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(32px);
+      -webkit-backdrop-filter: blur(32px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 9999px;
+    }
+  </style>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/></head>
+<body class="antialiased selection:bg-rose-500/30 selection:text-white flex p-3 md:p-4">
+<!-- Ambient Atmospheric Light Layers -->
+<div aria-hidden="true" class="ambient-glow-1"></div>
+<div aria-hidden="true" class="ambient-glow-2"></div>
+<!-- BEGIN: AppShell -->
+<div class="relative z-10 w-full flex items-center gap-3 max-w-[1320px] mx-auto" data-purpose="desktop-app-shell">
+<!-- BEGIN: LeftFloatingSidebar -->
+<aside aria-label="主导航栏" class="hidden md:flex flex-col items-center gap-3 py-4 px-2.5 rounded-full glass-panel shrink-0" data-purpose="floating-sidebar-pill"><button class="w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors" title="推荐流" type="button"><span class="material-symbols-outlined text-[20px]">grid_view</span></button><button class="w-11 h-11 rounded-full bg-white text-neutral-900 flex items-center justify-center shadow-[0_0_20px_rgba(255,59,48,0.35)] ring-2 ring-rose-500/30 transition-transform hover:scale-105" title="发现短剧" type="button"><span class="material-symbols-outlined text-[20px]">home</span></button><button class="w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors" title="热播刻度" type="button"><span class="material-symbols-outlined text-[20px]">local_fire_department</span></button><button class="w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors" title="追剧与历史" type="button"><span class="material-symbols-outlined text-[20px]">history</span></button><button class="w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors" title="收藏与上新" type="button"><span class="material-symbols-outlined text-[20px]">favorite</span></button><button class="w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors" title="账号中心" type="button"><span class="material-symbols-outlined text-[20px]">person</span></button><button class="w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors" id="open-settings-btn" title="设置" type="button"><span class="material-symbols-outlined text-[20px]">settings</span></button></aside>
+<!-- END: LeftFloatingSidebar -->
+<!-- BEGIN: MainGlassWindow -->
+<main class="flex-1 glass-panel rounded-3xl p-5 lg:p-6 flex flex-col gap-5 overflow-hidden pb-5" data-purpose="main-glassmorphic-window">
+<!-- BEGIN: TopNavigationBar -->
+<header class="flex flex-wrap items-center justify-between gap-4" data-purpose="top-bar">
+<!-- Search Pill & Brand -->
+<div class="flex items-center gap-3 w-full sm:w-auto">
+<div class="flex items-center gap-2 pr-2">
+<span class="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_10px_#f43f5e]"></span>
+<span class="text-sm font-semibold tracking-wider text-white/95 whitespace-nowrap">红果 · STUDIO</span>
+</div>
+<div class="relative flex-1 sm:w-72">
+<svg class="w-4 h-4 text-white/60 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 24 24">
+<path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+<input class="w-full pl-10 pr-4 py-2 rounded-full bg-white/10 border border-white/15 text-sm text-white placeholder-white/55 focus:outline-none focus:bg-white/15 focus:border-white/30 transition-all" id="search-input" placeholder="搜索剧名、题材..." type="text"/>
+</div>
+</div>
+<!-- Right Notification Bell -->
+<div class="flex items-center gap-3 ml-auto">
+<button aria-label="通知" class="relative w-10 h-10 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-white/85 hover:bg-white/20 transition-colors" type="button">
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewbox="0 0 24 24">
+<path d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+<span class="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-black/20"></span>
+</button>
+</div>
+</header>
+<!-- END: TopNavigationBar -->
+<!-- BEGIN: TopMultiFilterMatrix -->
+<section aria-label="多维筛选矩阵" class="glass-card rounded-2xl p-3.5 flex flex-col gap-2.5" data-purpose="filter-matrix">
+<!-- Row 1: 体裁 & 状态 & 结果计数 -->
+<div class="flex flex-wrap items-center justify-between gap-3">
+<div class="flex flex-wrap items-center gap-4">
+<!-- 体裁 -->
+<div class="flex items-center gap-1.5" data-filter-group="format">
+<span class="text-[11px] font-medium text-white/50 mr-1">体裁</span>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium transition-all bg-white text-neutral-900 shadow-sm" type="button">全部</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium hover:text-white hover:bg-white/10 transition-all text-white/70" type="button">真人剧</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-all" type="button">漫剧</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-all" type="button">AI剧</button>
+</div>
+<div class="hidden sm:block w-px h-4 bg-white/15"></div>
+<!-- 状态 -->
+<div class="flex items-center gap-1.5" data-filter-group="status">
+<span class="text-[11px] font-medium text-white/50 mr-1">状态</span>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium transition-all bg-white text-neutral-900 shadow-sm" type="button">全部</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium hover:text-white hover:bg-white/10 transition-all text-white/70" type="button">已完结</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium hover:text-white hover:bg-white/10 transition-all text-white/70" type="button">连载中</button>
+</div>
+</div>
+<!-- Right: Count & Expand More -->
+<div class="flex items-center gap-3 ml-auto">
+<span class="text-xs text-white/60"><strong class="text-white font-semibold" id="result-count">842</strong> 部</span>
+<button class="px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs text-white/85 hover:bg-white/20 transition-colors" id="toggle-more-filters" type="button">展开更多筛选 ▾</button>
+</div>
+</div>
+<!-- Row 2: 主题 & 排序 -->
+<div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+<!-- 主题 -->
+<div class="flex items-center gap-1.5 overflow-x-auto custom-scroll pb-0.5" data-filter-group="genre">
+<span class="text-[11px] font-medium text-white/50 mr-1 shrink-0">主题</span>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium shrink-0 transition-all bg-white text-neutral-900 shadow-sm" type="button">全部</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium hover:text-white hover:bg-white/10 shrink-0 transition-all text-white/70" type="button">悬疑</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 shrink-0 transition-all" type="button">都市</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 shrink-0 transition-all" type="button">古装</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 shrink-0 transition-all" type="button">爱情</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 shrink-0 transition-all" type="button">玄幻</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 shrink-0 transition-all" type="button">喜剧</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 shrink-0 transition-all" type="button">科幻</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 shrink-0 transition-all" type="button">动作</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 shrink-0 transition-all" type="button">家庭</button>
+</div>
+<!-- 排序 -->
+<div class="flex items-center gap-1.5 ml-auto" data-filter-group="sort">
+<span class="text-[11px] font-medium text-white/50 mr-1">排序</span>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium transition-all bg-white/20 text-white border border-white/25" type="button">推荐</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/65 hover:text-white hover:bg-white/10 transition-all text-white/70" type="button">最新上架</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/65 hover:text-white hover:bg-white/10 transition-all text-white/70" type="button">最高热度</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/65 hover:text-white hover:bg-white/10 transition-all text-white/70" type="button">最高收藏</button>
+</div>
+</div>
+<!-- Row 3: 展开更多筛选 (默认收起) -->
+<div class="flex-wrap items-center gap-4 pt-2 border-t border-white/10 hidden" id="more-filters-row">
+<!-- 受众 -->
+<div class="flex items-center gap-1.5" data-filter-group="audience">
+<span class="text-[11px] font-medium text-white/50 mr-1">受众</span>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium bg-white text-neutral-900 shadow-sm transition-all" type="button">全部</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-all" type="button">女频</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-all" type="button">男频</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-all" type="button">全年龄</button>
+</div>
+<div class="hidden sm:block w-px h-4 bg-white/15"></div>
+<!-- 时间 -->
+<div class="flex items-center gap-1.5" data-filter-group="time">
+<span class="text-[11px] font-medium text-white/50 mr-1">时间</span>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium bg-white text-neutral-900 shadow-sm transition-all" type="button">全部</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-all" type="button">本周上新</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-all" type="button">本月热播</button>
+<button class="filter-pill px-2.5 py-1 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-all" type="button">经典片库</button>
+</div>
+</div>
+</section>
+<!-- END: TopMultiFilterMatrix -->
+<!-- BEGIN: MainWorkbenchGrid -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start" data-purpose="workbench-two-column">
+<!-- BEGIN: LeftPosterGrid (2:3 Vertical Short Drama Grid) -->
+<section aria-label="短剧海报片库" class="lg:col-span-8 xl:col-span-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3" id="poster-grid">
+<!-- Card 1 (Active Selected) -->
+<!-- Card 2 -->
+<!-- Card 3 -->
+<!-- Card 4 -->
+<!-- Card 5 -->
+<!-- Card 6 -->
+<!-- Card 7 -->
+<!-- Card 8 -->
+<article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="女频" data-drama="phoenix" data-format="真人剧" data-genre="古装,玄幻" data-heat="200" data-index="8" data-status="已完结" data-time="本月热播"><img alt="凤鸣九天" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/><div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div><div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500 text-white">TOP PICK</span><span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.72</span></div><div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1"><h3 class="text-sm font-semibold text-white truncate" data-stitch-orig-opacity="0" title="重生之我在豪门当保姆却成了总裁的白月光">重生之我在豪门当保姆却成了总裁的白月光</h3><div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0"><span class="text-amber-400 font-medium shrink-0">★ 9.5</span><span class="truncate ml-1.5 min-w-0">古装玄幻 · 2.0亿</span></div></div></article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="全年龄" data-drama="mist" data-format="真人剧" data-genre="悬疑" data-heat="140" data-index="9" data-status="已完结" data-time="经典片库"><img alt="迷雾山庄" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ"/><div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div><div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/90 text-neutral-950">热播</span><span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.56</span></div><div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1"><h3 class="text-sm font-semibold text-white truncate" title="迷雾山庄">迷雾山庄</h3><div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0"><span class="text-amber-400 font-medium shrink-0">★ 9.2</span><span class="truncate ml-1.5 min-w-0">悬疑推理 · 1.4亿</span></div></div></article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="女频" data-drama="backlight" data-format="真人剧" data-genre="都市,爱情" data-heat="170" data-index="10" data-status="已完结" data-time="本月热播"><img alt="逆光之恋" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrCukV3H8jIFfW1cMSFh9vCoAgIdSl2hoNFc-aGKBtxCXznZ8q7Ax2ljanCsbAmJo80Qs2m2Hc5HhPO0IfniF5XWOj3cd6iLq2unRoNMlQL1yBmLlGOb1_EoF0CNohcsLG0-JhCilEtCztWAQzoV1OxeubU9HUt89MMaILGcAUbdtr5kTN_ITyXWyBCxq7C5MZu9zMmyO6kto0QVtreI_la0XAPDicfXBPZWYyJ9G5Dq"/><div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div><div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/20 backdrop-blur-md border border-white/25 text-white">4K</span><span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.66</span></div><div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1"><h3 class="text-sm font-semibold text-white truncate" title="逆光之恋">逆光之恋</h3><div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0"><span class="text-amber-400 font-medium shrink-0">★ 9.3</span><span class="truncate ml-1.5 min-w-0">都市爱情 · 1.7亿</span></div></div></article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="男频" data-drama="sky" data-format="AI剧" data-genre="科幻,动作" data-heat="110" data-index="11" data-status="连载中" data-time="本周上新"><img alt="苍穹战纪" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrAh1d1MJ4LEjOiumqN6CQZOYIStJrpovnJNjdJ9nu6V9t6XbL7arsHVJEXpIsJODmlx4tDOQJ9HVrMjkCdBorAVAk_w_COXIWjnfGuc4UJpEsl7HWqISd4n-uMEMD2pch3bTGckJwBwJF_wWiZALHaZnd9iHFXybl95tvUDcK29SBfDz8Uega7o6Ty4Cma5TK3GznbKHW0BoY03cYXXRT6trSUTWQjogpUSw7QtEG4"/><div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div><div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/90 text-neutral-950">连载中</span><span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.48</span></div><div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1"><h3 class="text-sm font-semibold text-white truncate" title="苍穹战纪">苍穹战纪</h3><div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0"><span class="text-amber-400 font-medium shrink-0">★ 9.1</span><span class="truncate ml-1.5 min-w-0">科幻机甲 · 1.1亿</span></div></div></article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="女频" data-drama="changan" data-format="真人剧" data-genre="古装,爱情" data-heat="185" data-index="12" data-status="已完结" data-time="经典片库"><img alt="锦绣长安" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/><div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div><div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/90 text-neutral-950">热播</span><span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.76</span></div><div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1"><h3 class="text-sm font-semibold text-white truncate" title="锦绣长安">锦绣长安</h3><div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0"><span class="text-amber-400 font-medium shrink-0">★ 9.4</span><span class="truncate ml-1.5 min-w-0">古装爱情 · 1.8亿</span></div></div></article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="男频" data-drama="rescue" data-format="真人剧" data-genre="动作,悬疑" data-heat="130" data-index="13" data-status="已完结" data-time="本月热播"><img alt="极速营救" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ"/><div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div><div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/20 backdrop-blur-md border border-white/25 text-white">4K</span><span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.50</span></div><div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1"><h3 class="text-sm font-semibold text-white truncate" title="极速营救">极速营救</h3><div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0"><span class="text-amber-400 font-medium shrink-0">★ 9.0</span><span class="truncate ml-1.5 min-w-0">动作犯罪 · 1.3亿</span></div></div></article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="全年龄" data-drama="comic" data-format="漫剧" data-genre="喜剧,都市" data-heat="95" data-index="14" data-status="连载中" data-time="本周上新"><img alt="漫画家奇遇" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrCukV3H8jIFfW1cMSFh9vCoAgIdSl2hoNFc-aGKBtxCXznZ8q7Ax2ljanCsbAmJo80Qs2m2Hc5HhPO0IfniF5XWOj3cd6iLq2unRoNMlQL1yBmLlGOb1_EoF0CNohcsLG0-JhCilEtCztWAQzoV1OxeubU9HUt89MMaILGcAUbdtr5kTN_ITyXWyBCxq7C5MZu9zMmyO6kto0QVtreI_la0XAPDicfXBPZWYyJ9G5Dq"/><div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div><div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/90 text-neutral-950">连载中</span><span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.40</span></div><div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1"><h3 class="text-sm font-semibold text-white truncate" title="漫画家奇遇">漫画家奇遇</h3><div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0"><span class="text-amber-400 font-medium shrink-0">★ 9.2</span><span class="truncate ml-1.5 min-w-0">都市喜剧 · 9500万</span></div></div></article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 cursor-pointer shadow-xl transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40 border-2 border-rose-500/80 ring-2 ring-rose-500/25" data-audience="女频" data-drama="rose" data-format="真人剧" data-genre="都市,悬疑" data-heat="240" data-index="0" data-status="已完结" data-time="本月热播">
+<img alt="初见玫瑰" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div>
+<!-- Top Badges -->
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
+<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500 text-white shadow-sm">TOP PICK</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.78</span>
+</div>
+<!-- Bottom Info -->
+<div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1">
+<h3 class="text-sm font-semibold text-white truncate" title="初见玫瑰">初见玫瑰</h3>
+<div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0">
+<span class="text-amber-400 font-medium shrink-0">★ 9.6</span>
+<span class="truncate ml-1.5 min-w-0">都市悬疑 · 2.4亿</span>
+</div>
+</div>
+</article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40 border border-white/15" data-audience="全年龄" data-drama="mirror" data-format="真人剧" data-genre="悬疑" data-heat="180" data-index="1" data-status="已完结" data-time="本月热播">
+<img alt="镜中谜影" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div>
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
+<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/90 text-neutral-950">热播</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.64</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1">
+<h3 class="text-sm font-semibold text-white truncate" title="镜中谜影">镜中谜影</h3>
+<div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0">
+<span class="text-amber-400 font-medium shrink-0">★ 9.4</span>
+<span class="truncate ml-1.5 min-w-0">烧脑推理 · 1.8亿</span>
+</div>
+</div>
+</article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="女频" data-drama="snow" data-format="真人剧" data-genre="古装,爱情" data-heat="210" data-index="2" data-status="已完结" data-time="经典片库">
+<img alt="深宫雪" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrCukV3H8jIFfW1cMSFh9vCoAgIdSl2hoNFc-aGKBtxCXznZ8q7Ax2ljanCsbAmJo80Qs2m2Hc5HhPO0IfniF5XWOj3cd6iLq2unRoNMlQL1yBmLlGOb1_EoF0CNohcsLG0-JhCilEtCztWAQzoV1OxeubU9HUt89MMaILGcAUbdtr5kTN_ITyXWyBCxq7C5MZu9zMmyO6kto0QVtreI_la0XAPDicfXBPZWYyJ9G5Dq"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div>
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
+<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/20 backdrop-blur-md border border-white/25 text-white">4K</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.80</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1">
+<h3 class="text-sm font-semibold text-white truncate" title="深宫雪">深宫雪</h3>
+<div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0">
+<span class="text-amber-400 font-medium shrink-0">★ 9.5</span>
+<span class="truncate ml-1.5 min-w-0">古装权谋 · 2.1亿</span>
+</div>
+</div>
+</article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="男频" data-drama="sword" data-format="漫剧" data-genre="动作,古装,玄幻" data-heat="150" data-index="3" data-status="连载中" data-time="本周上新">
+<img alt="剑影孤行" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrAh1d1MJ4LEjOiumqN6CQZOYIStJrpovnJNjdJ9nu6V9t6XbL7arsHVJEXpIsJODmlx4tDOQJ9HVrMjkCdBorAVAk_w_COXIWjnfGuc4UJpEsl7HWqISd4n-uMEMD2pch3bTGckJwBwJF_wWiZALHaZnd9iHFXybl95tvUDcK29SBfDz8Uega7o6Ty4Cma5TK3GznbKHW0BoY03cYXXRT6trSUTWQjogpUSw7QtEG4"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div>
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
+<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/90 text-neutral-950">连载中</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.60</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1">
+<h3 class="text-sm font-semibold text-white truncate" title="剑影孤行">剑影孤行</h3>
+<div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0">
+<span class="text-amber-400 font-medium shrink-0">★ 9.2</span>
+<span class="truncate ml-1.5 min-w-0">武侠动作 · 1.5亿</span>
+</div>
+</div>
+</article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="男频" data-drama="night" data-format="真人剧" data-genre="悬疑,动作" data-heat="120" data-index="4" data-status="已完结" data-time="经典片库">
+<img alt="暗夜追踪" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div>
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
+<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/90 text-neutral-950">热播</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.52</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1">
+<h3 class="text-sm font-semibold text-white truncate" title="暗夜追踪">暗夜追踪</h3>
+<div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0">
+<span class="text-amber-400 font-medium shrink-0">★ 9.1</span>
+<span class="truncate ml-1.5 min-w-0">悬疑犯罪 · 1.2亿</span>
+</div>
+</div>
+</article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="女频" data-drama="cloud" data-format="真人剧" data-genre="都市,爱情" data-heat="160" data-index="5" data-status="已完结" data-time="本月热播">
+<img alt="云巅之上" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrCukV3H8jIFfW1cMSFh9vCoAgIdSl2hoNFc-aGKBtxCXznZ8q7Ax2ljanCsbAmJo80Qs2m2Hc5HhPO0IfniF5XWOj3cd6iLq2unRoNMlQL1yBmLlGOb1_EoF0CNohcsLG0-JhCilEtCztWAQzoV1OxeubU9HUt89MMaILGcAUbdtr5kTN_ITyXWyBCxq7C5MZu9zMmyO6kto0QVtreI_la0XAPDicfXBPZWYyJ9G5Dq"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div>
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
+<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/20 backdrop-blur-md border border-white/25 text-white">4K</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.70</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1">
+<h3 class="text-sm font-semibold text-white truncate" title="云巅之上">云巅之上</h3>
+<div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0">
+<span class="text-amber-400 font-medium shrink-0">★ 9.3</span>
+<span class="truncate ml-1.5 min-w-0">都市爱情 · 1.6亿</span>
+</div>
+</div>
+</article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="全年龄" data-drama="star" data-format="AI剧" data-genre="科幻,动作" data-heat="98" data-index="6" data-status="连载中" data-time="本周上新">
+<img alt="星际迷航：归途" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrAh1d1MJ4LEjOiumqN6CQZOYIStJrpovnJNjdJ9nu6V9t6XbL7arsHVJEXpIsJODmlx4tDOQJ9HVrMjkCdBorAVAk_w_COXIWjnfGuc4UJpEsl7HWqISd4n-uMEMD2pch3bTGckJwBwJF_wWiZALHaZnd9iHFXybl95tvUDcK29SBfDz8Uega7o6Ty4Cma5TK3GznbKHW0BoY03cYXXRT6trSUTWQjogpUSw7QtEG4"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div>
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
+<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/90 text-neutral-950">连载中</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.45</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1">
+<h3 class="text-sm font-semibold text-white truncate" title="星际迷航：归途">星际迷航：归途</h3>
+<div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0">
+<span class="text-amber-400 font-medium shrink-0">★ 9.0</span>
+<span class="truncate ml-1.5 min-w-0">科幻冒险 · 9800万</span>
+</div>
+</div>
+</article><article class="drama-card group relative rounded-2xl overflow-hidden aspect-[2/3] bg-black/30 border border-white/15 hover:border-white/35 cursor-pointer shadow-lg transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-xl hover:shadow-black/40" data-audience="全年龄" data-drama="fireworks" data-format="真人剧" data-genre="家庭,喜剧,都市" data-heat="190" data-index="7" data-status="已完结" data-time="本月热播">
+<img alt="烟火人间" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div>
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
+<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500 text-white">TOP PICK</span>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-black/55 backdrop-blur-md border border-white/15 text-white/90">EP.68</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-col gap-1">
+<h3 class="text-sm font-semibold text-white truncate" title="烟火人间">烟火人间</h3>
+<div class="flex items-center justify-between text-[11px] text-white/75 gap-1.5 min-w-0">
+<span class="text-amber-400 font-medium shrink-0">★ 9.4</span>
+<span class="truncate ml-1.5 min-w-0">家庭温情 · 1.9亿</span>
+</div>
+</div>
+</article></section>
+<!-- END: LeftPosterGrid -->
+<!-- BEGIN: RightInspectorPanel -->
+<aside aria-label="短剧详情与选集面板" class="lg:col-span-4 xl:col-span-4 glass-card rounded-2xl p-4 flex flex-col gap-4" data-purpose="inspector-panel"><div class="flex items-center justify-between pb-2.5 border-b border-white/10"><div class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]"></span><span class="text-[11px] font-semibold tracking-widest uppercase text-white/60">INSPECTOR · 详情检视</span></div><span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/30">4K HDR</span></div><div class="flex gap-4 items-stretch"><img alt="镜中谜影封面" class="w-24 aspect-[2/3] rounded-xl object-cover border border-white/20 shadow-lg shrink-0" id="inspector-cover" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/><div class="flex-1 min-w-0 flex flex-col justify-between py-0.5"><div class="flex flex-col gap-1.5"><h2 class="text-lg font-bold text-white leading-snug line-clamp-2 break-words" data-stitch-orig-opacity="0" id="inspector-title" title="《重生之我在豪门当保姆却成了总裁的白月光》">《重生之我在豪门当保姆却成了总裁的白月光》</h2><div class="flex flex-wrap items-center gap-1.5 text-xs text-white/80"><span class="text-amber-400 font-semibold" id="inspector-rating">★ 9.6</span><span class="text-white/35">·</span><span class="px-2 py-0.5 rounded-md bg-white/10 border border-white/10 text-[11px]" id="inspector-episodes">全78集</span><span class="px-2 py-0.5 rounded-md bg-white/10 border border-white/10 text-[11px]" id="inspector-genre">都市悬疑</span></div><p class="text-[11px] text-white/55" id="inspector-status">更新至第 78 集 · 已完结</p></div><div class="flex items-center gap-2 mt-2.5"><button class="flex-1 h-9 px-3.5 rounded-full bg-white text-neutral-950 font-semibold text-xs flex items-center justify-center gap-1.5 hover:bg-rose-500 hover:text-white hover:shadow-[0_0_18px_rgba(244,63,94,0.45)] transition-all duration-200 shadow-md" type="button"><span>▶</span><span>立即播放</span></button><button class="h-9 px-3.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-xs font-medium hover:bg-white/20 hover:border-white/30 transition-all duration-200 shrink-0" id="watchlist-btn" type="button">+ 加入追剧</button></div></div></div><div class="flex flex-col gap-1.5 pt-3 border-t border-white/10"><span class="text-[11px] font-semibold tracking-wider uppercase text-white/50">SYNOPSIS · 剧情简介</span><p class="text-xs text-white/75 leading-relaxed line-clamp-3" id="inspector-synopsis">雨夜顶层公寓的命运重逢，一场关于真相、背叛与救赎的都市迷局悄然拉开帷幕。面对尘封十年的秘密，她必须在爱与恨之间做出最终抉择。</p></div><div class="flex flex-col gap-2.5 pt-3 border-t border-white/10"><div class="flex items-center justify-between"><span class="text-[11px] font-semibold tracking-wider uppercase text-white/50">选集快速跳转</span><div class="flex items-center gap-1 bg-black/30 p-1 rounded-full border border-white/10" id="ep-range-tabs"><button class="ep-range-btn px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/20 text-white transition-colors" data-range="1-30" type="button">1-30</button><button class="ep-range-btn px-2.5 py-0.5 rounded-full text-[11px] font-medium text-white/60 hover:text-white transition-colors" data-range="31-60" type="button">31-60</button><button class="ep-range-btn px-2.5 py-0.5 rounded-full text-[11px] font-medium text-white/60 hover:text-white transition-colors" data-range="61-64" data-stitch-orig-opacity="0" type="button">61-64</button></div></div><div class="grid grid-cols-6 gap-1.5 max-h-[168px] overflow-y-auto custom-scroll pr-1" id="episode-grid"><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-rose-500 text-white shadow-[0_0_12px_rgba(244,63,94,0.4)] transition-colors" type="button">1</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">2</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">3</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">4</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">5</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">6</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">7</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">8</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">9</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">10</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">11</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">12</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">13</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">14</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">15</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">16</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">17</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">18</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">19</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">20</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">21</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">22</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">23</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">24</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">25</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">26</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">27</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">28</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">29</button><button class="ep-btn py-1.5 rounded-xl text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 transition-colors" type="button">30</button></div></div></aside>
+<!-- END: RightInspectorPanel -->
+</div>
+<!-- END: MainWorkbenchGrid -->
+</main>
+<!-- END: MainGlassWindow -->
+</div>
+<!-- END: AppShell -->
+<!-- BEGIN: SystemSettingsModal -->
+<div aria-hidden="true" aria-labelledby="settings-modal-title" aria-modal="true" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4 transition-opacity duration-200" id="settings-modal" role="dialog">
+<div class="w-full max-w-md rounded-2xl bg-[#1c1613]/85 backdrop-blur-2xl border border-white/15 shadow-[0_28px_70px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.16)] p-6 flex flex-col gap-5 text-white" id="settings-dialog">
+<!-- Modal Header -->
+<div class="flex items-center justify-between pb-3.5 border-b border-white/10">
+<div class="flex items-center gap-2.5">
+<span class="w-2 h-2 rounded-full bg-[#E50914] shadow-[0_0_10px_#E50914]"></span>
+<h2 class="text-base font-semibold tracking-wide text-white" id="settings-modal-title">系统设置</h2>
+</div>
+<button aria-label="关闭设置" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-white/75 hover:text-white transition-colors" id="close-settings-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<!-- Settings Items -->
+<div class="flex flex-col gap-4">
+<!-- 播放画质偏好 -->
+<div class="flex flex-col gap-2">
+<span class="text-xs font-medium text-white/80">播放画质偏好</span>
+<div class="grid grid-cols-3 gap-2" data-setting-pills="quality">
+<button class="setting-pill px-3 py-1.5 rounded-full text-xs font-medium bg-white text-neutral-900 shadow-sm transition-all" data-value="4K HDR" type="button">默认 4K HDR</button>
+<button class="setting-pill px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-white/75 hover:bg-white/15 hover:text-white transition-all" data-value="1080P" type="button">1080P 高清</button>
+<button class="setting-pill px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-white/75 hover:bg-white/15 hover:text-white transition-all" data-value="720P" type="button">720P 流畅</button>
+</div>
+</div>
+<!-- 默认倍速记忆 -->
+<div class="flex flex-col gap-2">
+<span class="text-xs font-medium text-white/80">默认倍速记忆</span>
+<div class="grid grid-cols-4 gap-2" data-setting-pills="speed">
+<button class="setting-pill px-3 py-1.5 rounded-full text-xs font-medium bg-white text-neutral-900 shadow-sm transition-all" data-value="1.0x" type="button">1.0x</button>
+<button class="setting-pill px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-white/75 hover:bg-white/15 hover:text-white transition-all" data-value="1.25x" type="button">1.25x</button>
+<button class="setting-pill px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-white/75 hover:bg-white/15 hover:text-white transition-all" data-value="1.5x" type="button">1.5x</button>
+<button class="setting-pill px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-white/75 hover:bg-white/15 hover:text-white transition-all" data-value="2.0x" type="button">2.0x</button>
+</div>
+</div>
+<!-- Toggle Switches -->
+<div class="flex flex-col gap-3 pt-1 border-t border-white/10">
+<!-- 自动连播下一集 -->
+<div class="flex items-center justify-between py-1">
+<div class="flex flex-col">
+<span class="text-xs font-medium text-white/90">自动连播下一集</span>
+<span class="text-[11px] text-white/50">当前剧集播放结束自动无缝切换</span>
+</div>
+<button aria-checked="true" class="setting-toggle relative w-10 h-5.5 rounded-full bg-[#E50914] transition-colors p-0.5 flex items-center" data-setting-toggle="autoPlay" role="switch" type="button">
+<span class="w-4 h-4 rounded-full bg-white shadow-sm transform translate-x-[18px] transition-transform"></span>
+</button>
+</div>
+<!-- 硬件加速解码 -->
+<div class="flex items-center justify-between py-1">
+<div class="flex flex-col">
+<span class="text-xs font-medium text-white/90">硬件加速解码</span>
+<span class="text-[11px] text-white/50">启用 GPU 渲染以降低 4K 播放功耗</span>
+</div>
+<button aria-checked="true" class="setting-toggle relative w-10 h-5.5 rounded-full bg-[#E50914] transition-colors p-0.5 flex items-center" data-setting-toggle="hwAccel" role="switch" type="button">
+<span class="w-4 h-4 rounded-full bg-white shadow-sm transform translate-x-[18px] transition-transform"></span>
+</button>
+</div>
+<!-- 弹幕默认开启 -->
+<div class="flex items-center justify-between py-1">
+<div class="flex flex-col">
+<span class="text-xs font-medium text-white/90">弹幕默认开启</span>
+<span class="text-[11px] text-white/50">进入播放页自动加载精选互动弹幕</span>
+</div>
+<button aria-checked="true" class="setting-toggle relative w-10 h-5.5 rounded-full bg-[#E50914] transition-colors p-0.5 flex items-center" data-setting-toggle="danmaku" role="switch" type="button">
+<span class="w-4 h-4 rounded-full bg-white shadow-sm transform translate-x-[18px] transition-transform"></span>
+</button>
+</div>
+</div>
+</div>
+<!-- Modal Footer -->
+<div class="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
+<button class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-medium text-white/85 transition-colors" id="reset-settings-btn" type="button">恢复默认</button>
+<button class="px-5 py-2 rounded-full bg-[#E50914] hover:bg-[#c80711] text-xs font-semibold text-white shadow-[0_0_18px_rgba(229,9,20,0.45)] transition-all" id="save-settings-btn" type="button">保存设置</button>
+</div>
+</div>
+</div>
+<!-- END: SystemSettingsModal -->
+<!-- Interactive Workbench Script -->
+<script data-purpose="workbench-interactions">
+    const DRAMA_DATA = {
+      rose: {
+        title: '初见玫瑰',
+        rating: '★ 9.6',
+        episodes: 78,
+        genre: '都市悬疑',
+        statusText: '更新至第 78 集 · 已完结',
+        synopsis: '雨夜顶层公寓的命运重逢，一场关于真相、背叛与救赎的都市迷局悄然拉开帷幕。面对尘封十年的秘密，她必须在爱与恨之间做出最终抉择。'
+      },
+      mirror: {
+        title: '镜中谜影',
+        rating: '★ 9.4',
+        episodes: 64,
+        genre: '烧脑推理',
+        statusText: '更新至第 64 集 · 已完结',
+        synopsis: '一桩尘封七年的密室失踪案因一面古董铜镜重现端倪，心理侧写师与刑警联手抽丝剥茧，在虚实交错的记忆迷宫中寻找唯一真凶。'
+      },
+      snow: {
+        title: '深宫雪',
+        rating: '★ 9.5',
+        episodes: 80,
+        genre: '古装权谋',
+        statusText: '更新至第 80 集 · 已完结',
+        synopsis: '大雪封宫之夜，落魄世家女被迫入局朝堂风云。步步为营的深宫博弈里，她以智谋破局，在权谋与真情间书写逆袭传奇。'
+      },
+      sword: {
+        title: '剑影孤行',
+        rating: '★ 9.2',
+        episodes: 60,
+        genre: '武侠动作',
+        statusText: '更新至第 60 集 · 连载中',
+        synopsis: '少年剑客携残缺剑谱踏入江湖，历经门派纷争与血雨腥风，在一次次生死对决中领悟剑道真谛，守护心中最后的侠义。'
+      },
+      night: {
+        title: '暗夜追踪',
+        rating: '★ 9.1',
+        episodes: 52,
+        genre: '悬疑犯罪',
+        statusText: '更新至第 52 集 · 已完结',
+        synopsis: '午夜都市接连发生离奇失窃案，匿名线人留下的神秘暗号将专案组引向地下交易网络，一场高智商猫鼠游戏正式打响。'
+      },
+      cloud: {
+        title: '云巅之上',
+        rating: '★ 9.3',
+        episodes: 70,
+        genre: '都市爱情',
+        statusText: '更新至第 70 集 · 已完结',
+        synopsis: '航空女机长与顶尖飞行器设计师在万米高空意外结缘，共同应对极端天气与事业危机，在云端之上收获双向奔赴的炽热爱情。'
+      },
+      star: {
+        title: '星际迷航：归途',
+        rating: '★ 9.0',
+        episodes: 45,
+        genre: '科幻冒险',
+        statusText: '更新至第 45 集 · 连载中',
+        synopsis: '深空探索舰队在虫洞跃迁后迷失于未知星域，船员们必须在能源枯竭前破解外星遗迹密码，寻找重返地球家园的航线。'
+      },
+      fireworks: {
+        title: '烟火人间',
+        rating: '★ 9.4',
+        episodes: 68,
+        genre: '家庭温情',
+        statusText: '更新至第 68 集 · 已完结',
+        synopsis: '老巷深处的百年面馆迎来三代同堂的新考验，琐碎日常里的笑泪与守望，勾勒出最治愈人心的城市烟火气。'
+      }
+    };
+
+    const filterState = {
+      format: '全部',
+      status: '全部',
+      genre: '全部',
+      audience: '全部',
+      time: '全部',
+      sort: '推荐',
+      search: ''
+    };
+
+    const watchlistSet = new Set();
+    let currentDramaKey = 'rose';
+
+    const posterGrid = document.getElementById('poster-grid');
+    const dramaCards = Array.from(document.querySelectorAll('.drama-card'));
+    const resultCountEl = document.getElementById('result-count');
+    const epGrid = document.getElementById('episode-grid');
+    const epRangeTabs = document.getElementById('ep-range-tabs');
+    const watchlistBtn = document.getElementById('watchlist-btn');
+    const toggleMoreBtn = document.getElementById('toggle-more-filters');
+    const moreFiltersRow = document.getElementById('more-filters-row');
+    const searchInput = document.getElementById('search-input');
+
+    // 1. Expand / Collapse More Filters
+    toggleMoreBtn.addEventListener('click', () => {
+      const isHidden = moreFiltersRow.classList.contains('hidden');
+      if (isHidden) {
+        moreFiltersRow.classList.remove('hidden');
+        moreFiltersRow.classList.add('flex');
+        toggleMoreBtn.textContent = '收起更多筛选 ▴';
+      } else {
+        moreFiltersRow.classList.add('hidden');
+        moreFiltersRow.classList.remove('flex');
+        toggleMoreBtn.textContent = '展开更多筛选 ▾';
+      }
+    });
+
+    // 2. Filter & Sort Poster Grid
+    function applyFiltersAndSort() {
+      let visibleCount = 0;
+      const isDefaultAll =
+        filterState.format === '全部' &&
+        filterState.status === '全部' &&
+        filterState.genre === '全部' &&
+        filterState.audience === '全部' &&
+        filterState.time === '全部' &&
+        filterState.search.trim() === '';
+
+      dramaCards.forEach((card) => {
+        const format = card.dataset.format || '';
+        const status = card.dataset.status || '';
+        const genres = (card.dataset.genre || '').split(',');
+        const audience = card.dataset.audience || '';
+        const time = card.dataset.time || '';
+        const title = (card.querySelector('h3')?.textContent || '').toLowerCase();
+        const query = filterState.search.trim().toLowerCase();
+
+        const matchFormat = filterState.format === '全部' || format === filterState.format;
+        const matchStatus = filterState.status === '全部' || status === filterState.status;
+        const matchGenre = filterState.genre === '全部' || genres.includes(filterState.genre);
+        const matchAudience = filterState.audience === '全部' || audience === filterState.audience;
+        const matchTime = filterState.time === '全部' || time === filterState.time;
+        const matchSearch = !query || title.includes(query) || genres.some((g) => g.includes(query));
+
+        if (matchFormat && matchStatus && matchGenre && matchAudience && matchTime && matchSearch) {
+          card.classList.remove('hidden');
+          visibleCount++;
+        } else {
+          card.classList.add('hidden');
+        }
+      });
+
+      // Sort cards in DOM
+      const sortedCards = [...dramaCards].sort((a, b) => {
+        if (filterState.sort === '最高热度') {
+          return Number(b.dataset.heat) - Number(a.dataset.heat);
+        }
+        if (filterState.sort === '最新上架') {
+          return Number(b.dataset.index) - Number(a.dataset.index);
+        }
+        if (filterState.sort === '最高收藏') {
+          const rA = parseFloat(a.querySelector('.text-amber-400').textContent.replace('★', ''));
+          const rB = parseFloat(b.querySelector('.text-amber-400').textContent.replace('★', ''));
+          return rB - rA;
+        }
+        return Number(a.dataset.index) - Number(b.dataset.index);
+      });
+
+      sortedCards.forEach((card) => posterGrid.appendChild(card));
+      resultCountEl.textContent = isDefaultAll ? '842' : String(visibleCount);
+    }
+
+    // Filter pills active state & linkage
+    document.querySelectorAll('[data-filter-group]').forEach((group) => {
+      const groupName = group.dataset.filterGroup;
+      const pills = group.querySelectorAll('.filter-pill');
+      pills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          pills.forEach((btn) => {
+            btn.classList.remove('bg-white', 'text-neutral-900', 'shadow-sm', 'bg-white/20', 'border', 'border-white/25', 'text-white');
+            btn.classList.add('text-white/70');
+          });
+          pill.classList.remove('text-white/70');
+          if (groupName === 'sort') {
+            pill.classList.add('bg-white/20', 'text-white', 'border', 'border-white/25');
+          } else {
+            pill.classList.add('bg-white', 'text-neutral-900', 'shadow-sm');
+          }
+          filterState[groupName] = pill.textContent.trim();
+          applyFiltersAndSort();
+        });
+      });
+    });
+
+    searchInput.addEventListener('input', (e) => {
+      filterState.search = e.target.value;
+      applyFiltersAndSort();
+    });
+
+    // 3. Episode Grid & Range Rendering
+    function renderEpisodeGrid(start, end, activeEp = start) {
+      let html = '';
+      for (let i = start; i <= end; i++) {
+        const isActive = i === activeEp;
+        const cls = isActive
+          ? 'bg-rose-500 text-white shadow-sm'
+          : 'bg-white/10 text-white/80 hover:bg-white/20';
+        html += `<button class="ep-btn py-1.5 rounded-lg text-xs font-medium ${cls} transition-colors" type="button">${i}</button>`;
+      }
+      epGrid.innerHTML = html;
+
+      epGrid.querySelectorAll('.ep-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          epGrid.querySelectorAll('.ep-btn').forEach((b) => {
+            b.classList.remove('bg-rose-500', 'text-white', 'shadow-sm');
+            b.classList.add('bg-white/10', 'text-white/80', 'hover:bg-white/20');
+          });
+          btn.classList.remove('bg-white/10', 'text-white/80', 'hover:bg-white/20');
+          btn.classList.add('bg-rose-500', 'text-white', 'shadow-sm');
+        });
+      });
+    }
+
+    function renderEpisodeRanges(totalEpisodes) {
+      const ranges = [];
+      for (let start = 1; start <= totalEpisodes; start += 30) {
+        const end = Math.min(start + 29, totalEpisodes);
+        ranges.push(`${start}-${end}`);
+      }
+      epRangeTabs.innerHTML = ranges
+        .map((range, idx) => {
+          const activeCls = idx === 0 ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white';
+          return `<button class="ep-range-btn px-2.5 py-0.5 rounded-full text-[11px] font-medium ${activeCls} transition-colors" data-range="${range}" type="button">${range}</button>`;
+        })
+        .join('');
+
+      epRangeTabs.querySelectorAll('.ep-range-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          epRangeTabs.querySelectorAll('.ep-range-btn').forEach((b) => {
+            b.classList.remove('bg-white/20', 'text-white');
+            b.classList.add('text-white/60');
+          });
+          btn.classList.remove('text-white/60');
+          btn.classList.add('bg-white/20', 'text-white');
+
+          const [start, end] = btn.dataset.range.split('-').map(Number);
+          renderEpisodeGrid(start, end, start);
+        });
+      });
+
+      const [firstStart, firstEnd] = ranges[0].split('-').map(Number);
+      renderEpisodeGrid(firstStart, firstEnd, firstStart);
+    }
+
+    // 4. Watchlist Toggle
+    function updateWatchlistButton() {
+      if (watchlistSet.has(currentDramaKey)) {
+        watchlistBtn.textContent = '✓ 已在追剧';
+        watchlistBtn.classList.remove('bg-white/10', 'border-white/20');
+        watchlistBtn.classList.add('bg-rose-500/20', 'border-rose-500/40', 'text-rose-200');
+      } else {
+        watchlistBtn.textContent = '+ 加入追剧';
+        watchlistBtn.classList.remove('bg-rose-500/20', 'border-rose-500/40', 'text-rose-200');
+        watchlistBtn.classList.add('bg-white/10', 'border-white/20', 'text-white');
+      }
+    }
+
+    watchlistBtn.addEventListener('click', () => {
+      if (watchlistSet.has(currentDramaKey)) {
+        watchlistSet.delete(currentDramaKey);
+      } else {
+        watchlistSet.add(currentDramaKey);
+      }
+      updateWatchlistButton();
+    });
+
+    // 5. Drama Card Selection -> Inspector Linkage
+    dramaCards.forEach((card) => {
+      card.addEventListener('click', () => {
+        dramaCards.forEach((c) => {
+          c.classList.remove('border-2', 'border-rose-500/80', 'ring-2', 'ring-rose-500/25');
+          c.classList.add('border', 'border-white/15');
+        });
+        card.classList.remove('border', 'border-white/15');
+        card.classList.add('border-2', 'border-rose-500/80', 'ring-2', 'ring-rose-500/25');
+
+        const key = card.dataset.drama;
+        currentDramaKey = key;
+        const info = DRAMA_DATA[key];
+        const img = card.querySelector('img').src;
+
+        document.getElementById('inspector-cover').src = img;
+        if (info) {
+          document.getElementById('inspector-title').textContent = `《${info.title}》`;
+          document.getElementById('inspector-rating').textContent = info.rating;
+          document.getElementById('inspector-episodes').textContent = `全${info.episodes}集`;
+          document.getElementById('inspector-genre').textContent = info.genre;
+          document.getElementById('inspector-status').textContent = info.statusText;
+          document.getElementById('inspector-synopsis').textContent = info.synopsis;
+          renderEpisodeRanges(info.episodes);
+        }
+        updateWatchlistButton();
+      });
+    });
+
+    // 6. System Settings Modal Interactions
+    const settingsModal = document.getElementById('settings-modal');
+    const openSettingsBtn = document.getElementById('open-settings-btn');
+    const closeSettingsBtn = document.getElementById('close-settings-btn');
+    const resetSettingsBtn = document.getElementById('reset-settings-btn');
+    const saveSettingsBtn = document.getElementById('save-settings-btn');
+
+    function openSettingsModal() {
+      settingsModal.classList.remove('hidden');
+      settingsModal.classList.add('flex');
+      settingsModal.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeSettingsModal() {
+      settingsModal.classList.add('hidden');
+      settingsModal.classList.remove('flex');
+      settingsModal.setAttribute('aria-hidden', 'true');
+    }
+
+    if (openSettingsBtn) {
+      openSettingsBtn.addEventListener('click', openSettingsModal);
+    }
+    if (closeSettingsBtn) {
+      closeSettingsBtn.addEventListener('click', closeSettingsModal);
+    }
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) {
+        closeSettingsModal();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !settingsModal.classList.contains('hidden')) {
+        closeSettingsModal();
+      }
+    });
+
+    // Settings pill groups
+    document.querySelectorAll('[data-setting-pills]').forEach((group) => {
+      const pills = group.querySelectorAll('.setting-pill');
+      pills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          pills.forEach((btn) => {
+            btn.classList.remove('bg-white', 'text-neutral-900', 'shadow-sm');
+            btn.classList.add('bg-white/10', 'text-white/75');
+          });
+          pill.classList.remove('bg-white/10', 'text-white/75');
+          pill.classList.add('bg-white', 'text-neutral-900', 'shadow-sm');
+        });
+      });
+    });
+
+    // Settings toggle switches
+    function setToggleState(toggleBtn, isOn) {
+      const knob = toggleBtn.querySelector('span');
+      toggleBtn.setAttribute('aria-checked', String(isOn));
+      if (isOn) {
+        toggleBtn.classList.remove('bg-white/20');
+        toggleBtn.classList.add('bg-[#E50914]');
+        knob.classList.add('translate-x-[18px]');
+      } else {
+        toggleBtn.classList.remove('bg-[#E50914]');
+        toggleBtn.classList.add('bg-white/20');
+        knob.classList.remove('translate-x-[18px]');
+      }
+    }
+
+    document.querySelectorAll('.setting-toggle').forEach((toggleBtn) => {
+      toggleBtn.addEventListener('click', () => {
+        const isChecked = toggleBtn.getAttribute('aria-checked') === 'true';
+        setToggleState(toggleBtn, !isChecked);
+      });
+    });
+
+    // Reset to defaults
+    resetSettingsBtn.addEventListener('click', () => {
+      document.querySelectorAll('[data-setting-pills]').forEach((group) => {
+        const pills = group.querySelectorAll('.setting-pill');
+        pills.forEach((btn, idx) => {
+          if (idx === 0) {
+            btn.classList.remove('bg-white/10', 'text-white/75');
+            btn.classList.add('bg-white', 'text-neutral-900', 'shadow-sm');
+          } else {
+            btn.classList.remove('bg-white', 'text-neutral-900', 'shadow-sm');
+            btn.classList.add('bg-white/10', 'text-white/75');
+          }
+        });
+      });
+      document.querySelectorAll('.setting-toggle').forEach((toggleBtn) => {
+        setToggleState(toggleBtn, true);
+      });
+    });
+
+    // Save settings
+    saveSettingsBtn.addEventListener('click', () => {
+      closeSettingsModal();
+    });
+
+    // Initialize default episode grid handlers
+    renderEpisodeRanges(78);
+  </script>
+</body></html>

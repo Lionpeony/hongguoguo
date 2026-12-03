@@ -3,18 +3,20 @@ import { t, useLanguage } from '../i18n';
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
+import { SHORTCUT_ACTIONS, adjustPlaybackRate, ignoresPlaybackShortcut, readShortcuts, shortcutKey, subscribeShortcuts } from '../shortcuts';
 import {
   FEED_TABS, filterDismissed, formatCount, formatTime, guessFeed, mergeFeedItems,
   normalizeFeedItem, rankRecommendedFeed, tabLabel,
 } from './feed/feedModel.mjs';
 import FeedComments from './feed/FeedComments';
 import {
-  ChevronLeft, Play, Pause, RefreshCw, Share2,
+  ChevronLeft, ChevronUp, ChevronDown, Play, Pause, RefreshCw, Share2,
   ExternalLink, Volume2, VolumeX, X, ThumbsUp, MessageSquare, Bookmark,
   Download, EyeOff, Settings, Gauge, RectangleHorizontal, Maximize, Minimize, ListVideo,
 } from './icons';
 import { useCommentDanmaku, DanmakuSettings } from './CommentDanmaku';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
+import VideoEnhancement from './VideoEnhancement';
 import './RecommendFeed.css';
 import './feed/feed-ui.css';
 
@@ -163,6 +165,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentsTab, setCommentsTab] = useState('reviews');
   const [episodesOpen, setEpisodesOpen] = useState(false);
+  const [episodeRange, setEpisodeRange] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
@@ -174,16 +177,35 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const [cloudFav, setCloudFav] = useState({ signedIn: false, ids: new Set(), busy: false });
   const [holdSpeeding, setHoldSpeeding] = useState(false);
   const [hoverSeek, setHoverSeek] = useState(null);
+  const [shortcuts, setShortcuts] = useState(readShortcuts);
+  useEffect(() => subscribeShortcuts(setShortcuts), []);
   const [videoEnhance, setVideoEnhance] = useState(() => {
     try { return window.localStorage.getItem('hongguo:feed-enhance:v1') === '1'; } catch { return false; }
   });
+  const feedEnhancement = useMemo(() => ({
+    mode: videoEnhance ? 'sharpen' : 'original',
+    strength: 50,
+    update: patch => {
+      if (patch?.mode) {
+        const next = patch.mode !== 'original';
+        setVideoEnhance(next);
+        try { window.localStorage.setItem('hongguo:feed-enhance:v1', next ? '1' : '0'); } catch {}
+      }
+    },
+    setStatus: () => {},
+  }), [videoEnhance]);
+  const [autoNext, setAutoNext] = useState(() => {
+    try { return window.localStorage.getItem('hongguo:feed-autonext:v1') !== '0'; } catch { return true; }
+  });
+  const loadingMoreRef = useRef(false);
+  const wheelLockRef = useRef(0);
   const holdTimerRef = useRef(null);
   const keyHoldRef = useRef(false);
   const toggleEnhance = () => {
     setVideoEnhance(prev => {
       const next = !prev;
       try { window.localStorage.setItem('hongguo:feed-enhance:v1', next ? '1' : '0'); } catch {}
-      showNotice(next ? '已开启画质增强' : '已关闭画质增强');
+      showNotice(next ? '已开启画质增强（锐化与对比度优化）' : '已关闭画质增强');
       return next;
     });
   };
@@ -239,9 +261,17 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     clearTimeout(noticeTimer.current);
     noticeTimer.current = setTimeout(() => setNotice(null), action ? 6000 : 3000);
   }, []);
+  const toggleAutoNext = useCallback(() => {
+    setAutoNext(prev => {
+      const next = !prev;
+      try { window.localStorage.setItem('hongguo:feed-autonext:v1', next ? '1' : '0'); } catch {}
+      showNotice(next ? '已开启完播自动连播' : '已切换为单集循环');
+      return next;
+    });
+  }, [showNotice]);
 
   const anyPop = qualityOpen || rateOpen || fitOpen || settingsOpen || episodesOpen;
-  const anyOverlayOpen = commentsOpen || anyPop;
+  const anyOverlayOpen = anyPop;
   const clearHideTimer = useCallback(() => { clearTimeout(hideTimer.current); hideTimer.current = null; }, []);
   const showChrome = useCallback(() => {
     clearHideTimer();
@@ -262,13 +292,15 @@ export default function RecommendFeed({ active = true, onNavigate }) {
 
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
   useEffect(() => {
-    if (anyOverlayOpen || loading || activeState.status !== 'ready') {
+    if (anyOverlayOpen || loading || activeState.status !== 'ready' || !playing) {
       clearHideTimer();
       setChromeVisible(true);
     } else if (!pointerInside.current) {
       setChromeVisible(false);
+    } else if (!hudHoveredRef.current) {
+      hideChromeSoon(2500);
     }
-  }, [anyOverlayOpen, loading, activeState.status, clearHideTimer]);
+  }, [anyOverlayOpen, loading, activeState.status, playing, clearHideTimer, hideChromeSoon]);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => () => { clearTimeout(noticeTimer.current); }, []);
@@ -636,20 +668,25 @@ export default function RecommendFeed({ active = true, onNavigate }) {
 
   const loadMore = useCallback(async () => {
     const state = tabCache.current.get(tab);
-    if (!state || state.done || !['comic', 'real', 'recommended'].includes(tab)) return;
-    const list = sources.length ? sources : [{ id: 'hongguo', label: '红果短剧' }];
-    const page = (state.page || 1) + 1;
-    const pages = tab === 'recommended'
-      ? await Promise.all(list.map(source => Promise.all(
-        ['hot-drama', 'real-drama', 'comic-drama'].map(category => fetchBrowse(source, [category], page)),
-      )))
-      : await Promise.all(list.map(source => fetchBrowse(source, tab === 'comic' ? ['comic-drama', 'hot-comic-drama'] : ['real-drama', 'hot-real-drama'], page)));
-    const freshItems = tab === 'recommended' ? pages.flat(2) : pages.flat();
-    const fresh = filterDismissed(mergeFeedItems(freshItems), dismissed);
-    const merged = filterDismissed(mergeFeedItems(state.items, fresh), dismissed);
-    const nextState = { ...state, items: merged, page, done: fresh.length < 5 };
-    tabCache.current.set(tab, nextState);
-    setItems(merged);
+    if (loadingMoreRef.current || !state || state.done || !['comic', 'real', 'recommended'].includes(tab)) return;
+    loadingMoreRef.current = true;
+    try {
+      const list = sources.length ? sources : [{ id: 'hongguo', label: '红果短剧' }];
+      const page = (state.page || 1) + 1;
+      const pages = tab === 'recommended'
+        ? await Promise.all(list.map(source => Promise.all(
+          ['hot-drama', 'real-drama', 'comic-drama'].map(category => fetchBrowse(source, [category], page)),
+        )))
+        : await Promise.all(list.map(source => fetchBrowse(source, tab === 'comic' ? ['comic-drama', 'hot-comic-drama'] : ['real-drama', 'hot-real-drama'], page)));
+      const freshItems = tab === 'recommended' ? pages.flat(2) : pages.flat();
+      const fresh = filterDismissed(mergeFeedItems(freshItems), dismissed);
+      const merged = filterDismissed(mergeFeedItems(state.items, fresh), dismissed);
+      const nextState = { ...state, items: merged, page, done: fresh.length < 3 };
+      tabCache.current.set(tab, nextState);
+      setItems(merged);
+    } finally {
+      loadingMoreRef.current = false;
+    }
   }, [dismissed, fetchBrowse, sources, tab]);
 
   useEffect(() => {
@@ -719,10 +756,11 @@ export default function RecommendFeed({ active = true, onNavigate }) {
           prepare(upcoming, { quality: qualityRef.current, prefetch: false }).catch(() => {});
         }
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
-        for (const upcoming of nextTwo) {
-          const nextDetail = detailCache.current.get(itemKey(upcoming));
+        const neighborItems = [items[index - 1], ...nextTwo].filter(Boolean);
+        for (const neighbor of neighborItems) {
+          const nextDetail = detailCache.current.get(itemKey(neighbor));
           const nextEp = nextDetail ? firstPlayable(nextDetail) : null;
-          if (nextEp) keep.push(`${itemKey(upcoming)}:${nextEp.vid}:${qualityRef.current}`);
+          if (nextEp) keep.push(`${itemKey(neighbor)}:${nextEp.vid}:${qualityRef.current}`);
         }
         trimStreams(keep);
       } catch (cause) {
@@ -795,7 +833,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   }, [items.length]);
 
   useEffect(() => {
-    if (index >= items.length - 5 && items.length >= 30) loadMore();
+    if (index >= items.length - 5 && items.length >= 5) loadMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, items.length]);
 
@@ -882,7 +920,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   useEffect(() => {
     if (!active) return undefined;
     const onKey = event => {
-      if (event.target.closest?.('input, select, textarea, [role="dialog"]')) return;
+      if (event.defaultPrevented || ignoresPlaybackShortcut(event.target, event.key)) return;
       if ((event.code === 'KeyH' || String(event.key || '').toLowerCase() === 'h') && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
         setChromeVisible(v => {
@@ -895,44 +933,52 @@ export default function RecommendFeed({ active = true, onNavigate }) {
       showChrome();
       if (playing && !anyOverlayOpen) hideChromeSoon(2500);
       if (episodesOpen || settingsOpen) return;
-      if (event.key === 'ArrowDown') { event.preventDefault(); goTo(indexRef.current + 1); }
-      else if (event.key === 'ArrowUp') { event.preventDefault(); goTo(indexRef.current - 1); }
-      else if (event.key === ' ') { event.preventDefault(); togglePlay(); }
-      else if (event.key === 'ArrowRight') {
+      const key = shortcutKey(event);
+      const action = key ? SHORTCUT_ACTIONS.find(item => shortcuts[item.id] === key) : null;
+      if (action) {
+        if (event.repeat && !action.repeat && action.id !== 'forward') return;
         event.preventDefault();
+        if (action.id === 'next') { goTo(indexRef.current + 1); return; }
+        if (action.id === 'previous') { goTo(indexRef.current - 1); return; }
+        if (action.id === 'play') { togglePlay(); return; }
+        if (action.id === 'fullscreen') { toggleFullscreen(); return; }
+        if (action.id === 'slower' || action.id === 'faster') {
+          changeRate(adjustPlaybackRate(rateRef.current, action.id, shortcuts.speedStep));
+          return;
+        }
         const video = videoRef.current;
-        if (event.repeat) {
-          if (!keyHoldRef.current && video) {
-            keyHoldRef.current = true;
-            setHoldSpeeding(true);
-            video.playbackRate = 2.5;
+        if (action.id === 'forward') {
+          if (event.repeat) {
+            if (!keyHoldRef.current && video) {
+              keyHoldRef.current = true;
+              setHoldSpeeding(true);
+              video.playbackRate = 2.5;
+            }
+          } else if (video && Number.isFinite(video.duration)) {
+            const next = Math.min(video.duration, (video.currentTime || 0) + 5);
+            video.currentTime = next;
+            setTime(next);
           }
-        } else if (video && Number.isFinite(video.duration)) {
-          const next = Math.min(video.duration, (video.currentTime || 0) + 5);
-          video.currentTime = next;
-          setTime(next);
+          return;
         }
-      } else if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        const video = videoRef.current;
-        if (video) {
-          const next = Math.max(0, (video.currentTime || 0) - 5);
-          video.currentTime = next;
-          setTime(next);
+        if (action.id === 'backward') {
+          if (video) {
+            const next = Math.max(0, (video.currentTime || 0) - 5);
+            video.currentTime = next;
+            setTime(next);
+          }
+          return;
         }
-      } else if (String(event.key || '').toLowerCase() === 'm' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      }
+      if (String(event.key || '').toLowerCase() === 'm' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
         toggleMuted();
-      } else if (String(event.key || '').toLowerCase() === 'f' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        toggleFullscreen();
-      } else if (String(event.key || '').toLowerCase() === 's' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        toggleFavorite();
       }
     };
     const onKeyUp = event => {
-      if (event.key === 'ArrowRight' && keyHoldRef.current) {
+      const key = shortcutKey(event);
+      const isForwardKey = key && shortcuts.forward === key;
+      if ((isForwardKey || event.key === 'ArrowRight') && keyHoldRef.current) {
         keyHoldRef.current = false;
         setHoldSpeeding(false);
         const video = videoRef.current;
@@ -945,7 +991,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [active, commentsOpen, episodesOpen, settingsOpen, playing, anyOverlayOpen, goTo, togglePlay, toggleMuted, toggleFullscreen, showChrome, hideChromeSoon, clearHideTimer]);
+  }, [active, commentsOpen, episodesOpen, settingsOpen, playing, anyOverlayOpen, shortcuts, goTo, togglePlay, toggleMuted, toggleFullscreen, changeRate, showChrome, hideChromeSoon, clearHideTimer]);
 
   const toggleLike = () => {
     if (!currentId) return;
@@ -1078,11 +1124,16 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   };
 
   return (
-    <div ref={feedRef} className={`recommend-feed ${fullscreen ? 'is-fullscreen' : ''} ${commentsOpen ? 'has-comments' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`} aria-label={t('推荐视频')}>
+    <div
+      ref={feedRef}
+      className={`recommend-feed ${fullscreen ? 'is-fullscreen' : ''} ${commentsOpen ? 'has-comments' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`}
+      aria-label={t('推荐视频')}
+      onPointerEnter={() => { pointerInside.current = true; showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}
+      onPointerMove={event => { if (event.pointerType !== 'touch') { pointerInside.current = true; showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); } }}
+      onPointerLeave={() => { pointerInside.current = false; hudHoveredRef.current = false; stopHoldSpeed(); hideChrome(); }}
+    >
       <div className="recommend-stage"
-        onPointerEnter={() => { pointerInside.current = true; showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}
-        onPointerMove={event => { if (event.pointerType !== 'touch') { showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); } }}
-        onPointerLeave={() => { pointerInside.current = false; hudHoveredRef.current = false; stopHoldSpeed(); hideChrome(); }}
+        onPointerLeave={stopHoldSpeed}
         onPointerDown={event => {
           showChrome();
           if (event.pointerType === 'touch') hideChromeSoon(3000);
@@ -1104,6 +1155,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         <div className="feed-side-scrim" aria-hidden="true" />
         <video
           ref={videoRef}
+          crossOrigin="anonymous"
           className={`feed-video${videoEnhance ? ' is-enhanced' : ''}`}
           style={{ objectFit: fit }}
           playsInline
@@ -1132,29 +1184,61 @@ export default function RecommendFeed({ active = true, onNavigate }) {
             video.playbackRate = rateRef.current;
             video.style.objectFit = fit;
           }}
-          onEnded={() => { if (index < items.length - 1) goTo(index + 1); }}
+          onEnded={() => {
+            if (autoNext && index < items.length - 1) {
+              goTo(index + 1);
+            } else {
+              const v = videoRef.current;
+              if (v) { v.currentTime = 0; v.play().catch(() => {}); }
+            }
+          }}
           onClick={() => { showChrome(); togglePlay(); }}
           onDoubleClick={() => { showChrome(); toggleFullscreen(); }}
           onError={() => setActiveState({ status: 'error', error: '播放失败，请重试本集' })}
         />
         <div className="feed-copy-scrim" aria-hidden="true" />
+        <VideoEnhancement
+          videoRef={videoRef}
+          source={activeState.status === 'ready' ? `${currentId}:${episode?.vid || ''}` : ''}
+          available={active && activeState.status === 'ready'}
+          fit={fit}
+          enhancement={feedEnhancement}
+        />
         <div className="feed-danmaku">
           <OfficialDanmaku videoRef={videoRef} source="hongguo" available={Boolean(episode?.vid)} danmaku={danmaku} />
         </div>
       </div>
 
-      <div className="feed-scroll" ref={scrollRef} onScroll={handleScroll}>
+      <div className="feed-scroll" ref={scrollRef} onScroll={handleScroll}
+        onWheel={event => {
+          if (anyOverlayOpen || event.target.closest?.('.feed-desc.is-open')) return;
+          const dy = event.deltaY;
+          if (Math.abs(dy) < 12) return;
+          event.preventDefault();
+          const now = Date.now();
+          if (now - wheelLockRef.current < 360) return;
+          wheelLockRef.current = now;
+          showChrome();
+          if (playing && !anyOverlayOpen) hideChromeSoon(2500);
+          goTo(indexRef.current + (dy > 0 ? 1 : -1));
+        }}>
         {items.map((item, itemIndex) => {
           const isActive = itemIndex === index;
           return (
             <section className={`feed-slide${isActive ? ' is-active' : ''}`} key={`${item.source}:${item.series_id}`} aria-hidden={!isActive}>
               {isActive && (
                 <div className="feed-slide-copy">
-                  <span className="feed-eyebrow">{sourceLabel}{t(' · 推荐')}</span>
-                  <h2 className="feed-title">{item.series_title}</h2>
+                  <span className="feed-eyebrow">
+                    <span className="feed-eyebrow-dot" aria-hidden="true" />
+                    <span>{sourceLabel}{t(' · 重点推荐')}</span>
+                  </span>
+                  <div className="feed-title-row">
+                    <h2 className="feed-title">{item.series_title}</h2>
+                    {publicInfo?.rating ? <span className="feed-score">{publicInfo.rating}{t('分')}</span> : null}
+                  </div>
                   <p className="feed-meta">
                     {total > 0 ? t('全 {0} 集', [total]) : item.episode_count > 0 ? t('全 {0} 集', [item.episode_count]) : t('短剧')}
-                    {publicInfo?.rating ? ` · ${t('评分')} ${publicInfo.rating}` : ''}
+                    {episode?.vid_index ? ` · ${t('第 {0} 集', [episode.vid_index])}` : ''}
                   </p>
                   {(tags.length > 0 || cast.length > 0) && (
                     <div className="feed-tags">
@@ -1171,8 +1255,16 @@ export default function RecommendFeed({ active = true, onNavigate }) {
                     </div>
                   )}
                   <div className="feed-slide-actions">
-                    <button type="button" className="feed-inline-btn" onClick={event => { event.stopPropagation(); openInLibrary(); }}>
-                      <ExternalLink size={14} />{t('在剧库看全集')}
+                    <button type="button" className="feed-cta-primary" onClick={event => { event.stopPropagation(); openInLibrary(); }}>
+                      <Play size={15} /><span>{t('观看正片全集')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`feed-cta-secondary${favorite ? ' is-active' : ''}`}
+                      disabled={cloudFav.busy}
+                      onClick={event => { event.stopPropagation(); toggleFavorite(); }}
+                    >
+                      <Bookmark size={14} /><span>{t(favorite ? '已追剧收藏' : '追剧收藏')}</span>
                     </button>
                   </div>
                 </div>
@@ -1185,53 +1277,94 @@ export default function RecommendFeed({ active = true, onNavigate }) {
       <header className="feed-top"
         onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
         onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
-        <button type="button" className="feed-back" aria-label={t('返回发现短剧')} title={t('返回发现短剧')}
-          onClick={() => onNavigate?.('browse')}>
-          <ChevronLeft size={17} />{t('发现')}
-        </button>
-        <div className="feed-tabs" role="tablist" aria-label={t('推荐分类')} onKeyDown={tabKeyboard}>
-          {FEED_TABS.map(entry => (
-            <button key={entry.id} type="button" role="tab" aria-selected={tab === entry.id}
-              className={`feed-tab${tab === entry.id ? ' is-active' : ''}`} onClick={() => { showChrome(); setTab(entry.id); }}>
-              {t(entry.label)}
-            </button>
-          ))}
+        <div className="feed-top-left">
+          <button type="button" className="feed-back" aria-label={t('返回发现短剧')} title={t('返回发现短剧')}
+            onClick={() => onNavigate?.('browse')}>
+            <ChevronLeft size={16} />{t('发现')}
+          </button>
+          <span className="feed-top-divider" aria-hidden="true" />
+          <div className="feed-tabs" role="tablist" aria-label={t('推荐分类')} onKeyDown={tabKeyboard}>
+            {FEED_TABS.map(entry => (
+              <button key={entry.id} type="button" role="tab" aria-selected={tab === entry.id}
+                className={`feed-tab${tab === entry.id ? ' is-active' : ''}`} onClick={() => { showChrome(); setTab(entry.id); }}>
+                {t(entry.label)}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="feed-top-right">
           <span className="feed-counter">{items.length ? `${index + 1}/${items.length}${morePages ? '+' : ''}` : '—'}</span>
-          <span className="feed-hint">{t('滚轮/↑↓ 切换')}</span>
+          <span className="feed-hint">{t('滚轮 / ↑↓ 快速切集')}</span>
+          <span className="feed-top-divider" aria-hidden="true" />
+          <button type="button" className={`feed-autonext-btn${autoNext ? ' is-on' : ''}`} aria-pressed={autoNext}
+            title={t(autoNext ? '完播自动切下一部（点击改为循环）' : '单集循环播放（点击改为连播）')}
+            onClick={toggleAutoNext}>
+            <span className="feed-autonext-dot" aria-hidden="true" />
+            <span>{t(autoNext ? '自动连播' : '单集循环')}</span>
+          </button>
+          <span className="feed-top-divider" aria-hidden="true" />
           <button type="button" className="feed-refresh" aria-label={t('刷新推荐')} title={t('刷新推荐')}
             onClick={() => loadTab(tab, { force: true })}>
-            <RefreshCw size={16} className={loading ? 'spin' : ''} />
+            <RefreshCw size={15} className={loading ? 'spin' : ''} />
           </button>
         </div>
       </header>
 
+      <div className="feed-quality-badge" aria-hidden="true">
+        <span className="feed-quality-badge-dot" />
+        <span>{t(QUALITY_OPTIONS.find(option => option.id === quality)?.label || '自动')} · {rate}×{videoEnhance ? ' · 锐化' : ''}</span>
+      </div>
+
+      <div className="feed-mini-progress" aria-hidden="true">
+        <div className="feed-mini-progress-fill" style={{ width: `${seekPercent}%` }} />
+      </div>
+
       <div className="feed-rail" role="group" aria-label={t('推荐操作')}
         onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
         onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
-        <button type="button" className={`feed-rail-btn${likedNow ? ' is-active' : ''}`} aria-pressed={likedNow}
-          title={t('本机点赞')} onClick={toggleLike}>
-          <ThumbsUp size={20} /><span>{formatCount(likeCount) || t('点赞')}</span>
-        </button>
-        <button type="button" className="feed-rail-btn" title={t('查看评论')} onClick={() => openComments('reviews')}>
-          <MessageSquare size={20} /><span>{formatCount(commentCount) || t('评论')}</span>
-        </button>
-        <button type="button" className={`feed-rail-btn${favorite ? ' is-active' : ''}`} aria-pressed={favorite}
-          disabled={cloudFav.busy}
-          title={t(cloudFav.signedIn ? (favorite ? '取消红果官方收藏' : '收藏到红果账号') : '收藏到本机')} onClick={toggleFavorite}>
-          <Bookmark size={20} /><span>{formatCount(favoriteCount) || t('收藏')}</span>
-        </button>
-        <button type="button" className="feed-rail-btn" title={t('复制分享链接')} onClick={share}>
-          <Share2 size={20} /><span>{t('分享')}</span>
-        </button>
-        <button type="button" className={`feed-rail-btn${downloads.has(currentId) ? ' is-active' : ''}`}
-          title={t('下载当前集')} disabled={!episode} onClick={downloadCurrent}>
-          <Download size={20} /><span>{t(downloads.has(currentId) ? '已加入' : '下载')}</span>
-        </button>
-        <button type="button" className="feed-rail-btn" title={t('不感兴趣')} onClick={dismissCurrent}>
-          <EyeOff size={20} /><span>{t('不感兴趣')}</span>
-        </button>
+        <div className="feed-rail-nav">
+          <button type="button" className="feed-rail-circle is-sm" title={t('上一部 (↑)')} disabled={index <= 0} onClick={() => goTo(index - 1)}>
+            <ChevronUp size={17} />
+          </button>
+          <button type="button" className="feed-rail-circle is-sm" title={t('下一部 (↓)')} disabled={index >= items.length - 1} onClick={() => goTo(index + 1)}>
+            <ChevronDown size={17} />
+          </button>
+        </div>
+        <div className="feed-rail-item">
+          <button type="button" className={`feed-rail-circle${likedNow ? ' is-active' : ''}`} aria-pressed={likedNow}
+            title={t('本机点赞')} onClick={toggleLike}>
+            <ThumbsUp size={19} />
+          </button>
+          <span className="feed-rail-label">{formatCount(likeCount) || t('点赞')}</span>
+        </div>
+        <div className="feed-rail-item">
+          <button type="button" className={`feed-rail-circle${commentsOpen ? ' is-active' : ''}`} aria-pressed={commentsOpen}
+            title={t('展开/收起互动抽屉')} onClick={() => openComments('reviews')}>
+            <MessageSquare size={18} />
+          </button>
+          <span className="feed-rail-label">{formatCount(commentCount) || t('评论')}</span>
+        </div>
+        <div className="feed-rail-item">
+          <button type="button" className={`feed-rail-circle${favorite ? ' is-active' : ''}`} aria-pressed={favorite}
+            disabled={cloudFav.busy}
+            title={t(cloudFav.signedIn ? (favorite ? '取消红果官方收藏' : '收藏到红果账号') : '收藏到本机')} onClick={toggleFavorite}>
+            <Bookmark size={18} />
+          </button>
+          <span className="feed-rail-label">{formatCount(favoriteCount) || t('收藏')}</span>
+        </div>
+        <div className="feed-rail-item">
+          <button type="button" className={`feed-rail-circle${downloads.has(currentId) ? ' is-active' : ''}`}
+            title={t('下载当前集')} disabled={!episode} onClick={downloadCurrent}>
+            <Download size={18} />
+          </button>
+          <span className="feed-rail-label">{t(downloads.has(currentId) ? '已加入' : '下载')}</span>
+        </div>
+        <div className="feed-rail-item">
+          <button type="button" className="feed-rail-circle" title={t('不感兴趣')} onClick={dismissCurrent}>
+            <EyeOff size={18} />
+          </button>
+          <span className="feed-rail-label">{t('不感兴趣')}</span>
+        </div>
       </div>
 
       {holdSpeeding && <div className="feed-speed-pill" role="status">{t('2.5x 快进中')}</div>}
@@ -1315,40 +1448,112 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         </div>
         <div className="feed-controls-row">
           <button type="button" className="feed-play" aria-label={t(playing ? '暂停' : '播放')} onClick={togglePlay}>
-            {playing ? <Pause size={18} /> : <Play size={18} />}
+            {playing ? <Pause size={16} /> : <Play size={16} />}
           </button>
-          <span className="feed-time">{formatTime(displayTime)} / {formatTime(duration)}</span>
+          <span className="feed-time">
+            <span>{formatTime(displayTime)}</span>
+            <span className="feed-time-sep"> / </span>
+            <span>{formatTime(duration)}</span>
+          </span>
           <div className="feed-volume">
             <button type="button" className="feed-icon-btn" aria-label={t(muted ? '取消静音' : '静音')} onClick={toggleMuted}>
-              {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
+              {muted || volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />}
             </button>
             <input type="range" min="0" max="100" step="1" value={Math.round((muted ? 0 : volume) * 100)}
               aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
               onChange={event => changeVolume(event.target.value)} />
           </div>
           <div className="feed-controls-spacer" />
-          <button type="button" className={`feed-pill${videoEnhance ? ' is-active' : ''}`} aria-pressed={videoEnhance}
+          <button type="button" className={`feed-control-pill${videoEnhance ? ' is-active' : ''}`} aria-pressed={videoEnhance}
             title={t('一键画质增强（锐化与对比度优化）')} onClick={toggleEnhance}>
-            {t(videoEnhance ? '画质增强·开' : '画质增强')}
+            <span className="feed-enhance-dot" aria-hidden="true" />
+            <span>{t('画质增强')}</span>
           </button>
-          <span className="feed-control-divider" aria-hidden="true" />
-          <button type="button" className="feed-control-btn" onClick={() => { closePops(); setEpisodesOpen(true); }} disabled={!detail}>
-            <ListVideo size={17} /><span>{t('选集')}{total ? ` 全${total}集` : ''}</span>
-          </button>
-          <button type="button" className={`feed-control-btn${quality !== 'auto' ? ' is-set' : ''}`} onClick={() => { closePops(); setQualityOpen(value => !value); }}>
-            <span className="feed-quality-mark">{QUALITY_OPTIONS.find(option => option.id === quality)?.label || '自动'}</span>
-          </button>
-          <button type="button" className={`feed-control-btn${rate !== 1 ? ' is-set' : ''}`} onClick={() => { closePops(); setRateOpen(value => !value); }}>
-            <Gauge size={17} /><span>{rate === 1 ? t('倍速') : `${rate}×`}</span>
-          </button>
-          <button type="button" className={`feed-control-btn${fit !== 'contain' ? ' is-set' : ''}`} onClick={() => { closePops(); setFitOpen(value => !value); }}>
-            <RectangleHorizontal size={17} /><span>{FIT_OPTIONS.find(option => option.id === fit)?.label || t('画面')}</span>
-          </button>
-          <button type="button" className="feed-icon-btn" aria-label={t('设置')} title={t('设置')} onClick={() => { closePops(); setSettingsOpen(true); }}>
-            <Settings size={18} />
-          </button>
-          <button type="button" className="feed-icon-btn" aria-label={t(fullscreen ? '退出全屏' : '全屏')} onClick={toggleFullscreen}>
-            {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          <div className="feed-control-anchor">
+            <button type="button" className={`feed-control-pill${episodesOpen ? ' is-active' : ''}`}
+              onClick={event => {
+                event.stopPropagation();
+                const next = !episodesOpen;
+                closePops();
+                if (next) {
+                  const curIdx = Math.max(0, (Number(episode?.vid_index) || 1) - 1);
+                  setEpisodeRange(Math.floor(curIdx / 50));
+                }
+                setEpisodesOpen(next);
+              }}
+              disabled={!detail}>
+              <span>{t('选集')}</span>
+            </button>
+            {episodesOpen && detail && (() => {
+              const allEps = detail.episodes || [];
+              const epTotal = allEps.length || total;
+              const pageCount = Math.max(1, Math.ceil(allEps.length / 50));
+              const safeRange = Math.min(episodeRange, pageCount - 1);
+              const visibleEps = allEps.slice(safeRange * 50, (safeRange + 1) * 50);
+              return (
+                <div className="feed-pop feed-pop-episodes" role="dialog" aria-label={t('选集')} onClick={event => event.stopPropagation()}>
+                  <div className="feed-settings-head">
+                    <strong>{t('选集 · 全 {0} 集', [epTotal])}</strong>
+                    <span>{episode?.vid_index ? t('第 {0} 集', [episode.vid_index]) : ''}</span>
+                  </div>
+                  {pageCount > 1 && (
+                    <div className="feed-ep-ranges">
+                      {Array.from({ length: pageCount }, (_, i) => {
+                        const start = i * 50 + 1;
+                        const end = Math.min((i + 1) * 50, allEps.length);
+                        return (
+                          <button
+                            key={start}
+                            type="button"
+                            className={`feed-ep-range${safeRange === i ? ' is-active' : ''}`}
+                            onClick={() => setEpisodeRange(i)}
+                          >
+                            {start}-{end}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="feed-episode-grid">
+                    {visibleEps.map(ep => {
+                      const activeEp = String(ep.vid) === String(episode?.vid);
+                      return (
+                        <button key={ep.vid || ep.vid_index} type="button" disabled={!playable(ep)}
+                          className={`feed-episode${activeEp ? ' is-active' : ''}${!playable(ep) ? ' is-locked' : ''}`}
+                          onClick={() => { setSelectedVid(String(ep.vid)); setEpisodesOpen(false); }}>
+                          {ep.vid_index}{!playable(ep) ? t(' · 锁') : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+          <div className="feed-control-anchor">
+            <button type="button" className={`feed-control-pill${rateOpen || rate !== 1 ? ' is-set' : ''}`}
+              onClick={event => {
+                event.stopPropagation();
+                const next = !rateOpen;
+                closePops();
+                setRateOpen(next);
+              }}>
+              <span>{t('倍速')} <span className="feed-pill-sub">{Number(rate).toFixed(rate % 1 === 0 ? 1 : 2)}x</span></span>
+            </button>
+            {rateOpen && (
+              <div className="feed-pop feed-pop-rate" role="menu" aria-label={t('倍速')} onClick={event => event.stopPropagation()}>
+                {RATE_OPTIONS.map(option => (
+                  <button key={option} type="button" role="menuitemradio" aria-checked={rate === option}
+                    className={rate === option ? 'is-active' : ''} onClick={() => changeRate(option)}>
+                    <span>{Number(option).toFixed(option % 1 === 0 ? 1 : 2)}x</span>
+                    {rate === option && <span className="feed-pop-dot" aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button type="button" className="feed-icon-circle" aria-label={t(fullscreen ? '退出全屏' : '全屏')} title={t(fullscreen ? '退出全屏' : '全屏')} onClick={toggleFullscreen}>
+            {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
           </button>
         </div>
       </div>
@@ -1359,16 +1564,6 @@ export default function RecommendFeed({ active = true, onNavigate }) {
             <button key={option.id} type="button" role="menuitemradio" aria-checked={quality === option.id}
               className={quality === option.id ? 'is-active' : ''} onClick={() => changeQuality(option.id)}>
               {option.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {rateOpen && (
-        <div className="feed-pop feed-pop-rate" role="menu" aria-label={t('倍速')}>
-          {RATE_OPTIONS.map(option => (
-            <button key={option} type="button" role="menuitemradio" aria-checked={rate === option}
-              className={rate === option ? 'is-active' : ''} onClick={() => changeRate(option)}>
-              {option === 1 ? t('正常') : `${option}×`}
             </button>
           ))}
         </div>
@@ -1396,23 +1591,6 @@ export default function RecommendFeed({ active = true, onNavigate }) {
           </div>
           <div className="feed-settings-danmaku">
             <DanmakuSettings danmaku={settingsDanmaku} onClose={() => setSettingsOpen(false)} maxHeight={260} />
-          </div>
-        </div>
-      )}
-      {episodesOpen && detail && (
-        <div className="feed-pop feed-pop-episodes" role="dialog" aria-label={t('选集')}>
-          <div className="feed-settings-head"><strong>{t('选集')}</strong><span>{t('全 {0} 集', [detail.episodes?.length || total])}</span><button type="button" className="feed-icon-btn" aria-label={t('关闭选集')} onClick={() => setEpisodesOpen(false)}><X size={16} /></button></div>
-          <div className="feed-episode-grid">
-            {(detail.episodes || []).map(ep => {
-              const activeEp = String(ep.vid) === String(episode?.vid);
-              return (
-                <button key={ep.vid || ep.vid_index} type="button" disabled={!playable(ep)}
-                  className={`feed-episode${activeEp ? ' is-active' : ''}${!playable(ep) ? ' is-locked' : ''}`}
-                  onClick={() => { setSelectedVid(String(ep.vid)); setEpisodesOpen(false); }}>
-                  {ep.vid_index}{!playable(ep) ? t(' · 锁') : ''}
-                </button>
-              );
-            })}
           </div>
         </div>
       )}

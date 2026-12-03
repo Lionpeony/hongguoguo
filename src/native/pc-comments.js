@@ -11,6 +11,7 @@
  */
 
 const axios = require('axios');
+const { fetchPublicDetails } = require('./public-details');
 
 const SITE = 'https://hongguoduanju.com';
 const ENDPOINT = `${SITE}/api/pc/comments`;
@@ -23,7 +24,9 @@ const CACHE_MAX = 64;
 const cache = new Map();
 const pending = new Map();
 
-const idPattern = /^\d{6,30}$/;
+const seriesPattern = /^\d{6,30}$/;
+const v1Pattern = /^v1_[A-Za-z0-9_-]{6,120}$/;
+const groupPattern = /^(?:\d{6,30}|v1_[A-Za-z0-9_-]{6,120})$/;
 const count = value => {
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : 0;
@@ -79,6 +82,19 @@ function limit(cacheKey) {
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
 }
 
+async function resolveEpisodeGroup(seriesId, groupId, episodeIndex) {
+  if (v1Pattern.test(groupId) || !Number.isInteger(episodeIndex) || episodeIndex < 1) {
+    return { groupId, locked: false };
+  }
+  const details = await fetchPublicDetails(seriesId);
+  if (!details?.success) return { groupId, locked: false };
+  const list = Array.isArray(details.public_vid_list) ? details.public_vid_list : [];
+  const mapped = list[episodeIndex - 1] || (episodeIndex === 1 && v1Pattern.test(details.public_vid || '') ? details.public_vid : '');
+  if (mapped && v1Pattern.test(mapped)) return { groupId: mapped, locked: false };
+  if (list.length > 0 && episodeIndex > list.length) return { groupId, locked: true };
+  return { groupId, locked: false };
+}
+
 async function fetchPcComments(options = {}) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) return { success: false, error: '评论请求无效' };
   const seriesId = String(options.seriesId || '');
@@ -86,21 +102,35 @@ async function fetchPcComments(options = {}) {
   const scope = options.scope === 'episode' ? 'episode' : options.scope === 'series' ? 'series' : '';
   const offset = Number(options.offset ?? 0);
   const countValue = Number(options.count ?? 20);
-  if (!idPattern.test(seriesId) || !idPattern.test(groupId)) return { success: false, error: '评论请求编号无效' };
+  const episodeIndex = Number.isInteger(options.episodeIndex) && options.episodeIndex >= 1 ? options.episodeIndex : null;
+  if (!seriesPattern.test(seriesId) || !groupPattern.test(groupId)) return { success: false, error: '评论请求编号无效' };
   if (!scope) return { success: false, error: '评论请求范围无效' };
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return { success: false, error: '评论页码无效' };
   if (!Number.isSafeInteger(countValue) || countValue < 1 || countValue > 30) return { success: false, error: '评论条数无效' };
 
-  const request = { seriesId, groupId, scope, offset, count: countValue };
-  const cacheKey = JSON.stringify([seriesId, groupId, scope, offset, countValue]);
+  const request = { seriesId, groupId, scope, offset, count: countValue, episodeIndex };
+  const cacheKey = JSON.stringify([seriesId, groupId, scope, offset, countValue, episodeIndex]);
   const cached = cache.get(cacheKey);
   if (cached && cached.expires > Date.now()) return cached.value;
   if (pending.has(cacheKey)) return pending.get(cacheKey);
 
   const task = (async () => {
     try {
+      let targetGroupId = groupId;
+      if (scope === 'episode' && !v1Pattern.test(groupId) && episodeIndex) {
+        const resolved = await resolveEpisodeGroup(seriesId, groupId, episodeIndex);
+        if (resolved.locked) {
+          return {
+            success: false,
+            code: 'PC_COMMENTS_LOCKED',
+            source_limited: true,
+            error: '官网未开放本集公开评论，请到红果短剧 App 查看。',
+          };
+        }
+        targetGroupId = resolved.groupId;
+      }
       const response = await axios.get(ENDPOINT, {
-        params: { series_id: seriesId, group_id: groupId, scope, offset: String(offset), count: String(countValue) },
+        params: { series_id: seriesId, group_id: targetGroupId, scope, offset: String(offset), count: String(countValue) },
         timeout: TIMEOUT,
         signal: AbortSignal.timeout(TIMEOUT),
         maxRedirects: 0,
@@ -113,11 +143,16 @@ async function fetchPcComments(options = {}) {
         return { success: false, code: 'PC_COMMENTS_UNAVAILABLE',
           error: `评论暂时无法加载${body?.reason ? `（${String(body.reason).slice(0, 40)}）` : ''}` };
       }
-      const value = normalize(body, request);
+      const value = normalize(body, { ...request, groupId: targetGroupId });
       cache.set(cacheKey, { expires: Date.now() + CACHE_TTL, value });
       limit(cacheKey);
       return value;
     } catch (error) {
+      const errBody = error.response?.data;
+      if (errBody && errBody.isSuccess === false) {
+        return { success: false, code: 'PC_COMMENTS_UNAVAILABLE',
+          error: `评论暂时无法加载${errBody.reason ? `（${String(errBody.reason).slice(0, 40)}）` : ''}` };
+      }
       const timedOut = ['ECONNABORTED', 'ETIMEDOUT', 'ERR_CANCELED'].includes(error.code);
       return { success: false, code: timedOut ? 'PC_COMMENTS_TIMEOUT' : 'PC_COMMENTS_FAILED',
         error: timedOut ? '评论加载超时，请重试' : '评论加载失败，请重试' };

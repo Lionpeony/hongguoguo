@@ -192,7 +192,9 @@ const checks = [
     }
     for (const dualRecords of [
       [{ address: '198.18.14.190', family: 4 }, { address: 'fc00::42', family: 6 }],
+      [{ address: '198.18.1.155', family: 4 }, { address: '2001:2::66', family: 6 }],
       [{ address: 'fc00::42', family: 6 }],
+      [{ address: '2001:2::66', family: 6 }],
       [{ address: '::ffff:198.18.14.190', family: 6 }],
     ]) {
       assert.equal((await lookup(guardWithDns(dualRecords).webMediaRequestOptions('https://media.example/a'), 'media.example'))[0].address, '8.8.8.8',

@@ -5749,6 +5749,17 @@ ipcMain.handle('account-host-send-code', (event, phone) => accountHostAllowed(ev
 ipcMain.handle('account-host-login', (event, phone, code) => accountHostAllowed(event) ? accountHostResult(() => accountHost().login(phone, code)) : { success: false, error: 'Window unavailable' });
 ipcMain.handle('account-host-continue', event => accountHostAllowed(event) ? accountHostResult(() => accountHost().continueVerification()) : { success: false, error: 'Window unavailable' });
 ipcMain.handle('account-host-logout', event => accountHostAllowed(event) ? accountHostResult(() => accountHost().logout()) : { success: false, error: 'Window unavailable' });
+ipcMain.handle('window-control', (event, action) => {
+  if (!accountHostAllowed(event) || !mainWindow || mainWindow.isDestroyed()) return false;
+  if (action === 'minimize') { mainWindow.minimize(); return true; }
+  if (action === 'maximize') {
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+    return true;
+  }
+  if (action === 'close') { mainWindow.close(); return true; }
+  return false;
+});
 ipcMain.handle('publish-social', (event, payload) => {
   if (!accountHostAllowed(event)) return { success: false, error: 'Window unavailable' };
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { success: false, code: 'ACCOUNT_HOST_INVALID', error: '发布内容无效' };
@@ -5946,11 +5957,6 @@ function createWindow() {
       trafficLightPosition: { x: 20, y: 18 },
     } : process.platform === 'win32' ? {
       titleBarStyle: 'hidden',
-      titleBarOverlay: {
-        color: '#00000000',
-        symbolColor: '#c8c6c5',
-        height: 52,
-      },
     } : {}),
     autoHideMenuBar: true,
     backgroundColor: '#0e0e0e',

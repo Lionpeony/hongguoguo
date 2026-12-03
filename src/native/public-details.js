@@ -26,6 +26,8 @@ function parsePublicDetails(html, seriesId, vid = '', options = {}) {
   if (vid && String(data.vid) !== vid) throw new Error('来源页面分集不匹配');
   const social = data.seriesSocialInfo || {};
   return { success: true, series_id: seriesId, episode_id: vid || null,
+    public_vid: typeof data.vid === 'string' ? data.vid : '',
+    public_vid_list: Array.isArray(data.seriesDetail?.vid_list) ? data.seriesDetail.vid_list.filter(item => typeof item === 'string' && item) : [],
     ...publicMetadata(data.seriesDetail),
     series_title: typeof data.seriesDetail.series_name === 'string' ? data.seriesDetail.series_name : '',
     total: count(data.seriesDetail.episode_cnt),
@@ -62,7 +64,7 @@ async function fetchPublicDetails(seriesId, vid = '', options = {}) {
         try {
           const redirect = new URL(error.response.headers?.location, SITE);
           if (redirect.origin === SITE && !redirect.username && !redirect.password &&
-              new RegExp(`^/player/${seriesId}/\\d{6,30}$`).test(redirect.pathname) &&
+              new RegExp(`^/player/${seriesId}/(?:\\d{6,30}|v1_[A-Za-z0-9_-]{6,120})$`).test(redirect.pathname) &&
               redirect.searchParams.get('pc_locked_episode') === vid) {
             return { success: false, sourceUrl: url, source_limited: true,
               code: 'EPISODE_COMMENTS_UNAVAILABLE', error: '官网未开放本集评论，请到红果短剧 App 查看。' };

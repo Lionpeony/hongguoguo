@@ -4,6 +4,7 @@ import './Rankings.css';
 import './Browse.css';
 import { Download, Film, Flame, Play, RefreshCw, X } from './icons';
 import CoverImage from './CoverImage';
+import ArcFocusCarousel from './ArcFocusCarousel';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 
 const DEFAULT_BOARDS = [
@@ -558,6 +559,15 @@ function Rankings({ onNavigate, active = true }) {
         </div>
         <span className="rankings-source-hint">{t(`官网热播榜 · 本页 ${filteredItems.length} 部 · 点击行即可播放`)}</span>
       </div>
+
+      {!loading && !error && filteredItems.length > 0 && (
+        <ArcFocusCarousel
+          items={filteredItems.slice(0, 9)}
+          openingId={openingId}
+          onPlay={handleQuickPlay}
+          onSelectDetail={openDetail}
+        />
+      )}
 
       <div className="rankings-workspace">
         <div className="rankings-main-col">

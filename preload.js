@@ -245,6 +245,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   getAlwaysOnTop: () => ipcRenderer.invoke('get-always-on-top'),
   setAlwaysOnTop: (value) => ipcRenderer.invoke('set-always-on-top', value),
+  windowControl: (action) => ipcRenderer.invoke('window-control', action),
   setEpisodePanelOpen: (value) => ipcRenderer.invoke('set-episode-panel-open', value),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),

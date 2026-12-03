@@ -207,14 +207,21 @@ export default function FeedAccount({ onStatus, compact = false }) {
 
   if (status?.success && status.authenticated && mode !== 'sms') {
     return (
-      <div className="feed-account is-signed-in">
-        <span className="feed-account-name">{status.displayName || t('红果账号')}</span>
-        {status.writeReady === false && <span className="feed-account-warn">{t('发布前需手机号验证')}</span>}
-        <span className="feed-account-note">{t('可发布评论与弹幕')}</span>
-        {status.writeReady === false && (
-          <button type="button" className="feed-account-link" onClick={() => { setMode('sms'); setError(''); }}>{t('手机号验证')}</button>
-        )}
-        <button type="button" className="feed-account-link" disabled={busy} onClick={logout}>{t(busy ? '退出中…' : '退出登录')}</button>
+      <div className={`feed-account is-signed-in${compact ? ' is-compact' : ''}`}>
+        <div className="feed-account-meta">
+          <span className="feed-account-name">{status.displayName || t('红果账号')}</span>
+          {status.writeReady === false ? (
+            <span className="feed-account-warn">{t('需手机验证')}</span>
+          ) : (
+            !compact && <span className="feed-account-note">{t('可发布评论与弹幕')}</span>
+          )}
+        </div>
+        <div className="feed-account-actions">
+          {status.writeReady === false && (
+            <button type="button" className="feed-account-link" onClick={() => { setMode('sms'); setError(''); }}>{t('手机号验证')}</button>
+          )}
+          <button type="button" className="feed-account-link" disabled={busy} onClick={logout}>{t(busy ? '退出中…' : '退出登录')}</button>
+        </div>
       </div>
     );
   }

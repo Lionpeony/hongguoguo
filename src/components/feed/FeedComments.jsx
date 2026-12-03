@@ -44,6 +44,7 @@ export default function FeedComments({
 }) {
   const [panel, setPanel] = useState(initialTab);
   const [account, setAccount] = useState(null);
+  const [accountExpanded, setAccountExpanded] = useState(false);
   const [reviews, setReviews] = useState(emptyPage);
   const [episode, setEpisode] = useState(emptyPage);
   const [danmakuList, setDanmakuList] = useState({ items: [], loading: false, error: '', notice: '', loaded: false });
@@ -108,7 +109,7 @@ export default function FeedComments({
     });
   }, [seriesId]);
 
-  const loadEpisode = useCallback(async () => {
+  const loadEpisode = useCallback(async (offset = 0, append = false) => {
     if (!seriesId || !videoId) {
       setEpisode({ ...emptyPage(), loaded: true, error: '请先选择可播放的分集' });
       return;
@@ -116,18 +117,45 @@ export default function FeedComments({
     setEpisode(prev => ({ ...prev, loading: true, error: '' }));
     const local = readLocalNotes('comments', seriesId, videoId);
     const pc = await window.electronAPI.getPcComments?.({
-      seriesId, groupId: videoId, scope: 'episode', offset: 0, count: PAGE_SIZE,
+      seriesId, groupId: videoId, scope: 'episode', offset, count: PAGE_SIZE, episodeIndex,
     });
-    if (pc?.success && Array.isArray(pc.items) && pc.items.length) {
-      const seen = new Set(local.map(item => String(item.id)));
-      setEpisode({
-        items: [...local, ...pc.items.filter(item => !seen.has(String(item.id)))],
-        total: pc.total + local.length, hasMore: pc.has_more === true, next: pc.next_offset ?? pc.items.length,
-        loading: false, error: '', loaded: true, notice: '', sourceLimited: false,
+    if (pc?.success && Array.isArray(pc.items) && (pc.items.length || append)) {
+      setEpisode(prev => {
+        const base = append ? prev.items : local;
+        const seen = new Set(base.map(item => String(item.id)));
+        const incoming = pc.items.filter(item => item && !seen.has(String(item.id)));
+        return {
+          items: [...base, ...incoming],
+          total: pc.total + (append ? 0 : local.length),
+          hasMore: pc.has_more === true,
+          next: pc.next_offset ?? offset + pc.items.length,
+          loading: false, error: '', loaded: true, notice: '', sourceLimited: false,
+        };
       });
       return;
     }
-    const fallback = await window.electronAPI.getEpisodeComments?.({ seriesId, episodeId: videoId, cursor: null, limit: 30 });
+    if (append) {
+      setEpisode(prev => ({ ...prev, loading: false, hasMore: false }));
+      return;
+    }
+    if (pc?.source_limited) {
+      if (local.length) {
+        setEpisode({
+          items: local, total: local.length, hasMore: false, next: 0, loading: false, error: '', loaded: true,
+          sourceLimited: true,
+          notice: pc.error || '官网未开放本集公开评论，可切换「剧评」查看或在此发表',
+        });
+      } else {
+        setEpisode({
+          ...emptyPage(),
+          loaded: true,
+          sourceLimited: true,
+          notice: pc.error || '官网未开放本集公开评论，可切换「剧评」查看或在此发表',
+        });
+      }
+      return;
+    }
+    const fallback = await window.electronAPI.getEpisodeComments?.({ seriesId, episodeId: videoId, cursor: null, limit: 30, episodeIndex });
     if (fallback?.success && fallback.items?.length) {
       const seen = new Set(local.map(item => String(item.id)));
       const mapped = fallback.items.filter(item => !seen.has(String(item.id))).map(item => ({ id: item.id, content: item.content, author: '红果用户', avatar: '',
@@ -140,24 +168,30 @@ export default function FeedComments({
       });
       return;
     }
-    // The official episode-comment endpoint is not always public; keep the
-    // comment panel useful by showing the series reviews instead of an error.
-    const series = await window.electronAPI.getPcComments?.({
-      seriesId, groupId: seriesId, scope: 'series', offset: 0, count: PAGE_SIZE,
-    });
-    if (series?.success && series.items?.length) {
+    if (local.length) {
       setEpisode({
-        items: series.items, total: series.total, hasMore: series.has_more === true, next: series.next_offset ?? series.items.length,
-        loading: false, error: '', loaded: true, sourceLimited: true,
-        notice: '本集评论暂未开放，先显示这部剧的剧评。',
+        items: local,
+        total: local.length,
+        hasMore: false,
+        next: 0,
+        loading: false,
+        error: '',
+        loaded: true,
+        sourceLimited: true,
+        notice: '官网暂未开放本集公开评论，当前仅显示你发表的本集评论。',
       });
       return;
     }
-    const message = fallback?.source_limited
-      ? (fallback.error || fallback.notice || '官网未开放本集评论，请到红果短剧 App 查看')
-      : (pc?.error || fallback?.error || series?.error || '本集评论加载失败');
+    const noticeMsg = fallback?.source_limited
+      ? (fallback.error || fallback.notice || '官网未开放本集公开评论，可切换「剧评」查看或在此发表')
+      : '';
+    if (noticeMsg) {
+      setEpisode({ ...emptyPage(), loaded: true, sourceLimited: true, notice: noticeMsg });
+      return;
+    }
+    const message = fallback?.error || pc?.error || '本集评论加载失败';
     setEpisode(prev => ({ ...prev, loading: false, loaded: true, error: message }));
-  }, [seriesId, videoId]);
+  }, [seriesId, videoId, episodeIndex]);
 
   const loadDanmaku = useCallback(async () => {
     if (!seriesId || !videoId) {
@@ -184,13 +218,13 @@ export default function FeedComments({
   const lastKey = useRef('');
   useEffect(() => {
     if (!open) return;
-    const key = `${seriesId}:${videoId}`;
+    const key = `${seriesId}:${videoId}:${episodeIndex}`;
     if (lastKey.current === key) return;
     lastKey.current = key;
     setReviews(emptyPage());
     setEpisode(emptyPage());
     setDanmakuList({ items: [], loading: false, error: '', notice: '', loaded: false });
-  }, [open, seriesId, videoId]);
+  }, [open, seriesId, videoId, episodeIndex]);
 
   useEffect(() => {
     if (!open || !seriesId || panel !== 'reviews' || reviews.loaded || reviews.loading) return;
@@ -395,7 +429,8 @@ export default function FeedComments({
             <>
               {loading && !items.length && <p className="feed-comments-state" role="status"><RefreshCw size={15} className="spin" />{t('正在加载评论…')}</p>}
               {error && !items.length && <p className="feed-comments-state is-error" role="alert">{error}<button type="button" className="feed-account-link" onClick={() => (panel === 'reviews' ? loadReviews(0, false) : loadEpisode())}>{t('重试')}</button></p>}
-              {!loading && !error && !items.length && <p className="feed-comments-state">{t(panel === 'reviews' ? '暂无剧评' : '本集暂无公开评论')}</p>}
+              {activePage.notice && <p className="feed-comments-note">{activePage.notice}</p>}
+              {!loading && !error && !items.length && !activePage.notice && <p className="feed-comments-state">{t(panel === 'reviews' ? '暂无剧评' : '本集暂无公开评论')}</p>}
               {items.length > 0 && <ul className="feed-comment-list">
                 {items.map(item => (
                   <li className="feed-comment" key={item.id}>
@@ -416,9 +451,8 @@ export default function FeedComments({
                   </li>
                 ))}
               </ul>}
-              {activePage.notice && <p className="feed-comments-note">{activePage.notice}</p>}
               {activePage.hasMore && !activePage.sourceLimited && (
-                <button type="button" className="feed-comments-more" disabled={loading} onClick={() => (panel === 'reviews' ? loadReviews(activePage.next, true) : null)}>
+                <button type="button" className="feed-comments-more" disabled={loading} onClick={() => (panel === 'reviews' ? loadReviews(activePage.next, true) : loadEpisode(activePage.next, true))}>
                   {t(loading ? '加载中…' : '加载更多')}
                 </button>
               )}
@@ -427,15 +461,32 @@ export default function FeedComments({
         </div>
 
         <footer className="feed-composer">
-          <FeedAccount compact onStatus={setAccount} />
+          {accountExpanded && (
+            <div className="feed-composer-account-box">
+              <FeedAccount compact onStatus={setAccount} />
+            </div>
+          )}
+          {!accountExpanded && (
+            <div hidden aria-hidden="true">
+              <FeedAccount compact onStatus={setAccount} />
+            </div>
+          )}
           <div className="feed-composer-target" role="group" aria-label={t('发布到')}>
-            <span>{t('发布到')}</span>
+            <span>{t('发布到：')}</span>
             {['reviews', 'comments', 'danmaku'].map(value => (
-              <button key={value} type="button" className={target === value ? 'is-active' : ''} onClick={() => { setTarget(value); setFormError(''); }}>
+              <button key={value} type="button" className={target === value ? 'is-active' : ''} onClick={() => { setTarget(value); changePanel(value === 'comments' ? 'episode' : value); }}>
                 {t(TARGET_LABEL[value])}
               </button>
             ))}
             {target === 'danmaku' && <span className="feed-composer-time">{formatTime(currentTime)}</span>}
+            <button
+              type="button"
+              className={`feed-composer-account-pill${account?.authenticated ? ' is-authed' : ''}`}
+              title={t('切换账号登录与验证面板')}
+              onClick={() => setAccountExpanded(v => !v)}
+            >
+              {t(account?.authenticated ? (account.writeReady === false ? '需验证' : (account.displayName || '已登录')) : '账号')}
+            </button>
           </div>
           <div className="feed-composer-row">
             <textarea

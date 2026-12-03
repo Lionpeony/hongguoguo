@@ -14,7 +14,7 @@
   left: 16%;
   width: 560px;
   height: 220px;
-  background: radial-gradient(ellipse at center, rgba(229, 9, 20, 0.13) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(230, 197, 136, 0.13) 0%, transparent 70%);
   filter: blur(48px);
   pointer-events: none;
   z-index: 0;
@@ -64,7 +64,7 @@
   border: 0;
   border-radius: 8px;
   background: #242323;
-  color: #e5e2e1;
+  color: #ececf2;
   font-size: 13px;
   font-weight: 500;
 }
@@ -91,7 +91,7 @@
   margin: 0 0 18px;
   padding: 12px 16px;
   border-radius: 12px;
-  background: #1c1b1b;
+  background: #16161b;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.36);
 }
 
@@ -112,11 +112,11 @@
   border-radius: 8px;
   border: 1px solid #353534;
   background: #0e0e0e;
-  color: #e5e2e1;
+  color: #ececf2;
 }
 
 .release-search:focus {
-  border-color: #e50914;
+  border-color: #e6c588;
 }
 
 .release-search-kbd {
@@ -124,7 +124,7 @@
   right: 8px;
   padding: 2px 6px;
   border-radius: 4px;
-  background: #201f1f;
+  background: #1c1c23;
   border: 1px solid #2a2a2a;
   color: #a1a1aa;
   font-family: "JetBrains Mono", Consolas, monospace;
@@ -157,10 +157,10 @@
 }
 
 .release-chip-pill.is-active {
-  background: #e50914;
-  color: #fff7f6;
+  background: #e6c588;
+ color: #110d06;
   font-weight: 600;
-  box-shadow: 0 0 12px rgba(229, 9, 20, 0.35);
+  box-shadow: 0 0 12px rgba(230, 197, 136, 0.35);
 }
 
 .release-filter {
@@ -169,7 +169,7 @@
   padding: 3px;
   border-radius: 8px;
   border: 0;
-  background: #1c1b1b;
+  background: #16161b;
 }
 
 .release-filter button {
@@ -230,7 +230,7 @@
 
 .release-fav-card:hover .release-fav-cover {
   border-color: var(--primary);
-  box-shadow: 0 0 16px rgba(229, 9, 20, 0.22);
+  box-shadow: 0 0 16px rgba(230, 197, 136, 0.22);
 }
 
 .release-fav-cover::after {
@@ -390,7 +390,7 @@
   height: 8px;
   border-radius: 50%;
   background: var(--primary);
-  box-shadow: 0 0 8px rgba(229, 9, 20, 0.75);
+  box-shadow: 0 0 8px rgba(230, 197, 136, 0.75);
 }
 
 .release-featured-title h3 {
@@ -513,15 +513,15 @@
   border: 0;
   border-radius: 5px;
   background: #2a2a2a;
-  color: #e5e2e1;
+  color: #ececf2;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .release-featured-play:hover:not(:disabled) {
-  background: #e50914;
-  color: #fff;
+  background: #e6c588;
+ color: #110d06;
 }
 
 .release-matrix-head {
@@ -544,20 +544,20 @@
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  color: #e5e2e1;
+  color: #ececf2;
 }
 
 .release-matrix-title span,
 .release-matrix-meta {
   font-size: 12.5px;
-  color: #8c8a89;
+  color: #8e8e9a;
 }
 
 .release-pagination-bar {
   margin-top: 22px;
   padding: 12px 16px;
   border-radius: 10px;
-  background: #1c1b1b;
+  background: #16161b;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -583,7 +583,7 @@
 .release-pagination-num {
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12.5px;
-  color: #e5e2e1;
+  color: #ececf2;
 }
 
 @media (max-width: 1180px) {

@@ -14,20 +14,20 @@ import CommunityPanel from './CommunityPanel';
 import FeedComments from './feed/FeedComments';
 import SequelFinder from './SequelFinder';
 import NasDownload from './NasDownload';
-import CastPanel from './CastPanel';
 import VideoEnhancement, { useVideoEnhancement } from './VideoEnhancement';
 import SeriesPicker from './SeriesPicker';
+import useSeriesSeasons, { extractSeasonBadge } from './useSeriesSeasons';
 import PlayerDialogs from './PlayerDialogs';
 import './Player.css';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
-import { Play, Film, Download, Check, RefreshCw, Layers, Trash2, ChevronDown, ChevronLeft, Zap, X, Heart, Share2, MessageSquare, Danmaku, Info, Settings } from './icons';
+import { Play, Film, Download, Check, RefreshCw, Layers, Trash2, ChevronDown, ChevronUp, ChevronLeft, Zap, X, Heart, Share2, MessageSquare, Danmaku, Info, Settings } from './icons';
 
 const localMediaKey = (seriesId, episode) => JSON.stringify([seriesId, episode?.vid, episode?.vid_index, episode?.fileUrl, episode?.fileSize, episode?.taskId]);
 // 预取失败后短暂退避，避免 timeupdate 4Hz 反复撞同一个坏节点。
 const PREFETCH_RETRY_MS = 15 * 1000;
 // 播放期间最多预取后续两集；跳到更远时再按新位置补齐。
 const PREFETCH_AHEAD = 2;
-const AUTO_ONLINE_QUALITIES = ['1080p', '720p', 'auto'];
+const AUTO_ONLINE_QUALITIES = ['auto'];
 const playbackQualities = (quality, seriesId) => quality === 'auto' && !/^(xifan|hema|reelshort|dramabox|custom):/.test(seriesId)
   ? AUTO_ONLINE_QUALITIES : [quality === 'compat' ? 'auto' : quality];
 const rejectsPlaybackSource = result => /^(?:DEVICE_REGISTRATION_FAILED|BUSINESS_REJECTED|SECURITY_BLOCKED)$/.test(result?.code || '')
@@ -93,6 +93,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [detail, setDetail] = useState(null); // { series_title, episodes: [...], total, completedCount }
   const [detailError, setDetailError] = useState('');
   const [currentIndex, setCurrentIndex] = useState(1);
+  const [epViewMode, setEpViewMode] = useState('list');
+  const isWinPlatform = window.electronAPI?.platform === 'win32' || (!window.electronAPI?.platform && /Win/.test(navigator.platform));
   const [skipOutroSec, setSkipOutroSec] = useState(() => {
     try {
       const v = Number(window.localStorage.getItem('hongguo:skip-outro-sec'));
@@ -138,7 +140,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [loading, setLoading] = useState(false);
   const [merging, setMerging] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);   // 剧集选择面板
-  const [episodesRailOpen, setEpisodesRailOpen] = useState(() => window.innerWidth >= 1280); // 横屏选集栏
+  const [seasonsOpen, setSeasonsOpen] = useState(false); // 同系列其他季集浮层
+  const [episodesRailOpen, setEpisodesRailOpen] = useState(false); // 独立播放页默认收起右侧选集栏
   const [pickerQuery, setPickerQuery] = useState('');
 
   // 在线播放（按需流式或临时准备后缓存）
@@ -152,6 +155,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [downloadedRevision, setDownloadedRevision] = useState(0);
   const [downloadedMap, setDownloadedMap] = useState({}); // series_id -> {completed,total}
   const [storageMap, setStorageMap] = useState({});       // series_id -> {files,bytes}
+  const { seasons: seriesSeasons, loading: seasonsLoading, error: seasonsError, reload: reloadSeasons } = useSeriesSeasons(activeSeriesId, { autoRemote: false });
   const [storageTotal, setStorageTotal] = useState({ files: 0, bytes: 0 });
   const [autoDelete, setAutoDelete] = useState(false);    // 看完自动删本地文件
   const [confirmAsk, setConfirmAsk] = useState(null);     // {title, message, danger, onOk}
@@ -1740,10 +1744,11 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     };
     const onKey = (event) => {
       const video = videoRef.current;
-      if (!video || event.defaultPrevented || ignoresPlaybackShortcut(event.target, event.key)) return;
+      if (event.defaultPrevented || ignoresPlaybackShortcut(event.target, event.key)) return;
       const key = shortcutKey(event);
       const action = SHORTCUT_ACTIONS.find(item => shortcuts[item.id] === key);
       if (!action) return;
+      if ((action.id === 'play' || action.id === 'forward' || action.id === 'backward' || action.id === 'holdSpeed') && !video) return;
       event.preventDefault(); event.stopPropagation?.();
       held.add(event.code || event.key);
       if (action.id === 'forward' || action.id === 'holdSpeed' || (action.id === 'play' && shortcuts.holdSpeed === key)) {
@@ -1791,7 +1796,29 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     };
   }, [active, floatingPlayer.floating, confirmAsk, mergeAsk, pickerOpen, findNext, findPrev, goToEpisode, changePlaybackRate, showToast, shortcuts, toggleFullscreen]);
 
+  const wheelSwitchAtRef = useRef(0);
+  const handleStageWheel = useCallback((event) => {
+    if (!active || floatingPlayer.floating || confirmAsk || mergeAsk || pickerOpen) return;
+    if (event.target?.closest?.('.player-episode-panel, .player-comments-panel, .player-settings-popover, .player-seasons-popover, .player-controls, [role="dialog"], input, select, textarea')) return;
+    const dy = Number(event.deltaY) || 0;
+    const dx = Number(event.deltaX) || 0;
+    if (Math.abs(dy) < 18 || Math.abs(dy) <= Math.abs(dx)) return;
+    const now = Date.now();
+    if (now - wheelSwitchAtRef.current < 480) return;
+    wheelSwitchAtRef.current = now;
+    const index = stateRef.current.currentIndex;
+    const isNext = dy > 0;
+    const episode = isNext ? findNext(index) : findPrev(index);
+    if (episode) {
+      goToEpisode(episode.vid_index);
+      setAutoAdvancing(true);
+    } else {
+      showToast(isNext ? '已经是最后一集' : '已经是第一集');
+    }
+  }, [active, floatingPlayer.floating, confirmAsk, mergeAsk, pickerOpen, findNext, findPrev, goToEpisode, showToast]);
+
   const switchSeries = useCallback(async (sid, requestedIndex = 0, resume = false, autoplay = true) => {
+    setSeasonsOpen(false);
     persistPosition(true);
     const version = ++selectionVersion.current;
     selectedSeriesRef.current = String(sid);
@@ -2118,6 +2145,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       </div>
       {createPortal(
       <div className={`player-stage ${windowFill ? 'player-window-fill' : ''} ${actionsHidden ? 'is-clean-mode' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
+        onWheel={handleStageWheel}
         onPointerEnter={() => prefetchEpisode(current, { hover: true })}
         onDoubleClick={(event) => {
           if (event.target.closest('.player-controls, button, input, select, textarea, a, [role="dialog"]')) return;
@@ -2126,46 +2154,23 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         }}>
       <div className="player-top-bar" hidden={actionsHidden || (mobile && controlsHidden)}>
         <div className="player-series-current">
-          <span className="player-eyebrow">
+          <div className="player-top-back-row">
             <button type="button" className="player-back-btn" aria-label={t("返回发现短剧")} title={t("返回发现短剧")}
               onClick={() => onNavigate?.('browse')}>
-              <ChevronLeft size={15} />
+              <ChevronLeft size={16} />
+              <span>{t('返回')}</span>
             </button>
-            {t('正在观看 · 第 {0} / {1} 集', [currentIndex, episodes.length || 0])}
-          </span>
-          <span className="player-series-name" title={detail ? detail.series_title : ''}>
-            {detail ? detail.series_title : '—'}
-          </span>
-          <span className="player-stat-pill" hidden={playableCount === 0}>{t('已下载 {0}', [playableCount])}</span>
+            <span className="player-eyebrow">
+              <span className="player-eyebrow-dot" aria-hidden="true" />
+              <span>
+                {t('{0} · 第 {1} / {2} 集', [onlineQuality === 'auto' ? '自动' : onlineQuality.toUpperCase(), currentIndex, episodes.length || 0])}
+                {enhancement.mode === 'fps60' ? ' · 60FPS' : ''}
+              </span>
+            </span>
+          </div>
         </div>
-
         {!mobile && (
           <div className="player-top-actions">
-            {!portrait && (
-              <button type="button" className={`player-pill-btn ${episodesRailOpen ? 'is-active' : ''}`}
-                aria-pressed={episodesRailOpen} aria-label={t(episodesRailOpen ? '收起选集栏' : '展开选集栏')}
-                title={t(episodesRailOpen ? '收起选集栏' : '展开选集栏')}
-                onClick={() => setEpisodesRailOpen(value => !value)}>
-                <Layers size={16} />
-                <span>{t('选集')}</span>
-                <b className="player-pill-label-count">{episodes.length || 0}</b>
-                <span className="player-visually-hidden">{t("选集栏")}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              aria-expanded={pickerOpen}
-              aria-label={t("切换剧集")}
-              title={t("切换剧集")}
-              className={`player-pill-btn ${pickerOpen ? 'is-active' : ''}`}
-              onClick={() => setPickerOpen((v) => !v)}
-            >
-              <Film size={16} />
-              <span>{t('剧库')}</span>
-              <b className="player-pill-label-count">{seriesList.length}</b>
-              <span className="player-visually-hidden">{t("切换剧集")}</span>
-            </button>
-
             <details className="player-settings-menu">
               <summary className="player-pill-btn is-icon" aria-label={t("播放设置")} title={t("播放设置")}>
                 <Settings size={17} />
@@ -2254,35 +2259,161 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                 </div>
               </div>
             </details>
+            {isWinPlatform && (
+              <>
+                <span className="player-top-divider" aria-hidden="true" />
+                <div className="player-top-win-controls" data-purpose="window-controls">
+                  <button
+                    type="button"
+                    className="player-top-win-btn"
+                    aria-label={t('最小化')}
+                    title={t('最小化')}
+                    onClick={() => window.electronAPI?.windowControl?.('minimize')?.catch?.(() => {})}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="player-top-win-btn"
+                    aria-label={t('最大化')}
+                    title={t('最大化')}
+                    onClick={() => window.electronAPI?.windowControl?.('maximize')?.catch?.(() => {})}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" /></svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="player-top-win-btn is-close"
+                    aria-label={t('关闭')}
+                    title={t('关闭')}
+                    onClick={() => window.electronAPI?.windowControl?.('close')?.catch?.(() => {})}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
 
+      {!mobile && !portrait && !floatingPlayer.floating && !nativePictureInPicture && !actionsHidden && (
+        <div className="player-meta-dossier">
+          <div className="player-dossier-eyebrow">
+            <span className="player-dossier-dot" aria-hidden="true" />
+            <span>{t('正在观看 · 第 {0} / {1} 集', [currentIndex, episodes.length || 0])}</span>
+            {playableCount > 0 && <span className="player-dossier-sub">· {t('已下载 {0}', [playableCount])}</span>}
+          </div>
+          <h2 className="player-dossier-title" title={detail ? detail.series_title : ''}>
+            {detail ? detail.series_title : '—'}
+          </h2>
+          <div className="player-dossier-actions">
+            <button type="button" className={`player-dossier-secondary ${favorite ? 'is-active' : ''}`}
+              aria-pressed={favorite} onClick={toggleFavorite}>
+              <Heart size={14} /><span>{t(favorite ? '已追剧收藏' : '追剧收藏')}</span>
+            </button>
+            <button type="button" className={`player-dossier-secondary ${seasonsOpen ? 'is-active' : ''}`}
+              aria-expanded={seasonsOpen}
+              onClick={() => {
+                const next = !seasonsOpen;
+                setSeasonsOpen(next);
+                if (next) reloadSeasons();
+              }}>
+              <Layers size={14} />
+              <span>{t('系列季集')}{seriesSeasons.length > 0 ? ` (${seriesSeasons.length})` : ''}</span>
+            </button>
+          </div>
+          {seasonsOpen && (
+            <div className="player-seasons-popover" role="dialog" aria-label={t('同系列其他季集')}>
+              <div className="player-seasons-head">
+                <span>{t('系列剧 · 全部季集')}</span>
+                <button type="button" className="player-seasons-close" aria-label={t('关闭')} onClick={() => setSeasonsOpen(false)}>
+                  <X size={14} />
+                </button>
+              </div>
+              {seasonsLoading && seriesSeasons.length === 0 ? (
+                <div className="player-seasons-empty">
+                  <RefreshCw size={14} className="spin" />
+                  <span>{t('正在检索同系列季集…')}</span>
+                </div>
+              ) : seriesSeasons.length === 0 ? (
+                <div className="player-seasons-empty">
+                  <span>{t(seasonsError || '暂未发现同系列其他季集')}</span>
+                </div>
+              ) : (
+                <div className="player-seasons-list">
+                  {seriesSeasons.map((season, idx) => {
+                    const isCurrentSeason = String(season.series_id) === String(activeSeriesId);
+                    const badge = extractSeasonBadge(season.series_title, idx);
+                    return (
+                      <button
+                        key={season.series_id}
+                        type="button"
+                        className={`player-season-item ${isCurrentSeason ? 'is-current' : ''}`}
+                        onClick={() => {
+                          if (isCurrentSeason) {
+                            setSeasonsOpen(false);
+                          } else {
+                            switchSeries(season.series_id, 1, false, true);
+                          }
+                        }}
+                      >
+                        <div className="player-season-cover">
+                          {season.cover ? <img src={season.cover} alt={season.series_title} /> : <Film size={16} />}
+                        </div>
+                        <div className="player-season-meta">
+                          <div className="player-season-title">{season.series_title}</div>
+                          <div className="player-season-sub">
+                            <span>{badge}</span>
+                            {season.episode_count > 0 && <span>· {t('{0} 集', [season.episode_count])}</span>}
+                            {isCurrentSeason && <span className="player-season-now">{t('当前')}</span>}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {!mobile && !floatingPlayer.floating && !nativePictureInPicture && !actionsHidden && (
         <div className="player-action-rail" role="group" aria-label={t("播放操作")}>
-          <button type="button" className={`player-rail-btn ${favorite ? 'is-active' : ''}`} aria-pressed={favorite}
-            title={t(favorite ? '取消收藏' : '收藏到本机')} onClick={toggleFavorite}>
-            <Heart size={19} /><span>{t(favorite ? '已收藏' : '收藏')}</span>
-          </button>
-          <button type="button" className="player-rail-btn" title={t("复制分享链接")} onClick={shareSeries}>
-            <Share2 size={19} /><span>{t("分享")}</span>
-          </button>
-          <button type="button" className={`player-rail-btn ${commentsOpen ? 'is-active' : ''}`} aria-pressed={commentsOpen} title={t("评论")}
-            onClick={() => setCommentsOpen(open => !open)}>
-            <MessageSquare size={19} /><span>{t("评论")}</span>
-          </button>
-          {showDanmakuControls && danmaku?.supported && (
-            <button type="button" className={`player-rail-btn ${danmaku.enabled ? 'is-active' : ''}`} aria-pressed={danmaku.enabled}
-              title={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} onClick={danmaku.toggle}>
-              <Danmaku size={19} /><span>{t(danmaku.enabled ? '弹幕开' : '弹幕')}</span>
+          <div className="player-rail-nav">
+            <button type="button" className="player-rail-circle is-sm" title={t('上一集')}
+              disabled={currentIndex <= 1} onClick={() => goToEpisode(currentIndex - 1)}>
+              <ChevronUp size={17} />
             </button>
+            <button type="button" className="player-rail-circle is-sm" title={t('下一集')}
+              disabled={!episodes.length || currentIndex >= episodes.length} onClick={() => goToEpisode(currentIndex + 1)}>
+              <ChevronDown size={17} />
+            </button>
+          </div>
+          <div className="player-rail-item">
+            <button type="button" className={`player-rail-circle ${favorite ? 'is-active' : ''}`} aria-pressed={favorite}
+              title={t(favorite ? '取消收藏' : '收藏到本机')} onClick={toggleFavorite}>
+              <Heart size={18} />
+            </button>
+            <span className="player-rail-label">{t(favorite ? '已收藏' : '收藏')}</span>
+          </div>
+          <div className="player-rail-item">
+            <button type="button" className={`player-rail-circle ${commentsOpen ? 'is-active' : ''}`} aria-pressed={commentsOpen} title={t("评论")}
+              onClick={() => setCommentsOpen(open => !open)}>
+              <MessageSquare size={18} />
+            </button>
+            <span className="player-rail-label">{t("评论")}</span>
+          </div>
+          {showDanmakuControls && danmaku?.supported && (
+            <div className="player-rail-item">
+              <button type="button" className={`player-rail-circle ${danmaku.enabled ? 'is-active' : ''}`} aria-pressed={danmaku.enabled}
+                title={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} onClick={danmaku.toggle}>
+                <Danmaku size={18} />
+              </button>
+              <span className="player-rail-label">{t(danmaku.enabled ? '弹幕开' : '弹幕')}</span>
+            </div>
           )}
-          <button type="button" className="player-rail-btn" title={t("下载、投屏与更多")} onClick={() => openToolsAndScroll(downloadToolsRef)}>
-            <Download size={19} /><span>{t("下载")}</span>
-          </button>
-          <button type="button" className="player-rail-btn" title={t("剧集简介")} onClick={openInfo}>
-            <Info size={19} /><span>{t("简介")}</span>
-          </button>
         </div>
       )}
 
@@ -2438,7 +2569,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         }} onOpenSettings={onNavigate ? () => onNavigate('settings') : undefined} danmaku={showDanmakuControls ? danmaku : null} enhancement={enhancement} continuing={autoAdvancing && !playbackError && !decodeFailed} autoContinue={autoNext && !!findNext(currentIndex)} shortcuts={shortcuts} onToggleFullscreen={toggleFullscreen} portrait={portrait} windowFill={windowFill} onWindowFill={changeWindowFill} videoRef={videoRef} stageRef={stageRef} source={mediaSource} available={canPlay}
           seriesTitle={detail?.series_title} episodes={episodes} currentIndex={currentIndex} onEpisodeChange={goToEpisode}
           episodesOpen={episodesOpen} onOpenEpisodes={mobile ? () => setEpisodesOpen(true) : undefined}
-          onOpenDownloads={mobile ? () => onNavigate?.('manager') : undefined}
+          onOpenDownloads={mobile ? () => onNavigate?.('manager') : () => openToolsAndScroll(downloadToolsRef)}
+          onOpenInfo={!mobile ? openInfo : undefined}
           cacheNext={cacheNext} autoNext={autoNext} autoDelete={autoDelete} playbackSettingsBusy={qualityLoading || playbackSettingSaving}
           onToggleCacheNext={mobile ? () => savePlaybackSetting('cache_next_episode', !cacheNext, setCacheNext) : undefined}
           onToggleAutoNext={mobile ? () => setAutoNext(value => !value) : undefined}
@@ -2602,6 +2734,22 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             <span>{t(`${currentIndex} / ${episodes.length || 0}`)}</span>
           </div>
           <div className="episode-panel-head-actions">
+            <div className="episode-view-toggle" role="group" aria-label={t('选集视图')}>
+              <button
+                type="button"
+                className={epViewMode === 'list' ? 'active' : ''}
+                onClick={() => setEpViewMode('list')}
+              >
+                {t('列表')}
+              </button>
+              <button
+                type="button"
+                className={epViewMode === 'grid' ? 'active' : ''}
+                onClick={() => setEpViewMode('grid')}
+              >
+                {t('网格')}
+              </button>
+            </div>
             <button
               type="button"
               aria-pressed={autoNext}
@@ -2639,42 +2787,46 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       {episodes.some((ep) => ep.locked) && <p className="player-tips">{t("锁定集需在来源平台解锁，本应用不提供解锁；连播会跳过锁定集。")}</p>}
 
       {/* 分集列表 */}
-      <div className="player-episodes">
+      <div className={`player-episodes ${!mobile && epViewMode === 'list' ? 'is-list-mode' : ''}`}>
         {episodes.map((ep) => {
           const isCurrent = ep.vid_index === currentIndex;
+          const isList = !mobile && epViewMode === 'list';
           return (
             <button
               key={ep.vid_index}
               disabled={ep.locked === true}
               aria-label={t(`第 ${ep.vid_index} 集`)}
               aria-pressed={isCurrent}
-              className={`ep-chip ep-${ep.status} ${isCurrent ? 'ep-current' : ''}`}
+              className={`${isList ? 'ep-row-item' : 'ep-chip'} ep-${ep.status} ${isCurrent ? 'ep-current' : ''}`}
               onPointerEnter={() => { if (!mobile) prefetchEpisode(ep, { hover: true }); }}
               onFocus={() => { if (!mobile) prefetchEpisode(ep, { hover: true }); }}
               onClick={() => {
                 if (mobile) { goToEpisode(ep.vid_index); setEpisodesOpen(false); return; }
-                clearTimeout(episodeClickTimer.current);
-                episodeClickTimer.current = setTimeout(() => goToEpisode(ep.vid_index), 250);
+                goToEpisode(ep.vid_index);
               }}
               title={
-                t(ep.locked ? '需在来源平台解锁' : ep.status === 'completed'
-                  ? '点击播放（本地）'
-                  : ep.status === 'downloading' || ep.status === 'pending'
-                  ? '下载继续，点击在线播放'
-                  : '点击在线播放（不下载）· 双击加入下载')
+                t(ep.locked ? '需在来源平台解锁' : `点击播放第 ${ep.vid_index} 集`)
               }
-              onDoubleClick={() => {
-                if (mobile || ep.status === 'completed') return;
-                clearTimeout(episodeClickTimer.current);
-                downloadEpisode(ep.vid_index);
-              }}
             >
-              <span className="ep-num">{t(ep.vid_index)}</span>{ep.locked && <span className="ep-lock-label">{t("锁定")}</span>}
-              {ep.status === 'completed' && <Check size={10} className="ep-badge" />}
-              {ep.status === 'downloading' && (
-                <span className="ep-progress" style={{ width: `${ep.progress || 0}%` }} />
+              {isList ? (
+                <>
+                  <span className="ep-row-idx">{String(ep.vid_index).padStart(2, '0')}</span>
+                  <span className="ep-row-body">
+                    <span className="ep-row-title">{t('第 {0} 集', [ep.vid_index])}{ep.title ? ` · ${ep.title}` : ''}</span>
+                    <span className="ep-row-sub">
+                      {t(ep.locked ? '需来源平台解锁' : isCurrent ? '正在播放' : '可在线播放')}
+                    </span>
+                  </span>
+                  <span className="ep-row-action" aria-hidden="true">
+                    <Play size={11} />
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="ep-num">{t(ep.vid_index)}</span>{ep.locked && <span className="ep-lock-label">{t("锁定")}</span>}
+                  {onlineVid === ep.vid && <span className="ep-online-dot" />}
+                </>
               )}
-              {onlineVid === ep.vid && <span className="ep-online-dot" />}
             </button>
           );
         })}
@@ -2684,7 +2836,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         <details className="player-shortcuts-tip">
           <summary>{t("快捷键与操作提示")}</summary>
           <p>{t("快捷键：")}{SHORTCUT_ACTIONS.map(action => `${formatShortcut(shortcuts[action.id], t)} ${t(action.label)}`).join(' · ')}{t("。可在设置中更改。")}</p>
-          <p>{t("单击未锁定分集在线播放；双击加入下载队列。连播遇未下载集自动在线播放。")}</p>
+          <p>{t("单击任意未锁定分集立即播放；开启连播后自动跳过锁定集。")}</p>
         </details>
       )}
       </section>
@@ -2714,8 +2866,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         <summary className="player-tools-summary">
           <span className="player-tools-icon"><Download size={16} /></span>
           <span className="player-tools-copy">
-            <b>{t("下载、投屏与更多")}</b>
-            <em>{t("离线下载、合并导出、投屏与剧评收藏")}</em>
+            <b>{t("下载与更多")}</b>
+            <em>{t("离线下载、合并导出与剧评")}</em>
           </span>
           <ChevronDown size={16} className="player-tools-chevron" />
         </summary>
@@ -2769,7 +2921,6 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         </section>
 
         <section className="player-dock-card player-footer" ref={communityRef}>
-          {!mobile && <CastPanel seriesId={activeSeriesId} episode={current} title={detail?.series_title} videoRef={videoRef} />}
           {/^[0-9]{6,30}$/.test(String(activeSeriesId)) ? (
             <CommunityPanel seriesId={activeSeriesId} episodeId={current?.vid} title={detail?.series_title || ''} cover={detail?.cover || ''}>
               <SequelFinder seriesId={activeSeriesId} active={active && !actionsHidden} />
