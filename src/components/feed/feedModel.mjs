@@ -64,6 +64,35 @@ export function guessFeed({ history = [], favorites = [], local = [], browsePage
   return [...known, ...fresh.filter(item => !knownIds.has(item.series_id))];
 }
 
+/**
+ * App 风格动态推荐重排：
+ * 1) 未曝光且未看过的剧优先；2) 命中用户常看题材标签适当加权；3) 叠加随机扰动，避免每次启动同一批从第一名看起。
+ */
+export function rankRecommendedFeed({ pools = [], seenIds = [], watchedIds = [], preferredTags = [], rng = Math.random } = {}) {
+  const candidates = mergeFeedItems(...pools);
+  const seen = seenIds instanceof Set ? seenIds : new Set(Array.isArray(seenIds) ? seenIds.map(String) : []);
+  const watched = watchedIds instanceof Set ? watchedIds : new Set(Array.isArray(watchedIds) ? watchedIds.map(String) : []);
+  const tagWeights = new Map();
+  for (const tag of Array.isArray(preferredTags) ? preferredTags : []) {
+    const key = String(tag || '').trim();
+    if (key) tagWeights.set(key, (tagWeights.get(key) || 0) + 1);
+  }
+  return candidates
+    .map(item => {
+      const id = String(item.series_id);
+      let score = rng() * 10;
+      for (const tag of item.tags || []) {
+        const w = tagWeights.get(tag);
+        if (w) score += Math.min(w, 3) * 2.5;
+      }
+      if (seen.has(id)) score -= 100;
+      if (watched.has(id)) score -= 200;
+      return { item, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .map(entry => entry.item);
+}
+
 export function formatCount(value) {
   const count = Number(value);
   if (!Number.isFinite(count) || count <= 0) return '';

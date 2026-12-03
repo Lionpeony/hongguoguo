@@ -50,7 +50,7 @@ function writePersistedPage(key, page) {
  *         -> 复用 get-series-episodes 拿到每集「已下载/下载中/未下载」状态
  *         -> 跳播放器 或 走既有批量下载
  */
-function Browse({ onNavigate, active = true }) {
+function Browse({ onNavigate, onSearchKeyword, active = true }) {
   useLanguage();
   const mobile = window.electronAPI.platform === 'android';
   const FilterContainer = mobile ? 'details' : 'div';
@@ -248,9 +248,42 @@ function Browse({ onNavigate, active = true }) {
           throw new Error('分页记录已失效，请点击“刷新片单”返回第一页。');
         }
         if (!res?.success) throw new Error(res?.error || '来源暂时不可用');
+        let combined = Array.isArray(res.results) ? res.results : [];
+        let lastRes = res;
+        let fetchedPg = pg;
+        // 若单页返回片量过少（常见于 App 线路每页 7-12 部），自动补拉后续页凑足 20 部以上以铺满 5 列网格
+        while (
+          combined.length > 0
+          && combined.length < 20
+          && (lastRes.hasMore === true || (Number(lastRes.totalPages) > 0 && fetchedPg < Number(lastRes.totalPages)))
+          && fetchedPg - pg < 2
+        ) {
+          fetchedPg += 1;
+          try {
+            const extra = await window.electronAPI.browseList({
+              source, category: cat, genre: gen, page: fetchedPg, forceRefresh,
+              ...(source === 'hongguo' ? { catalogChannel } : {}), ...(appCatalog ? { catalogScope: 'browse' } : {}),
+            });
+            if (request !== listRequest.current) return;
+            if (!extra?.success || !Array.isArray(extra.results) || !extra.results.length) break;
+            const seen = new Set(combined.map(it => String(it.series_id)));
+            const fresh = extra.results.filter(it => !seen.has(String(it.series_id)));
+            if (!fresh.length) break;
+            combined = [...combined, ...fresh];
+            lastRes = extra;
+          } catch {
+            break;
+          }
+        }
         const next = {
-          results: Array.isArray(res.results) ? res.results : [],
-          meta: { page: pg, total: res.total || 0, totalPages: res.totalPages || 0, genres: res.genres || [], hasMore: res.hasMore === true },
+          results: combined,
+          meta: {
+            page: pg,
+            total: lastRes.total || res.total || 0,
+            totalPages: lastRes.totalPages || res.totalPages || 0,
+            genres: (res.genres && res.genres.length) ? res.genres : (lastRes.genres || []),
+            hasMore: lastRes.hasMore === true,
+          },
           sourceUrl: res.sourceUrl || fallbackUrl,
           savedAt: Date.now(),
         };
@@ -984,6 +1017,19 @@ function Browse({ onNavigate, active = true }) {
               <button className="pager-item" disabled={!meta.hasMore || loading || meta.cursorExpired} onClick={() => gotoPage(displayedPage + 1)}>{t("下一页")}</button>
             </div>
           )}
+
+          {visibleResults.length > 0 && (
+            <div className="studio-discovery-cache-bar">
+              <div className="studio-discovery-cache-left">
+                <span className="studio-live-dot" />
+                <div>
+                  <strong>{t("库内快速渲染缓存池 (DISCOVERY CACHE)")}</strong>
+                  <span>{t(`通道：${catalogChannel === 'app' ? 'App 极速直连' : '官网全量片库'} · 已加载 ${visibleResults.length} 部剧集`)}</span>
+                </div>
+              </div>
+              <span className="studio-discovery-cache-ready">READY</span>
+            </div>
+          )}
         </section>
 
         {/* 右栏：常驻剧集检视器（Inspector） */}
@@ -1018,10 +1064,30 @@ function Browse({ onNavigate, active = true }) {
                     {inspectedItem.completion_status === 'ongoing' && <span>{t('更新中')}</span>}
                     {inspectedItem.heat && <span>{inspectedItem.heat}</span>}
                   </div>
+                  {(inspectedItem.author || inspectorData?.author) && (
+                    <div className="inspector-tags-row">
+                      <button
+                        type="button"
+                        className="inspector-tag"
+                        title={t('查看同制作方 / 厂牌全部短剧')}
+                        onClick={() => onSearchKeyword?.(inspectedItem.author || inspectorData?.author)}
+                      >
+                        {t('厂牌：')}{inspectedItem.author || inspectorData?.author}
+                      </button>
+                    </div>
+                  )}
                   {Array.isArray(inspectedItem.tags) && inspectedItem.tags.length > 0 && (
                     <div className="inspector-tags-row">
                       {inspectedItem.tags.slice(0, 4).map((tag) => (
-                        <span key={tag} className="inspector-tag">{tag}</span>
+                        <button
+                          type="button"
+                          key={tag}
+                          className="inspector-tag"
+                          title={t(`搜索「${tag}」相关短剧`)}
+                          onClick={() => onSearchKeyword?.(tag)}
+                        >
+                          {tag}
+                        </button>
                       ))}
                     </div>
                   )}

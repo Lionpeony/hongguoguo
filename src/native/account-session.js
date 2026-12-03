@@ -271,16 +271,19 @@ function createAccountService({
     success: true, signedIn: !!profile, account: profile ? { ...profile } : null, ...extra,
   });
 
-  async function accountJson(targetCredentials, apiPath, params = {}) {
+  async function accountJson(targetCredentials, apiPath, params = {}, body = null) {
     // Website authentication does not depend on anonymous App device availability.
     const identity = targetCredentials.deviceId && targetCredentials.installId && targetCredentials.cdid ? {
       device_id: targetCredentials.deviceId, iid: targetCredentials.installId, cdid: targetCredentials.cdid,
     } : await withTimeout(identityRequest(accountRequest), 10000, '账号设备初始化超时，请重试');
     if (targetCredentials !== credentials) throw new Error('账号已退出，请重新登录');
-    const signed = signedAccountRequest(apiPath, params, identity);
+    const bodyText = body == null ? null : (typeof body === 'string' ? body : JSON.stringify(body));
+    const signed = signedAccountRequest(apiPath, params, identity, bodyText);
     const deadline = Date.now() + 12000;
     return accountRequest(signed.url, {
-      method: 'GET', headers: { ...signed.headers, Cookie: targetCredentials.cookie },
+      method: bodyText == null ? 'GET' : 'POST',
+      ...(bodyText == null ? {} : { data: bodyText }),
+      headers: { ...signed.headers, Cookie: targetCredentials.cookie },
       preserveLargeIntegerFields: ['vid', 'video_id', 'item_id'],
     }, deadline, AbortSignal.timeout(12000));
   }
@@ -510,6 +513,132 @@ function createAccountService({
       favoritesCache = rows.map(row => ({ ...row }));
       favoritesLoaded = true;
       return publicAccount({ results: favoritesCache.map(row => ({ ...row })) });
+    },
+
+    /** 写入红果官方「我的 → 收藏」云端书架（add=true 收藏，add=false 取消收藏）。 */
+    async setFavorite({ seriesId, add = true } = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const sid = String(seriesId || '').trim();
+      if (!/^\d{1,30}$/.test(sid)) return { success: false, signedIn: true, error: '剧集编号无效' };
+      const isAdd = add !== false;
+      const entry = {
+        book_id: sid,
+        book_type: 2,
+        modify_time: now(),
+        video_shelf_operate_type: isAdd ? 0 : 1,
+        ...(isAdd ? {} : { group_name: '' }),
+      };
+      const payload = {
+        is_cancelled: false,
+        update_bookshelf_video_list: [entry],
+        ...(isAdd ? {
+          shark_extra: {
+            enter_from: 'MainFragmentActivity',
+            previous_page: '',
+            page_list: 'MainFragmentActivity',
+            is_active_behavior: 'true',
+            inactive_type: '0',
+          },
+        } : {}),
+      };
+      const token = generation;
+      const res = await accountJson(current, '/reading/bookapi/bookshelf/video/update/v1/', {}, payload);
+      const code = Number(res?.code ?? -1);
+      if (code !== 0) throw new Error(`云端收藏写入失败（错误码 ${code}）`);
+      if (token !== generation) return { success: false, signedIn: false, error: '账号已退出' };
+      // 写入后立刻回读官方书架校验并刷新缓存
+      const rows = parseFavorites(await accountJson(current, '/reading/bookapi/bookshelf/video/info/v1/'));
+      if (token !== generation) return { success: false, signedIn: false, error: '账号已退出' };
+      favoritesCache = rows.map(row => ({ ...row }));
+      favoritesLoaded = true;
+      return publicAccount({ added: isAdd, results: favoritesCache.map(row => ({ ...row })) });
+    },
+
+    /** 上报本机观看进度至红果云端（实现电脑 ↔ 手机 App 进度互通）。 */
+    async uploadProgress({ seriesId, vid, vidIndex = 1, currentTime = 0, duration = 0, episodeCount = 0 } = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '未登录红果账号' };
+      const sid = String(seriesId || '').trim();
+      const epId = String(vid || '').trim();
+      if (!/^\d{1,30}$/.test(sid) || !/^\d{1,30}$/.test(epId)) {
+        return { success: false, signedIn: true, error: '剧集或分集编号无效' };
+      }
+      const posMs = Math.max(0, Math.round((Number(currentTime) || 0) * 1000));
+      const durMs = Math.max(0, Math.round((Number(duration) || 0) * 1000));
+      const rate = durMs > 0 ? String(Math.min(1, Math.max(0, posMs / durMs))) : '0';
+      const entry = {
+        book_id: sid,
+        item_id: epId,
+        vid_index: Math.max(1, Math.floor(Number(vidIndex) || 1)),
+        current_play_time: posMs,
+        current_total_time: durMs,
+        episode_count: Math.max(0, Math.floor(Number(episodeCount) || 0)),
+        read_timestamp_ms: now(),
+        book_type: 2,
+        progress_rate: rate,
+        player_cumulative_total_duration: posMs,
+      };
+      const res = await accountJson(current, '/reading/bookapi/read_progress/upload/v1/', {}, {
+        books: [entry],
+        write_mode: 1,
+      });
+      const code = Number(res?.code ?? -1);
+      if (code !== 0) throw new Error(`云端进度同步失败（错误码 ${code}）`);
+      return publicAccount({ uploaded: true });
+    },
+
+    /** 读取红果官方「我的预约」（含未上线待播与已上线两部分）。 */
+    async reservations() {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: true, signedIn: false, account: null, results: [] };
+      const fetchGroup = async (online) => {
+        const raw = await accountJson(current, '/reading/user/subscribe/list/v0/', {
+          offset: '0',
+          limit: '30',
+          is_online: String(online),
+          tab_type: '13',
+          subscribe_order_type: '0',
+          swipe_type: '0',
+          need_calendar_schema: 'false',
+          subscribe_offset: '0',
+        });
+        const data = responseData(raw);
+        const rows = Array.isArray(data?.subscribe_items) ? data.subscribe_items : [];
+        return rows.map(row => {
+          const video = row?.subscribe_data || row?.video_data || row;
+          const sid = String(video?.series_id || row?.series_id || row?.book_id || '').trim();
+          const title = cleanText(String(row?.series_title || video?.title || video?.book_name || row?.name || ''));
+          if (!title) return null;
+          const cover = normalizeCover(row?.series_cover_url || video?.cover || video?.cover_url || video?.thumb_url || '');
+          const rawStamp = Number(row?.schedule_publish_time || 0);
+          const publishAt = rawStamp > 0 && rawStamp < 10_000_000_000 ? rawStamp * 1000 : rawStamp;
+          return {
+            series_id: /^\d{1,30}$/.test(sid) ? sid : `reservation:${row?.item_id || title}`,
+            playable: online && /^\d{1,30}$/.test(sid),
+            online,
+            series_title: title,
+            cover,
+            intro: cleanText(String(video?.video_desc || row?.abstract || row?.item_desc || '')),
+            episode_count: Number(video?.episode_cnt || video?.episode_count || 0) || 0,
+            publishAt,
+          };
+        }).filter(Boolean);
+      };
+      const [upcoming, onlineRows] = await Promise.all([
+        fetchGroup(false).catch(() => []),
+        fetchGroup(true).catch(() => []),
+      ]);
+      const seen = new Set();
+      const merged = [...upcoming, ...onlineRows].filter(item => {
+        if (seen.has(item.series_id)) return false;
+        seen.add(item.series_id);
+        return true;
+      });
+      return publicAccount({ results: merged });
     },
 
     row(seriesId) {

@@ -3185,14 +3185,37 @@ ipcMain.handle('get-series-episodes', async (event, seriesId) => {
   }
 });
 
-// 断点续播
+// 断点续播（本机存档 + 已登录时后台节流同步至红果云端）
+const cloudProgressSyncAt = new Map();
 ipcMain.handle('save-playback-position', async (event, seriesId, vidIndex, currentTime, metadata) => {  try {
     const sid = String(seriesId);
     const series = seriesRegistry.find(item => String(item.series_id) === sid);
     if (!series) return { success: false, error: '未找到短剧档案' };
+    const epIndex = Number(vidIndex);
+    const posSec = Number(currentTime);
     store.updatePlayback(map => {
-      map[sid] = watchHistory.recordPlayback(map[sid], series, Number(vidIndex), Number(currentTime), Date.now(), metadata);
+      map[sid] = watchHistory.recordPlayback(map[sid], series, epIndex, posSec, Date.now(), metadata);
     });
+    if (/^\d{1,30}$/.test(sid) && accountController?.uploadProgress) {
+      const ep = (series.episodes || []).find(item => Number(item.vid_index) === epIndex);
+      const vid = ep?.vid ? String(ep.vid) : '';
+      const last = cloudProgressSyncAt.get(sid);
+      const nowMs = Date.now();
+      const shouldSync = vid && /^\d{1,30}$/.test(vid) && (
+        metadata?.ended === true || !last || last.vid !== vid || nowMs - last.at >= 15000
+      );
+      if (shouldSync) {
+        cloudProgressSyncAt.set(sid, { vid, at: nowMs });
+        accountController.uploadProgress({
+          seriesId: sid,
+          vid,
+          vidIndex: epIndex,
+          currentTime: posSec,
+          duration: Number(metadata?.duration) || 0,
+          episodeCount: (series.episodes || []).length,
+        }).catch(() => {});
+      }
+    }
     return { success: true };
   } catch (error) {
     return { success: false, error: error.message };
@@ -3483,6 +3506,9 @@ function registerStreamProtocol() {
       if (session.mediaStarted && entry.mediaIdentity && session.mediaIdentity !== entry.mediaIdentity) return new Response('media changed', { status: 502 });
       return bufferedMediaResponse(request, entry.buffer);
     }
+    if (entry.streamDecrypt) {
+      return streamingEncryptedResponse(request, entry, session);
+    }
     const range = request.headers.get('range');
     if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) return new Response(null, { status: 416 });
     const controller = new AbortController();
@@ -3687,6 +3713,174 @@ async function fetchDecryptedEpisode(vid, onProgress, seriesId, playInfo, signal
     fetchDecryptedEpisodeOnce(vid, onProgress, seriesId, candidate, signal, maxBytes));
 }
 
+async function prepareStreamingEncryptedEntry(playInfo, signal) {
+  try {
+    const key = playInfo.contentKey
+      ? (/^[a-f\d]{32}$/i.test(playInfo.contentKey) ? Buffer.from(playInfo.contentKey, 'hex') : null)
+      : (playInfo.spadeA ? hongguo.deriveKey(playInfo.spadeA) : null);
+    if (!key) return null;
+    const INIT_BYTES = 512 * 1024;
+    const first = await requestMedia(playInfo, {
+      signal,
+      responseType: 'arraybuffer',
+      headers: { Range: `bytes=0-${INIT_BYTES - 1}` },
+      validateStatus: s => s === 206,
+    });
+    const cr = String(first.headers['content-range'] || '');
+    const m = /^bytes\s+\d+-\d+\/(\d+)$/i.exec(cr);
+    if (!m) return null;
+    const totalOrigSize = Number(m[1]);
+    if (!Number.isSafeInteger(totalOrigSize) || totalOrigSize <= 0 || totalOrigSize > ONLINE_MAX_BYTES) return null;
+    let headerBuf = Buffer.from(first.data);
+    let ctx = hongguo.createStreamingMp4Decryptor(headerBuf, totalOrigSize, key);
+    if (ctx && ctx.needBytes && ctx.needBytes <= 4 * 1024 * 1024) {
+      const more = await requestMedia(playInfo, {
+        signal,
+        responseType: 'arraybuffer',
+        headers: { Range: `bytes=${headerBuf.length}-${ctx.needBytes - 1}` },
+        validateStatus: s => s === 206,
+      });
+      headerBuf = Buffer.concat([headerBuf, Buffer.from(more.data)]);
+      ctx = hongguo.createStreamingMp4Decryptor(headerBuf, totalOrigSize, key);
+    }
+    return ctx && ctx.headerOut ? ctx : null;
+  } catch {
+    return null;
+  }
+}
+
+async function streamingEncryptedResponse(request, entry, session) {
+  const ctx = entry.streamDecrypt;
+  const total = ctx.totalOutSize;
+  const rangeHeader = request.headers.get('range');
+  if (request.method === 'HEAD') {
+    return new Response(null, {
+      status: 200,
+      headers: {
+        'Content-Type': 'video/mp4',
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(total),
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+  let start = 0;
+  let end = total - 1;
+  const hasRange = Boolean(rangeHeader);
+  if (rangeHeader) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+    if (!match) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+    if (match[1] === '' && match[2] !== '') {
+      const suffix = Number(match[2]);
+      if (!Number.isSafeInteger(suffix) || suffix <= 0) {
+        return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+      }
+      start = Math.max(0, total - suffix);
+      end = total - 1;
+    } else {
+      start = Number(match[1]);
+      end = match[2] !== '' ? Math.min(Number(match[2]), total - 1) : total - 1;
+    }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start > end || start >= total) {
+      return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+    }
+  }
+
+  const controller = new AbortController();
+  session.requests.add(controller);
+  let cleaned = false;
+  const abort = () => controller.abort();
+  request.signal.addEventListener('abort', abort, { once: true });
+  if (request.signal.aborted) abort();
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    session.requests.delete(controller);
+    request.signal.removeEventListener('abort', abort);
+  };
+
+  const CHUNK_SIZE = 1024 * 1024;
+  const tailEndOrig = ctx.moovEndOrig + ctx.initialTail.length;
+  let cursor = start;
+
+  const stream = new ReadableStream({
+    async pull(streamCtrl) {
+      try {
+        if (controller.signal.aborted || request.signal.aborted || cursor > end) {
+          cleanup();
+          streamCtrl.close();
+          return;
+        }
+        if (cursor < ctx.headerOut.length) {
+          const hdrEnd = Math.min(end, ctx.headerOut.length - 1);
+          streamCtrl.enqueue(new Uint8Array(ctx.headerOut.subarray(cursor, hdrEnd + 1)));
+          cursor = hdrEnd + 1;
+          if (cursor > end) {
+            cleanup();
+            streamCtrl.close();
+          }
+          return;
+        }
+        const chunkEnd = Math.min(end, cursor + CHUNK_SIZE - 1);
+        const origStart = cursor - ctx.delta;
+        const origEnd = chunkEnd - ctx.delta;
+        const { fetchStart, fetchEnd } = ctx.expandOrigRange(origStart, origEnd);
+        let sliceBuf;
+        if (fetchStart >= ctx.moovEndOrig && fetchEnd < tailEndOrig) {
+          sliceBuf = Buffer.from(ctx.initialTail.subarray(fetchStart - ctx.moovEndOrig, fetchEnd - ctx.moovEndOrig + 1));
+        } else {
+          const res = await requestMedia(entry.playInfo, {
+            signal: controller.signal,
+            responseType: 'arraybuffer',
+            headers: { Range: `bytes=${fetchStart}-${fetchEnd}` },
+            validateStatus: s => [200, 206].includes(s),
+          });
+          const rawBuf = Buffer.from(res.data);
+          sliceBuf = res.status === 200 ? Buffer.from(rawBuf.subarray(fetchStart, fetchEnd + 1)) : rawBuf;
+        }
+        ctx.decryptRangeInPlace(sliceBuf, fetchStart);
+        const cutStart = origStart - fetchStart;
+        const cutEnd = origEnd - fetchStart + 1;
+        if (cutStart < 0 || cutEnd > sliceBuf.length || cutEnd <= cutStart) {
+          throw new Error('上游分段返回长度不足');
+        }
+        streamCtrl.enqueue(new Uint8Array(sliceBuf.subarray(cutStart, cutEnd)));
+        cursor = chunkEnd + 1;
+        if (cursor > end) {
+          cleanup();
+          streamCtrl.close();
+        }
+      } catch (error) {
+        cleanup();
+        if (controller.signal.aborted || request.signal.aborted) {
+          try { streamCtrl.close(); } catch {}
+        } else {
+          streamCtrl.error(error);
+        }
+      }
+    },
+    cancel() {
+      controller.abort();
+      cleanup();
+    },
+  });
+
+  session.mediaStarted = true;
+  const headers = {
+    'Content-Type': 'video/mp4',
+    'Accept-Ranges': 'bytes',
+    'Content-Length': String(end - start + 1),
+    'Cache-Control': 'no-store',
+  };
+  if (hasRange) {
+    headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
+  }
+  return new Response(stream, {
+    status: hasRange ? 206 : 200,
+    headers,
+  });
+}
+
 async function fetchDecryptedEpisodeOnce(vid, onProgress, seriesId, playInfo, signal, maxBytes = ONLINE_MAX_BYTES) {
   maxBytes = Math.min(maxBytes, ONLINE_MAX_BYTES);
   const tooLarge = () => Object.assign(new Error('本集过大，请下载后播放'), { code: 'MEDIA_TOO_LARGE' });
@@ -3796,6 +3990,12 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
             const entry = {quality,codec:playInfo.codec === 'bytevc2' ? 'h264' : playInfo.codec || '',size:0,lastUsed:Date.now(),seriesId:String(seriesId||''),vidIndex:Number(vidIndex)||0};
             if (playInfo.format === 'hls') await prepareHlsEntry(playInfo,entry,controller.signal,received => progress(received,0));
             else if (!prefetch && !playInfo.spadeA && !playInfo.contentKey && playInfo.codec !== 'bytevc2') return {...entry,playInfo};
+            else if (!prefetch && (playInfo.spadeA || playInfo.contentKey) && playInfo.codec !== 'bytevc2') {
+              const streamDecrypt = await prepareStreamingEncryptedEntry(playInfo, controller.signal);
+              if (streamDecrypt) return { ...entry, playInfo, streamDecrypt, size: streamDecrypt.totalOutSize };
+              entry.buffer = await fetchDecryptedEpisodeOnce(sourceVid,progress,seriesId,playInfo,controller.signal);
+              entry.size = entry.buffer.length;
+            }
             else {
               entry.buffer = await fetchDecryptedEpisodeOnce(sourceVid,progress,seriesId,playInfo,controller.signal);
               entry.size = entry.buffer.length;
@@ -5711,43 +5911,20 @@ ipcMain.handle('set-window-chrome', (event, mode) => {
     return { success: false, error: '无法切换窗口配色' };
   }
   if (process.platform === 'win32' && typeof mainWindow.setTitleBarOverlay === 'function') {
-    mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: mode === 'dark' ? '#f4f4f5' : '#71717a', height: 44 });
+    mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: mode === 'dark' ? '#c8c6c5' : '#71717a', height: 52 });
   }
   return { success: true };
 });
 
 ipcMain.handle('set-window-layout', async (event, mode) => {
-  if (!mainWindow || event.sender !== mainWindow.webContents || !['portrait', 'landscape'].includes(mode)) {
+  if (!mainWindow || event.sender !== mainWindow.webContents) {
     return { success: false, error: '无法切换窗口布局' };
   }
-  if (stealth.enabled) return { success: false, error: '请先退出隐身小窗' };
-  if (layoutChanging) return { success: false, error: '窗口正在切换，请稍后重试' };
-  if (mode === windowLayout) return { success: true, mode };
-  layoutChanging = true;
-  try {
-    const win = mainWindow;
-    if (mode === 'portrait') landscapeBounds = win.getNormalBounds();
-    if (win.isFullScreen()) {
-      await new Promise((resolve, reject) => {
-        const done = () => { clearTimeout(timer); resolve(); };
-        const timer = setTimeout(() => { win.removeListener('leave-full-screen', done); reject(new Error('请先退出全屏后再切换')); }, 3000);
-        win.once('leave-full-screen', done);
-        win.setFullScreen(false);
-      });
-    }
-    if (win.isMaximized()) win.unmaximize();
-    if (mode === 'landscape') episodePanel.close();
-    const current = win.getBounds();
-    const area = screen.getDisplayMatching(current).workArea;
-    const bounds = fitWindowBounds(mode, current, area, landscapeBounds);
-    win.setMinimumSize(Math.min(mode === 'portrait' ? 420 : 900, bounds.width), Math.min(560, bounds.height));
-    win.setBounds(bounds);
-    windowLayout = mode;
-    syncMainWindowScale();
-    return { success: true, mode };
-  } catch (error) {
-    return { success: false, error: error.message };
-  } finally { layoutChanging = false; }
+  if (mode === 'portrait') {
+    return { success: false, error: '竖屏模式已移除' };
+  }
+  windowLayout = 'landscape';
+  return { success: true, mode: 'landscape' };
 });
 
 // ===== 窗口创建 =====
@@ -5771,12 +5948,12 @@ function createWindow() {
       titleBarStyle: 'hidden',
       titleBarOverlay: {
         color: '#00000000',
-        symbolColor: '#71717a',
-        height: 44,
+        symbolColor: '#c8c6c5',
+        height: 52,
       },
     } : {}),
     autoHideMenuBar: true,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#0e0e0e',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       zoomMode: 'isolated',

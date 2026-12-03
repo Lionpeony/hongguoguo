@@ -5,7 +5,7 @@ import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import {
   FEED_TABS, filterDismissed, formatCount, formatTime, guessFeed, mergeFeedItems,
-  normalizeFeedItem, tabLabel,
+  normalizeFeedItem, rankRecommendedFeed, tabLabel,
 } from './feed/feedModel.mjs';
 import FeedComments from './feed/FeedComments';
 import {
@@ -22,7 +22,40 @@ const PREF_KEY = 'hongguo:playback-preferences';
 const QUALITY_KEY = 'hongguo:online-quality';
 const FIT_KEY = 'hongguo:feed-fit';
 const DISMISS_KEY = 'hongguo:recommend-dismissed:v1';
+const SEEN_KEY = 'hongguo:recommend-seen:v1';
+const EP_CACHE_KEY = 'hongguo:recommend-ep-cache:v1';
 const LIKE_KEY = 'hongguo:feed-liked:v1';
+
+const readEpCache = () => readJson(EP_CACHE_KEY, {});
+const writeEpCache = (seriesId, ep, contentType = '') => {
+  const id = String(seriesId || '').trim();
+  if (!id || !ep?.vid || !ep?.vid_index) return;
+  try {
+    const cache = readEpCache();
+    cache[id] = { vid: ep.vid, vid_index: ep.vid_index, content_type: contentType || '', ts: Date.now() };
+    const keys = Object.keys(cache);
+    if (keys.length > 60) {
+      keys.sort((a, b) => (cache[a]?.ts || 0) - (cache[b]?.ts || 0));
+      for (const k of keys.slice(0, keys.length - 60)) delete cache[k];
+    }
+    window.localStorage.setItem(EP_CACHE_KEY, JSON.stringify(cache));
+  } catch {}
+};
+
+const readSeenIds = () => {
+  try {
+    const list = JSON.parse(window.localStorage.getItem(SEEN_KEY) || '[]');
+    return Array.isArray(list) ? list.map(String) : [];
+  } catch { return []; }
+};
+const recordSeenId = (seriesId) => {
+  const id = String(seriesId || '').trim();
+  if (!id) return;
+  try {
+    const next = [id, ...readSeenIds().filter(item => item !== id)].slice(0, 80);
+    window.localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+  } catch {}
+};
 const QUALITY_OPTIONS = [
   { id: 'auto', label: '自动' },
   { id: '1080p', label: '1080P' },
@@ -79,10 +112,33 @@ const playable = episode => episode && !episode.locked && episode.vid
 export default function RecommendFeed({ active = true, onNavigate }) {
   useLanguage();
   const { sources, revision, loading: sourcesLoading } = useMediaSources();
+  const [library, setLibrary] = useState(() => {
+    try { return typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [], error: '' }; }
+    catch { return { items: [], error: '' }; }
+  });
+  const [dismissed, setDismissed] = useState(() => new Set(readJson(DISMISS_KEY, [])));
   const [tab, setTab] = useState('recommended');
-  const [items, setItems] = useState([]);
+  const [initialSeed] = useState(() => {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem('hongguo:recommend-feed-cache') || 'null');
+      if (raw && Array.isArray(raw.items) && raw.items.length && Date.now() - (raw.ts || 0) < 15 * 60 * 1000) {
+        const seenIds = readSeenIds();
+        const watchedIds = (library.items || []).map(item => String(item.id || item.series_id || ''));
+        const preferredTags = (library.items || []).flatMap(item => Array.isArray(item.tags) ? item.tags : []);
+        const ranked = rankRecommendedFeed({
+          pools: [filterDismissed(raw.items, dismissed)],
+          seenIds,
+          watchedIds,
+          preferredTags,
+        }).slice(0, 30);
+        if (ranked.length) return ranked;
+      }
+    } catch {}
+    return null;
+  });
+  const [items, setItems] = useState(() => initialSeed || []);
   const [index, setIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialSeed);
   const [error, setError] = useState('');
   const [activeState, setActiveState] = useState({ status: 'idle', error: '' });
   const [detail, setDetail] = useState(null);
@@ -91,6 +147,9 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const [selectedVid, setSelectedVid] = useState('');
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
+  const [seekDraft, setSeekDraft] = useState(null);
+  const seekingRef = useRef(false);
+  const seekDraftRef = useRef(null);
   const [duration, setDuration] = useState(0);
   const prefs = useMemo(readPrefs, []);
   const [volume, setVolume] = useState(prefs.volume);
@@ -98,11 +157,6 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const [rate, setRate] = useState(prefs.rate);
   const [quality, setQuality] = useState(readQuality);
   const [fit, setFit] = useState(readFit);
-  const [library, setLibrary] = useState(() => {
-    try { return typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [], error: '' }; }
-    catch { return { items: [], error: '' }; }
-  });
-  const [dismissed, setDismissed] = useState(() => new Set(readJson(DISMISS_KEY, [])));
   const [liked, setLiked] = useState(() => new Set(readJson(LIKE_KEY, [])));
   const [notice, setNotice] = useState(null);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -117,16 +171,34 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const [chromeVisible, setChromeVisible] = useState(true);
   const [retryTick, setRetryTick] = useState(0);
   const [downloads, setDownloads] = useState(() => new Set());
+  const [cloudFav, setCloudFav] = useState({ signedIn: false, ids: new Set(), busy: false });
+  const [holdSpeeding, setHoldSpeeding] = useState(false);
+  const [hoverSeek, setHoverSeek] = useState(null);
+  const [videoEnhance, setVideoEnhance] = useState(() => {
+    try { return window.localStorage.getItem('hongguo:feed-enhance:v1') === '1'; } catch { return false; }
+  });
+  const holdTimerRef = useRef(null);
+  const keyHoldRef = useRef(false);
+  const toggleEnhance = () => {
+    setVideoEnhance(prev => {
+      const next = !prev;
+      try { window.localStorage.setItem('hongguo:feed-enhance:v1', next ? '1' : '0'); } catch {}
+      showNotice(next ? '已开启画质增强' : '已关闭画质增强');
+      return next;
+    });
+  };
 
   const scrollRef = useRef(null);
   const videoRef = useRef(null);
   const feedRef = useRef(null);
   const detailCache = useRef(new Map());
+  const pendingDetailRef = useRef(new Map());
   const streamCache = useRef(new Map());
+  const pendingPrepareRef = useRef(new Map());
   const publicCache = useRef(new Map());
-  const tabCache = useRef(new Map());
+  const tabCache = useRef(new Map(initialSeed ? [['recommended', { revision, items: initialSeed, page: 1, done: false, tab: 'recommended' }]] : []));
   const loadVersion = useRef(0);
-  const loadedRevision = useRef(-1);
+  const loadedRevision = useRef(revision);
   const indexRef = useRef(0);
   const volumeRef = useRef(volume);
   const mutedRef = useRef(muted);
@@ -146,7 +218,8 @@ export default function RecommendFeed({ active = true, onNavigate }) {
 
   const current = items[index] || null;
   const currentId = current ? String(current.series_id) : '';
-  const favorite = (library.items || []).some(item => item.id === currentId && item.favorite);
+  const localFavorite = (library.items || []).some(item => item.id === currentId && item.favorite);
+  const favorite = cloudFav.signedIn ? cloudFav.ids.has(currentId) : localFavorite;
   const likedNow = liked.has(currentId);
   const commentCount = publicInfo?.reviews?.total || 0;
   const likeCount = (publicInfo?.like_count || 0) + (likedNow ? 1 : 0);
@@ -154,7 +227,8 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const description = detail?.description || publicInfo?.description || current?.intro || '';
   const total = Number(detail?.total) || Number(current?.episode_count) || 0;
   const sourceLabel = current ? mediaSourceLabel(current.source || current.series_id, sources) : '';
-  const seekPercent = duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0;
+  const displayTime = seekDraft !== null ? seekDraft : time;
+  const seekPercent = duration > 0 ? Math.min(100, Math.max(0, (displayTime / duration) * 100)) : 0;
   const tags = publicInfo?.tags || current?.tags || [];
   const cast = Array.isArray(publicInfo?.cast) ? publicInfo.cast : [];
   const tabState = tabCache.current.get(tab) || null;
@@ -205,6 +279,29 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   }, []);
 
   useEffect(() => {
+    if (!active || typeof window === 'undefined' || typeof window.electronAPI?.getAccountFavorites !== 'function') return undefined;
+    let cancelled = false;
+    const syncCloud = async (refresh = false) => {
+      try {
+        const res = await window.electronAPI.getAccountFavorites({ refresh });
+        if (cancelled) return;
+        if (res?.success && res.signedIn) {
+          setCloudFav({
+            signedIn: true,
+            ids: new Set((res.results || []).map(row => String(row.series_id))),
+            busy: false,
+          });
+        } else {
+          setCloudFav({ signedIn: false, ids: new Set(), busy: false });
+        }
+      } catch {}
+    };
+    syncCloud(false);
+    const unsub = window.electronAPI.onAccountUpdated?.(() => { void syncCloud(true); });
+    return () => { cancelled = true; unsub?.(); };
+  }, [active]);
+
+  useEffect(() => {
     const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
@@ -243,46 +340,123 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const ensureDetail = useCallback(async item => {
     const id = itemKey(item);
     if (detailCache.current.has(id)) return detailCache.current.get(id);
-    const resolved = await withTimeout(
-      window.electronAPI.searchResolve(id, { contentType: item.content_type }),
-      20000, '加载分集超时',
-    );
-    if (!resolved?.success) throw new Error(resolved?.error || '加载分集失败');
-    const data = resolved.data;
-    if (!data) throw new Error('分集数据为空');
-    detailCache.current.set(id, data);
-    return data;
+    if (pendingDetailRef.current.has(id)) return pendingDetailRef.current.get(id);
+    const task = (async () => {
+      const resolved = await withTimeout(
+        window.electronAPI.searchResolve(id, { contentType: item.content_type }),
+        20000, '加载分集超时',
+      );
+      if (!resolved?.success) throw new Error(resolved?.error || '加载分集失败');
+      const data = resolved.data;
+      if (!data) throw new Error('分集数据为空');
+      detailCache.current.set(id, data);
+      const firstEp = (data.episodes || []).find(playable);
+      if (firstEp) writeEpCache(id, firstEp, item.content_type);
+      return data;
+    })().finally(() => {
+      pendingDetailRef.current.delete(id);
+    });
+    pendingDetailRef.current.set(id, task);
+    return task;
   }, []);
 
   const firstPlayable = useCallback(data => (data?.episodes || []).find(playable) || null, []);
 
   const prepare = useCallback(async (item, options = {}) => {
     const id = itemKey(item);
+    const chosenQuality = options.quality || qualityRef.current;
+    const cachedEp = !options.vid && !options.episode && !detailCache.current.has(id) ? readEpCache()[id] : null;
+
+    if (cachedEp?.vid && cachedEp?.vid_index) {
+      const fastKey = `${id}:${cachedEp.vid}:${chosenQuality}`;
+      const existingFast = streamCache.current.get(fastKey);
+      if (existingFast && detailCache.current.has(id)) {
+        const data = detailCache.current.get(id);
+        const chosen = (data.episodes || []).find(ep => String(ep.vid) === String(cachedEp.vid)) || cachedEp;
+        return { detail: data, episode: chosen, entry: existingFast };
+      }
+      if (!pendingPrepareRef.current.has(fastKey)) {
+        const fastTask = (async () => {
+          const requestId = crypto.randomUUID();
+          const detailPromise = ensureDetail(item);
+          const playPromise = withTimeout(window.electronAPI.prepareOnlinePlay({
+            requestId,
+            vid: cachedEp.vid,
+            seriesId: id,
+            vidIndex: cachedEp.vid_index,
+            contentType: item.content_type || cachedEp.content_type || '',
+            quality: chosenQuality,
+            allowLowerQuality: true,
+            prefetch: options.prefetch === true,
+          }), 60000, '准备片源超时');
+          try {
+            const [data, prepared] = await Promise.all([detailPromise, playPromise]);
+            if (prepared?.success) {
+              const chosen = (data.episodes || []).find(ep => String(ep.vid) === String(cachedEp.vid)) || firstPlayable(data) || cachedEp;
+              const entry = { requestId, streamId: prepared.streamId, url: prepared.url, key: fastKey, quality: chosenQuality, vid: cachedEp.vid };
+              streamCache.current.set(fastKey, entry);
+              return { detail: data, episode: chosen, entry };
+            }
+          } catch {}
+          // Fallback to normal serial resolution if cached vid failed
+          const data = await detailPromise;
+          const chosen = firstPlayable(data);
+          if (!playable(chosen)) throw new Error('暂无可播放分集');
+          const fallbackReqId = crypto.randomUUID();
+          const prepared = await withTimeout(window.electronAPI.prepareOnlinePlay({
+            requestId: fallbackReqId,
+            vid: chosen.vid,
+            seriesId: id,
+            vidIndex: chosen.vid_index,
+            contentType: item.content_type || chosen.content_type || '',
+            quality: chosenQuality,
+            allowLowerQuality: true,
+            prefetch: options.prefetch === true,
+          }), 60000, '准备片源超时');
+          if (!prepared?.success) throw new Error(prepared?.error || '准备片源失败');
+          const fbKey = `${id}:${chosen.vid}:${chosenQuality}`;
+          const entry = { requestId: fallbackReqId, streamId: prepared.streamId, url: prepared.url, key: fbKey, quality: chosenQuality, vid: chosen.vid };
+          streamCache.current.set(fbKey, entry);
+          return { detail: data, episode: chosen, entry };
+        })().finally(() => {
+          pendingPrepareRef.current.delete(fastKey);
+        });
+        pendingPrepareRef.current.set(fastKey, fastTask);
+      }
+      return pendingPrepareRef.current.get(fastKey);
+    }
+
     const data = await ensureDetail(item);
     let chosen = options.vid
       ? (data.episodes || []).find(ep => String(ep.vid) === String(options.vid))
       : (options.episode || firstPlayable(data));
     if (!playable(chosen) && options.vid) chosen = options.episode || firstPlayable(data);
     if (!playable(chosen)) throw new Error('暂无可播放分集');
-    const chosenQuality = options.quality || qualityRef.current;
     const key = `${id}:${chosen.vid}:${chosenQuality}`;
     const existing = streamCache.current.get(key);
     if (existing) return { detail: data, episode: chosen, entry: existing };
-    const requestId = crypto.randomUUID();
-    const prepared = await withTimeout(window.electronAPI.prepareOnlinePlay({
-      requestId,
-      vid: chosen.vid,
-      seriesId: id,
-      vidIndex: chosen.vid_index,
-      contentType: item.content_type || chosen.content_type || '',
-      quality: chosenQuality,
-      allowLowerQuality: true,
-      prefetch: options.prefetch === true,
-    }), 60000, '准备片源超时');
-    if (!prepared?.success) throw new Error(prepared?.error || '准备片源失败');
-    const entry = { requestId, streamId: prepared.streamId, url: prepared.url, key, quality: chosenQuality, vid: chosen.vid };
-    streamCache.current.set(key, entry);
-    return { detail: data, episode: chosen, entry };
+    if (pendingPrepareRef.current.has(key)) return pendingPrepareRef.current.get(key);
+    const task = (async () => {
+      const requestId = crypto.randomUUID();
+      const prepared = await withTimeout(window.electronAPI.prepareOnlinePlay({
+        requestId,
+        vid: chosen.vid,
+        seriesId: id,
+        vidIndex: chosen.vid_index,
+        contentType: item.content_type || chosen.content_type || '',
+        quality: chosenQuality,
+        allowLowerQuality: true,
+        prefetch: options.prefetch === true,
+      }), 60000, '准备片源超时');
+      if (!prepared?.success) throw new Error(prepared?.error || '准备片源失败');
+      const entry = { requestId, streamId: prepared.streamId, url: prepared.url, key, quality: chosenQuality, vid: chosen.vid };
+      streamCache.current.set(key, entry);
+      return { detail: data, episode: chosen, entry };
+    })().finally(() => {
+      pendingPrepareRef.current.delete(key);
+    });
+    pendingPrepareRef.current.set(key, task);
+    return task;
   }, [ensureDetail, firstPlayable]);
 
   const trimStreams = useCallback(keepKeys => {
@@ -327,6 +501,9 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const loadTab = useCallback(async (nextTab, options = {}) => {
     const cached = tabCache.current.get(nextTab);
     if (!options.force && cached && cached.revision === revision) {
+      if (indexRef.current === 0 && items.length && items[0]?.series_id === cached.items[0]?.series_id) {
+        return cached.items;
+      }
       videoRef.current?.pause();
       videoRef.current?.removeAttribute('src');
       videoRef.current?.load();
@@ -340,15 +517,43 @@ export default function RecommendFeed({ active = true, onNavigate }) {
       scrollRef.current?.scrollTo({ top: 0 });
       return cached.items;
     }
+    let seededFromStorage = false;
+    const seenIds = readSeenIds();
+    const localWatchedIds = (library.items || []).map(item => String(item.id || item.series_id || ''));
+    const preferredTags = (library.items || []).flatMap(item => Array.isArray(item.tags) ? item.tags : []);
+    if (!options.force && nextTab === 'recommended') {
+      try {
+        const raw = JSON.parse(localStorage.getItem('hongguo:recommend-feed-cache') || 'null');
+        if (raw && Array.isArray(raw.items) && raw.items.length && Date.now() - (raw.ts || 0) < 15 * 60 * 1000) {
+          const rankedSeed = rankRecommendedFeed({
+            pools: [filterDismissed(raw.items, dismissed)],
+            seenIds,
+            watchedIds: localWatchedIds,
+            preferredTags,
+          }).slice(0, 30);
+          if (rankedSeed.length) {
+            seededFromStorage = true;
+            tabCache.current.set(nextTab, { revision, items: rankedSeed, page: 1, done: false, tab: nextTab });
+            setItems(rankedSeed);
+            setIndex(0);
+            indexRef.current = 0;
+            setLoading(false);
+            if (Date.now() - (raw.ts || 0) < 2 * 60 * 1000) return rankedSeed;
+          }
+        }
+      } catch {}
+    }
     const version = ++loadVersion.current;
-    setLoading(true);
-    setError('');
-    setActiveState({ status: 'idle', error: '' });
-    const video = videoRef.current;
-    video?.pause();
-    video?.removeAttribute('src');
-    video?.load();
-    releaseAll();
+    if (!seededFromStorage) {
+      setLoading(true);
+      setError('');
+      setActiveState({ status: 'idle', error: '' });
+      const video = videoRef.current;
+      video?.pause();
+      video?.removeAttribute('src');
+      video?.load();
+      releaseAll();
+    }
     const list = sources.length ? sources : [{ id: 'hongguo', label: '红果短剧' }];
     const localItems = mergeFeedItems(library.items || []);
     try {
@@ -372,13 +577,28 @@ export default function RecommendFeed({ active = true, onNavigate }) {
       } else {
         if (nextTab === 'recommended') {
           const primarySource = list.find(source => source.id === 'hongguo') || list[0];
-          const primaryPages = await Promise.all(
-            ['hot-drama', 'real-drama'].map(category => fetchBrowse(primarySource, [category], 1, options.force)),
-          );
-          next = mergeFeedItems(...primaryPages);
+          const hotPage = 1 + Math.floor(Math.random() * 2);
+          const realPage = 1 + Math.floor(Math.random() * 3);
+          const comicPage = 1 + Math.floor(Math.random() * 2);
+          const [historyRes, ...primaryPages] = await Promise.all([
+            window.electronAPI.getWatchHistory?.().catch?.(() => null) || null,
+            fetchBrowse(primarySource, ['hot-drama'], hotPage, options.force),
+            fetchBrowse(primarySource, ['real-drama'], realPage, options.force),
+            fetchBrowse(primarySource, ['comic-drama'], comicPage, options.force),
+          ]);
+          const watchedIds = [
+            ...localWatchedIds,
+            ...((historyRes?.results || []).map(row => String(row.series_id))),
+          ];
+          next = rankRecommendedFeed({
+            pools: primaryPages,
+            seenIds,
+            watchedIds,
+            preferredTags,
+          });
           if (!next.length) {
             const fallbackPages = await Promise.all(list.map(source => fetchBrowse(source, ['hot-drama', 'real-drama', 'comic-drama'], 1, options.force)));
-            next = mergeFeedItems(...fallbackPages);
+            next = rankRecommendedFeed({ pools: fallbackPages, seenIds, watchedIds, preferredTags });
           }
         } else {
           const categories = nextTab === 'comic' ? ['comic-drama', 'hot-comic-drama'] : ['real-drama', 'hot-real-drama'];
@@ -393,12 +613,17 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         done: next.length < 30 || nextTab === 'following' || nextTab === 'guess', tab: nextTab,
       };
       tabCache.current.set(nextTab, state);
-      setItems(next);
-      setIndex(0);
-      indexRef.current = 0;
-      setDetail(null); setEpisode(null); setPublicInfo(null); setSelectedVid('');
-      setActiveState({ status: 'idle', error: '' });
-      scrollRef.current?.scrollTo({ top: 0 });
+      if (nextTab === 'recommended' && next.length) {
+        try { localStorage.setItem('hongguo:recommend-feed-cache', JSON.stringify({ ts: Date.now(), items: next })); } catch {}
+      }
+      if (!seededFromStorage) {
+        setItems(next);
+        setIndex(0);
+        indexRef.current = 0;
+        setDetail(null); setEpisode(null); setPublicInfo(null); setSelectedVid('');
+        setActiveState({ status: 'idle', error: '' });
+        scrollRef.current?.scrollTo({ top: 0 });
+      }
       if (!next.length) setError(nextTab === 'following' ? '还没有关注或本机收藏的剧集。' : '暂时没有拿到推荐片单，请刷新重试。');
       return next;
     } catch (cause) {
@@ -468,6 +693,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         setEpisode(prepared.episode);
         setSelectedVid(String(prepared.episode.vid));
         setActiveState({ status: 'ready', error: '' });
+        recordSeenId(current.series_id);
         const v = videoRef.current;
         if (v) {
           v.poster = current.cover || '';
@@ -488,12 +714,15 @@ export default function RecommendFeed({ active = true, onNavigate }) {
           v.play().catch(() => {});
         }
         loadPublic(current, prepared.episode);
-        if (next) prepare(next, { quality: qualityRef.current, prefetch: true }).catch(() => {});
+        const nextTwo = [items[index + 1], items[index + 2]].filter(Boolean);
+        for (const upcoming of nextTwo) {
+          prepare(upcoming, { quality: qualityRef.current, prefetch: false }).catch(() => {});
+        }
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
-        if (next) {
-          const nextDetail = detailCache.current.get(itemKey(next));
+        for (const upcoming of nextTwo) {
+          const nextDetail = detailCache.current.get(itemKey(upcoming));
           const nextEp = nextDetail ? firstPlayable(nextDetail) : null;
-          if (nextEp) keep.push(`${itemKey(next)}:${nextEp.vid}:${qualityRef.current}`);
+          if (nextEp) keep.push(`${itemKey(upcoming)}:${nextEp.vid}:${qualityRef.current}`);
         }
         trimStreams(keep);
       } catch (cause) {
@@ -566,30 +795,6 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   }, [items.length]);
 
   useEffect(() => {
-    if (!active) return undefined;
-    const onKey = event => {
-      if (event.target.closest?.('input, select, textarea, [role="dialog"]')) return;
-      if ((event.code === 'KeyH' || String(event.key || '').toLowerCase() === 'h') && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        setChromeVisible(v => {
-          if (v) { clearHideTimer(); return false; }
-          if (playing && !anyOverlayOpen) hideChromeSoon(2500);
-          return true;
-        });
-        return;
-      }
-      showChrome();
-      if (playing && !anyOverlayOpen) hideChromeSoon(2500);
-      if (episodesOpen || settingsOpen) return;
-      if (event.key === 'ArrowDown') { event.preventDefault(); goTo(indexRef.current + 1); }
-      else if (event.key === 'ArrowUp') { event.preventDefault(); goTo(indexRef.current - 1); }
-      else if (event.key === ' ') { event.preventDefault(); togglePlay(); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [active, commentsOpen, episodesOpen, settingsOpen, playing, anyOverlayOpen, goTo, togglePlay, showChrome, hideChromeSoon, clearHideTimer]);
-
-  useEffect(() => {
     if (index >= items.length - 5 && items.length >= 30) loadMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, items.length]);
@@ -635,18 +840,112 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     } catch { showNotice('全屏切换失败'); }
   }, [showNotice]);
 
-  const toggleFavorite = () => {
-    if (!current || typeof saveLocalSeries !== 'function') return;
+  const toggleFavorite = async () => {
+    if (!current || !currentId) return;
+    const wantAdd = !favorite;
+    if (cloudFav.signedIn && typeof window.electronAPI?.setAccountFavorite === 'function') {
+      if (cloudFav.busy) return;
+      setCloudFav(prev => ({ ...prev, busy: true }));
+      try {
+        const res = await window.electronAPI.setAccountFavorite({ seriesId: currentId, add: wantAdd });
+        if (!res?.success) throw new Error(res?.error || '红果云端收藏操作失败');
+        const nextIds = new Set((res.results || []).map(row => String(row.series_id)));
+        setCloudFav({ signedIn: true, ids: nextIds, busy: false });
+        if (typeof saveLocalSeries === 'function') {
+          const next = saveLocalSeries({
+            id: currentId,
+            title: current.series_title || '',
+            cover: current.cover || '',
+            favorite: wantAdd,
+          });
+          setLibrary(next);
+        }
+        showNotice(wantAdd ? '已同步到红果官方收藏' : '已从红果官方收藏移除');
+      } catch (err) {
+        setCloudFav(prev => ({ ...prev, busy: false }));
+        showNotice(err?.message || '红果云端收藏失败，请重试');
+      }
+      return;
+    }
+    if (typeof saveLocalSeries !== 'function') return;
     const next = saveLocalSeries({
       id: currentId,
       title: current.series_title || '',
       cover: current.cover || '',
-      favorite: !favorite,
+      favorite: wantAdd,
     });
     setLibrary(next);
     if (next.error) showNotice(next.error);
-    else showNotice(favorite ? '已取消收藏' : '已收藏到本机');
+    else showNotice(wantAdd ? '已收藏到本机（登录红果账号可同步云端）' : '已取消本机收藏');
   };
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const onKey = event => {
+      if (event.target.closest?.('input, select, textarea, [role="dialog"]')) return;
+      if ((event.code === 'KeyH' || String(event.key || '').toLowerCase() === 'h') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setChromeVisible(v => {
+          if (v) { clearHideTimer(); return false; }
+          if (playing && !anyOverlayOpen) hideChromeSoon(2500);
+          return true;
+        });
+        return;
+      }
+      showChrome();
+      if (playing && !anyOverlayOpen) hideChromeSoon(2500);
+      if (episodesOpen || settingsOpen) return;
+      if (event.key === 'ArrowDown') { event.preventDefault(); goTo(indexRef.current + 1); }
+      else if (event.key === 'ArrowUp') { event.preventDefault(); goTo(indexRef.current - 1); }
+      else if (event.key === ' ') { event.preventDefault(); togglePlay(); }
+      else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        const video = videoRef.current;
+        if (event.repeat) {
+          if (!keyHoldRef.current && video) {
+            keyHoldRef.current = true;
+            setHoldSpeeding(true);
+            video.playbackRate = 2.5;
+          }
+        } else if (video && Number.isFinite(video.duration)) {
+          const next = Math.min(video.duration, (video.currentTime || 0) + 5);
+          video.currentTime = next;
+          setTime(next);
+        }
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const video = videoRef.current;
+        if (video) {
+          const next = Math.max(0, (video.currentTime || 0) - 5);
+          video.currentTime = next;
+          setTime(next);
+        }
+      } else if (String(event.key || '').toLowerCase() === 'm' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        toggleMuted();
+      } else if (String(event.key || '').toLowerCase() === 'f' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        toggleFullscreen();
+      } else if (String(event.key || '').toLowerCase() === 's' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        toggleFavorite();
+      }
+    };
+    const onKeyUp = event => {
+      if (event.key === 'ArrowRight' && keyHoldRef.current) {
+        keyHoldRef.current = false;
+        setHoldSpeeding(false);
+        const video = videoRef.current;
+        if (video) video.playbackRate = rateRef.current;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [active, commentsOpen, episodesOpen, settingsOpen, playing, anyOverlayOpen, goTo, togglePlay, toggleMuted, toggleFullscreen, showChrome, hideChromeSoon, clearHideTimer]);
 
   const toggleLike = () => {
     if (!currentId) return;
@@ -768,25 +1067,63 @@ export default function RecommendFeed({ active = true, onNavigate }) {
 
   const closePops = () => { setQualityOpen(false); setRateOpen(false); setFitOpen(false); setSettingsOpen(false); setEpisodesOpen(false); };
 
+  const stopHoldSpeed = () => {
+    clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = null;
+    if (holdSpeeding && !keyHoldRef.current) {
+      setHoldSpeeding(false);
+      const video = videoRef.current;
+      if (video) video.playbackRate = rateRef.current;
+    }
+  };
+
   return (
     <div ref={feedRef} className={`recommend-feed ${fullscreen ? 'is-fullscreen' : ''} ${commentsOpen ? 'has-comments' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`} aria-label={t('推荐视频')}>
       <div className="recommend-stage"
         onPointerEnter={() => { pointerInside.current = true; showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}
         onPointerMove={event => { if (event.pointerType !== 'touch') { showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); } }}
-        onPointerLeave={() => { pointerInside.current = false; hudHoveredRef.current = false; hideChrome(); }}
-        onPointerDown={event => { showChrome(); if (event.pointerType === 'touch') hideChromeSoon(3000); }}>
+        onPointerLeave={() => { pointerInside.current = false; hudHoveredRef.current = false; stopHoldSpeed(); hideChrome(); }}
+        onPointerDown={event => {
+          showChrome();
+          if (event.pointerType === 'touch') hideChromeSoon(3000);
+          if (event.button === 0 && !event.target.closest?.('button, input, a, [role="dialog"]')) {
+            clearTimeout(holdTimerRef.current);
+            holdTimerRef.current = setTimeout(() => {
+              const video = videoRef.current;
+              if (video && !video.paused) {
+                setHoldSpeeding(true);
+                video.playbackRate = 2.5;
+              }
+            }, 320);
+          }
+        }}
+        onPointerUp={stopHoldSpeed}
+        onPointerCancel={stopHoldSpeed}>
       <div className="feed-media">
         {current?.cover && <div className="feed-poster" style={{ backgroundImage: `url("${current.cover}")` }} aria-hidden="true" />}
         <div className="feed-side-scrim" aria-hidden="true" />
         <video
           ref={videoRef}
-          className="feed-video"
+          className={`feed-video${videoEnhance ? ' is-enhanced' : ''}`}
           style={{ objectFit: fit }}
           playsInline
           muted={muted}
           onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onTimeUpdate={event => setTime(event.currentTarget.currentTime || 0)}
+          onPause={() => {
+            setPlaying(false);
+            const v = videoRef.current;
+            if (currentId && episode?.vid && v && v.currentTime >= 3) {
+              window.electronAPI?.uploadAccountProgress?.({
+                seriesId: currentId,
+                vid: episode.vid,
+                vidIndex: episode.vid_index || 1,
+                currentTime: v.currentTime,
+                duration: v.duration || 0,
+                episodeCount: total,
+              }).catch?.(() => {});
+            }
+          }}
+          onTimeUpdate={event => { if (!seekingRef.current) setTime(event.currentTarget.currentTime || 0); }}
           onLoadedMetadata={event => {
             const video = event.currentTarget;
             setDuration(Number.isFinite(video.duration) ? video.duration : 0);
@@ -881,7 +1218,8 @@ export default function RecommendFeed({ active = true, onNavigate }) {
           <MessageSquare size={20} /><span>{formatCount(commentCount) || t('评论')}</span>
         </button>
         <button type="button" className={`feed-rail-btn${favorite ? ' is-active' : ''}`} aria-pressed={favorite}
-          title={t('收藏到本机')} onClick={toggleFavorite}>
+          disabled={cloudFav.busy}
+          title={t(cloudFav.signedIn ? (favorite ? '取消红果官方收藏' : '收藏到红果账号') : '收藏到本机')} onClick={toggleFavorite}>
           <Bookmark size={20} /><span>{formatCount(favoriteCount) || t('收藏')}</span>
         </button>
         <button type="button" className="feed-rail-btn" title={t('复制分享链接')} onClick={share}>
@@ -896,30 +1234,90 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         </button>
       </div>
 
+      {holdSpeeding && <div className="feed-speed-pill" role="status">{t('2.5x 快进中')}</div>}
+
       <div className="feed-controls"
         onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
         onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
-        <input
-          className="feed-progress"
-          type="range"
-          min="0"
-          max={duration || 0}
-          step="0.1"
-          value={Math.min(time, duration || 0)}
-          style={{ '--feed-progress': `${seekPercent}%` }}
-          aria-label={t('播放进度')}
-          onChange={event => {
-            const video = videoRef.current;
-            const next = Number(event.target.value);
-            if (video) video.currentTime = next;
-            setTime(next);
-          }}
-        />
+        <div className="feed-progress-wrap">
+          {hoverSeek && (
+            <span className="feed-progress-tip" style={{ left: `${hoverSeek.pct}%` }}>
+              {formatTime(hoverSeek.time)}
+            </span>
+          )}
+          <input
+            className="feed-progress"
+            type="range"
+            min="0"
+            max={duration || 0}
+            step="0.1"
+            value={Math.min(displayTime, duration || 0)}
+            style={{ '--feed-progress': `${seekPercent}%` }}
+            aria-label={t('播放进度')}
+            onPointerMove={event => {
+              if (!duration) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
+              setHoverSeek({ pct: ratio * 100, time: ratio * duration });
+            }}
+            onPointerLeave={() => setHoverSeek(null)}
+            onPointerDown={event => {
+              event.stopPropagation();
+              if (!duration) return;
+              seekingRef.current = true;
+              const inputEl = event.currentTarget;
+              const calcTime = clientX => {
+                const rect = inputEl.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+                return ratio * duration;
+              };
+              const initial = calcTime(event.clientX);
+              seekDraftRef.current = initial;
+              setSeekDraft(initial);
+              const onMove = moveEvent => {
+                if (!seekingRef.current) return;
+                const next = calcTime(moveEvent.clientX);
+                seekDraftRef.current = next;
+                setSeekDraft(next);
+              };
+              const commit = upEvent => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', commit);
+                window.removeEventListener('pointercancel', commit);
+                if (!seekingRef.current) return;
+                seekingRef.current = false;
+                const next = typeof upEvent?.clientX === 'number'
+                  ? calcTime(upEvent.clientX)
+                  : (Number.isFinite(seekDraftRef.current) ? seekDraftRef.current : Number(inputEl.value));
+                seekDraftRef.current = null;
+                const video = videoRef.current;
+                if (video && Number.isFinite(next)) video.currentTime = next;
+                setTime(next);
+                setSeekDraft(null);
+              };
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', commit, { once: true });
+              window.addEventListener('pointercancel', commit, { once: true });
+            }}
+            onChange={event => {
+              const next = Number(event.target.value);
+              seekDraftRef.current = next;
+              setSeekDraft(next);
+              if (!seekingRef.current) {
+                const video = videoRef.current;
+                if (video && Number.isFinite(next)) video.currentTime = next;
+                setTime(next);
+                setSeekDraft(null);
+                seekDraftRef.current = null;
+              }
+            }}
+          />
+        </div>
         <div className="feed-controls-row">
           <button type="button" className="feed-play" aria-label={t(playing ? '暂停' : '播放')} onClick={togglePlay}>
             {playing ? <Pause size={18} /> : <Play size={18} />}
           </button>
-          <span className="feed-time">{formatTime(time)} / {formatTime(duration)}</span>
+          <span className="feed-time">{formatTime(displayTime)} / {formatTime(duration)}</span>
           <div className="feed-volume">
             <button type="button" className="feed-icon-btn" aria-label={t(muted ? '取消静音' : '静音')} onClick={toggleMuted}>
               {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
@@ -929,6 +1327,10 @@ export default function RecommendFeed({ active = true, onNavigate }) {
               onChange={event => changeVolume(event.target.value)} />
           </div>
           <div className="feed-controls-spacer" />
+          <button type="button" className={`feed-pill${videoEnhance ? ' is-active' : ''}`} aria-pressed={videoEnhance}
+            title={t('一键画质增强（锐化与对比度优化）')} onClick={toggleEnhance}>
+            {t(videoEnhance ? '画质增强·开' : '画质增强')}
+          </button>
           <span className="feed-control-divider" aria-hidden="true" />
           <button type="button" className="feed-control-btn" onClick={() => { closePops(); setEpisodesOpen(true); }} disabled={!detail}>
             <ListVideo size={17} /><span>{t('选集')}{total ? ` 全${total}集` : ''}</span>

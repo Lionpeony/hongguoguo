@@ -1530,6 +1530,167 @@ function decryptMp4File(srcPath, dstPath, key) {
   fs.writeFileSync(dstPath, finalBuf);
 }
 
+/**
+ * 构建支持 HTTP Range 边下边解密的流式 MP4 解密上下文（要求 faststart：moov 位于文件前部）。
+ * 若 headerBuf 未完整包含 moov，返回 null 由调用方回退整集下载。
+ */
+function createStreamingMp4Decryptor(headerBuf, totalOrigSize, key) {
+  if (!Buffer.isBuffer(headerBuf) || !key || !Number.isFinite(totalOrigSize) || totalOrigSize <= 0) return null;
+  let off = 0;
+  let moov = null;
+  while (off + 8 <= headerBuf.length) {
+    let size = headerBuf.readUInt32BE(off);
+    const typ = headerBuf.subarray(off + 4, off + 8).toString('latin1');
+    let hdr = 8;
+    if (size === 1) {
+      if (off + 16 > headerBuf.length) return null;
+      size = Number(headerBuf.readBigUInt64BE(off + 8));
+      hdr = 16;
+    } else if (size === 0) {
+      size = totalOrigSize - off;
+    }
+    if (!Number.isSafeInteger(size) || size < hdr) return null;
+    if (typ === 'moov') {
+      if (off + size > headerBuf.length) return { needBytes: off + size };
+      moov = { typ, off, size, hdr };
+      break;
+    }
+    if (off + size > headerBuf.length) return null;
+    off += size;
+  }
+  if (!moov) return null;
+
+  const moovEndOrig = moov.off + moov.size;
+  const moovSlice = Buffer.from(headerBuf.subarray(0, moovEndOrig));
+  const top = parseBoxes(moovSlice, 0, moovEndOrig);
+
+  function getBox(boxes, typ) {
+    return (boxes || []).find(b => b.typ === typ);
+  }
+  function* walkBoxes(boxes) {
+    for (const b of boxes) {
+      if (b.children) {
+        for (const x of walkBoxes(b.children)) yield x;
+      }
+      yield b;
+    }
+  }
+
+  const samples = [];
+  const stbls = Array.from(walkBoxes(top)).filter(b => b.typ === 'stbl');
+  for (const stbl of stbls) {
+    const stsz = getBox(stbl.children, 'stsz');
+    const stco = getBox(stbl.children, 'stco');
+    const stsc = getBox(stbl.children, 'stsc');
+    const senc = getBox(stbl.children, 'senc');
+    if (!stsz || !stco || !stsc || !senc) continue;
+
+    const ss = moovSlice.readUInt32BE(stsz.off + 12);
+    const n = moovSlice.readUInt32BE(stsz.off + 16);
+    const sizes = ss === 0 ? new Array(n) : new Array(n).fill(ss);
+    if (ss === 0) {
+      for (let i = 0; i < n; i++) sizes[i] = moovSlice.readUInt32BE(stsz.off + 20 + i * 4);
+    }
+
+    const nc = moovSlice.readUInt32BE(stco.off + 12);
+    const chunkOffs = new Array(nc);
+    for (let i = 0; i < nc; i++) chunkOffs[i] = moovSlice.readUInt32BE(stco.off + 16 + i * 4);
+
+    const ns = moovSlice.readUInt32BE(stsc.off + 12);
+    const stscTab = new Array(ns);
+    for (let i = 0; i < ns; i++) {
+      stscTab[i] = [
+        moovSlice.readUInt32BE(stsc.off + 16 + i * 12),
+        moovSlice.readUInt32BE(stsc.off + 20 + i * 12),
+      ];
+    }
+
+    const sc = moovSlice.readUInt32BE(senc.off + 12);
+    const chunkSpc = new Uint32Array(nc);
+    for (let i = 0; i < stscTab.length; i++) {
+      const fc = stscTab[i][0];
+      const spc = stscTab[i][1];
+      const nxt = i + 1 < stscTab.length ? stscTab[i + 1][0] : nc + 1;
+      for (let ci = fc - 1; ci < nxt - 1 && ci < nc; ci++) chunkSpc[ci] = spc;
+    }
+
+    let si = 0;
+    for (let ci = 0; ci < nc; ci++) {
+      let curOff = chunkOffs[ci];
+      const spc = chunkSpc[ci] || 1;
+      for (let s = 0; s < spc; s++) {
+        if (si >= n) break;
+        const sz = sizes[si];
+        if (si < sc && curOff >= moovEndOrig && curOff + sz <= totalOrigSize) {
+          samples.push({
+            origOff: curOff,
+            size: sz,
+            nonce: Buffer.from(moovSlice.subarray(senc.off + 16 + si * 8, senc.off + 24 + si * 8)),
+          });
+        }
+        curOff += sz;
+        si++;
+      }
+    }
+  }
+  samples.sort((a, b) => a.origOff - b.origOff);
+
+  const newMoov = rebuildMoov(moovSlice, moov.off, moov.size, top);
+  const headerOut = Buffer.concat([headerBuf.subarray(0, moov.off), newMoov]);
+  const delta = newMoov.length - moov.size;
+  const totalOutSize = totalOrigSize + delta;
+  const initialTail = Buffer.from(headerBuf.subarray(moovEndOrig));
+
+  function findFirstIndex(targetOrig) {
+    let lo = 0;
+    let hi = samples.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (samples[mid].origOff + samples[mid].size <= targetOrig) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  function expandOrigRange(origStart, origEnd) {
+    let fetchStart = origStart;
+    let fetchEnd = origEnd;
+    let idx = findFirstIndex(origStart);
+    while (idx < samples.length && samples[idx].origOff <= origEnd) {
+      const s = samples[idx];
+      if (s.origOff < fetchStart) fetchStart = s.origOff;
+      if (s.origOff + s.size - 1 > fetchEnd) fetchEnd = s.origOff + s.size - 1;
+      idx++;
+    }
+    return { fetchStart, fetchEnd: Math.min(fetchEnd, totalOrigSize - 1) };
+  }
+
+  function decryptRangeInPlace(sliceBuf, sliceOrigStart) {
+    const sliceOrigEnd = sliceOrigStart + sliceBuf.length - 1;
+    let idx = findFirstIndex(sliceOrigStart);
+    while (idx < samples.length && samples[idx].origOff <= sliceOrigEnd) {
+      const s = samples[idx];
+      const localOff = s.origOff - sliceOrigStart;
+      if (localOff >= 0 && localOff + s.size <= sliceBuf.length) {
+        const plain = decryptSample(key, s.nonce, sliceBuf.subarray(localOff, localOff + s.size));
+        plain.copy(sliceBuf, localOff);
+      }
+      idx++;
+    }
+  }
+
+  return {
+    headerOut,
+    moovEndOrig,
+    delta,
+    totalOrigSize,
+    totalOutSize,
+    initialTail,
+    expandOrigRange,
+    decryptRangeInPlace,
+  };
+}
+
 module.exports = {
   resolveSeriesId,
   fetchEpisodeList,
@@ -1540,6 +1701,7 @@ module.exports = {
   deriveKey,
   decryptMp4File,
   decryptMp4Buffer,
+  createStreamingMp4Decryptor,
   VIDEO_REFERER,
   UA,
   WEB_UA,

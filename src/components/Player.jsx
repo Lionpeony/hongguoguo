@@ -93,6 +93,20 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [detail, setDetail] = useState(null); // { series_title, episodes: [...], total, completedCount }
   const [detailError, setDetailError] = useState('');
   const [currentIndex, setCurrentIndex] = useState(1);
+  const [skipOutroSec, setSkipOutroSec] = useState(() => {
+    try {
+      const v = Number(window.localStorage.getItem('hongguo:skip-outro-sec'));
+      return [0, 5, 8, 12].includes(v) ? v : 0;
+    } catch { return 0; }
+  });
+  const skipOutroTriggeredRef = useRef('');
+  const cycleSkipOutro = () => {
+    const order = [0, 5, 8, 12];
+    const next = order[(order.indexOf(skipOutroSec) + 1) % order.length];
+    setSkipOutroSec(next);
+    try { window.localStorage.setItem('hongguo:skip-outro-sec', String(next)); } catch {}
+    showToast(next > 0 ? `已开启自动跳过片尾 ${next} 秒` : '已关闭自动跳过片尾');
+  };
   const [nativePictureInPicture, setNativePictureInPicture] = useState(false);
   useEffect(() => window.electronAPI.onNativePictureInPicture?.(enabled => {
     setNativePictureInPicture(enabled); onFloatingChange?.(enabled);
@@ -2190,6 +2204,13 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                     <span className="ps-switch">{t(autoNext ? '开' : '关')}</span>
                   </button>
 
+                  <button type="button" aria-pressed={skipOutroSec > 0} className={`ps-toggle-row ${skipOutroSec > 0 ? 'is-on' : ''}`}
+                    onClick={cycleSkipOutro}
+                    title={t("开启连播时，在每集最后几秒自动跳过片尾预告切入下一集")}>
+                    <Zap size={14} /><span className="ps-toggle-title">{t("自动跳片尾")}</span>
+                    <span className="ps-switch">{t(skipOutroSec > 0 ? `${skipOutroSec}秒` : '关')}</span>
+                  </button>
+
                   <button type="button" aria-pressed={cacheNext} className={`ps-toggle-row ${cacheNext ? 'is-on' : ''}`}
                     disabled={qualityLoading || playbackSettingSaving}
                     onClick={() => savePlaybackSetting('cache_next_episode', !cacheNext, setCacheNext)}
@@ -2316,7 +2337,21 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
               }, 300);
             }}
             onLoadedMetadata={handleMetadata}
-            onTimeUpdate={(event) => { prepareNextEpisode(event); captureAmbientFrame(); }}
+            onTimeUpdate={(event) => {
+              prepareNextEpisode(event);
+              captureAmbientFrame();
+              const v = event.currentTarget;
+              const epKey = `${activeSeriesId}:${currentIndex}`;
+              if (autoNext && skipOutroSec > 0 && activeRef.current && canPlay && !v.paused
+                && Number.isFinite(v.duration) && v.duration > skipOutroSec + 10
+                && v.currentTime >= v.duration - skipOutroSec
+                && skipOutroTriggeredRef.current !== epKey
+                && playbackVersion === mediaVersion.current
+                && (!videoRef.current || loadedMediaRef.current?.version === mediaVersion.current)) {
+                skipOutroTriggeredRef.current = epKey;
+                handleEnded();
+              }
+            }}
             onPlay={(event) => {
               const media = loadedMediaRef.current;
               if (bossHiddenRef.current || !activeRef.current || !canPlay || playbackVersion !== mediaVersion.current || !media || media.version !== mediaVersion.current || media.element !== event.currentTarget) {

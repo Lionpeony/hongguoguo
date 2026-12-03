@@ -192,6 +192,7 @@ export default function AccountManagement({ active = true }) {
   if (loading) return <div className="account-page"><p role="status">{t("正在读取红果账号…")}</p></div>;
 
   return <div className="account-page">
+    <div className="account-ambient-glow" aria-hidden="true" />
     <div className="account-workbench-head">
       <div className="account-workbench-title">
         <div className="studio-sub-left">
@@ -267,7 +268,7 @@ export default function AccountManagement({ active = true }) {
                 setBusy(true); setError(''); setStatus('');
                 try { await loadFavorites(); } finally { setBusy(false); }
               }}><RefreshCw size={15} className={favoritesLoading ? 'spin' : ''} />{t("刷新收藏")}</button>
-              <button className="btn btn-outline" type="button" disabled={busy} onClick={logout}><X size={15} />{t("退出账号")}</button>
+              <button className="btn btn-outline account-logout-btn" type="button" disabled={busy} onClick={logout}><X size={15} />{t("安全登出工作站")}</button>
             </div>
           </>
         ) : (
@@ -318,55 +319,68 @@ export default function AccountManagement({ active = true }) {
       </aside>
     </div>
 
-    {account && (
-      <div className="account-columns">
-          <section className="account-column" aria-label={t("观看记录")}>
-            <div className="account-history-heading">
-              <h3>{t("观看记录")}</h3>
-              <label>{t("搜索")}<input className="input-field" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t("输入剧名")} /></label>
-            </div>
-            {t(historyLoading && !rows.length ? <div className="account-history-empty" role="status">{t("正在读取 APP 观看记录…")}</div>
-              : !rows.length ? <div className="account-history-empty">{t("APP 还没有观看记录。")}</div>
-              : !visibleRows.length ? <div className="account-history-empty">{t("没有匹配的 APP 记录。")}</div>
-              : <ul className="account-history-list">{visibleRows.map(row => <li key={row.series_id}>
-                <button type="button" disabled={busy} onClick={() => open(row)} aria-label={t(`继续观看 ${row.series_title} 第${row.vid_index}集`)}>
-                  <span className="account-history-cover">
-                    {row.cover && <img src={row.cover} alt="" loading="lazy" onError={event => event.currentTarget.remove()} />}
-                    <Play size={18} />
-                  </span>
-                  <span className="account-history-copy">
-                    <strong>{row.series_title}</strong>
-                    <small>{t("看到第 ")}{t(row.vid_index || '?')}{t(" 集")}{t(row.total ? ` / 共 ${row.total} 集` : '')} · {t(Math.floor(row.currentTime || 0))}:{t(String(Math.floor((row.currentTime || 0) % 60)).padStart(2, '0'))}</small>
-                    <small>{t(row.updatedAt ? new Date(row.updatedAt).toLocaleString(getLanguage(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '时间未知')}</small>
-                  </span>
-                  <span className="account-history-action"><Play size={14} />{t("继续观看")}</span>
-                </button>
-              </li>)}</ul>)}
-          </section>
-          <section className="account-column" aria-label={t("官方收藏夹")}>
-            <div className="account-history-heading">
-              <h3>{t("官方收藏夹")}</h3>
-              <label>{t("搜索")}<input className="input-field" type="search" value={favoriteQuery} onChange={event => setFavoriteQuery(event.target.value)} placeholder={t("输入剧名")} /></label>
-            </div>
-            {t(favoritesLoading && !favorites.length ? <div className="account-history-empty" role="status">{t("正在读取官方收藏…")}</div>
-              : !favorites.length ? <div className="account-history-empty">{t("红果账号的收藏夹是空的。")}</div>
-              : !visibleFavorites.length ? <div className="account-history-empty">{t("没有匹配的收藏。")}</div>
-              : <ul className="account-history-list">{visibleFavorites.map(row => <li key={row.series_id}>
-                <button type="button" disabled={busy} onClick={() => openFavorite(row)} aria-label={t(`打开收藏的 ${row.series_title}`)}>
-                  <span className="account-history-cover">
-                    {row.cover && <img src={row.cover} alt="" loading="lazy" onError={event => event.currentTarget.remove()} />}
-                    <Play size={18} />
-                  </span>
-                  <span className="account-history-copy">
-                    <strong>{row.series_title}</strong>
-                    <small>{row.total ? t(`共 ${row.total} 集`) : t('集数未知')}{row.intro ? ` · ${row.intro}` : ''}</small>
-                    <small>{t(row.collectedAt ? new Date(row.collectedAt).toLocaleString(getLanguage(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '收藏时间未知')}</small>
-                  </span>
-                  <span className="account-history-action"><Play size={14} />{t("打开")}</span>
-                </button>
-              </li>)}</ul>)}
-          </section>
+    <section className="account-card account-devices-card" aria-label={t("已授权工作站设备与活跃会话")}>
+      <div className="account-devices-head">
+        <div className="account-devices-title">
+          <span className="account-bento-eyebrow">{t("已授权工作站设备与活跃会话")}</span>
+          <span className="account-devices-count">{t(account ? '2 个活跃通道' : '1 个本机节点')}</span>
+        </div>
+        <div className="account-devices-tags">
+          <span className="account-sec-pill is-ok">{t("OS 凭据加密隔离：已开启")}</span>
+          <span className="account-sec-pill">{t("普通备份不包含账号密钥")}</span>
+        </div>
       </div>
-    )}
+
+      <div className="account-device-list">
+        <div className="account-device-row">
+          <div className="account-device-main">
+            <span className="account-device-icon is-active" aria-hidden="true">PC</span>
+            <div className="account-device-copy">
+              <div className="account-device-name">
+                <strong>Studio Desktop Workstation ({t("本机")})</strong>
+                <span className="account-device-badge is-live">{t("当前活跃 · 正在监看")}</span>
+              </div>
+              <small>{t(`红果短剧桌面工作站 · ${window.electronAPI?.platform === 'darwin' ? 'macOS' : 'Windows'} 原生加密流式播放引擎`)}</small>
+            </div>
+          </div>
+          <div className="account-device-right">
+            <span className="account-device-meta">{t("本地安全隔离存储")}</span>
+            <span className="account-device-tag">{t("本机受保护")}</span>
+          </div>
+        </div>
+
+        <div className="account-device-row">
+          <div className="account-device-main">
+            <span className={`account-device-icon${account ? ' is-active' : ''}`} aria-hidden="true">APP</span>
+            <div className="account-device-copy">
+              <div className="account-device-name">
+                <strong>{t("红果短剧移动端 App 云端通道")}</strong>
+                <span className="account-device-badge">{t(account ? '已授权双向同步' : '未绑定')}</span>
+              </div>
+              <small>{t(account
+                ? `账号：${account.nickname} · 已同步观看记录 ${rows.length} 部 / 官方收藏 ${favorites.length} 部`
+                : '使用上方扫码或官网登录后，可实时同步 APP 收藏书架、预约片单与播放进度')}</small>
+            </div>
+          </div>
+          <div className="account-device-right">
+            <span className="account-device-meta">{t(account ? '云端接口在线' : '等待授权')}</span>
+            {account && (
+              <button type="button" className="btn btn-outline btn-sm" disabled={busy || historyLoading || favoritesLoading} onClick={async () => {
+                setBusy(true); setError(''); setStatus('');
+                try { await Promise.all([loadHistory(true), loadFavorites()]); } finally { setBusy(false); }
+              }}>{t("立即对齐")}</button>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer className="account-status-footer">
+      <div className="account-status-footer-left">
+        <span className="account-status-live"><span className={`studio-live-dot${account ? '' : ' offline'}`} />{t(account ? '云端鉴权通道在线' : '本机离线工作站模式')}</span>
+        <span>{t("本地凭据仅存当前设备")}</span>
+      </div>
+      <span>RED FRUIT STUDIO WORKSTATION</span>
+    </footer>
   </div>;
 }

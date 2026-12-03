@@ -387,25 +387,29 @@ function signedMetadataRequest(apiPath, values = {}, payload = null) {
     return { url, headers, body };
 }
 
-// Account reads use the registered device identity plus the website login cookie.
-function signedAccountRequest(apiPath, values = {}, identity) {
+// Account reads & bookshelf writes use the registered device identity plus the website login cookie.
+function signedAccountRequest(apiPath, values = {}, identity, body = null) {
     if (!['/reading/user/info/v1/', '/reading/bookapi/read_history/list/v1/', '/reading/bookapi/read_progress/list/v1/',
-        '/reading/bookapi/multi-detail/v1/', '/reading/bookapi/bookshelf/video/info/v1/'].includes(apiPath)) {
+        '/reading/bookapi/multi-detail/v1/', '/reading/bookapi/bookshelf/video/info/v1/',
+        '/reading/bookapi/bookshelf/video/update/v1/', '/reading/bookapi/read_progress/upload/v1/',
+        '/reading/user/subscribe/list/v0/'].includes(apiPath)) {
         throw new Error('不支持的账号接口');
     }
     if (![identity?.device_id, identity?.iid].every(value => typeof value === 'string' && /^\d{1,30}$/.test(value) && /[1-9]/.test(value))
         || typeof identity?.cdid !== 'string' || !/^[a-f0-9-]{36}$/i.test(identity.cdid)) {
         throw new Error('账号设备身份无效');
     }
-    const device = { ...DEVICE, version_code: '72232', version_name: '7.2.2.32', manifest_version_code: '72232',
-        update_version_code: '72232', pv_player: '72232', iid: identity.iid, device_id: identity.device_id, cdid: identity.cdid };
+    const verCode = body != null ? '73932' : '72232';
+    const verName = body != null ? '7.3.9.32' : '7.2.2.32';
+    const device = { ...DEVICE, version_code: verCode, version_name: verName, manifest_version_code: verCode,
+        update_version_code: verCode, pv_player: verCode, iid: identity.iid, device_id: identity.device_id, cdid: identity.cdid };
     const khronos = Math.floor(Date.now() / 1000), ticketBase = Date.now();
     let query, url, requestTicket;
     for (let n = 0; n < 128; n += 1) {
         requestTicket = ticketBase + n;
         query = pythonUrlEncode({ ...values, ...device, ts: String(khronos), _rticket: String(requestTicket) });
         url = `https://api5-normal-sinfonlinea.fqnovel.com${apiPath}?${query}`;
-        if (branchOf(url, null, khronos) === 0) break;
+        if (branchOf(url, body, khronos) === 0) break;
         if (n === 127) throw new Error('无法生成账号请求签名');
     }
     const headers = {
@@ -413,11 +417,15 @@ function signedAccountRequest(apiPath, values = {}, identity) {
         'x-ss-req-ticket': String(requestTicket), 'x-tt-request-tag': 't=0;n=0', 'sdk-version': '2',
         'passport-sdk-version': '50561', 'x-xs-from-web': '0', 'x-khronos': String(khronos),
         'x-ladon': be32(khronos).toString('base64'), 'x-argus': le32(khronos).toString('base64'),
-        'x-gorgon': xGorgon(query, null, khronos, Math.floor(Math.random() * 65536)),
+        'x-gorgon': xGorgon(query, body, khronos, Math.floor(Math.random() * 65536)),
         'x-helios': helios(khronos),
-        'x-medusa': buildMedusa(url, null, khronos, device), 'x-tt-dt': '',
+        'x-medusa': buildMedusa(url, body, khronos, device), 'x-tt-dt': '',
     };
-    return { url, headers };
+    if (body != null) {
+        headers['Content-Type'] = 'application/json; charset=utf-8';
+        headers['x-ss-stub'] = md5(body);
+    }
+    return { url, headers, body };
 }
 
 function parseFallback(value) {
