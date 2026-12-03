@@ -1,0 +1,51 @@
+import React, { useEffect, useState } from 'react';
+
+const BYTEIMG_NOVEL_RE = /^(https?:\/\/)p\d+(-novel\.byteimg\.com\/.*)$/i;
+const FALLBACK_PREFIXES = ['p3', 'p9', 'p1', 'p6'];
+
+function buildCandidates(src) {
+  if (!src || typeof src !== 'string') return [];
+  const normalized = src.trim().replace(/^http:\/\//i, 'https://');
+  const match = normalized.match(BYTEIMG_NOVEL_RE);
+  if (!match) return [normalized];
+  const [, proto, rest] = match;
+  const candidates = [normalized];
+  for (const prefix of FALLBACK_PREFIXES) {
+    const next = `${proto}${prefix}${rest}`;
+    if (!candidates.includes(next)) candidates.push(next);
+  }
+  return candidates;
+}
+
+/**
+ * 封面图片组件：带 no-referrer、byteimg 多节点自动回退与失败占位兜底。
+ */
+export default function CoverImage({
+  src,
+  alt = '',
+  className,
+  loading = 'lazy',
+  fallback = null,
+}) {
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    setAttempt(0);
+  }, [src]);
+
+  const candidates = buildCandidates(src);
+  if (!candidates.length || attempt >= candidates.length) {
+    return fallback;
+  }
+
+  return (
+    <img
+      src={candidates[attempt]}
+      alt={alt}
+      className={className}
+      loading={loading}
+      referrerPolicy="no-referrer"
+      onError={() => setAttempt((prev) => prev + 1)}
+    />
+  );
+}

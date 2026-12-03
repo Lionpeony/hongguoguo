@@ -986,15 +986,33 @@
 .player-stage > .player-top-bar,
 .player-action-rail,
 .player-tools {
-  transition: opacity .2s ease, visibility 0s linear 0s;
+  transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
-.app-layout.player-controls-hidden .player-stage > .player-top-bar,
-.app-layout.player-controls-hidden .player-action-rail,
+.app-layout.player-controls-hidden .player-stage > .player-top-bar {
+  opacity: 0;
+  transform: translateY(-14px);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
+}
+.app-layout.player-controls-hidden .player-action-rail {
+  opacity: 0;
+  transform: translate(14px, -50%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
+}
 .app-layout.player-controls-hidden .player-tools {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity .2s ease, visibility 0s linear .2s;
+  transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
+}
+.app-layout.player-controls-hidden .player-stage,
+.app-layout.player-controls-hidden .player-stage .player-video,
+.player-stage.is-clean-mode,
+.player-stage.is-clean-mode .player-video {
+  cursor: none;
 }
 .app-layout.player-controls-hidden .player-tools[open] {
   opacity: 1;

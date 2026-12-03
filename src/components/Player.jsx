@@ -2103,7 +2103,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         </div>}
       </div>
       {createPortal(
-      <div className={`player-stage ${windowFill ? 'player-window-fill' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
+      <div className={`player-stage ${windowFill ? 'player-window-fill' : ''} ${actionsHidden ? 'is-clean-mode' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
         onPointerEnter={() => prefetchEpisode(current, { hover: true })}
         onDoubleClick={(event) => {
           if (event.target.closest('.player-controls, button, input, select, textarea, a, [role="dialog"]')) return;

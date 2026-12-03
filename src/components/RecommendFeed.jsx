@@ -138,6 +138,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const noticeTimer = useRef(null);
   const hideTimer = useRef(null);
   const pointerInside = useRef(false);
+  const hudHoveredRef = useRef(false);
   const publicVersion = useRef(0);
   const mounted = useRef(true);
   indexRef.current = index;
@@ -177,10 +178,13 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     clearHideTimer();
     setChromeVisible(false);
   }, [anyOverlayOpen, clearHideTimer]);
-  const hideChromeSoon = useCallback((ms = 3000) => {
+  const hideChromeSoon = useCallback((ms = 2500) => {
     clearHideTimer();
-    hideTimer.current = setTimeout(() => setChromeVisible(false), ms);
-  }, [clearHideTimer]);
+    if (anyOverlayOpen || hudHoveredRef.current) return;
+    hideTimer.current = setTimeout(() => {
+      if (!hudHoveredRef.current && !anyOverlayOpen) setChromeVisible(false);
+    }, ms);
+  }, [anyOverlayOpen, clearHideTimer]);
 
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
   useEffect(() => {
@@ -565,7 +569,17 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     if (!active) return undefined;
     const onKey = event => {
       if (event.target.closest?.('input, select, textarea, [role="dialog"]')) return;
-      showChrome(2600);
+      if ((event.code === 'KeyH' || String(event.key || '').toLowerCase() === 'h') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setChromeVisible(v => {
+          if (v) { clearHideTimer(); return false; }
+          if (playing && !anyOverlayOpen) hideChromeSoon(2500);
+          return true;
+        });
+        return;
+      }
+      showChrome();
+      if (playing && !anyOverlayOpen) hideChromeSoon(2500);
       if (episodesOpen || settingsOpen) return;
       if (event.key === 'ArrowDown') { event.preventDefault(); goTo(indexRef.current + 1); }
       else if (event.key === 'ArrowUp') { event.preventDefault(); goTo(indexRef.current - 1); }
@@ -573,7 +587,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, commentsOpen, episodesOpen, settingsOpen, goTo, togglePlay, showChrome]);
+  }, [active, commentsOpen, episodesOpen, settingsOpen, playing, anyOverlayOpen, goTo, togglePlay, showChrome, hideChromeSoon, clearHideTimer]);
 
   useEffect(() => {
     if (index >= items.length - 5 && items.length >= 30) loadMore();
@@ -757,9 +771,9 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   return (
     <div ref={feedRef} className={`recommend-feed ${fullscreen ? 'is-fullscreen' : ''} ${commentsOpen ? 'has-comments' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`} aria-label={t('推荐视频')}>
       <div className="recommend-stage"
-        onPointerEnter={() => { pointerInside.current = true; showChrome(); }}
-        onPointerMove={event => { if (event.pointerType !== 'touch') showChrome(); }}
-        onPointerLeave={() => { pointerInside.current = false; hideChrome(); }}
+        onPointerEnter={() => { pointerInside.current = true; showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}
+        onPointerMove={event => { if (event.pointerType !== 'touch') { showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); } }}
+        onPointerLeave={() => { pointerInside.current = false; hudHoveredRef.current = false; hideChrome(); }}
         onPointerDown={event => { showChrome(); if (event.pointerType === 'touch') hideChromeSoon(3000); }}>
       <div className="feed-media">
         {current?.cover && <div className="feed-poster" style={{ backgroundImage: `url("${current.cover}")` }} aria-hidden="true" />}
@@ -831,7 +845,9 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         })}
       </div>
 
-      <header className="feed-top">
+      <header className="feed-top"
+        onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
+        onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
         <button type="button" className="feed-back" aria-label={t('返回发现短剧')} title={t('返回发现短剧')}
           onClick={() => onNavigate?.('browse')}>
           <ChevronLeft size={17} />{t('发现')}
@@ -854,7 +870,9 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         </div>
       </header>
 
-      <div className="feed-rail" role="group" aria-label={t('推荐操作')}>
+      <div className="feed-rail" role="group" aria-label={t('推荐操作')}
+        onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
+        onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
         <button type="button" className={`feed-rail-btn${likedNow ? ' is-active' : ''}`} aria-pressed={likedNow}
           title={t('本机点赞')} onClick={toggleLike}>
           <ThumbsUp size={20} /><span>{formatCount(likeCount) || t('点赞')}</span>
@@ -878,7 +896,9 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         </button>
       </div>
 
-      <div className="feed-controls">
+      <div className="feed-controls"
+        onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
+        onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
         <input
           className="feed-progress"
           type="range"

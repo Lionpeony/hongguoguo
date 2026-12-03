@@ -83,6 +83,25 @@ export default function App({ platformPages = {} }) {
     window.electronAPI.setWindowChrome?.((page === 'player' || page === 'recommend') && layout === 'landscape' ? 'dark' : 'light')?.catch?.(() => {});
   }, [page, layout]);
 
+  useEffect(() => {
+    if (page !== 'player' || mobile) return undefined;
+    const onKeyDown = (event) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+      if (event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+      if ((event.code === 'KeyH' || String(event.key || '').toLowerCase() === 'h')) {
+        event.preventDefault();
+        if (borderless && layout === 'portrait') {
+          setBorderless(false);
+          setActionsHidden(false);
+        } else {
+          setActionsHidden((hidden) => !hidden);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [page, mobile, borderless, layout]);
+
   useEffect(() => window.electronAPI.onStorageError?.((data) => {
     setStorageError(data === null ? '' : data?.error || '数据保存失败，请检查磁盘空间和目录权限后重试。');
   }), []);

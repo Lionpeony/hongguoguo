@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './Rankings.css';
 import './Browse.css';
 import { Download, Film, Flame, Play, RefreshCw, X } from './icons';
+import CoverImage from './CoverImage';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 
 const DEFAULT_BOARDS = [
@@ -520,11 +521,11 @@ function Rankings({ onNavigate, active = true }) {
                 <div className={`ranking-rank ${rankClass}`}>{rankNum}</div>
 
                 <div className="ranking-cover-wrap">
-                  {item.cover ? (
-                    <img src={item.cover} alt={item.series_title} loading="lazy" />
-                  ) : (
-                    <Film size={24} />
-                  )}
+                  <CoverImage
+                    src={item.cover}
+                    alt={item.series_title}
+                    fallback={<Film size={24} />}
+                  />
                 </div>
 
                 <div className="ranking-info">

@@ -5,6 +5,7 @@ import './Browse.css';
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { Film, RefreshCw, ExternalLink, Download, Play, Check, X, Search } from './icons';
+import CoverImage from './CoverImage';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { rememberCatalogTitles } from '../searchHistory';
 import RandomDrama from './RandomDrama';
@@ -916,11 +917,11 @@ function Browse({ onNavigate, active = true }) {
                           )}
                           {item.completion_status === 'completed' && <span className="browse-status-pill">{t("已完结")}</span>}
                           {item.completion_status === 'ongoing' && <span className="browse-status-pill is-ongoing">{t("更新中")}</span>}
-                          {item.cover ? (
-                            <img src={item.cover} alt={item.series_title} loading="lazy" />
-                          ) : (
-                            <div className="cover-placeholder"><Film size={22} /></div>
-                          )}
+                          <CoverImage
+                            src={item.cover}
+                            alt={item.series_title}
+                            fallback={<div className="cover-placeholder"><Film size={22} /></div>}
+                          />
                           {dl && dl.completed > 0 && (
                             <span className="browse-dl-badge">
                               <Check size={11} /> {dl.completed}/{dl.total}
@@ -1000,11 +1001,12 @@ function Browse({ onNavigate, active = true }) {
 
               <div className="inspector-preview">
                 <div className="inspector-poster">
-                  {inspectedItem.cover ? (
-                    <img src={inspectedItem.cover} alt={inspectedItem.series_title} />
-                  ) : (
-                    <div className="cover-placeholder"><Film size={20} /></div>
-                  )}
+                  <CoverImage
+                    src={inspectedItem.cover}
+                    alt={inspectedItem.series_title}
+                    loading="eager"
+                    fallback={<div className="cover-placeholder"><Film size={20} /></div>}
+                  />
                 </div>
                 <div className="inspector-summary">
                   <h3 className="inspector-title">{inspectedItem.series_title}</h3>
@@ -1411,11 +1413,12 @@ function Browse({ onNavigate, active = true }) {
                   <div className="bento-feature-ambient" style={{ backgroundImage: `url("${heroItem.cover}")` }} />
                 )}
                 <div className="bento-feature-poster" onClick={() => openSeries(heroItem, true)}>
-                  {heroItem.cover ? (
-                    <img src={heroItem.cover} alt={heroItem.series_title} />
-                  ) : (
-                    <div className="cover-placeholder"><Film size={24} /></div>
-                  )}
+                  <CoverImage
+                    src={heroItem.cover}
+                    alt={heroItem.series_title}
+                    loading="eager"
+                    fallback={<div className="cover-placeholder"><Film size={24} /></div>}
+                  />
                 </div>
                 <div className="bento-feature-content">
                   <div className="bento-feature-badges">
