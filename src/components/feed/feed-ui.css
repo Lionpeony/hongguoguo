@@ -494,3 +494,115 @@
   .feed-tab, .feed-rail-btn, .feed-control-pill, .feed-icon-circle,
   .feed-top, .feed-controls, .feed-rail, .feed-slide-copy, .feed-copy-scrim { transition: none; }
 }
+
+/* Stitch「推荐流」：DM Sans / Space Grotesk、红色评分锚点与两行简介。 */
+.recommend-feed { font-family: "DM Sans", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.feed-slide-copy { max-width: min(660px, 66%); }
+.feed-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.feed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 9px;
+  border: 1px solid rgba(255, 255, 255, .15);
+  border-radius: 8px;
+  background: rgba(20, 20, 20, .65);
+  color: #e5e2e1;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  backdrop-filter: blur(10px);
+}
+.feed-badge-rating { border-color: transparent; background: #e50914; color: #fff; box-shadow: 0 0 12px rgba(229, 9, 20, .4); }
+.feed-badge-rating .material-symbols-outlined { font-size: 13px; }
+.feed-badge-muted { color: rgba(229, 226, 225, .85); }
+.feed-title {
+  margin: 0 0 10px;
+  font-family: "Space Grotesk", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: clamp(40px, 4.6vw, 56px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -.03em;
+  color: #e5e2e1;
+  text-shadow: 0 4px 26px rgba(0, 0, 0, .6);
+}
+.feed-synopsis {
+  display: -webkit-box;
+  max-width: 520px;
+  margin: 0 0 18px;
+  overflow: hidden;
+  color: rgba(229, 226, 225, .8);
+  font-size: 14px;
+  line-height: 1.65;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.feed-cast-line { margin: -10px 0 16px; color: rgba(255, 255, 255, .45); font-size: 11px; }
+.feed-cta-primary,
+.feed-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: default;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+.feed-cta-primary { border: 0; background: #e50914; color: #fff; box-shadow: 0 8px 24px rgba(229, 9, 20, .4); }
+.feed-cta-primary:hover { background: #c0000c; }
+.feed-cta-secondary { border: 1px solid rgba(255, 255, 255, .2); background: rgba(20, 20, 20, .6); color: #e5e2e1; backdrop-filter: blur(18px); }
+.feed-cta-secondary:hover { background: rgba(42, 42, 42, .75); }
+.feed-cta-primary .material-symbols-outlined,
+.feed-cta-secondary .material-symbols-outlined { font-size: 20px; }
+@media (max-width: 900px) {
+  .feed-slide-copy { max-width: 100%; }
+  .feed-title { font-size: 30px; }
+}
+
+/* Stitch「推荐流」：右侧 44px 圆形动作与 1024px 悬浮播控坞。 */
+.feed-rail {
+  right: 20px;
+  top: 54%;
+  bottom: auto;
+  transform: translateY(-50%);
+  gap: 16px;
+}
+.feed-rail-nav { gap: 8px; margin-bottom: 2px; }
+.feed-rail-circle { width: 44px; height: 44px; }
+.feed-rail-circle.is-sm { width: 40px; height: 40px; }
+.feed-top { padding: 20px 24px 12px; }
+.feed-slide { padding-top: 76px; padding-right: 88px; padding-bottom: 112px; padding-left: 24px; }
+.feed-controls {
+  left: max(16px, calc(50% - 512px));
+  right: max(16px, calc(50% - 512px));
+  bottom: 20px;
+}
+.feed-slide-copy { max-width: 600px; }
+.feed-title {
+  font-size: 36px;
+  line-height: 42px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+.recommend-feed.is-chrome-hidden .feed-rail {
+  transform: translateY(calc(-50% + 58px));
+}
+@media (min-width: 768px) {
+  .feed-rail { right: 32px; }
+  .feed-top { padding: 20px 40px 12px; }
+  .feed-slide { padding-left: 40px; }
+}
+@media (max-width: 900px) {
+  .feed-title { font-size: 30px; line-height: 36px; }
+}
+@media (max-width: 800px) {
+  .feed-rail { top: auto; bottom: 150px; transform: none; gap: 10px; }
+}
+.feed-tab { height: 30px; padding: 0 16px; font-size: 13px; }
+.feed-back { height: 36px; padding: 0 16px; font-size: 13px; }
+.feed-rail-label { font-weight: 500; }

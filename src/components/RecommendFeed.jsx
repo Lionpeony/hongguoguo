@@ -1228,35 +1228,26 @@ export default function RecommendFeed({ active = true, onNavigate }) {
             <section className={`feed-slide${isActive ? ' is-active' : ''}`} key={`${item.source}:${item.series_id}`} aria-hidden={!isActive}>
               {isActive && (
                 <div className="feed-slide-copy">
-                  <span className="feed-eyebrow">
-                    <span className="feed-eyebrow-dot" aria-hidden="true" />
-                    <span>{sourceLabel}{t(' · 重点推荐')}</span>
-                  </span>
-                  <div className="feed-title-row">
-                    <h2 className="feed-title">{item.series_title}</h2>
-                    {publicInfo?.rating ? <span className="feed-score">{publicInfo.rating}{t('分')}</span> : null}
+                  <div className="feed-badges">
+                    {publicInfo?.rating ? (
+                      <span className="feed-badge feed-badge-rating">
+                        <span className="material-symbols-outlined is-filled">star</span>{publicInfo.rating} 分
+                      </span>
+                    ) : null}
+                    <span className="feed-badge">
+                      {episode?.vid_index ? t('第 {0} 集', [String(episode.vid_index).padStart(2, '0')]) : t('第 01 集')}
+                      {total > 0 ? ` / 共 ${total} 集` : item.episode_count > 0 ? ` / 共 ${item.episode_count} 集` : ''}
+                    </span>
+                    <span className="feed-badge feed-badge-muted">
+                      {tags.slice(0, 2).join(' · ') || sourceLabel || t('精选短剧')}
+                    </span>
                   </div>
-                  <p className="feed-meta">
-                    {total > 0 ? t('全 {0} 集', [total]) : item.episode_count > 0 ? t('全 {0} 集', [item.episode_count]) : t('短剧')}
-                    {episode?.vid_index ? ` · ${t('第 {0} 集', [episode.vid_index])}` : ''}
-                  </p>
-                  {(tags.length > 0 || cast.length > 0) && (
-                    <div className="feed-tags">
-                      {tags.map(tag => <span className="feed-tag" key={tag}>{tag}</span>)}
-                      {cast.length > 0 && <span className="feed-cast">{t('主演')}：{cast.map(person => person.name).slice(0, 3).join(' / ')}</span>}
-                    </div>
-                  )}
-                  {description && (
-                    <div className={`feed-desc${infoOpen ? ' is-open' : ''}`}>
-                      <p>{description}</p>
-                      <button type="button" className="feed-desc-toggle" onClick={() => setInfoOpen(value => !value)}>
-                        {infoOpen ? t('收起') : t('展开简介')}
-                      </button>
-                    </div>
-                  )}
+                  <h2 className="feed-title">《{item.series_title}》</h2>
+                  {description && <p className="feed-synopsis">{description}</p>}
+                  {cast.length > 0 && <p className="feed-cast-line">{t('主演')}：{cast.map(person => person.name).slice(0, 3).join(' / ')}</p>}
                   <div className="feed-slide-actions">
                     <button type="button" className="feed-cta-primary" onClick={event => { event.stopPropagation(); openInLibrary(); }}>
-                      <Play size={15} /><span>{t('观看正片全集')}</span>
+                      <span className="material-symbols-outlined is-filled">play_arrow</span><span>{t('观看正片全集')}</span>
                     </button>
                     <button
                       type="button"
@@ -1264,7 +1255,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
                       disabled={cloudFav.busy}
                       onClick={event => { event.stopPropagation(); toggleFavorite(); }}
                     >
-                      <Bookmark size={14} /><span>{t(favorite ? '已追剧收藏' : '追剧收藏')}</span>
+                      <span className="material-symbols-outlined">{favorite ? 'bookmark_added' : 'bookmark_add'}</span><span>{t(favorite ? '已追剧收藏' : '追剧收藏')}</span>
                     </button>
                   </div>
                 </div>

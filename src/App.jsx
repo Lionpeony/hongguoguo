@@ -22,13 +22,13 @@ import CoverImage from './components/CoverImage';
 
 const MENU = [
   { id: 'recommend', label: '推荐流', icon: Film, group: '发现' },
-  { id: 'browse', label: '发现短剧', icon: Home, group: '发现' },
+  { id: 'browse', label: '发现片库', icon: Home, group: '发现' },
   { id: 'rankings', label: '热播刻度', icon: BarChart3, group: '发现' },
   { id: 'history', label: '追剧与历史', icon: Clock, group: '我的' },
   { id: 'calendar', label: '收藏与上新', icon: Clock, group: '我的' },
   { id: 'player', label: '剧场播放', icon: Play, group: '我的' },
   { id: 'manager', label: '下载管理', icon: Download, group: '我的' },
-  { id: 'account', label: '红果账号', icon: User, group: '我的' },
+  { id: 'account', label: '账号中心', icon: User, group: '我的' },
   { id: 'settings', label: '设置', icon: Settings, group: '设置' },
 ];
 
@@ -54,6 +54,27 @@ export default function App({ platformPages = {} }) {
   const [latestResume, setLatestResume] = useState(null);
   const [page, setPage] = useState('recommend');
   const pageRef = useRef('recommend');
+  const seriesCoverCache = useRef({ at: 0, map: null });
+  const pagePrefetchTimer = useRef(null);
+  const prefetchedPages = useRef(new Set());
+  const prefetchPage = (id) => {
+    clearTimeout(pagePrefetchTimer.current);
+    if (mobile || prefetchedPages.current.has(id)) return;
+    pagePrefetchTimer.current = setTimeout(() => {
+      // 悬停导航时预热目标页的主数据（主进程带短缓存），点开即可直接出内容。
+      if (id === 'calendar' && window.electronAPI?.getNewReleases) {
+        prefetchedPages.current.add(id);
+        window.electronAPI.getNewReleases({ pages: 2 }).catch(() => {});
+      } else if (id === 'rankings' && window.electronAPI?.browseList) {
+        prefetchedPages.current.add(id);
+        window.electronAPI.browseList({
+          source: 'hongguo', category: 'hot-drama', genre: '', page: 1,
+          forceRefresh: false, catalogChannel: 'web', catalogScope: 'browse',
+        }).catch(() => {});
+      }
+    }, 120);
+  };
+  const cancelPagePrefetch = () => clearTimeout(pagePrefetchTimer.current);
   const calendarRequest = useRef(0);
   const calendarOpeningRef = useRef(false);
   const [calendarOpening, setCalendarOpening] = useState('');
@@ -88,9 +109,17 @@ export default function App({ platformPages = {} }) {
         const sid = String(candidate.series_id || candidate.seriesId || '');
         if (sid && window.electronAPI?.getSeriesList) {
           try {
-            const sList = await window.electronAPI.getSeriesList();
-            const found = Array.isArray(sList) ? sList.find((it) => String(it?.series_id) === sid) : null;
-            if (found?.cover) candidate.cover = found.cover;
+            // 剧库封面缓存 60 秒，避免每次切换页面都重新拉完整剧库。
+            const cached = seriesCoverCache.current;
+            if (!cached.map || Date.now() - cached.at > 60_000) {
+              const sList = await window.electronAPI.getSeriesList();
+              cached.map = new Map(Array.isArray(sList)
+                ? sList.filter((it) => it?.series_id && it?.cover).map((it) => [String(it.series_id), it.cover])
+                : []);
+              cached.at = Date.now();
+            }
+            const found = cached.map.get(sid);
+            if (found) candidate.cover = found;
           } catch {}
         }
         if (alive) setLatestResume(candidate);
@@ -243,9 +272,9 @@ export default function App({ platformPages = {} }) {
   const PRIMARY_TABS = MENU.filter((item) => ['recommend', 'browse', 'rankings', 'history', 'calendar'].includes(item.id));
   const UTILITY_TABS = MENU.filter((item) => ['settings'].includes(item.id));
   const DISCOVER_SIDEBAR = [
+    { id: 'recommend', label: '推荐流', icon: NavRecommend },
     { id: 'browse', label: '发现片库', icon: NavExplore },
     { id: 'rankings', label: '热播刻度', icon: Flame },
-    { id: 'recommend', label: '推荐流', icon: NavRecommend },
     { id: 'history', label: '追剧与历史', icon: NavHistory },
     { id: 'calendar', label: '收藏与上新', icon: NavBookmark },
     { id: 'account', label: '账号中心', icon: User },
@@ -253,9 +282,9 @@ export default function App({ platformPages = {} }) {
   ];
   const PAGE_SUBTITLES = {
     browse: '发现片库 / 精选剧场',
-    rankings: '热播刻度 / 实时榜单',
+    rankings: '热播刻度 / 聚光灯榜单台',
     history: '追剧与历史 / WATCHING & HISTORY',
-    calendar: '收藏与上新 / 云端书架',
+    calendar: '收藏与上新 / COLLECTION & RELEASES',
     account: '账号中心 / 多端同步',
     manager: '下载管理 / 离线缓存',
     settings: '工作站设置 / 偏好与线路',
@@ -316,6 +345,9 @@ export default function App({ platformPages = {} }) {
                       type="button"
                       className={`atelier-nav-tab ${isActive ? 'active' : ''}`}
                       aria-current={isActive ? 'page' : undefined}
+                      onMouseEnter={() => prefetchPage(item.id)}
+                      onMouseLeave={cancelPagePrefetch}
+                      onFocus={() => prefetchPage(item.id)}
                       onClick={() => navigate(item.id)}
                     >
                       <span>{t(item.label)}</span>
@@ -461,6 +493,9 @@ export default function App({ platformPages = {} }) {
                         className={`floating-sidebar-btn ${isActive ? 'active' : ''}`}
                         aria-label={t(item.label)}
                         aria-current={isActive ? 'page' : undefined}
+                        onMouseEnter={() => prefetchPage(item.id)}
+                        onMouseLeave={cancelPagePrefetch}
+                        onFocus={() => prefetchPage(item.id)}
                         onClick={() => navigate(item.id)}
                       >
                         <Icon size={20} strokeWidth={2} filled={isActive} />
@@ -479,27 +514,32 @@ export default function App({ platformPages = {} }) {
                     aria-label={t('继续观看')}
                     onClick={() => window.electronAPI?.playSeries?.({ seriesId: latestResume.series_id || latestResume.seriesId, resume: true })}
                   >
-                    <CoverImage
-                      src={latestResume.cover}
-                      alt={latestResume.series_title || latestResume.title || ''}
-                      fallback={<span className="w-full h-full flex items-center justify-center bg-[#201f1f] text-white/40"><Film size={16} /></span>}
-                      onExhausted={() => {
-                        const sid = String(latestResume.series_id || latestResume.seriesId || '');
-                        if (!sid || !window.electronAPI?.getPublicDetails) return;
-                        window.electronAPI.getPublicDetails(sid).then((d) => {
-                          const fresh = d?.cover || d?.series_cover || d?.data?.cover || '';
-                          if (fresh) setLatestResume((prev) => prev ? { ...prev, cover: fresh } : prev);
-                        }).catch(() => {});
-                      }}
-                    />
-                    <div className="sidebar-mini-continue-play" aria-hidden="true">
-                      <Play size={12} />
-                    </div>
-                    <div className="sidebar-mini-continue-scrim">
+                    <span className="sidebar-mini-continue-thumb">
+                      <CoverImage
+                        src={latestResume.cover}
+                        alt={latestResume.series_title || latestResume.title || ''}
+                        className="sidebar-mini-continue-img"
+                        fallback={<span className="w-full h-full flex items-center justify-center bg-[#201f1f] text-white/40"><Film size={16} /></span>}
+                        onExhausted={() => {
+                          const sid = String(latestResume.series_id || latestResume.seriesId || '');
+                          if (!sid || !window.electronAPI?.getPublicDetails) return;
+                          window.electronAPI.getPublicDetails(sid).then((d) => {
+                            const fresh = d?.cover || d?.series_cover || d?.data?.cover || '';
+                            if (fresh) setLatestResume((prev) => prev ? { ...prev, cover: fresh } : prev);
+                          }).catch(() => {});
+                        }}
+                      />
+                      <span className="sidebar-mini-continue-play" aria-hidden="true">
+                        <span className="sidebar-mini-continue-play-ring">
+                          <Play size={13} fill="currentColor" strokeWidth={0} />
+                        </span>
+                      </span>
+                    </span>
+                    <span className="sidebar-mini-continue-info">
                       <span className="sidebar-mini-continue-title">{latestResume.series_title || latestResume.title || ''}</span>
                       <span className="sidebar-mini-continue-ep">EP.{String((latestResume.vid_index || latestResume.episodeIndex) || 1).padStart(2, '0')}</span>
                       <span className="sidebar-mini-continue-bar"><span style={{ width: `${resumePercent}%` }} /></span>
-                    </div>
+                    </span>
                     <span className="sidebar-tooltip">{t('继续观看')}《{latestResume.series_title || latestResume.title || latestResume.series_id || latestResume.seriesId}》</span>
                   </button>
                 )}
@@ -510,7 +550,21 @@ export default function App({ platformPages = {} }) {
             {glassDiscover && (
               <header className="glass-top-bar">
                 <div className="glass-top-left">
-                  <span className="glass-top-subtitle is-standalone">{t(PAGE_SUBTITLES[page] || currentPage?.label || '发现片库 / 精选剧场')}</span>
+                  {(() => {
+                    const subtitle = t(PAGE_SUBTITLES[page] || currentPage?.label || '发现片库 / 精选剧场');
+                    const [section, ...rest] = String(subtitle).split(' / ');
+                    return (
+                      <span className="glass-top-crumb">
+                        <span className="glass-top-crumb-section">{section}</span>
+                        {rest.length > 0 && (
+                          <>
+                            <span className="glass-top-crumb-sep">/</span>
+                            <span className="glass-top-crumb-sub">{rest.join(' / ')}</span>
+                          </>
+                        )}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <form className="glass-search-pill" onSubmit={handleToolbarSearchSubmit}>
                   <Search size={15} className="glass-search-icon" />
@@ -518,8 +572,8 @@ export default function App({ platformPages = {} }) {
                     ref={searchInputRef}
                     type="text"
                     className="glass-search-input"
-                    aria-label={t('搜索短剧、导演、演员或题材...')}
-                    placeholder={t('搜索短剧、导演、演员或题材...')}
+                    aria-label={t(page === 'calendar' ? '搜索我的收藏或今日上新...' : '搜索短剧、导演、演员或题材...')}
+                    placeholder={t(page === 'calendar' ? '搜索我的收藏或今日上新...' : '搜索短剧、导演、演员或题材...')}
                     value={toolbarQuery}
                     onChange={(e) => setToolbarQuery(e.target.value)}
                   />
@@ -533,7 +587,7 @@ export default function App({ platformPages = {} }) {
                       <X size={12} />
                     </button>
                   ) : (
-                    <kbd className="glass-search-kbd">⌘K</kbd>
+                    <kbd className="glass-search-kbd">{isMac ? '⌘K' : 'Ctrl+K'}</kbd>
                   )}
                 </form>
                 <div className="glass-top-right">

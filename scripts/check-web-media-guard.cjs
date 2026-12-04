@@ -193,6 +193,8 @@ const checks = [
     for (const dualRecords of [
       [{ address: '198.18.14.190', family: 4 }, { address: 'fc00::42', family: 6 }],
       [{ address: '198.18.1.155', family: 4 }, { address: '2001:2::66', family: 6 }],
+      [{ address: '28.0.0.199', family: 4 }, { address: '2001:2::279', family: 6 }],
+      [{ address: '28.0.1.53', family: 4 }],
       [{ address: 'fc00::42', family: 6 }],
       [{ address: '2001:2::66', family: 6 }],
       [{ address: '::ffff:198.18.14.190', family: 6 }],

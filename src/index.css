@@ -58,7 +58,8 @@ html, body, #root { height: 100%; }
 body { font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; user-select: none; }
 input, textarea, p, .series-description, .drama-feed-intro { user-select: text; }
 button, input, select, textarea { font: inherit; }
-button { cursor: pointer; color: inherit; }
+/* preflight 已关闭：复位浏览器默认按钮外观，避免 2px outset 白边与 ButtonFace 灰底 */
+button { cursor: pointer; color: inherit; border: 0; border-style: solid; background: transparent; }
 button, input, select, a { -webkit-app-region: no-drag; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
@@ -545,54 +546,77 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
 
 .sidebar-mini-continue {
   position: relative;
-  width: 52px;
-  height: 68px;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: #1c1b1b;
-  padding: 0;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(20, 20, 24, 0.62);
+  backdrop-filter: blur(18px);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
-  transition: transform 0.18s ease, border-color 0.18s ease;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s ease, background-color 0.18s ease, border-color 0.18s ease;
 }
 
 .sidebar-mini-continue:hover {
-  transform: translateY(-2px);
-  border-color: rgba(229, 9, 20, 0.7);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
-.sidebar-mini-continue img {
+.sidebar-mini-continue:active {
+  transform: scale(0.95);
+}
+
+.sidebar-mini-continue-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #1c1b1b;
+}
+
+.sidebar-mini-continue-img,
+.sidebar-mini-continue-thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  transition: transform 0.3s ease;
 }
 
-.sidebar-mini-continue-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 35%, rgba(0, 0, 0, 0.88) 100%);
+.sidebar-mini-continue:hover .sidebar-mini-continue-img,
+.sidebar-mini-continue:hover .sidebar-mini-continue-thumb img {
+  transform: scale(1.05);
+}
+
+.sidebar-mini-continue-info {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  padding: 5px;
+  gap: 4px;
+  width: 100%;
+  padding: 0 2px 2px;
   text-align: left;
 }
 
 .sidebar-mini-continue-ep {
   font-size: 9px;
-  font-weight: 700;
-  color: #ffffff;
-  line-height: 1.2;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.45);
+  line-height: 1;
 }
 
 .sidebar-mini-continue-bar {
   width: 100%;
-  height: 2.5px;
+  height: 1.5px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.22);
-  margin-top: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  margin-top: 1px;
   overflow: hidden;
 }
 
@@ -821,27 +845,86 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
 
 .sidebar-mini-continue-play {
   position: absolute;
-  top: 42%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 22px;
-  height: 22px;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0.75;
+  transition: opacity 0.2s ease;
+}
+
+.sidebar-mini-continue:hover .sidebar-mini-continue-play {
+  opacity: 1;
+}
+
+.sidebar-mini-continue-play-ring {
+  width: 24px;
+  height: 24px;
   border-radius: 9999px;
-  background: #e50914;
+  background: rgba(229, 9, 20, 0.9);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(229, 9, 20, 0.55);
-  z-index: 2;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
 }
 
 .sidebar-mini-continue-title {
-  font-size: 9px;
-  font-weight: 700;
-  color: #ffffff;
+  font-size: 10px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.2;
+  line-height: 1.25;
 }
+
+/* Stitch 设计稿使用的 Material Symbols 图标字体。 */
+.material-symbols-outlined {
+  display: inline-block;
+  font-family: "Material Symbols Outlined";
+  font-weight: normal;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24;
+  -webkit-font-feature-settings: "liga";
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+.material-symbols-outlined.is-filled {
+  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+}
+
+/* Stitch 设计稿字体：全局 UI 使用 DM Sans，中文回退 Noto Sans SC。 */
+.app-layout.glass-discover-mode,
+.player-stage {
+  font-family: "DM Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* ===== 发现页 1:1 复刻：全幅工作台壳层（Stitch 最终版） ===== */
+.glass-top-crumb {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.glass-top-crumb-section {
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 500;
+}
+.glass-top-crumb-sep {
+  color: rgba(255, 255, 255, 0.25);
+}
+.glass-top-crumb-sub {
+  color: rgba(255, 255, 255, 0.45);
+}
+

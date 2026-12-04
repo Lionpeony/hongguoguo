@@ -1432,13 +1432,16 @@
 }
 
 .stitch-all-library-panel {
-  width: min(1140px, 94vw);
-  max-height: 86vh;
+  width: min(1520px, 94vw);
+  height: 90vh;
+  max-height: 90vh;
   display: flex;
   flex-direction: column;
   border-radius: 24px;
-  background: #161616;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(20, 20, 24, 0.86);
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85);
   overflow: hidden;
 }
@@ -1448,40 +1451,44 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 24px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(28, 27, 27, 0.9);
+  padding: 16px 32px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(19, 19, 19, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
 }
 
 .stitch-modal-head h2 {
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   color: #ffffff;
 }
 
 .stitch-modal-head p {
   margin: 2px 0 0;
   font-size: 12px;
-  color: #9e9ea8;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .stitch-modal-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .stitch-modal-search {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 12px;
+  gap: 8px;
+  height: 38px;
+  width: min(320px, 40vw);
+  padding: 0 16px;
   border-radius: 9999px;
-  background: #0e0e0e;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #c8c6c5;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .stitch-modal-search input {
@@ -1489,41 +1496,98 @@
   outline: 0;
   background: transparent;
   color: #ffffff;
-  font-size: 12.5px;
-  width: 190px;
+  font-size: 14px;
+  width: 100%;
 }
 
 .stitch-modal-sorts {
   display: inline-flex;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 9999px;
-  background: #0e0e0e;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .stitch-modal-sorts button {
-  padding: 4px 10px;
+  padding: 4px 14px;
   border-radius: 9999px;
-  border: 0;
+  border: 1px solid transparent;
   background: transparent;
-  color: #9e9ea8;
+  color: rgba(255, 255, 255, 0.55);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.stitch-modal-sorts button:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
 }
 
 .stitch-modal-sorts button.active {
-  background: #e50914;
+  background: rgba(229, 9, 20, 0.2);
+  border-color: rgba(229, 9, 20, 0.4);
   color: #ffffff;
 }
 
 .stitch-modal-grid {
-  padding: 20px 24px 28px;
+  flex: 1;
+  min-height: 0;
+  padding: 24px 32px 32px;
   overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 16px;
+  align-content: start;
+}
+
+.stitch-modal-grid .browse-card.glass-poster-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.stitch-modal-grid .browse-card.glass-poster-card:hover {
+  transform: translateY(-4px) scale(1.02);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 12px 26px rgba(229, 9, 20, 0.18), 0 0 14px rgba(229, 9, 20, 0.12);
+}
+
+.stitch-modal-grid .browse-card.glass-poster-card .browse-cover {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.stitch-modal-grid .browse-card.glass-poster-card:hover .browse-cover {
+  box-shadow: none;
+}
+
+.stitch-modal-grid .poster-bottom-info {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.72) 80%, rgba(0, 0, 0, 0.22));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.stitch-modal-grid .browse-card.glass-poster-card .browse-card-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.stitch-modal-grid .browse-card.glass-poster-card .browse-card-meta {
+  flex-shrink: 0;
 }
 
 /* === Stitch 58851f4f 8+4 Bento、无外框筛选条、内嵌标题卡片 === */
@@ -1846,3 +1910,31 @@
   color: #ffb4aa;
   font-weight: 700;
 }
+
+/* Stitch「发现片库」：wine 强调色、3:4 海报与 18px 卡片圆角。 */
+.studio-discover-page { font-family: "DM Sans", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.studio-discover-page h1 { font-family: "Space Grotesk", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.studio-discover-page .bg-primary-container {
+  background-color: #9b232b !important;
+  color: #fff !important;
+}
+.studio-discover-page .text-primary-container { color: #e08b95 !important; }
+.studio-discover-page #poster-grid { gap: 24px; }
+.studio-discover-page #poster-grid .poster-card {
+  aspect-ratio: 3 / 4;
+  border-radius: 18px !important;
+  border-color: rgba(255, 255, 255, .05) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .28), 0 0 1px rgba(255, 255, 255, .06);
+}
+.studio-discover-page #poster-grid .poster-card:hover {
+  border-color: rgba(255, 255, 255, .2) !important;
+  box-shadow: 0 20px 44px -10px rgba(155, 35, 43, .22), 0 0 24px rgba(255, 255, 255, .06);
+}
+.studio-discover-page #poster-grid .poster-card > img {
+  filter: contrast(1.05) saturate(.92);
+}
+.studio-discover-page #poster-grid .poster-card:hover > img {
+  filter: contrast(1.05) saturate(.92) brightness(1.06);
+}
+.studio-discover-page section[aria-label="多维筛选"] button { font-size: 12px; }
+.studio-discover-page section[aria-label="多维筛选"] > div > div > span { font-size: 12px; }

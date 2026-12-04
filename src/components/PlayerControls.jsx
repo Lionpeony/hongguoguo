@@ -12,6 +12,7 @@ const formatTime = seconds => {
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 };
 const Icon = ({ children }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{t(children)}</svg>;
+const CheckIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 6" /></svg>;
 
 export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAULT_SHORTCUTS, onToggleFullscreen, videoRef, stageRef, source, available, floating = false, onToggleFloating, continuing = false, autoContinue = false, rate, onRateChange, onError, pictureMode = 'fit', onPictureModeChange, portrait = false, windowFill = false, onWindowFill, seriesTitle = '', episodes = [], currentIndex, onEpisodeChange, onlineQuality = 'auto', supportsOnlineQuality = false, onQualityChange, onOpenSettings, episodesOpen = false, onOpenEpisodes, onOpenDownloads, onOpenInfo, cacheNext = false, autoNext = false, autoDelete = false, playbackSettingsBusy = false, onToggleCacheNext, onToggleAutoNext, onToggleAutoDelete, onControlsHiddenChange, decoderMode = 'auto', onDecoderChange, decoderBusy = false }) {
   useLanguage();
@@ -339,6 +340,13 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
   }, [stageRef]);
 
   const progressPct = media.duration > 0 ? Math.min(100, Math.max(0, (media.time / media.duration) * 100)) : 0;
+  const frameHeight = Math.min(Number(media.width) || 0, Number(media.height) || 0);
+  // 清晰度胶囊优先显示实际画面档位（Stitch 设计稿的「4K HDR」位置），未出画时回退到偏好。
+  const qualityLabel = frameHeight > 0
+    ? (frameHeight >= 2000 ? '4K' : frameHeight >= 1000 ? '1080P' : frameHeight >= 700 ? '720P' : `${frameHeight}P`)
+    : onlineQuality === 'auto'
+      ? t(supportsOnlineQuality ? '自动' : '片源')
+      : onlineQuality === 'compat' ? t('老电脑') : String(onlineQuality).toUpperCase();
 
   return (
     <div className={`player-controls ${controlsHidden ? 'controls-hidden' : ''}`} role="group" aria-label={t("视频播放控制")}>
@@ -369,6 +377,11 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
       </div>
       <div className="player-controls-row">
         <button type="button" data-player-control className="player-play-circle" aria-label={t(media.paused ? '播放' : '暂停')} title={t(`播放/暂停（${formatShortcut(shortcuts.play, t)}）`)} disabled={!available} onClick={togglePlay}>{media.paused ? <Play size={16} /> : <Pause size={16} />}</button>
+        <button type="button" data-player-control className="player-next-btn" aria-label={t('下一集')} title={t('下一集')}
+          disabled={!available || !episodes.length || currentIndex >= episodes.length}
+          onClick={() => onEpisodeChange?.(Math.min(episodes.length, currentIndex + 1))}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4" /><line x1="19" y1="5" x2="19" y2="19" /></svg>
+        </button>
         <span className="player-controls-time">
           <span>{t(formatTime(media.time))}</span>
           <span className="player-time-sep"> / </span>
@@ -383,10 +396,11 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
         <div className="player-controls-spacer" />
         {danmaku && (
           <div className="player-controls-danmaku">
-            <button type="button" data-player-menu className={`player-pill-control ${danmakuOpen ? 'is-active' : ''}`} ref={danmakuButtonRef} aria-label={t("弹幕设置")} title={t("弹幕来源与显示设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
+            <button type="button" data-player-menu className={`player-pill-control player-danmaku-pill ${danmakuOpen ? 'is-active' : ''}`} ref={danmakuButtonRef} aria-label={t("弹幕设置")} title={t("弹幕来源与显示设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
               onClick={() => { setMenuOpen(false); setSelectionPanel(null); setDanmakuOpen(open => !open); }}>
               <span className={`player-danmaku-dot ${danmaku.enabled ? 'is-on' : ''}`} aria-hidden="true" />
-              <span>{t("弹幕设置")}</span>
+              <span>{t("弹幕")}</span>
+              <span className="player-pill-sub">{t(danmaku.enabled ? '开' : '关')}</span>
             </button>
             {danmakuOpen && <DanmakuSettings danmaku={danmaku} onClose={closeDanmaku} panelRef={danmakuPanelRef} maxHeight={danmakuHeight} />}
           </div>
@@ -400,8 +414,31 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
           </button>
         )}
         <div className="player-controls-selection" data-player-menu ref={selectionRef}>
+          {!mobile && onQualityChange && (
+            <button type="button" className={`player-pill-control player-quality-pill ${selectionPanel === 'quality' ? 'is-active' : ''}`} ref={qualityButtonRef}
+              aria-label={t("清晰度")} aria-haspopup="dialog" aria-expanded={selectionPanel === 'quality'} title={t("在线播放清晰度")}
+              onClick={() => toggleSelection('quality')}>
+              <span className="player-quality-dot" aria-hidden="true" />
+              <span>{qualityLabel}</span>
+            </button>
+          )}
           {!!episodes.length && <button type="button" className={`player-pill-control ${selectionPanel === 'episodes' ? 'is-active' : ''}`} ref={episodeButtonRef} aria-label={t("选集")} aria-haspopup="dialog" aria-expanded={episodesOpen || selectionPanel === 'episodes'}
             onClick={() => mobile && !fullscreen && onOpenEpisodes ? onOpenEpisodes() : toggleSelection('episodes')}>{t("选集")}</button>}
+          {selectionPanel === 'quality' && (
+            <div className="player-controls-popover player-quality-popover" role="dialog" aria-label={t("清晰度")} style={{ maxHeight: selectionHeight }}>
+              <div className="player-popover-heading"><strong>{t("清晰度")}</strong><span>{t(supportsOnlineQuality ? '自动优先 1080P' : '由片源决定')}</span></div>
+              <div className="player-quality-list">
+                {(supportsOnlineQuality ? ['auto', 'compat', '720p', '1080p'] : ['auto']).map(quality => (
+                  <button type="button" key={quality} className="player-quality-option" aria-pressed={onlineQuality === quality}
+                    onClick={() => { setSelectionPanel(null); qualityButtonRef.current?.focus(); onQualityChange(quality); }}>
+                    <span>{t(quality === 'compat' ? '老电脑（H.264 优先）' : quality === 'auto' ? '自动（1080P 优先）' : quality.toUpperCase())}</span>
+                    {onlineQuality === quality && <CheckIcon />}
+                  </button>
+                ))}
+              </div>
+              <p className="player-quality-hint">{t(supportsOnlineQuality ? '自动优先 1080P；老电脑优先 H.264 片源，必要时提前转码；手动指定画质保持固定。' : '当前片源未提供多档清晰度，由来源决定。')}</p>
+            </div>
+          )}
           {selectionPanel === 'episodes' && <div className="player-controls-popover player-episode-popover" role="dialog" aria-label={t("选集面板")} style={{ maxHeight: selectionHeight }}>
             <div className="player-popover-heading"><strong>{t("选集")}</strong><span>{t("第 {0} 集 / 共 {1} 集", [currentIndex, episodes.length])}{shortcuts.previous && shortcuts.next ? ` · ${formatShortcut(shortcuts.previous, t)}/${formatShortcut(shortcuts.next, t)} 切换` : ''}</span></div>
             <div className="player-episode-grid">

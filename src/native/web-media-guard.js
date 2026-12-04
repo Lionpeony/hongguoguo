@@ -32,6 +32,8 @@ globalV6.addSubnet('2000::', 3, 'ipv6');
 globalV6.addSubnet('::ffff:0:0', 96, 'ipv6');
 const fakeV4 = new BlockList();
 fakeV4.addSubnet('198.18.0.0', 15, 'ipv4');
+// Some VPN clients hand out 28.0.0.0/8 as Fake-IP; never dial it directly.
+fakeV4.addSubnet('28.0.0.0', 8, 'ipv4');
 const fakeV6 = new BlockList();
 fakeV6.addSubnet('fc00::', 18, 'ipv6');
 fakeV6.addSubnet('2001:2::', 48, 'ipv6');
@@ -144,9 +146,12 @@ function webMediaRequestOptions(value, { trustedOfficialDns = false } = {}) {
       dns.lookup(hostname, { ...settings, all: true }, (error, addresses) => {
         if (error) return callback(error);
         // Validate actual socket resolution; a separate preflight permits rebinding.
-        if (target && (!addresses.length || addresses.some(item => !isPublicAddress(item.address)))) {
-          const fakeOnly = addresses.length > 0 && addresses.every(item => isFakeAddress(item.address));
-          if (fakeOnly && target.protocol === 'https:' && settings.family !== 6) {
+        // Mixed answers are common with dual-stack Fake-IP, so any recognized Fake-IP
+        // mark falls back to trusted DNS as long as no real private address is present.
+        if (target && (!addresses.length || addresses.some(item => !isPublicAddress(item.address) || isFakeAddress(item.address)))) {
+          const unsupported = addresses.some(item => !isPublicAddress(item.address) && !isFakeAddress(item.address));
+          const fakeSeen = addresses.some(item => isFakeAddress(item.address));
+          if (!unsupported && fakeSeen && target.protocol === 'https:' && settings.family !== 6) {
             resolvePublicAddresses(hostname).then(finish, callback);
             return;
           }

@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>【最终版】红果 · STUDIO 发现片库</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&amp;family=Space+Grotesk:wght@400..700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface": "#131313",
+            "background": "#0e0e0e",
+            "on-surface": "#e5e2e1",
+            "on-surface-variant": "rgba(255,255,255,0.65)",
+            "wine": "#E50914",
+            "wine-hover": "#ff1e29"
+          },
+          fontFamily: {
+            "sans": ["DM Sans", "PingFang SC", "Microsoft YaHei", "sans-serif"],
+            "display": ["Space Grotesk", "PingFang SC", "sans-serif"]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+    .glass-panel {
+      background: rgba(20, 20, 24, 0.62);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.65);
+    }
+    .glass-info-bar {
+      background: rgba(18, 18, 22, 0.6);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    @keyframes posterFadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .poster-enter {
+      animation: posterFadeIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes discoverFadeIn {
+      from {
+        opacity: 0.55;
+        transform: scale(0.988);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+    .discover-enter {
+      animation: discoverFadeIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+<style id="drama-card-upgrade-styles">
+  #poster-grid .poster-card,
+  #modal-poster-grid article {
+    border-radius: 18px !important;
+    border: 1px solid rgba(255, 255, 255, 0.05) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), 0 0 1px rgba(255, 255, 255, 0.06) !important;
+    transition: all 0.22s ease-out !important;
+  }
+  #poster-grid .poster-card:hover,
+  #modal-poster-grid article:hover {
+    transform: translateY(-4px) scale(1.02) !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+    box-shadow: 0 12px 26px rgba(229, 9, 20, 0.18), 0 0 14px rgba(229, 9, 20, 0.12) !important;
+  }
+  #poster-grid .poster-card > img,
+  #modal-poster-grid article > img {
+    filter: contrast(1.05) saturate(0.94);
+    transition: filter 0.22s ease-out, transform 0.5s ease-out;
+  }
+  #poster-grid .poster-card:hover > img,
+  #modal-poster-grid article:hover > img {
+    filter: contrast(1.05) saturate(0.96) brightness(1.06);
+  }
+  #poster-grid .poster-card .glass-info-bar,
+  #modal-poster-grid article .glass-info-bar {
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.72) 80%, rgba(0, 0, 0, 0.22) 100%) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+    border-top: none !important;
+    transition: background 0.22s ease-out;
+  }
+  #poster-grid .poster-card:hover .glass-info-bar,
+  #modal-poster-grid article:hover .glass-info-bar {
+    background: linear-gradient(to top, rgba(14, 14, 18, 0.82) 80%, rgba(14, 14, 18, 0.3) 100%) !important;
+  }
+</style><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><style id="unified-font-style">body, .font-sans, .font-display { font-family: "Noto Sans SC", "Space Grotesk", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif !important; }</style></head>
+<body class="text-[#e5e2e1] font-sans antialiased selection:bg-[#E50914] selection:text-white overflow-hidden flex relative bg-[#0e0e0e] w-full aspect-video max-w-[177.78vh] max-h-screen mx-auto shadow-2xl">
+<!-- Subtle Ambient Distant Glow -->
+<div class="pointer-events-none fixed inset-0 overflow-hidden z-0">
+<div class="absolute -top-48 left-1/4 w-[760px] h-[480px] rounded-full bg-[#E50914]/[0.06] blur-[160px]"></div>
+<div class="absolute top-1/3 -left-24 w-[480px] h-[480px] rounded-full bg-[#1a1c24]/[0.32] blur-[160px]"></div>
+<div class="absolute bottom-0 right-1/5 w-[560px] h-[380px] rounded-full bg-[#1a1c24]/[0.26] blur-[160px]"></div>
+</div>
+<!-- Left Floating Frosted Capsule Dock (Lightweight) -->
+<aside class="hidden md:flex w-[72px] shrink-0 h-full flex-col justify-between items-center py-6 px-2 bg-[#131313]/95 backdrop-blur-xl border-r border-white/[0.06] z-30">
+<!-- Top: Navigation Icons (6 icons starting from same top height) -->
+<div class="flex flex-col items-center gap-6 w-full">
+<nav aria-label="主导航" class="flex flex-col items-center gap-3 w-full"><a class="nav-item group relative w-11 h-11 rounded-xl bg-[#E50914] text-white shadow-lg shadow-[#E50914]/30 flex items-center justify-center transition-all" data-nav="discover" data-sub="精选剧场" data-title="发现片库" href="#"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 0, 'wght' 400;">explore</span><span class="pointer-events-none absolute left-full ml-3.5 px-2.5 py-1 rounded-lg glass-panel text-xs font-medium text-white whitespace-nowrap opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 z-50">发现片库</span></a><a class="nav-item group relative w-11 h-11 rounded-xl text-white/50 hover:text-white hover:bg-white/5 flex items-center justify-center transition-all duration-200" data-nav="trending" data-sub="实时热播榜" data-title="热播刻度" href="#"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 0, 'wght' 300;">local_fire_department</span><span class="pointer-events-none absolute left-full ml-3.5 px-2.5 py-1 rounded-lg glass-panel text-xs font-medium text-white whitespace-nowrap opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 z-50">热播刻度</span></a><a class="nav-item group relative w-11 h-11 rounded-xl text-white/50 hover:text-white hover:bg-white/5 flex items-center justify-center transition-all duration-200" data-nav="recommend" data-sub="个性精选流" data-title="推荐流" href="#"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 0, 'wght' 300;">recommend</span><span class="pointer-events-none absolute left-full ml-3.5 px-2.5 py-1 rounded-lg glass-panel text-xs font-medium text-white whitespace-nowrap opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 z-50">推荐流</span></a><a class="nav-item group relative w-11 h-11 rounded-xl text-white/50 hover:text-white hover:bg-white/5 flex items-center justify-center transition-all duration-200" data-nav="history" data-sub="最近观看记录" data-title="追剧与历史" href="#"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 0, 'wght' 300;">history</span><span class="pointer-events-none absolute left-full ml-3.5 px-2.5 py-1 rounded-lg glass-panel text-xs font-medium text-white whitespace-nowrap opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 z-50">追剧与历史</span></a><a class="nav-item group relative w-11 h-11 rounded-xl text-white/50 hover:text-white hover:bg-white/5 flex items-center justify-center transition-all duration-200" data-nav="bookmark" data-sub="我的片单与预约" data-title="收藏与上新" href="#"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 0, 'wght' 300;">bookmark</span><span class="pointer-events-none absolute left-full ml-3.5 px-2.5 py-1 rounded-lg glass-panel text-xs font-medium text-white whitespace-nowrap opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 z-50">收藏与上新</span></a><a class="nav-item group relative w-11 h-11 rounded-xl text-white/50 hover:text-white hover:bg-white/5 flex items-center justify-center transition-all duration-200" data-nav="account" data-sub="STUDIO 会员" data-title="账号中心" href="#"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 0, 'wght' 300;">person</span><span class="pointer-events-none absolute left-full ml-3.5 px-2.5 py-1 rounded-lg glass-panel text-xs font-medium text-white whitespace-nowrap opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 z-50">账号中心</span></a></nav>
+</div>
+<!-- Bottom: Mini Continue-Watching Frosted Card -->
+<div class="w-full pt-3 border-t border-white/[0.06]">
+<button aria-label="续播 全球死考 EP.01" class="group relative w-full rounded-2xl glass-panel hover:bg-white/[0.09] hover:border-white/20 p-1.5 flex flex-col items-center gap-1.5 transition-all duration-200 active:scale-95" id="mini-continue-btn" type="button">
+<div class="relative w-full aspect-square rounded-xl overflow-hidden">
+<img alt="全球死考" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" id="mini-continue-img" src="https://lh3.googleusercontent.com/aida/ALJJyrB1B7v7eBupzX7HxMMPpinvHTfpnLpUs8xyDe1iFFXEXkeK7EYYBhnWWbfqEVVsizW46Dvup5VwG17AMXyH8U8b5mj9n02tvCyoz8dHU5QEsS4-fnTCk6qWsschX_xliNi9Dgf6kOq757QNNgp8oPiULF9WdYPFgfQ4QiPj_BNqx4YAKYkZ0s9-IqXdZyez2SWpIiMLrG8UHqZui62al5Uw0U77PMB3a4wBWlT1M5o"/>
+<div class="absolute inset-0 bg-black/35 flex items-center justify-center opacity-75 group-hover:opacity-100 transition-opacity">
+<span class="w-6 h-6 rounded-full bg-[#E50914]/90 text-white flex items-center justify-center shadow-md">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+</div>
+<div class="w-full px-0.5 space-y-1 text-left">
+<div class="text-[10px] font-medium text-white/85 truncate leading-tight" id="mini-continue-title">全球死考</div>
+<div class="text-[9px] text-white/45 leading-none" id="mini-continue-ep">EP.01</div>
+<div class="w-full h-[1.5px] bg-white/15 rounded-full overflow-hidden">
+<div class="h-full bg-[#E50914] rounded-full w-[78%]" id="mini-continue-progress"></div>
+</div>
+</div>
+<span class="pointer-events-none absolute left-full ml-3.5 px-2.5 py-1 rounded-lg glass-panel text-xs font-medium text-white whitespace-nowrap opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 z-50" id="mini-continue-tooltip">正在追 · 全球死考 EP.01</span>
+</button>
+</div>
+</aside>
+<!-- Main Workspace -->
+<div class="flex-1 flex flex-col overflow-hidden z-10 relative h-full bg-[#0e0e0e]">
+<!-- Top Integrated Toolbar -->
+<header class="bg-[#0e0e0e]/60 backdrop-blur-md sticky top-0 z-30 w-full border-b border-white/[0.05]">
+<div class="flex justify-between items-center w-full px-6 md:px-7 py-3 max-w-[1760px] mx-auto gap-6">
+<!-- Left: Brand Anchor & Breadcrumb -->
+<div class="flex items-center gap-3 shrink-0">
+<span class="md:hidden text-lg font-semibold text-white tracking-tight">红果 · STUDIO</span>
+<div class="hidden md:flex items-center gap-2 text-xs">
+<span class="text-white/90 font-medium" id="breadcrumb-section">发现片库</span>
+<span class="text-white/25">/</span>
+<span class="text-white/45" id="breadcrumb-sub">精选剧场</span>
+</div>
+</div>
+<!-- Center: Search Bar -->
+<div class="flex-1 max-w-lg mx-auto">
+<div class="relative flex items-center group">
+<span class="material-symbols-outlined absolute left-4 text-white/40 group-focus-within:text-white/80 transition-colors text-[18px]" style="font-variation-settings: 'wght' 300;">search</span>
+<input class="w-full bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-white/90 placeholder:text-white/35 text-sm pl-11 pr-14 py-1.5 rounded-full border border-white/10 hover:border-white/20 focus:border-white/30 focus:outline-none transition-all duration-200" placeholder="搜索短剧、导演、演员或题材..." type="text"/>
+<kbd class="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] text-white/40 bg-white/[0.06] rounded-full border border-white/[0.06] absolute right-3">Ctrl+K</kbd>
+</div>
+</div>
+<!-- Right: Trailing Icon Actions + Window Controls -->
+<div class="flex items-center gap-1.5 shrink-0">
+<button aria-label="通知" class="p-2 rounded-full text-white/50 hover:text-white/90 hover:bg-white/[0.07] transition-all duration-200 relative" type="button">
+<span class="material-symbols-outlined text-[19px]" style="font-variation-settings: 'wght' 300;">notifications</span>
+<span class="w-1.5 h-1.5 rounded-full bg-[#E50914] absolute top-2 right-2"></span>
+</button>
+<button aria-label="设置" class="p-2 rounded-full text-white/50 hover:text-white/90 hover:bg-white/[0.07] transition-all duration-200" type="button">
+<span class="material-symbols-outlined text-[19px]" style="font-variation-settings: 'wght' 300;">settings</span>
+</button>
+<div class="w-px h-4 bg-white/10 mx-1.5 hidden sm:block"></div>
+<div class="hidden sm:flex items-center gap-1">
+<button aria-label="最小化" class="p-1.5 rounded-lg text-white/40 hover:text-white/85 hover:bg-white/[0.06] transition-colors" type="button">
+<span class="material-symbols-outlined text-[17px]" style="font-variation-settings: 'wght' 300;">remove</span>
+</button>
+<button aria-label="最大化" class="p-1.5 rounded-lg text-white/40 hover:text-white/85 hover:bg-white/[0.06] transition-colors" type="button">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'wght' 300;">crop_square</span>
+</button>
+<button aria-label="关闭" class="p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-[#E50914]/80 transition-colors" type="button">
+<span class="material-symbols-outlined text-[17px]" style="font-variation-settings: 'wght' 300;">close</span>
+</button>
+</div>
+</div>
+</div>
+</header>
+<!-- Scrollable Content Canvas -->
+<main class="flex-1 overflow-y-auto px-4 md:px-7 pb-10 pt-3 max-w-[1760px] w-full mx-auto" id="main-content">
+<!-- Lightweight View Switch Placeholder Banner -->
+<div class="hidden mb-4 px-5 py-3.5 rounded-2xl glass-panel flex items-center justify-between gap-4 border border-white/10" id="nav-view-banner">
+<div class="flex items-center gap-3 min-w-0">
+<span class="w-2 h-2 rounded-full bg-[#E50914] shrink-0"></span>
+<div class="min-w-0">
+<span class="text-sm font-medium text-white" id="nav-view-title">热播刻度</span>
+<span class="text-xs text-white/50 ml-2.5" id="nav-view-desc">正在浏览实时热播榜单视图，点击左侧「发现片库」可一键平滑返回发现页</span>
+</div>
+</div>
+<button class="px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-medium text-white/90 transition-all duration-200 active:scale-95 shrink-0" id="return-discover-btn" type="button">
+          返回发现片库
+        </button>
+</div>
+<!-- 4. Upper Section: Bento Asymmetric 3-Column Highlight Stage -->
+<section class="grid grid-cols-12 gap-3.5">
+<!-- Left Column (3 cols): 2 Vertically Stacked Recommendation Cards -->
+<div class="col-span-12 lg:col-span-3 flex flex-col h-full gap-2.5">
+<article class="bento-side-card group relative flex-1 overflow-hidden glass-panel cursor-pointer transition-all duration-300 hover:border-white/25 hover:shadow-[0_12px_30px_-8px_rgba(229,9,20,0.22)] rounded-xl border border-white/10" data-ep="EP.01" data-title="灵葫仙缘">
+<img alt="灵葫仙缘" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrD4XQZZ0QLJZm0dprO9bYxyKG0d4vbknBhfHBC_nDyAYdm31D4GvbJemFO91COMny_t3tM2ZK8x9AfR4lXxmHVQcbJW87DetP-spcG2amrf4fWzSg57wmOc1qR5w_SCG-PHkXRGSiYjUeWTUsXRc65EgQ_wiWx0Y4OgL25DPDAV2FEsF25RoXHDTrtSzi71sS0IHwkKZXfeHtYZlOOkPzUcZkcGh0-jAFeIWpCR9ZNg"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none"></div>
+<div class="absolute right-3 top-3 w-8 h-8 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] transition-all duration-200 pointer-events-none">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 p-3.5 flex items-end justify-between gap-2">
+<div class="min-w-0">
+<span class="inline-block px-2 py-0.5 rounded-md bg-white/10 backdrop-blur-md text-[10px] text-white/80 mb-1">玄幻热榜</span>
+<h3 class="text-sm font-semibold text-white truncate">灵葫仙缘</h3>
+</div>
+<span class="text-[11px] text-white/60 shrink-0">全 36 集</span>
+</div>
+</article>
+<article class="bento-side-card group relative flex-1 overflow-hidden glass-panel cursor-pointer transition-all duration-300 hover:border-white/25 hover:shadow-[0_12px_30px_-8px_rgba(229,9,20,0.22)] rounded-xl border border-white/10" data-ep="EP.01" data-title="全球死考">
+<img alt="全球死考" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrB1B7v7eBupzX7HxMMPpinvHTfpnLpUs8xyDe1iFFXEXkeK7EYYBhnWWbfqEVVsizW46Dvup5VwG17AMXyH8U8b5mj9n02tvCyoz8dHU5QEsS4-fnTCk6qWsschX_xliNi9Dgf6kOq757QNNgp8oPiULF9WdYPFgfQ4QiPj_BNqx4YAKYkZ0s9-IqXdZyez2SWpIiMLrG8UHqZui62al5Uw0U77PMB3a4wBWlT1M5o"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none"></div>
+<div class="absolute right-3 top-3 w-8 h-8 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] transition-all duration-200 pointer-events-none">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 p-3.5 flex items-end justify-between gap-2">
+<div class="min-w-0">
+<span class="inline-block px-2 py-0.5 rounded-md bg-white/10 backdrop-blur-md text-[10px] text-white/80 mb-1">无限流悬疑</span>
+<h3 class="text-sm font-semibold text-white truncate">全球死考</h3>
+</div>
+<span class="text-[11px] text-white/60 shrink-0">全 24 集</span>
+</div>
+</article>
+</div>
+<!-- Center Column (5 cols): Super Main Visual Focus Card -->
+<div class="col-span-12 lg:col-span-5 relative rounded-3xl overflow-hidden glass-panel group flex flex-col justify-end p-5 md:p-6 h-full shadow-[0_24px_60px_-15px_rgba(0,0,0,0.8)] min-h-[240px]">
+<img alt="初见玫瑰" class="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-1000 ease-out group-hover:scale-[1.03] pointer-events-none" src="https://lh3.googleusercontent.com/aida/ALJJyrAWTCnRxE32osvuym5WgMBYXhNqe2mQMeHksr-FXWNQrJEymkDXl6ba7EnV0EH5sojajWV9_qfUgOt6idgn7vCbNeaEx6Rf3O-CWi8KzZSAY4-Gb7E9W7S6J0_6tSN_rRTn2Q4vGTGbfsYpQY3fXWMxtHAX9TQxCuda2k_aKrLt11EeX4yLkJjT5JhkvOZIwkDOIGHTVBLYfzFHdWX_iORZ9-PVh39vrbHBLQo8X1Q"/>
+<div class="absolute inset-0 bg-gradient-to-t from-[#0e0e0e] via-[#0e0e0e]/45 to-transparent pointer-events-none"></div>
+<div class="absolute inset-0 bg-gradient-to-r from-[#0e0e0e]/85 via-[#0e0e0e]/25 to-transparent pointer-events-none"></div>
+<div class="relative z-10 space-y-2.5 max-w-md">
+<div class="flex items-center gap-2">
+<span class="px-2.5 py-0.5 rounded-full bg-[#E50914]/20 border border-[#E50914]/40 text-[11px] font-medium text-[#ffb4aa] tracking-wide">
+              本期主推 · 9.6分 · 全78集
+            </span>
+</div>
+<h1 class="font-bold text-white tracking-tight leading-tight text-[36px]">
+            初见玫瑰
+          </h1>
+<p class="text-xs md:text-sm line-clamp-2 leading-relaxed text-white/70">
+            雨夜顶层豪宅的意外对峙，揭开尘封五年的商业秘密。爱与恨在霓虹与暗影中悄然反转。
+          </p>
+<div class="flex flex-wrap items-center gap-2.5 mt-4">
+<button class="px-5 py-2 rounded-full bg-[#E50914] hover:bg-[#ff1e29] text-white text-xs md:text-sm font-semibold flex items-center gap-1.5 transition-all duration-200 active:scale-95 shadow-lg shadow-[#E50914]/30" id="hero-play-btn" type="button">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>立即播放
+            </button>
+<button class="px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] backdrop-blur-md border border-white/15 text-white/90 text-xs md:text-sm font-medium flex items-center gap-1.5 transition-all duration-200 active:scale-95" id="hero-watchlist-btn" type="button">
+<span class="material-symbols-outlined text-[17px]" id="hero-watchlist-icon">add</span>
+<span id="hero-watchlist-text">加入追剧</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Right Column (4 cols): Continue Watching + Hot Genres -->
+<div class="col-span-12 lg:col-span-4 flex flex-col h-full gap-2.5">
+<!-- Top: Continue Watching Frosted Card -->
+<div class="rounded-2xl glass-panel p-3 shrink-0"><div class="flex items-center justify-between mb-2 px-0.5"><span class="text-xs font-medium text-white/80">热门题材</span><span class="text-[10px] text-white/35">实时热搜</span></div><div class="flex flex-wrap gap-1.5"><button class="hot-genre-tag px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E50914]/20 hover:text-white border border-white/[0.06] hover:border-[#E50914]/40 text-[11px] text-white/75 transition-all duration-200" type="button">悬疑</button><button class="hot-genre-tag px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E50914]/20 hover:text-white border border-white/[0.06] hover:border-[#E50914]/40 text-[11px] text-white/75 transition-all duration-200" type="button">玄幻</button><button class="hot-genre-tag px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E50914]/20 hover:text-white border border-white/[0.06] hover:border-[#E50914]/40 text-[11px] text-white/75 transition-all duration-200" type="button">古装</button><button class="hot-genre-tag px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E50914]/20 hover:text-white border border-white/[0.06] hover:border-[#E50914]/40 text-[11px] text-white/75 transition-all duration-200" type="button">都市</button><button class="hot-genre-tag px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E50914]/20 hover:text-white border border-white/[0.06] hover:border-[#E50914]/40 text-[11px] text-white/75 transition-all duration-200" type="button">AI漫剧</button><button class="hot-genre-tag px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#E50914]/20 hover:text-white border border-white/[0.06] hover:border-[#E50914]/40 text-[11px] text-white/75 transition-all duration-200" type="button">末世废土</button></div></div><div class="flex-1 rounded-2xl glass-panel flex flex-col min-h-0 p-3 justify-start gap-3" id="continue-watch-panel">
+<div class="flex items-center justify-between px-1 mb-2">
+<span class="text-xs font-medium text-white/80">继续观看</span>
+<button class="text-[13px] font-medium tracking-wide text-white/80 hover:text-white transition-colors duration-200 items-center cursor-pointer group inline-flex gap-1" id="continue-watch-status" type="button">全部历史<span class="material-symbols-outlined text-white/60 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200 text-[14px] leading-none">chevron_right</span></button>
+</div>
+<div class="space-y-1.5 overflow-y-auto pr-0.5">
+<div class="continue-watch-card group/cw flex items-center gap-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-transparent hover:border-white/10 transition-all duration-200 cursor-pointer p-1" data-ep="第 08 集" data-title="凤唳九霄">
+<div class="relative w-12 aspect-video rounded-lg overflow-hidden shrink-0">
+<img alt="凤唳九霄" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ"/>
+</div>
+<div class="flex-1 min-w-0 space-y-1">
+<div class="flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/90 truncate">凤唳九霄</h3>
+<span class="text-[10px] text-white/45 shrink-0">EP.08</span>
+</div>
+<div class="w-full h-[2px] bg-white/10 rounded-full overflow-hidden">
+<div class="h-full bg-[#E50914] rounded-full w-[42%]"></div>
+</div>
+</div>
+<span class="material-symbols-outlined text-[16px] text-white/75 opacity-0 group-hover/cw:opacity-100 transition-opacity shrink-0" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+<div class="continue-watch-card group/cw flex items-center gap-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-transparent hover:border-white/10 transition-all duration-200 cursor-pointer p-1" data-ep="第 19 集" data-title="镜中谜影">
+<div class="relative w-12 aspect-video rounded-lg overflow-hidden shrink-0">
+<img alt="镜中谜影" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/>
+</div>
+<div class="flex-1 min-w-0 space-y-1">
+<div class="flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/90 truncate">镜中谜影</h3>
+<span class="text-[10px] text-white/45 shrink-0">EP.19</span>
+</div>
+<div class="w-full h-[2px] bg-white/10 rounded-full overflow-hidden">
+<div class="h-full bg-[#E50914] rounded-full w-[91%]"></div>
+</div>
+</div>
+<span class="material-symbols-outlined text-[16px] text-white/75 opacity-0 group-hover/cw:opacity-100 transition-opacity shrink-0" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+</div>
+</div>
+<!-- Bottom: Hot Genres Compact Tag Group -->
+</div>
+</section>
+<!-- 5. Category Filter Row -->
+<section class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 py-0 mt-6">
+<!-- 体裁 -->
+<div class="flex items-center gap-2.5 flex-wrap" data-filter-group="format">
+<span class="text-xs text-white/35 mr-1">体裁</span>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium bg-[#E50914]/20 border border-[#E50914]/40 text-white transition-all duration-200 active:scale-95" type="button">全部</button>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95" type="button">真人剧</button>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95" type="button">漫剧</button>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95" type="button">AI剧</button>
+</div>
+<!-- 题材 -->
+<div class="flex items-center gap-2.5 flex-wrap" data-filter-group="genre">
+<span class="text-xs text-white/35 mr-1">题材</span>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium bg-[#E50914]/20 border border-[#E50914]/40 text-white transition-all duration-200 active:scale-95" type="button">全部</button>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95" type="button">悬疑</button>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95" type="button">都市</button>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95" type="button">古装</button>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95" type="button">爱情</button>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95" type="button">玄幻</button>
+<button class="filter-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95" type="button">科幻</button>
+<button class="px-3 py-1 rounded-full text-xs font-medium text-white/40 hover:text-white/80 transition-colors" id="more-genres-btn" type="button">更多 ▾</button>
+</div>
+</section>
+<!-- 6. Lower Section: 片库精选 (5-Column Vertical Poster Grid) -->
+<section class="space-y-2 mt-4">
+<div class="flex items-center justify-between">
+<div class="flex items-baseline gap-3">
+<h2 class="text-sm font-medium text-white/65 tracking-tight">片库精选</h2>
+<span class="text-xs text-white/35" id="poster-count">共 128 部</span>
+</div>
+<button class="text-[13px] font-medium tracking-wide text-white/80 hover:text-white transition-colors items-center gap-1 group inline-flex" id="view-all-btn" type="button">查看全部<span class="material-symbols-outlined text-white/60 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200 text-[14px] leading-none">chevron_right</span></button>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 gap-4" id="poster-grid">
+<!-- Poster 1 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="真人剧" data-genre="悬疑">
+<img alt="镜中谜影" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">镜中谜影</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 20 集</span>
+</div>
+</article>
+<!-- Poster 2 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="真人剧" data-genre="古装">
+<img alt="凤唳九霄" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">凤唳九霄</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 32 集</span>
+</div>
+</article>
+<!-- Poster 3 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="漫剧" data-genre="玄幻">
+<img alt="云巅问道" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCukV3H8jIFfW1cMSFh9vCoAgIdSl2hoNFc-aGKBtxCXznZ8q7Ax2ljanCsbAmJo80Qs2m2Hc5HhPO0IfniF5XWOj3cd6iLq2unRoNMlQL1yBmLlGOb1_EoF0CNohcsLG0-JhCilEtCztWAQzoV1OxeubU9HUt89MMaILGcAUbdtr5kTN_ITyXWyBCxq7C5MZu9zMmyO6kto0QVtreI_la0XAPDicfXBPZWYyJ9G5Dq"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">云巅问道</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 28 集</span>
+</div>
+</article>
+<!-- Poster 4 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="真人剧" data-genre="爱情">
+<img alt="暗夜玫瑰" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrAh1d1MJ4LEjOiumqN6CQZOYIStJrpovnJNjdJ9nu6V9t6XbL7arsHVJEXpIsJODmlx4tDOQJ9HVrMjkCdBorAVAk_w_COXIWjnfGuc4UJpEsl7HWqISd4n-uMEMD2pch3bTGckJwBwJF_wWiZALHaZnd9iHFXybl95tvUDcK29SBfDz8Uega7o6Ty4Cma5TK3GznbKHW0BoY03cYXXRT6trSUTWQjogpUSw7QtEG4"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">暗夜玫瑰</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 24 集</span>
+</div>
+</article>
+<!-- Poster 5 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="AI剧" data-genre="科幻">
+<img alt="回廊深处" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrATwVtQaUqnHTbQIyFAvQ8vRGonpPwL2hzX7WAfnLgXI72GYRvB9lUxbeQfuqdx6JjC48N6HsIORXIyuS9XlOqc9gRCF5zl75tePtww5d6NZF40pSXTW1Ccr0GpRnpH-ofO4EWGjnhluryC9AW5hNlmaqhP8OzCMH5_OttGrkz2LbC0JTKBcacgNpiHenCAAZvNOtJiStCEOhVvmm8pfIzr9NZFbmwuYeUAbE5tFxmT"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">回廊深处</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 18 集</span>
+</div>
+</article>
+<!-- Poster 6 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="真人剧" data-genre="都市">
+<img alt="霓虹深处" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">霓虹深处</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 22 集</span>
+</div>
+</article>
+<!-- Poster 7 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="AI剧" data-genre="悬疑">
+<img alt="零点证词" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrD4XQZZ0QLJZm0dprO9bYxyKG0d4vbknBhfHBC_nDyAYdm31D4GvbJemFO91COMny_t3tM2ZK8x9AfR4lXxmHVQcbJW87DetP-spcG2amrf4fWzSg57wmOc1qR5w_SCG-PHkXRGSiYjUeWTUsXRc65EgQ_wiWx0Y4OgL25DPDAV2FEsF25RoXHDTrtSzi71sS0IHwkKZXfeHtYZlOOkPzUcZkcGh0-jAFeIWpCR9ZNg"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">零点证词</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 16 集</span>
+</div>
+</article>
+<!-- Poster 8 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="漫剧" data-genre="古装">
+<img alt="长安夜雪" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">长安夜雪</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 30 集</span>
+</div>
+</article>
+<!-- Poster 9 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="真人剧" data-genre="爱情">
+<img alt="盛夏余温" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCukV3H8jIFfW1cMSFh9vCoAgIdSl2hoNFc-aGKBtxCXznZ8q7Ax2ljanCsbAmJo80Qs2m2Hc5HhPO0IfniF5XWOj3cd6iLq2unRoNMlQL1yBmLlGOb1_EoF0CNohcsLG0-JhCilEtCztWAQzoV1OxeubU9HUt89MMaILGcAUbdtr5kTN_ITyXWyBCxq7C5MZu9zMmyO6kto0QVtreI_la0XAPDicfXBPZWYyJ9G5Dq"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">盛夏余温</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 24 集</span>
+</div>
+</article>
+<!-- Poster 10 -->
+<article class="poster-card group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]" data-format="AI剧" data-genre="玄幻">
+<img alt="苍穹烬" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrAh1d1MJ4LEjOiumqN6CQZOYIStJrpovnJNjdJ9nu6V9t6XbL7arsHVJEXpIsJODmlx4tDOQJ9HVrMjkCdBorAVAk_w_COXIWjnfGuc4UJpEsl7HWqISd4n-uMEMD2pch3bTGckJwBwJF_wWiZALHaZnd9iHFXybl95tvUDcK29SBfDz8Uega7o6Ty4Cma5TK3GznbKHW0BoY03cYXXRT6trSUTWQjogpUSw7QtEG4"/><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
+<h3 class="text-sm font-semibold truncate text-white min-w-0">苍穹烬</h3>
+<span class="shrink-0 text-xs text-white/60 tabular-nums">全 26 集</span>
+</div>
+</article>
+</div>
+<div class="flex justify-center pt-3">
+<button class="px-6 py-2 rounded-full glass-panel text-xs font-medium text-white/75 hover:text-white hover:border-white/20 transition-all duration-200 active:scale-95" id="load-more-btn" type="button">
+            加载更多（已展示 10 / 128 部）
+          </button>
+</div>
+</section>
+</main>
+</div>
+<!-- Full Library Modal (全部片库 · 共 128 部) -->
+<div aria-hidden="true" aria-labelledby="all-library-title" aria-modal="true" class="fixed inset-0 z-50 items-center justify-center p-3 sm:p-6 md:p-8 hidden" id="all-library-modal" role="dialog">
+<div class="absolute inset-0 bg-black/75 backdrop-blur-md transition-opacity duration-300 opacity-0" id="all-library-backdrop"></div>
+<div class="relative z-10 w-full max-w-[1520px] h-[90vh] rounded-3xl glass-panel flex flex-col overflow-hidden transition-all duration-300 opacity-0 scale-95 translate-y-3" id="all-library-panel">
+<!-- Scrollable Container with Sticky Header -->
+<div class="flex-1 overflow-y-auto" id="modal-scroll-container">
+<!-- Sticky Top Bar -->
+<div class="sticky top-0 z-20 bg-[#131313]/95 backdrop-blur-xl border-b border-white/10 px-6 sm:px-8 py-4 space-y-3.5">
+<div class="flex flex-wrap items-center justify-between gap-4">
+<div>
+<h2 class="text-lg font-medium text-white tracking-tight" id="all-library-title">全部片库 · 共 128 部</h2>
+<p class="text-xs text-white/45 mt-0.5" id="modal-filter-summary">共 128 部 · 本页 15 部</p>
+</div>
+<div class="flex items-center gap-3 flex-1 sm:flex-initial justify-end">
+<div class="relative flex items-center w-full sm:w-72 md:w-80 group">
+<span class="material-symbols-outlined absolute left-3.5 text-white/40 group-focus-within:text-white/80 transition-colors text-[18px]">search</span>
+<input class="w-full bg-white/[0.04] text-white placeholder:text-white/35 text-sm pl-10 pr-4 py-2 rounded-full border border-white/10 focus:border-white/30 focus:outline-none transition-all duration-200" id="modal-search-input" placeholder="在全部片库中搜索剧名或题材..." type="text"/>
+</div>
+<button aria-label="关闭全部片库" class="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.15] text-white/70 hover:text-white border border-white/10 flex items-center justify-center transition-all duration-200 active:scale-95 shrink-0" id="close-all-library-btn" type="button">
+<span class="material-symbols-outlined text-[19px]">close</span>
+</button>
+</div>
+</div>
+<!-- Two-tier Filters & Sort Pills -->
+<div class="space-y-2.5">
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+<!-- Format Filter -->
+<div class="flex items-center gap-2 flex-wrap" id="modal-format-group">
+<span class="text-xs text-white/35 mr-1">体裁</span>
+<button class="modal-format-pill px-3.5 py-1 rounded-full text-xs font-medium bg-[#E50914]/20 border border-[#E50914]/40 text-white transition-all duration-200 active:scale-95" data-format="全部" type="button">全部</button>
+<button class="modal-format-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-format="真人剧" type="button">真人剧</button>
+<button class="modal-format-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-format="漫剧" type="button">漫剧</button>
+<button class="modal-format-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-format="AI剧" type="button">AI剧</button>
+</div>
+<!-- Sort Pills -->
+<div class="flex items-center gap-2 flex-wrap" id="modal-sort-group">
+<span class="text-xs text-white/35 mr-1">排序</span>
+<button class="modal-sort-pill px-3.5 py-1 rounded-full text-xs font-medium bg-[#E50914]/20 border border-[#E50914]/40 text-white transition-all duration-200 active:scale-95" data-sort="hot" type="button">综合热度</button>
+<button class="modal-sort-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-sort="latest" type="button">最新上线</button>
+<button class="modal-sort-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-sort="rating" type="button">最高评分</button>
+</div>
+</div>
+<!-- Genre Filter -->
+<div class="flex items-center gap-2 flex-wrap" id="modal-genre-group">
+<span class="text-xs text-white/35 mr-1">题材</span>
+<button class="modal-genre-pill px-3.5 py-1 rounded-full text-xs font-medium bg-[#E50914]/20 border border-[#E50914]/40 text-white transition-all duration-200 active:scale-95" data-genre="全部" type="button">全部</button>
+<button class="modal-genre-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-genre="悬疑" type="button">悬疑</button>
+<button class="modal-genre-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-genre="都市" type="button">都市</button>
+<button class="modal-genre-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-genre="古装" type="button">古装</button>
+<button class="modal-genre-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-genre="爱情" type="button">爱情</button>
+<button class="modal-genre-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-genre="玄幻" type="button">玄幻</button>
+<button class="modal-genre-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95" data-genre="科幻" type="button">科幻</button>
+<button class="px-3 py-1 rounded-full text-xs font-medium text-white/40 hover:text-white/80 transition-colors" id="modal-more-genres-btn" type="button">更多 ▾</button>
+</div>
+</div>
+</div>
+<!-- Poster Grid Body -->
+<div class="p-6">
+<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4" id="modal-poster-grid"><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 0ms;">
+<img alt="镜中谜影" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">镜中谜影</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 20ms;">
+<img alt="凤唳九霄" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">凤唳九霄</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 40ms;">
+<img alt="云巅问道" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCukV3H8jIFfW1cMSFh9vCoAgIdSl2hoNFc-aGKBtxCXznZ8q7Ax2ljanCsbAmJo80Qs2m2Hc5HhPO0IfniF5XWOj3cd6iLq2unRoNMlQL1yBmLlGOb1_EoF0CNohcsLG0-JhCilEtCztWAQzoV1OxeubU9HUt89MMaILGcAUbdtr5kTN_ITyXWyBCxq7C5MZu9zMmyO6kto0QVtreI_la0XAPDicfXBPZWYyJ9G5Dq"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">云巅问道</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 60ms;">
+<img alt="暗夜玫瑰" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrAh1d1MJ4LEjOiumqN6CQZOYIStJrpovnJNjdJ9nu6V9t6XbL7arsHVJEXpIsJODmlx4tDOQJ9HVrMjkCdBorAVAk_w_COXIWjnfGuc4UJpEsl7HWqISd4n-uMEMD2pch3bTGckJwBwJF_wWiZALHaZnd9iHFXybl95tvUDcK29SBfDz8Uega7o6Ty4Cma5TK3GznbKHW0BoY03cYXXRT6trSUTWQjogpUSw7QtEG4"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">暗夜玫瑰</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 80ms;">
+<img alt="回廊深处" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrATwVtQaUqnHTbQIyFAvQ8vRGonpPwL2hzX7WAfnLgXI72GYRvB9lUxbeQfuqdx6JjC48N6HsIORXIyuS9XlOqc9gRCF5zl75tePtww5d6NZF40pSXTW1Ccr0GpRnpH-ofO4EWGjnhluryC9AW5hNlmaqhP8OzCMH5_OttGrkz2LbC0JTKBcacgNpiHenCAAZvNOtJiStCEOhVvmm8pfIzr9NZFbmwuYeUAbE5tFxmT"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">回廊深处</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 100ms;">
+<img alt="霓虹深处" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">霓虹深处</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 120ms;">
+<img alt="零点证词" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrD4XQZZ0QLJZm0dprO9bYxyKG0d4vbknBhfHBC_nDyAYdm31D4GvbJemFO91COMny_t3tM2ZK8x9AfR4lXxmHVQcbJW87DetP-spcG2amrf4fWzSg57wmOc1qR5w_SCG-PHkXRGSiYjUeWTUsXRc65EgQ_wiWx0Y4OgL25DPDAV2FEsF25RoXHDTrtSzi71sS0IHwkKZXfeHtYZlOOkPzUcZkcGh0-jAFeIWpCR9ZNg"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">零点证词</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 140ms;">
+<img alt="长安夜雪" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">长安夜雪</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 160ms;">
+<img alt="盛夏余温" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCukV3H8jIFfW1cMSFh9vCoAgIdSl2hoNFc-aGKBtxCXznZ8q7Ax2ljanCsbAmJo80Qs2m2Hc5HhPO0IfniF5XWOj3cd6iLq2unRoNMlQL1yBmLlGOb1_EoF0CNohcsLG0-JhCilEtCztWAQzoV1OxeubU9HUt89MMaILGcAUbdtr5kTN_ITyXWyBCxq7C5MZu9zMmyO6kto0QVtreI_la0XAPDicfXBPZWYyJ9G5Dq"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">盛夏余温</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 180ms;">
+<img alt="苍穹烬" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrAh1d1MJ4LEjOiumqN6CQZOYIStJrpovnJNjdJ9nu6V9t6XbL7arsHVJEXpIsJODmlx4tDOQJ9HVrMjkCdBorAVAk_w_COXIWjnfGuc4UJpEsl7HWqISd4n-uMEMD2pch3bTGckJwBwJF_wWiZALHaZnd9iHFXybl95tvUDcK29SBfDz8Uega7o6Ty4Cma5TK3GznbKHW0BoY03cYXXRT6trSUTWQjogpUSw7QtEG4"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">苍穹烬</h3>
+<span class="text-[10px] text-white/50 shrink-0">play_arrow</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 200ms;">
+<img alt="深渊回响" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrALS3Y7zQNuZGBJGo64ReDg36cy9KkDlS-cqA1SEHQi0r6MfPC4R4X-jkf_3hNMlCCf__luJno_m3AoO3wF2w6JUOjNYdzeSo6fDwQt7jbL2STPiRjUl1II-zwrkkvzZ0cMuO3QzsgzwAIZ44EhjRmjGvMSOnSSJrJE33f6-cWAyrX1KzN1XRAUpo0I4UjVLzQh8785CDZ2TfZy2fxXVv8kydCq-G3vUuLtq9TRjc8Z"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">深渊回响</h3>
+<span class="text-[10px] text-white/50 shrink-0">全 24 集</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 220ms;">
+<img alt="月落长街" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrATwVtQaUqnHTbQIyFAvQ8vRGonpPwL2hzX7WAfnLgXI72GYRvB9lUxbeQfuqdx6JjC48N6HsIORXIyuS9XlOqc9gRCF5zl75tePtww5d6NZF40pSXTW1Ccr0GpRnpH-ofO4EWGjnhluryC9AW5hNlmaqhP8OzCMH5_OttGrkz2LbC0JTKBcacgNpiHenCAAZvNOtJiStCEOhVvmm8pfIzr9NZFbmwuYeUAbE5tFxmT"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">月落长街</h3>
+<span class="text-[10px] text-white/50 shrink-0">全 20 集</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 240ms;">
+<img alt="青云诀" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrB1B7v7eBupzX7HxMMPpinvHTfpnLpUs8xyDe1iFFXEXkeK7EYYBhnWWbfqEVVsizW46Dvup5VwG17AMXyH8U8b5mj9n02tvCyoz8dHU5QEsS4-fnTCk6qWsschX_xliNi9Dgf6kOq757QNNgp8oPiULF9WdYPFgfQ4QiPj_BNqx4YAKYkZ0s9-IqXdZyez2SWpIiMLrG8UHqZui62al5Uw0U77PMB3a4wBWlT1M5o"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">青云诀</h3>
+<span class="text-[10px] text-white/50 shrink-0">全 32 集</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 260ms;">
+<img alt="量子恋人" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrDbJmboiz5aZGzIySIEENgRugDNk7ELp_kweSb5aLDFLIkUL0sx9Hy5ujRjorqRyh7qnEbFyR7YGT3QQx0S31-IQer7swsMNrsEtvnsUgWhNjI1KJszrb44xuNMj-lFp5MVNa7dEcwZ7Z1yc8A87fH152LXipgMU9zNwdE0kfnGoEv6rUxv4iatIz6mw3durM-tBuv_WgXl9DeX04kIRe0FULPQvAuiRAhWF0Fs-NEF"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">量子恋人</h3>
+<span class="text-[10px] text-white/50 shrink-0">全 16 集</span>
+</div>
+</article><article class="poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer" style="animation-delay: 280ms;">
+<img alt="朱雀门" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrBHj-decz40uLD1e298rxARteXMZthYDaz844wAdlCaWhhTdYt67FAnsDfeWLR1Feb5C03WW046DjeACXMYgQ_UYoXhVlVlTAqPF1ni9FZENhuB1MT-OIUXlJI7MtuU5yaijDV0RcSVYet1jWtgJKSap09-arEZNFDY_W3dRODDdFwZdCYNuzlIjceMe2KCiTV0kKJrYhnJJoC7Qh-jwXjJm0YP4i1n5_cPPhuIwkg2"/>
+<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+<span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</div>
+<div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+<h3 class="text-xs font-medium text-white/95 truncate">朱雀门</h3>
+<span class="text-[10px] text-white/50 shrink-0">全 28 集</span>
+</div>
+</article></div>
+<div class="hidden flex-col items-center justify-center py-20 text-center space-y-3" id="modal-empty-state">
+<span class="material-symbols-outlined text-[42px] text-white/25">movie_off</span>
+<p class="text-sm font-medium text-white/80">未找到匹配的短剧</p>
+<p class="text-xs text-white/45">尝试更换搜索关键词或筛选条件</p>
+<button class="mt-2 px-5 py-2 rounded-full bg-[#E50914] hover:bg-[#ff1e29] text-white text-xs font-semibold transition-all duration-200 active:scale-95 shadow-lg shadow-[#E50914]/25" id="modal-clear-filters-btn" type="button">清除筛选</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Playback Toast -->
+<div class="fixed top-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none transition-all duration-300 opacity-0 -translate-y-3" id="playback-toast">
+<div class="flex items-center gap-2.5 px-4 py-2.5 rounded-full glass-panel">
+<span class="w-2 h-2 rounded-full bg-[#E50914] animate-pulse"></span>
+<span class="text-xs font-medium text-white" id="playback-toast-text">正在为您播放《全球死考》</span>
+</div>
+</div>
+<script>
+    // 0. 左侧悬浮胶囊导航栏交互
+    const navItems = document.querySelectorAll('.nav-item');
+    const mainContent = document.getElementById('main-content');
+    const breadcrumbSection = document.getElementById('breadcrumb-section');
+    const breadcrumbSub = document.getElementById('breadcrumb-sub');
+    const navViewBanner = document.getElementById('nav-view-banner');
+    const navViewTitle = document.getElementById('nav-view-title');
+    const navViewDesc = document.getElementById('nav-view-desc');
+    const returnDiscoverBtn = document.getElementById('return-discover-btn');
+
+    function setActiveNavItem(targetItem) {
+      navItems.forEach(item => {
+        item.classList.remove('bg-[#E50914]', 'text-white', 'shadow-lg', 'shadow-[#E50914]/30');
+        item.classList.add('text-white/50', 'hover:text-white', 'hover:bg-white/5');
+        const icon = item.querySelector('.material-symbols-outlined');
+        if (icon) icon.style.fontVariationSettings = "'FILL' 0, 'wght' 300";
+      });
+
+      targetItem.classList.remove('text-white/50', 'hover:text-white', 'hover:bg-white/5');
+      targetItem.classList.add('bg-[#E50914]', 'text-white', 'shadow-lg', 'shadow-[#E50914]/30');
+      const icon = targetItem.querySelector('.material-symbols-outlined');
+      if (icon) icon.style.fontVariationSettings = "'FILL' 0, 'wght' 400";
+    }
+
+    function returnToDiscoverPage() {
+      const discoverItem = document.querySelector('.nav-item[data-nav="discover"]');
+      if (discoverItem) setActiveNavItem(discoverItem);
+      if (typeof closeAllLibraryModal === 'function') closeAllLibraryModal();
+      if (navViewBanner) navViewBanner.classList.add('hidden');
+      if (breadcrumbSection) breadcrumbSection.textContent = '发现片库';
+      if (breadcrumbSub) breadcrumbSub.textContent = '精选剧场';
+      if (mainContent) {
+        mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+        mainContent.classList.remove('discover-enter');
+        void mainContent.offsetWidth;
+        mainContent.classList.add('discover-enter');
+      }
+    }
+
+    navItems.forEach(item => {
+      item.addEventListener('click', (e) => {
+        e.preventDefault();
+        const navKey = item.dataset.nav;
+        const navTitle = item.dataset.title || '发现片库';
+        const navSub = item.dataset.sub || '精选剧场';
+
+        if (navKey === 'discover') {
+          returnToDiscoverPage();
+          return;
+        }
+
+        setActiveNavItem(item);
+        if (typeof closeAllLibraryModal === 'function') closeAllLibraryModal();
+        if (breadcrumbSection) breadcrumbSection.textContent = navTitle;
+        if (breadcrumbSub) breadcrumbSub.textContent = navSub;
+
+        if (navViewBanner && navViewTitle && navViewDesc) {
+          navViewTitle.textContent = navTitle;
+          navViewDesc.textContent = `当前处于「${navTitle} · ${navSub}」视图，点击左侧「发现片库」可一键平滑返回发现页`;
+          navViewBanner.classList.remove('hidden');
+        }
+        if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    if (returnDiscoverBtn) returnDiscoverBtn.addEventListener('click', returnToDiscoverPage);
+
+    // 1. 筛选胶囊与卡片列表平滑淡入过滤联动
+    const filterState = { format: '全部', genre: '全部' };
+    const posterGrid = document.getElementById('poster-grid');
+    const posterCount = document.getElementById('poster-count');
+
+    function applyFilters() {
+      const posterCards = document.querySelectorAll('#poster-grid .poster-card');
+      let visibleCount = 0;
+      posterCards.forEach((card, index) => {
+        const matchFormat = filterState.format === '全部' || card.dataset.format === filterState.format;
+        const matchGenre = filterState.genre === '全部' || card.dataset.genre === filterState.genre;
+        card.classList.remove('poster-enter');
+        if (matchFormat && matchGenre) {
+          card.style.display = '';
+          void card.offsetWidth;
+          card.style.animationDelay = `${(index % 10) * 30}ms`;
+          card.classList.add('poster-enter');
+          visibleCount++;
+        } else {
+          card.style.display = 'none';
+        }
+      });
+      if (posterCount) {
+        posterCount.textContent = (filterState.format === '全部' && filterState.genre === '全部')
+          ? '共 128 部'
+          : `已筛选 ${visibleCount} 部`;
+      }
+    }
+
+    function bindFilterPill(pill, groupName, group) {
+      pill.addEventListener('click', () => {
+        const pills = group.querySelectorAll('.filter-pill');
+        pills.forEach(p => {
+          p.classList.remove('bg-[#E50914]/20', 'border', 'border-[#E50914]/40', 'text-white');
+          p.classList.add('text-white/50', 'hover:text-white/85', 'hover:bg-white/[0.05]');
+        });
+        pill.classList.remove('text-white/50', 'hover:text-white/85', 'hover:bg-white/[0.05]');
+        pill.classList.add('bg-[#E50914]/20', 'border', 'border-[#E50914]/40', 'text-white');
+        filterState[groupName] = pill.textContent.trim();
+        applyFilters();
+      });
+    }
+
+    document.querySelectorAll('[data-filter-group]').forEach(group => {
+      const groupName = group.dataset.filterGroup;
+      const pills = group.querySelectorAll('.filter-pill');
+      pills.forEach(pill => bindFilterPill(pill, groupName, group));
+    });
+
+    // 热门题材快捷标签联动
+    document.querySelectorAll('.hot-genre-tag').forEach(tag => {
+      tag.addEventListener('click', () => {
+        const genreText = tag.textContent.trim();
+        const genrePills = document.querySelectorAll('[data-filter-group="genre"] .filter-pill');
+        let matched = false;
+        genrePills.forEach(p => {
+          if (p.textContent.trim() === genreText) {
+            p.click();
+            matched = true;
+          }
+        });
+        if (!matched) {
+          showPlaybackToast(`正在筛选「${genreText}」精选`);
+        }
+      });
+    });
+
+    // 更多题材展开/收起交互
+    const moreGenresBtn = document.getElementById('more-genres-btn');
+    const genreGroup = document.querySelector('[data-filter-group="genre"]');
+    let extraGenresExpanded = false;
+    const extraGenreNames = ['甜宠', '复仇', '民国'];
+    if (moreGenresBtn && genreGroup) {
+      moreGenresBtn.addEventListener('click', () => {
+        extraGenresExpanded = !extraGenresExpanded;
+        if (extraGenresExpanded) {
+          extraGenreNames.forEach(name => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'filter-pill extra-genre-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/50 hover:text-white/85 hover:bg-white/[0.05] transition-all duration-200 active:scale-95';
+            btn.textContent = name;
+            bindFilterPill(btn, 'genre', genreGroup);
+            genreGroup.insertBefore(btn, moreGenresBtn);
+          });
+          moreGenresBtn.textContent = '收起 ▴';
+        } else {
+          genreGroup.querySelectorAll('.extra-genre-pill').forEach(el => el.remove());
+          moreGenresBtn.textContent = '更多 ▾';
+          if (extraGenreNames.includes(filterState.genre)) {
+            const allBtn = genreGroup.querySelector('.filter-pill');
+            if (allBtn) allBtn.click();
+          }
+        }
+      });
+    }
+
+    // 2. 右侧「继续观看」点击切换选中/续播提示
+    const continueCards = document.querySelectorAll('.continue-watch-card');
+    const continueStatus = document.getElementById('continue-watch-status');
+    continueCards.forEach(card => {
+      card.addEventListener('click', () => {
+        continueCards.forEach(c => {
+          c.classList.remove('bg-white/[0.12]', 'border-white/20');
+          c.classList.add('bg-white/[0.03]', 'border-transparent');
+        });
+        card.classList.remove('bg-white/[0.03]', 'border-transparent');
+        card.classList.add('bg-white/[0.12]', 'border-white/20');
+        const imgEl = card.querySelector('img');
+        playDrama(card.dataset.title, card.dataset.ep, imgEl ? imgEl.src : '');
+      });
+    });
+
+    const miniContinueBtn = document.getElementById('mini-continue-btn');
+    if (miniContinueBtn && continueCards.length > 0) {
+      miniContinueBtn.addEventListener('click', () => continueCards[0].click());
+    }
+
+    // 3. 首屏 Hero「立即播放」与「加入追剧」
+    const heroPlayBtn = document.getElementById('hero-play-btn');
+    if (heroPlayBtn) {
+      heroPlayBtn.addEventListener('click', () => playDrama('初见玫瑰', 'EP.01', 'https://lh3.googleusercontent.com/aida/ALJJyrAh1d1MJ4LEjOiumqN6CQZOYIStJrpovnJNjdJ9nu6V9t6XbL7arsHVJEXpIsJODmlx4tDOQJ9HVrMjkCdBorAVAk_w_COXIWjnfGuc4UJpEsl7HWqISd4n-uMEMD2pch3bTGckJwBwJF_wWiZALHaZnd9iHFXybl95tvUDcK29SBfDz8Uega7o6Ty4Cma5TK3GznbKHW0BoY03cYXXRT6trSUTWQjogpUSw7QtEG4'));
+    }
+
+    // 左侧 Bento 横卡点击播放
+    document.querySelectorAll('.bento-side-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const imgEl = card.querySelector('img');
+        playDrama(card.dataset.title, card.dataset.ep || 'EP.01', imgEl ? imgEl.src : '');
+      });
+    });
+
+    // 片库精选海报卡片点击播放（事件委托，兼容动态加载卡片）
+    if (posterGrid) {
+      posterGrid.addEventListener('click', (e) => {
+        const card = e.target.closest('.poster-card');
+        if (!card) return;
+        const titleEl = card.querySelector('h3');
+        const imgEl = card.querySelector('img');
+        playDrama(titleEl ? titleEl.textContent.trim() : '', 'EP.01', imgEl ? imgEl.src : '');
+      });
+    }
+
+    const watchlistBtn = document.getElementById('hero-watchlist-btn');
+    const watchlistIcon = document.getElementById('hero-watchlist-icon');
+    const watchlistText = document.getElementById('hero-watchlist-text');
+    let isInWatchlist = false;
+    if (watchlistBtn) {
+      watchlistBtn.addEventListener('click', () => {
+        isInWatchlist = !isInWatchlist;
+        if (isInWatchlist) {
+          watchlistIcon.textContent = 'check';
+          watchlistText.textContent = '已加入追剧';
+          watchlistBtn.classList.add('bg-white/20', 'border-white/35');
+        } else {
+          watchlistIcon.textContent = 'add';
+          watchlistText.textContent = '加入追剧';
+          watchlistBtn.classList.remove('bg-white/20', 'border-white/35');
+        }
+      });
+    }
+
+    // 4. 底部「加载更多」点击平滑追加短剧卡片
+    const extraDramas = [
+      { title: '深渊回响', format: '真人剧', genre: '悬疑', episodes: '全 24 集', rating: '9.3', img: 'https://lh3.googleusercontent.com/aida/ALJJyrALS3Y7zQNuZGBJGo64ReDg36cy9KkDlS-cqA1SEHQi0r6MfPC4R4X-jkf_3hNMlCCf__luJno_m3AoO3wF2w6JUOjNYdzeSo6fDwQt7jbL2STPiRjUl1II-zwrkkvzZ0cMuO3QzsgzwAIZ44EhjRmjGvMSOnSSJrJE33f6-cWAyrX1KzN1XRAUpo0I4UjVLzQh8785CDZ2TfZy2fxXVv8kydCq-G3vUuLtq9TRjc8Z' },
+      { title: '月落长街', format: '真人剧', genre: '都市', episodes: '全 20 集', rating: '9.1', img: 'https://lh3.googleusercontent.com/aida/ALJJyrATwVtQaUqnHTbQIyFAvQ8vRGonpPwL2hzX7WAfnLgXI72GYRvB9lUxbeQfuqdx6JjC48N6HsIORXIyuS9XlOqc9gRCF5zl75tePtww5d6NZF40pSXTW1Ccr0GpRnpH-ofO4EWGjnhluryC9AW5hNlmaqhP8OzCMH5_OttGrkz2LbC0JTKBcacgNpiHenCAAZvNOtJiStCEOhVvmm8pfIzr9NZFbmwuYeUAbE5tFxmT' },
+      { title: '青云诀', format: '漫剧', genre: '玄幻', episodes: '全 32 集', rating: '9.0', img: 'https://lh3.googleusercontent.com/aida/ALJJyrB1B7v7eBupzX7HxMMPpinvHTfpnLpUs8xyDe1iFFXEXkeK7EYYBhnWWbfqEVVsizW46Dvup5VwG17AMXyH8U8b5mj9n02tvCyoz8dHU5QEsS4-fnTCk6qWsschX_xliNi9Dgf6kOq757QNNgp8oPiULF9WdYPFgfQ4QiPj_BNqx4YAKYkZ0s9-IqXdZyez2SWpIiMLrG8UHqZui62al5Uw0U77PMB3a4wBWlT1M5o' },
+      { title: '量子恋人', format: 'AI剧', genre: '科幻', episodes: '全 16 集', rating: '9.4', img: 'https://lh3.googleusercontent.com/aida/ALJJyrDbJmboiz5aZGzIySIEENgRugDNk7ELp_kweSb5aLDFLIkUL0sx9Hy5ujRjorqRyh7qnEbFyR7YGT3QQx0S31-IQer7swsMNrsEtvnsUgWhNjI1KJszrb44xuNMj-lFp5MVNa7dEcwZ7Z1yc8A87fH152LXipgMU9zNwdE0kfnGoEv6rUxv4iatIz6mw3durM-tBuv_WgXl9DeX04kIRe0FULPQvAuiRAhWF0Fs-NEF' },
+      { title: '朱雀门', format: '真人剧', genre: '古装', episodes: '全 28 集', rating: '9.2', img: 'https://lh3.googleusercontent.com/aida/ALJJyrBHj-decz40uLD1e298rxARteXMZthYDaz844wAdlCaWhhTdYt67FAnsDfeWLR1Feb5C03WW046DjeACXMYgQ_UYoXhVlVlTAqPF1ni9FZENhuB1MT-OIUXlJI7MtuU5yaijDV0RcSVYet1jWtgJKSap09-arEZNFDY_W3dRODDdFwZdCYNuzlIjceMe2KCiTV0kKJrYhnJJoC7Qh-jwXjJm0YP4i1n5_cPPhuIwkg2' }
+    ];
+
+    const loadMoreBtn = document.getElementById('load-more-btn');
+    let loadedExtraCount = 0;
+
+    function createPosterCard(drama, delayIndex) {
+      const article = document.createElement('article');
+      article.className = 'poster-card poster-enter group relative overflow-hidden glass-panel transition-all duration-300 ease-out cursor-pointer aspect-[4/5]';
+      article.dataset.format = drama.format;
+      article.dataset.genre = drama.genre;
+      article.style.animationDelay = `${delayIndex * 40}ms`;
+
+      const matchFormat = filterState.format === '全部' || drama.format === filterState.format;
+      const matchGenre = filterState.genre === '全部' || drama.genre === filterState.genre;
+      if (!matchFormat || !matchGenre) article.style.display = 'none';
+
+      article.innerHTML = `<img alt="${drama.title}" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="${drama.img}"><div class="pointer-events-none absolute inset-0" style="background: radial-gradient(circle, transparent 55%, rgba(0, 0, 0, 0.4) 100%);"></div><div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none"><span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto"><span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span></span></div><div class="absolute bottom-0 inset-x-0 px-3.5 py-2.5 glass-info-bar flex items-center justify-between gap-2"><h3 class="text-sm font-semibold truncate text-white">${drama.title}</h3><span class="text-[11px] shrink-0 text-white/65">${drama.episodes}</span></div>`;
+      return article;
+    }
+
+    if (loadMoreBtn && posterGrid) {
+      loadMoreBtn.addEventListener('click', () => {
+        if (loadedExtraCount >= extraDramas.length) return;
+        extraDramas.forEach((drama, idx) => {
+          posterGrid.appendChild(createPosterCard(drama, idx));
+        });
+        loadedExtraCount = extraDramas.length;
+        if (filterState.format !== '全部' || filterState.genre !== '全部') applyFilters();
+        loadMoreBtn.textContent = `已展示全部精选（15 / 128 部）`;
+        loadMoreBtn.disabled = true;
+        loadMoreBtn.classList.add('opacity-50', 'cursor-default');
+      });
+    }
+
+    // 5. 「查看全部 →」全部片库独立浏览器模态弹窗交互逻辑
+    const viewAllBtn = document.getElementById('view-all-btn');
+    const allLibraryModal = document.getElementById('all-library-modal');
+    const allLibraryBackdrop = document.getElementById('all-library-backdrop');
+    const allLibraryPanel = document.getElementById('all-library-panel');
+    const closeAllLibraryBtn = document.getElementById('close-all-library-btn');
+    const modalSearchInput = document.getElementById('modal-search-input');
+    const modalPosterGrid = document.getElementById('modal-poster-grid');
+    const modalEmptyState = document.getElementById('modal-empty-state');
+    const modalFilterSummary = document.getElementById('modal-filter-summary');
+    const modalClearFiltersBtn = document.getElementById('modal-clear-filters-btn');
+    const modalGenreGroup = document.getElementById('modal-genre-group');
+    const modalMoreGenresBtn = document.getElementById('modal-more-genres-btn');
+
+    const playbackToast = document.getElementById('playback-toast');
+    const playbackToastText = document.getElementById('playback-toast-text');
+    const miniContinueTitle = document.getElementById('mini-continue-title');
+    const miniContinueEp = document.getElementById('mini-continue-ep');
+    const miniContinueImg = document.getElementById('mini-continue-img');
+    const miniContinueTooltip = document.getElementById('mini-continue-tooltip');
+    let toastTimer = null;
+
+    function showPlaybackToast(message) {
+      if (!playbackToast || !playbackToastText) return;
+      playbackToastText.textContent = message;
+      playbackToast.classList.remove('opacity-0', '-translate-y-3');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        playbackToast.classList.add('opacity-0', '-translate-y-3');
+      }, 2500);
+    }
+
+    function playDrama(title, ep = 'EP.01', imgSrc = '') {
+      if (!title) return;
+      showPlaybackToast(`正在为您播放《${title}》`);
+      if (miniContinueTitle) miniContinueTitle.textContent = title;
+      if (miniContinueEp) miniContinueEp.textContent = ep;
+      if (miniContinueImg && imgSrc) {
+        miniContinueImg.src = imgSrc;
+        miniContinueImg.alt = title;
+      }
+      if (miniContinueTooltip) miniContinueTooltip.textContent = `正在追 · ${title} ${ep}`;
+      if (miniContinueBtn) miniContinueBtn.setAttribute('aria-label', `续播 ${title} ${ep}`);
+    }
+
+    const modalState = { search: '', format: '全部', genre: '全部', sort: 'hot' };
+    let modalExtraGenresExpanded = false;
+
+    const initialDramas = Array.from(document.querySelectorAll('#poster-grid .poster-card')).map((card, idx) => {
+      const titleEl = card.querySelector('h3');
+      const imgEl = card.querySelector('img');
+      const epEl = card.querySelector('span');
+      return {
+        title: titleEl ? titleEl.textContent.trim() : '',
+        format: card.dataset.format || '真人剧',
+        genre: card.dataset.genre || '都市',
+        episodes: epEl ? epEl.textContent.trim() : '全 24 集',
+        rating: (9.5 - idx * 0.05).toFixed(1),
+        img: imgEl ? imgEl.src : '',
+        hotScore: 100 - idx,
+        releaseOrder: idx + 12
+      };
+    });
+
+    const fullLibraryCatalog = [
+      ...initialDramas,
+      ...extraDramas.map((d, idx) => ({ ...d, hotScore: 85 - idx, releaseOrder: 24 - idx }))
+    ];
+
+    function setPillActive(pills, activeAttr, activeVal) {
+      pills.forEach(p => {
+        if (p.dataset[activeAttr] === activeVal) {
+          p.classList.remove('text-white/55', 'hover:text-white', 'hover:bg-white/[0.06]');
+          p.classList.add('bg-[#E50914]/20', 'border', 'border-[#E50914]/40', 'text-white');
+        } else {
+          p.classList.remove('bg-[#E50914]/20', 'border', 'border-[#E50914]/40', 'text-white');
+          p.classList.add('text-white/55', 'hover:text-white', 'hover:bg-white/[0.06]');
+        }
+      });
+    }
+
+    function syncModalPills() {
+      setPillActive(document.querySelectorAll('.modal-format-pill'), 'format', modalState.format);
+      setPillActive(document.querySelectorAll('.modal-genre-pill'), 'genre', modalState.genre);
+      setPillActive(document.querySelectorAll('.modal-sort-pill'), 'sort', modalState.sort);
+    }
+
+    function renderModalGrid() {
+      if (!modalPosterGrid) return;
+      const keyword = modalState.search.trim().toLowerCase();
+      let filtered = fullLibraryCatalog.filter(item => {
+        const matchFormat = modalState.format === '全部' || item.format === modalState.format;
+        const matchGenre = modalState.genre === '全部' || item.genre === modalState.genre;
+        const matchSearch = !keyword ||
+          item.title.toLowerCase().includes(keyword) ||
+          item.genre.toLowerCase().includes(keyword) ||
+          item.format.toLowerCase().includes(keyword);
+        return matchFormat && matchGenre && matchSearch;
+      });
+
+      if (modalState.sort === 'rating') {
+        filtered.sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
+      } else if (modalState.sort === 'latest') {
+        filtered.sort((a, b) => b.releaseOrder - a.releaseOrder);
+      } else {
+        filtered.sort((a, b) => b.hotScore - a.hotScore);
+      }
+
+      modalPosterGrid.innerHTML = '';
+
+      if (filtered.length === 0) {
+        modalPosterGrid.classList.add('hidden');
+        if (modalEmptyState) {
+          modalEmptyState.classList.remove('hidden');
+          modalEmptyState.classList.add('flex');
+        }
+      } else {
+        modalPosterGrid.classList.remove('hidden');
+        if (modalEmptyState) {
+          modalEmptyState.classList.add('hidden');
+          modalEmptyState.classList.remove('flex');
+        }
+        filtered.forEach((drama, idx) => {
+          const card = document.createElement('article');
+          card.className = 'poster-enter group relative aspect-[2/3] overflow-hidden rounded-2xl glass-panel transition-all duration-300 ease-out cursor-pointer';
+          card.style.animationDelay = `${(idx % 18) * 20}ms`;
+          card.innerHTML = `
+            <img alt="${drama.title}" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" src="${drama.img}"/>
+            <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+              <span class="w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-105 hover:bg-[#E50914] hover:border-[#E50914] pointer-events-auto">
+                <span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+              </span>
+            </div>
+            <div class="absolute bottom-0 inset-x-0 px-3 py-2 glass-info-bar flex items-center justify-between gap-2">
+              <h3 class="text-xs font-medium text-white/95 truncate">${drama.title}</h3>
+              <span class="text-[10px] text-white/50 shrink-0">${drama.episodes}</span>
+            </div>
+          `;
+          card.addEventListener('click', () => {
+            closeAllLibraryModal();
+            playDrama(drama.title, 'EP.01', drama.img);
+          });
+          modalPosterGrid.appendChild(card);
+        });
+      }
+
+      if (modalFilterSummary) {
+        modalFilterSummary.textContent = `共 128 部 · 本页 ${filtered.length} 部`;
+      }
+    }
+
+    function openAllLibraryModal() {
+      if (!allLibraryModal) return;
+      modalState.format = filterState.format || '全部';
+      modalState.genre = filterState.genre || '全部';
+      syncModalPills();
+      renderModalGrid();
+      allLibraryModal.classList.remove('hidden');
+      allLibraryModal.classList.add('flex');
+      allLibraryModal.setAttribute('aria-hidden', 'false');
+      requestAnimationFrame(() => {
+        if (allLibraryBackdrop) allLibraryBackdrop.classList.remove('opacity-0');
+        if (allLibraryPanel) allLibraryPanel.classList.remove('opacity-0', 'scale-95', 'translate-y-3');
+        setTimeout(() => {
+          if (modalSearchInput) modalSearchInput.focus();
+        }, 50);
+      });
+    }
+
+    function closeAllLibraryModal() {
+      if (!allLibraryModal || allLibraryModal.classList.contains('hidden')) return;
+      if (allLibraryBackdrop) allLibraryBackdrop.classList.add('opacity-0');
+      if (allLibraryPanel) allLibraryPanel.classList.add('opacity-0', 'scale-95', 'translate-y-3');
+      allLibraryModal.setAttribute('aria-hidden', 'true');
+      setTimeout(() => {
+        allLibraryModal.classList.add('hidden');
+        allLibraryModal.classList.remove('flex');
+        if (viewAllBtn) viewAllBtn.focus();
+      }, 260);
+    }
+
+    if (viewAllBtn) viewAllBtn.addEventListener('click', openAllLibraryModal);
+    if (closeAllLibraryBtn) closeAllLibraryBtn.addEventListener('click', closeAllLibraryModal);
+    if (allLibraryBackdrop) allLibraryBackdrop.addEventListener('click', closeAllLibraryModal);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeAllLibraryModal();
+    });
+
+    if (modalSearchInput) {
+      modalSearchInput.addEventListener('input', (e) => {
+        modalState.search = e.target.value;
+        renderModalGrid();
+      });
+    }
+
+    document.querySelectorAll('.modal-format-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        modalState.format = pill.dataset.format;
+        syncModalPills();
+        renderModalGrid();
+      });
+    });
+
+    function bindModalGenrePill(pill) {
+      pill.addEventListener('click', () => {
+        modalState.genre = pill.dataset.genre;
+        syncModalPills();
+        renderModalGrid();
+      });
+    }
+
+    document.querySelectorAll('.modal-genre-pill').forEach(bindModalGenrePill);
+
+    if (modalMoreGenresBtn && modalGenreGroup) {
+      modalMoreGenresBtn.addEventListener('click', () => {
+        modalExtraGenresExpanded = !modalExtraGenresExpanded;
+        if (modalExtraGenresExpanded) {
+          extraGenreNames.forEach(name => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.genre = name;
+            btn.className = 'modal-genre-pill modal-extra-genre-pill px-3.5 py-1 rounded-full text-xs font-medium text-white/55 hover:text-white hover:bg-white/[0.06] transition-all duration-200 active:scale-95';
+            btn.textContent = name;
+            bindModalGenrePill(btn);
+            modalGenreGroup.insertBefore(btn, modalMoreGenresBtn);
+          });
+          modalMoreGenresBtn.textContent = '收起 ▴';
+          syncModalPills();
+        } else {
+          modalGenreGroup.querySelectorAll('.modal-extra-genre-pill').forEach(el => el.remove());
+          modalMoreGenresBtn.textContent = '更多 ▾';
+          if (extraGenreNames.includes(modalState.genre)) {
+            modalState.genre = '全部';
+            syncModalPills();
+            renderModalGrid();
+          }
+        }
+      });
+    }
+
+    document.querySelectorAll('.modal-sort-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        modalState.sort = pill.dataset.sort;
+        syncModalPills();
+        renderModalGrid();
+      });
+    });
+
+    if (modalClearFiltersBtn) {
+      modalClearFiltersBtn.addEventListener('click', () => {
+        modalState.search = '';
+        modalState.format = '全部';
+        modalState.genre = '全部';
+        modalState.sort = 'hot';
+        if (modalSearchInput) modalSearchInput.value = '';
+        syncModalPills();
+        renderModalGrid();
+        if (modalSearchInput) modalSearchInput.focus();
+      });
+    }
+  </script>
+</body></html>

@@ -20,7 +20,7 @@ import useSeriesSeasons, { extractSeasonBadge } from './useSeriesSeasons';
 import PlayerDialogs from './PlayerDialogs';
 import './Player.css';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
-import { Play, Film, Download, Check, RefreshCw, Layers, Trash2, ChevronDown, ChevronUp, ChevronLeft, Zap, X, Heart, Share2, MessageSquare, Danmaku, Info, Settings } from './icons';
+import { Play, Film, Download, Check, RefreshCw, Layers, Trash2, ChevronDown, ChevronUp, ChevronLeft, Zap, X, Heart, Share2, MessageSquare, Danmaku, Info, Settings, Bookmark } from './icons';
 
 const localMediaKey = (seriesId, episode) => JSON.stringify([seriesId, episode?.vid, episode?.vid_index, episode?.fileUrl, episode?.fileSize, episode?.taskId]);
 // 预取失败后短暂退避，避免 timeupdate 4Hz 反复撞同一个坏节点。
@@ -180,6 +180,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   });
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoDetail, setInfoDetail] = useState(null);
+  const [liked, setLiked] = useState(false);
   const [infoLoading, setInfoLoading] = useState(false);
   const [playbackRequested, setPlaybackRequested] = useState(false);
   const [compatCache, setCompatCache] = useState({ files: 0, bytes: 0 });
@@ -976,6 +977,13 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
 
   const playableCount = episodes.filter((e) => e.status === 'completed').length;
   const favorite = (localLibrary?.items || []).some(item => item.id === String(activeSeriesId) && item.favorite);
+  const likeText = (() => {
+    const value = Number(infoDetail?.like_count);
+    if (!Number.isFinite(value) || value <= 0) return '点赞';
+    if (value >= 100000000) return `${(value / 100000000).toFixed(1).replace(/\.0$/, '')}亿`;
+    if (value >= 10000) return `${(value / 10000).toFixed(1).replace(/\.0$/, '')}万`;
+    return String(value);
+  })();
 
   const toggleFavorite = () => {
     if (!detail || typeof saveLocalSeries !== 'function') return;
@@ -983,6 +991,24 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     setLocalLibrary(next);
     if (next.error) showToast(next.error);
     else showToast(favorite ? '已取消收藏' : '已收藏到本机');
+  };
+
+  useEffect(() => {
+    try {
+      const list = JSON.parse(window.localStorage.getItem('hongguo:player-liked:v1') || '[]');
+      setLiked(Array.isArray(list) && list.map(String).includes(String(activeSeriesId)));
+    } catch { setLiked(false); }
+  }, [activeSeriesId]);
+
+  const toggleLike = () => {
+    try {
+      const list = JSON.parse(window.localStorage.getItem('hongguo:player-liked:v1') || '[]');
+      const values = new Set((Array.isArray(list) ? list : []).map(String));
+      if (values.has(String(activeSeriesId))) values.delete(String(activeSeriesId));
+      else values.add(String(activeSeriesId));
+      window.localStorage.setItem('hongguo:player-liked:v1', JSON.stringify([...values]));
+      setLiked(values.has(String(activeSeriesId)));
+    } catch { setLiked(value => !value); }
   };
 
   const shareSeries = async () => {
@@ -2157,13 +2183,14 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           <div className="player-top-back-row">
             <button type="button" className="player-back-btn" aria-label={t("返回发现短剧")} title={t("返回发现短剧")}
               onClick={() => onNavigate?.('browse')}>
-              <ChevronLeft size={16} />
+              <ChevronLeft size={18} />
               <span>{t('返回')}</span>
             </button>
-            <span className="player-eyebrow">
-              <span className="player-eyebrow-dot" aria-hidden="true" />
-              <span>
-                {t('{0} · 第 {1} / {2} 集', [onlineQuality === 'auto' ? '自动' : onlineQuality.toUpperCase(), currentIndex, episodes.length || 0])}
+            <span className="player-top-title-pill">
+              <span className="player-top-title-text">《{detail?.series_title || '—'}》第 {String(currentIndex).padStart(2, '0')} 集</span>
+              <span className="player-top-quality">
+                <span className="player-top-quality-dot" aria-hidden="true" />
+                {onlineQuality === 'auto' ? '自动' : String(onlineQuality).toUpperCase()}
                 {enhancement.mode === 'fps60' ? ' · 60FPS' : ''}
               </span>
             </span>
@@ -2381,22 +2408,12 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
 
       {!mobile && !floatingPlayer.floating && !nativePictureInPicture && !actionsHidden && (
         <div className="player-action-rail" role="group" aria-label={t("播放操作")}>
-          <div className="player-rail-nav">
-            <button type="button" className="player-rail-circle is-sm" title={t('上一集')}
-              disabled={currentIndex <= 1} onClick={() => goToEpisode(currentIndex - 1)}>
-              <ChevronUp size={17} />
-            </button>
-            <button type="button" className="player-rail-circle is-sm" title={t('下一集')}
-              disabled={!episodes.length || currentIndex >= episodes.length} onClick={() => goToEpisode(currentIndex + 1)}>
-              <ChevronDown size={17} />
-            </button>
-          </div>
           <div className="player-rail-item">
-            <button type="button" className={`player-rail-circle ${favorite ? 'is-active' : ''}`} aria-pressed={favorite}
-              title={t(favorite ? '取消收藏' : '收藏到本机')} onClick={toggleFavorite}>
+            <button type="button" className={`player-rail-circle ${liked ? 'is-active' : ''}`} aria-pressed={liked}
+              title={t(liked ? '取消点赞' : '点赞')} onClick={toggleLike}>
               <Heart size={18} />
             </button>
-            <span className="player-rail-label">{t(favorite ? '已收藏' : '收藏')}</span>
+            <span className="player-rail-label">{t(likeText)}</span>
           </div>
           <div className="player-rail-item">
             <button type="button" className={`player-rail-circle ${commentsOpen ? 'is-active' : ''}`} aria-pressed={commentsOpen} title={t("评论")}
@@ -2405,15 +2422,13 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             </button>
             <span className="player-rail-label">{t("评论")}</span>
           </div>
-          {showDanmakuControls && danmaku?.supported && (
-            <div className="player-rail-item">
-              <button type="button" className={`player-rail-circle ${danmaku.enabled ? 'is-active' : ''}`} aria-pressed={danmaku.enabled}
-                title={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} onClick={danmaku.toggle}>
-                <Danmaku size={18} />
-              </button>
-              <span className="player-rail-label">{t(danmaku.enabled ? '弹幕开' : '弹幕')}</span>
-            </div>
-          )}
+          <div className="player-rail-item">
+            <button type="button" className={`player-rail-circle ${favorite ? 'is-active' : ''}`} aria-pressed={favorite}
+              title={t(favorite ? '取消收藏' : '收藏到本机')} onClick={toggleFavorite}>
+              <Bookmark size={18} />
+            </button>
+            <span className="player-rail-label">{t(favorite ? '已收藏' : '收藏')}</span>
+          </div>
         </div>
       )}
 

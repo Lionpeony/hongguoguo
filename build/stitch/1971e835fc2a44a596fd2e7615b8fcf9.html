@@ -1,0 +1,798 @@
+<!DOCTYPE html><html class="dark" lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>【最新】红果 · STUDIO 独立播放页</title>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&amp;family=Space+Grotesk:wght@300..700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "error": "#ffb4ab",
+            "error-container": "#93000a",
+            "surface-variant": "#353534",
+            "on-primary-fixed": "#410001",
+            "surface-bright": "#393939",
+            "surface-container-lowest": "#0e0e0e",
+            "inverse-surface": "#e5e2e1",
+            "on-secondary-fixed-variant": "#930012",
+            "on-secondary-container": "#ffa9a2",
+            "on-tertiary-container": "#fbf8f8",
+            "inverse-on-surface": "#313030",
+            "surface-tint": "#ffb4aa",
+            "on-error": "#690005",
+            "on-primary": "#690003",
+            "on-tertiary": "#303030",
+            "on-secondary-fixed": "#410004",
+            "background": "#131313",
+            "surface": "#131313",
+            "inverse-primary": "#c0000c",
+            "on-secondary": "#68000a",
+            "on-tertiary-fixed-variant": "#474746",
+            "tertiary-fixed": "#e4e2e1",
+            "outline": "#af8782",
+            "tertiary-container": "#737272",
+            "surface-container-high": "#2a2a2a",
+            "surface-dim": "#131313",
+            "primary": "#ffb4aa",
+            "on-background": "#e5e2e1",
+            "surface-container-highest": "#353534",
+            "secondary-fixed": "#ffdad7",
+            "surface-container-low": "#1c1b1b",
+            "outline-variant": "#5e3f3b",
+            "on-tertiary-fixed": "#1b1c1c",
+            "on-primary-container": "#fff7f6",
+            "tertiary": "#c8c6c5",
+            "secondary-container": "#a00216",
+            "primary-fixed-dim": "#ffb4aa",
+            "surface-container": "#201f1f",
+            "on-surface-variant": "#e9bcb6",
+            "secondary-fixed-dim": "#ffb3ad",
+            "on-surface": "#e5e2e1",
+            "on-primary-fixed-variant": "#930007",
+            "on-error-container": "#ffdad6",
+            "primary-container": "#e50914",
+            "secondary": "#ffb3ad",
+            "primary-fixed": "#ffdad5",
+            "tertiary-fixed-dim": "#c8c6c5"
+          },
+          "fontFamily": {
+            "headline-md": ["Space Grotesk"],
+            "body-lg": ["DM Sans"],
+            "body-md": ["DM Sans"],
+            "headline-lg": ["Space Grotesk"],
+            "headline-sm": ["Space Grotesk"],
+            "title-md": ["DM Sans"],
+            "label-md": ["DM Sans"],
+            "label-sm": ["DM Sans"]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .icon-filled {
+      font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .cinema-vignette {
+      background: radial-gradient(ellipse at center, transparent 48%, rgba(14, 14, 14, 0.55) 85%, rgba(14, 14, 14, 0.94) 100%);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[#0e0e0e] text-on-surface font-body-md antialiased selection:bg-[#e50914] selection:text-white overflow-hidden">
+<div class="flex w-screen h-screen bg-[#0e0e0e] overflow-hidden">
+<!-- Left: 16:9 Cinema Stage -->
+<main class="relative flex-1 h-full flex items-center justify-center bg-[#0e0e0e] overflow-hidden group">
+<!-- 16:9 Video Frame -->
+<div class="relative w-full h-full flex items-center justify-center overflow-hidden">
+<img alt="《初见玫瑰》第08集" class="w-full h-full object-cover select-none" src="https://lh3.googleusercontent.com/aida/ALJJyrAWTCnRxE32osvuym5WgMBYXhNqe2mQMeHksr-FXWNQrJEymkDXl6ba7EnV0EH5sojajWV9_qfUgOt6idgn7vCbNeaEx6Rf3O-CWi8KzZSAY4-Gb7E9W7S6J0_6tSN_rRTn2Q4vGTGbfsYpQY3fXWMxtHAX9TQxCuda2k_aKrLt11EeX4yLkJjT5JhkvOZIwkDOIGHTVBLYfzFHdWX_iORZ9-PVh39vrbHBLQo8X1Q">
+<!-- Soft Cinema Vignette & Scrims -->
+<div class="absolute inset-0 cinema-vignette pointer-events-none"></div>
+<div class="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#0e0e0e]/85 via-[#0e0e0e]/35 to-transparent pointer-events-none"></div>
+<div class="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#0e0e0e]/95 via-[#0e0e0e]/50 to-transparent pointer-events-none"></div>
+</div>
+<!-- Top-Left Minimalist Floating Header -->
+<header class="absolute top-6 left-6 right-6 z-20 flex items-center justify-between pointer-events-none">
+<div class="flex items-center gap-3 pointer-events-auto">
+<button class="group flex items-center gap-1.5 px-4 py-2 rounded-full bg-black/55 backdrop-blur-xl border border-white/10 text-white/90 hover:text-white hover:bg-black/75 hover:border-white/25 transition-all duration-200 active:scale-95 shadow-lg" onclick="window.history.back()" type="button">
+<span class="material-symbols-outlined text-[18px] transition-transform duration-200 group-hover:-translate-x-0.5">arrow_back</span>
+<span class="text-[13px] font-medium tracking-wide">返回</span>
+</button>
+<div class="flex items-center gap-2.5 px-4 py-2 rounded-full bg-black/55 backdrop-blur-xl border border-white/10 shadow-lg">
+<span class="text-[14px] font-semibold text-white tracking-tight" id="episode-title">《初见玫瑰》· 第 08 集</span>
+<span class="w-1 h-1 rounded-full bg-white/30"></span>
+<span class="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#ffb4aa]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#e50914] animate-pulse"></span>
+              4K HDR
+            </span>
+</div>
+</div>
+</header>
+<!-- Right Floating Action Bar (Middle-Right, avoiding bottom dock) -->
+<aside aria-label="互动操作栏" class="absolute right-6 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-4 pointer-events-auto opacity-0 group-hover:opacity-100 transition-all duration-300">
+<button class="group flex flex-col items-center gap-1" data-liked="false" id="like-btn" type="button">
+<div class="w-11 h-11 rounded-full bg-black/55 backdrop-blur-xl border border-white/15 flex items-center justify-center text-white/90 group-hover:bg-black/75 group-hover:border-white/30 transition-all duration-200 active:scale-95 shadow-lg">
+<span class="material-symbols-outlined text-[22px] transition-colors">favorite</span>
+</div>
+<span class="action-count text-[11px] font-medium text-white/80 tabular-nums drop-shadow">12.4万</span>
+</button>
+<button class="group flex flex-col items-center gap-1" id="comment-toggle-btn" type="button">
+<div class="w-11 h-11 rounded-full bg-black/55 backdrop-blur-xl border border-white/15 flex items-center justify-center text-white/90 group-hover:bg-black/75 group-hover:border-white/30 transition-all duration-200 active:scale-95 shadow-lg">
+<span class="material-symbols-outlined text-[22px]">chat_bubble</span>
+</div>
+<span class="text-[11px] font-medium text-white/80 tabular-nums drop-shadow">2,452</span>
+</button>
+<button class="group flex flex-col items-center gap-1" data-saved="false" id="bookmark-btn" type="button">
+<div class="w-11 h-11 rounded-full bg-black/55 backdrop-blur-xl border border-white/15 flex items-center justify-center text-white/90 group-hover:bg-black/75 group-hover:border-white/30 transition-all duration-200 active:scale-95 shadow-lg">
+<span class="material-symbols-outlined text-[22px] transition-colors">bookmark</span>
+</div>
+<span class="action-label text-[11px] font-medium text-white/80 drop-shadow">收藏</span>
+</button>
+</aside>
+<!-- Bottom Centered Floating Control Dock -->
+<section aria-label="播控坞" class="absolute bottom-6 inset-x-6 z-20 max-w-4xl mx-auto">
+<div class="relative">
+<!-- Episode Popover (Series Seasons + Range Tabs + Episode Grid) -->
+<div class="hidden absolute bottom-full right-16 mb-3 w-[380px] rounded-2xl bg-[#141414]/95 backdrop-blur-2xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.85)] p-4 z-30 transition-all duration-200" id="episode-panel">
+<div class="flex items-center justify-between mb-3">
+<div class="flex items-center gap-2">
+<span class="text-[14px] font-semibold text-white">选集</span>
+<span class="text-[11px] text-white/45" id="episode-season-meta">第一季 · 共 78 集</span>
+</div>
+<button aria-label="关闭选集" class="w-7 h-7 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors" id="close-episode-panel" type="button">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<!-- Series Seasons Tabs -->
+<div class="flex items-center gap-1.5 mb-3 pb-2.5 border-b border-white/10 overflow-x-auto custom-scroll" id="season-tabs"><button type="button" class="px-3 py-1 rounded-full bg-[#e50914] text-white text-[12px] font-semibold whitespace-nowrap shadow-[0_0_12px_rgba(229,9,20,0.45)] transition-all">第一季（当前）</button><button type="button" class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-white/70 hover:text-white hover:bg-white/10 text-[12px] font-medium whitespace-nowrap transition-all">第二季 · 暗涌</button><button type="button" class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-white/70 hover:text-white hover:bg-white/10 text-[12px] font-medium whitespace-nowrap transition-all">第三季 · 终章</button></div>
+<!-- Episode Range Tabs -->
+<div class="flex items-center gap-1.5 mb-3" id="episode-range-tabs"><button type="button" class="px-2.5 py-1 rounded-lg bg-white/15 text-white text-[11px] font-semibold border border-white/20 transition-all tabular-nums">1-30</button><button type="button" class="px-2.5 py-1 rounded-lg text-white/55 hover:text-white hover:bg-white/10 text-[11px] font-medium transition-all tabular-nums">31-60</button><button type="button" class="px-2.5 py-1 rounded-lg text-white/55 hover:text-white hover:bg-white/10 text-[11px] font-medium transition-all tabular-nums">61-78</button></div>
+<!-- Episode Grid -->
+<div class="grid grid-cols-6 gap-2 max-h-52 overflow-y-auto custom-scroll pr-1" id="episode-grid"><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">01</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">02</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">03</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">04</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">05</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">06</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">07</button><button type="button" class="h-8 rounded-lg bg-[#e50914] text-white text-[12px] font-semibold shadow-[0_0_12px_rgba(229,9,20,0.55)] transition-all active:scale-95 tabular-nums">08</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">09</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">10</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">11</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">12</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">13</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">14</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">15</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">16</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">17</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">18</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">19</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">20</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">21</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">22</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">23</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">24</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">25</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">26</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">27</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">28</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">29</button><button type="button" class="h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums">30</button></div>
+</div>
+<!-- Danmaku Settings Popover -->
+<div class="hidden absolute bottom-full right-36 mb-3 w-80 rounded-2xl bg-[#141414]/95 backdrop-blur-2xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.85)] p-4 z-30 transition-all duration-200" id="danmaku-settings-panel">
+<div class="flex items-center justify-between mb-3.5 pb-2.5 border-b border-white/10">
+<span class="text-[14px] font-semibold text-white">弹幕设置</span>
+<button aria-label="关闭弹幕设置" class="w-7 h-7 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors" id="close-danmaku-panel" type="button">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<div class="flex flex-col gap-3.5 text-[12px]">
+<!-- Danmaku Master Switch -->
+<div class="flex items-center justify-between">
+<span class="text-white/85 font-medium">弹幕开关</span>
+<button aria-pressed="true" class="w-10 h-5 rounded-full bg-[#e50914] p-0.5 transition-colors relative" id="dm-master-switch" type="button">
+<span class="block w-4 h-4 rounded-full bg-white shadow transform translate-x-5 transition-transform"></span>
+</button>
+</div>
+<!-- Opacity Slider -->
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<span class="text-white/85 font-medium">不透明度</span>
+<span class="text-[#ff6b72] font-mono tabular-nums" id="dm-opacity-val">80%</span>
+</div>
+<input class="w-full h-1.5 rounded-full bg-white/15 appearance-none cursor-pointer accent-[#e50914]" id="dm-opacity-slider" max="100" min="10" type="range" value="80">
+</div>
+<!-- Font Size -->
+<div class="flex items-center justify-between gap-2">
+<span class="text-white/85 font-medium shrink-0">字号大小</span>
+<div class="flex items-center gap-1 bg-white/5 p-0.5 rounded-full border border-white/10" id="dm-size-group">
+<button class="dm-pill px-2.5 py-1 rounded-full text-white/65 hover:text-white transition-colors" data-val="小" type="button">小</button>
+<button class="dm-pill px-2.5 py-1 rounded-full bg-[#e50914] text-white font-medium shadow-sm transition-colors" data-val="标准" type="button">标准</button>
+<button class="dm-pill px-2.5 py-1 rounded-full text-white/65 hover:text-white transition-colors" data-val="大" type="button">大</button>
+</div>
+</div>
+<!-- Scroll Speed -->
+<div class="flex items-center justify-between gap-2">
+<span class="text-white/85 font-medium shrink-0">滚动速度</span>
+<div class="flex items-center gap-1 bg-white/5 p-0.5 rounded-full border border-white/10" id="dm-speed-group">
+<button class="dm-pill px-2.5 py-1 rounded-full text-white/65 hover:text-white transition-colors" data-val="慢" type="button">慢</button>
+<button class="dm-pill px-2.5 py-1 rounded-full bg-[#e50914] text-white font-medium shadow-sm transition-colors" data-val="适中" type="button">适中</button>
+<button class="dm-pill px-2.5 py-1 rounded-full text-white/65 hover:text-white transition-colors" data-val="快" type="button">快</button>
+</div>
+</div>
+<!-- Display Area -->
+<div class="flex items-center justify-between gap-2">
+<span class="text-white/85 font-medium shrink-0">显示区域</span>
+<div class="flex items-center gap-1 bg-white/5 p-0.5 rounded-full border border-white/10" id="dm-area-group">
+<button class="dm-pill px-2 py-1 rounded-full text-white/65 hover:text-white transition-colors" data-val="1/4屏" type="button">1/4屏</button>
+<button class="dm-pill px-2 py-1 rounded-full bg-[#e50914] text-white font-medium shadow-sm transition-colors" data-val="半屏" type="button">半屏</button>
+<button class="dm-pill px-2 py-1 rounded-full text-white/65 hover:text-white transition-colors" data-val="全屏" type="button">全屏</button>
+</div>
+</div>
+<!-- Smart Anti-Block & Sensitive Word Filter -->
+<div class="flex items-center justify-between pt-1 border-t border-white/10">
+<span class="text-white/85 font-medium">智能防挡 / 敏感词屏蔽</span>
+<button aria-pressed="true" class="w-10 h-5 rounded-full bg-[#e50914] p-0.5 transition-colors relative" id="dm-shield-switch" type="button">
+<span class="block w-4 h-4 rounded-full bg-white shadow transform translate-x-5 transition-transform"></span>
+</button>
+</div>
+<!-- Reset Button -->
+<button class="w-full py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/75 hover:text-white text-[12px] font-medium transition-colors" id="dm-reset-btn" type="button">恢复默认</button>
+</div>
+</div>
+<!-- Speed Popover -->
+<div class="hidden absolute bottom-full right-10 mb-3 w-36 rounded-2xl bg-[#141414]/95 backdrop-blur-2xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.85)] p-1.5 z-30 transition-all duration-200" id="speed-panel">
+<div class="flex flex-col gap-1" id="speed-list"><button type="button" class="w-full px-3 py-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white text-[12px] font-medium text-center transition-all tabular-nums">0.5x</button><button type="button" class="w-full px-3 py-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white text-[12px] font-medium text-center transition-all tabular-nums">0.75x</button><button type="button" class="w-full px-3 py-1.5 rounded-lg bg-[#e50914] text-white text-[12px] font-semibold text-center shadow-[0_0_12px_rgba(229,9,20,0.4)] transition-all tabular-nums">1.0x (正常)</button><button type="button" class="w-full px-3 py-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white text-[12px] font-medium text-center transition-all tabular-nums">1.25x</button><button type="button" class="w-full px-3 py-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white text-[12px] font-medium text-center transition-all tabular-nums">1.5x</button><button type="button" class="w-full px-3 py-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white text-[12px] font-medium text-center transition-all tabular-nums">2.0x</button></div>
+</div>
+<div class="hidden absolute bottom-full right-0 mb-3 w-64 rounded-2xl bg-[#141414]/95 backdrop-blur-2xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.85)] p-4 z-30" id="more-panel"><div class="flex items-center justify-between mb-3 pb-2 border-b border-white/10"><span class="text-[13px] font-semibold text-white">更多功能与快捷键</span><button aria-label="关闭更多面板" class="w-6 h-6 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors" onclick="document.getElementById('more-panel').classList.add('hidden')" type="button"><span class="material-symbols-outlined text-[16px]">close</span></button></div><div class="flex flex-col gap-2 text-[12px]"><div class="flex items-center justify-between text-white/80"><span>播放 / 暂停</span><kbd class="px-2 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-[11px] text-white/90">Space</kbd></div><div class="flex items-center justify-between text-white/80"><span>全屏切换</span><kbd class="px-2 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-[11px] text-white/90">F</kbd></div><div class="flex items-center justify-between text-white/80"><span>静音切换</span><kbd class="px-2 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-[11px] text-white/90">M</kbd></div><div class="flex items-center justify-between text-white/80"><span>快退 / 快进 5s</span><kbd class="px-2 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-[11px] text-white/90">← / →</kbd></div></div></div>
+<!-- Main Floating Glass Dock -->
+<div class="rounded-2xl backdrop-blur-xl bg-black/65 border border-white/10 shadow-[0_16px_48px_rgba(0,0,0,0.85)] px-5 pt-3 pb-3">
+<!-- Clickable Ultra-thin Progress Bar -->
+<div class="group relative w-full h-4 flex items-center cursor-pointer mb-2" id="progress-container">
+<div class="w-full h-[3px] group-hover:h-[5px] rounded-full bg-white/20 relative overflow-visible transition-all duration-150">
+<div class="absolute inset-y-0 left-0 w-[64%] rounded-full bg-white/25"></div>
+<div class="absolute inset-y-0 left-0 w-[42%] rounded-full bg-[#e50914] transition-all duration-75" id="progress-fill">
+<div class="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3 h-3 rounded-full bg-[#e50914] ring-2 ring-white shadow-[0_0_12px_rgba(229,9,20,0.9)] opacity-0 group-hover:opacity-100 scale-75 group-hover:scale-100 transition-all duration-150"></div>
+</div>
+</div>
+</div>
+<!-- Controls Row -->
+<div class="flex items-center justify-between gap-4">
+<!-- Left Controls -->
+<div class="flex items-center gap-2.5">
+<button aria-label="播放或暂停" class="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center hover:bg-white/90 transition-all duration-150 active:scale-95 shadow-md" id="play-toggle" type="button">
+<span class="material-symbols-outlined icon-filled text-[20px]" id="play-icon">pause</span>
+</button>
+<button aria-label="下一集" class="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-all duration-150 active:scale-95" id="next-ep-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">skip_next</span>
+</button>
+<div class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/5 text-[12px] font-medium text-white/90 tabular-nums select-none">
+<span id="current-time">01:24</span>
+<span class="text-white/35 mx-1">/</span>
+<span class="text-white/55">03:18</span>
+</div>
+<div class="hidden sm:flex items-center gap-2 pl-1 group/vol">
+<button aria-label="静音" class="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-all duration-150 active:scale-95" id="mute-toggle" type="button">
+<span class="material-symbols-outlined text-[19px]" id="vol-icon">volume_up</span>
+</button>
+<div class="w-16 h-1 rounded-full bg-white/20 relative cursor-pointer overflow-hidden">
+<div class="h-full w-[75%] bg-white rounded-full group-hover/vol:bg-[#e50914] transition-colors"></div>
+</div>
+</div>
+</div>
+<!-- Right Controls -->
+<div class="flex items-center gap-1.5"><div class="hidden sm:flex items-center rounded-full bg-[#e50914]/20 border border-[#e50914]/60 p-0.5 transition-all" id="danmaku-control-group"><button class="flex items-center gap-1 px-2.5 py-1 rounded-full text-[#ff6b72] text-[12px] font-medium transition-all active:scale-95" data-active="true" id="danmaku-toggle-btn" type="button"><span class="w-1.5 h-1.5 rounded-full bg-[#e50914] shadow-[0_0_8px_rgba(229,9,20,0.8)]"></span><span>弹幕</span></button><button aria-label="弹幕设置" class="w-6 h-6 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/10 transition-colors" id="danmaku-settings-btn" type="button"><span class="material-symbols-outlined text-[15px]">tune</span></button></div><button class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 border border-white/10 text-white/90 hover:text-white hover:bg-white/15 text-[12px] font-medium transition-all duration-150 active:scale-95" type="button"><span class="w-1.5 h-1.5 rounded-full bg-[#e50914] animate-pulse"></span><span>4K HDR</span></button><button class="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 border border-white/10 text-white/90 hover:text-white hover:bg-white/15 text-[12px] font-medium transition-all duration-150 active:scale-95" id="episode-btn" type="button"><span class="material-symbols-outlined text-[15px]">video_library</span><span>选集</span></button><button class="px-3 py-1.5 rounded-full bg-white/10 border border-white/10 text-white/90 hover:text-white hover:bg-white/15 text-[12px] font-medium transition-all duration-150 active:scale-95 tabular-nums" id="speed-btn" type="button">倍速 1.0x</button><button aria-label="全屏" class="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-all duration-150 active:scale-95" id="fullscreen-btn" type="button"><span class="material-symbols-outlined text-[19px]">fullscreen</span></button><button aria-label="更多功能" class="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-all duration-150 active:scale-95" id="more-btn" type="button"><span class="material-symbols-outlined text-[19px]">more_vert</span></button></div>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- Right: Slide-out Comment & Danmaku Drawer (Expanded by default for preview) -->
+<aside class="w-[360px] lg:w-[380px] h-screen shrink-0 bg-[#141414]/90 backdrop-blur-2xl border-l border-white/10 flex flex-col transition-all duration-300 z-30 hidden" id="comment-drawer">
+<!-- Top 3-Tab Navigation -->
+<div class="flex items-center justify-between px-5 pt-4 pb-0 border-b border-white/10">
+<div class="flex items-center gap-5" id="drawer-tabs">
+<button class="drawer-tab pb-3 text-[13px] font-semibold text-white border-b-2 border-[#e50914] transition-colors" data-tab="review" type="button">剧评 358</button>
+<button class="drawer-tab pb-3 text-[13px] font-medium text-white/50 hover:text-white border-b-2 border-transparent transition-colors" data-tab="comment" type="button">本集评论 2,452</button>
+<button class="drawer-tab pb-3 text-[13px] font-medium text-white/50 hover:text-white border-b-2 border-transparent transition-colors" data-tab="danmaku" type="button">弹幕</button>
+</div>
+<button aria-label="关闭抽屉" class="mb-2.5 w-8 h-8 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors" id="close-drawer-btn" type="button">
+<span class="material-symbols-outlined text-[19px]">close</span>
+</button>
+</div>
+<!-- Content List Area -->
+<div class="flex-1 overflow-y-auto custom-scroll p-4 flex flex-col gap-2.5" id="drawer-list"><div class="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors">
+            <span class="px-2 py-0.5 rounded bg-[#e50914]/15 border border-[#e50914]/40 text-[#ff6b72] font-mono text-[11px] shrink-0 tabular-nums">00:12</span>
+            <span class="text-[13px] text-white/90 leading-relaxed">这眼神拉丝绝了！！</span>
+          </div><div class="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors">
+            <span class="px-2 py-0.5 rounded bg-[#e50914]/15 border border-[#e50914]/40 text-[#ff6b72] font-mono text-[11px] shrink-0 tabular-nums">00:24</span>
+            <span class="text-[13px] text-white/90 leading-relaxed">第8集终于摊牌了吗！</span>
+          </div><div class="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors">
+            <span class="px-2 py-0.5 rounded bg-[#e50914]/15 border border-[#e50914]/40 text-[#ff6b72] font-mono text-[11px] shrink-0 tabular-nums">00:45</span>
+            <span class="text-[13px] text-white/90 leading-relaxed">男主微表情太有电影感了</span>
+          </div><div class="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors">
+            <span class="px-2 py-0.5 rounded bg-[#e50914]/15 border border-[#e50914]/40 text-[#ff6b72] font-mono text-[11px] shrink-0 tabular-nums">01:08</span>
+            <span class="text-[13px] text-white/90 leading-relaxed">高能预警，注意看男主手里的戒指</span>
+          </div><div class="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors">
+            <span class="px-2 py-0.5 rounded bg-[#e50914]/15 border border-[#e50914]/40 text-[#ff6b72] font-mono text-[11px] shrink-0 tabular-nums">01:24</span>
+            <span class="text-[13px] text-white/90 leading-relaxed">这段配乐和冷暖调色直接封神</span>
+          </div><div class="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors">
+            <span class="px-2 py-0.5 rounded bg-[#e50914]/15 border border-[#e50914]/40 text-[#ff6b72] font-mono text-[11px] shrink-0 tabular-nums">01:45</span>
+            <span class="text-[13px] text-white/90 leading-relaxed">红果这画质绝了，每一帧都能当壁纸</span>
+          </div><div class="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors">
+            <span class="px-2 py-0.5 rounded bg-[#e50914]/15 border border-[#e50914]/40 text-[#ff6b72] font-mono text-[11px] shrink-0 tabular-nums">02:10</span>
+            <span class="text-[13px] text-white/90 leading-relaxed">下一秒是不是要直接壁咚了？</span>
+          </div></div>
+<!-- Bottom Compose Area -->
+<div class="p-4 border-t border-white/10 bg-black/30 flex flex-col gap-3">
+<div class="flex items-center gap-1.5 text-[11px]" id="post-target-pills">
+<span class="text-white/45 mr-1">发布到：</span>
+<button class="post-target-btn px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-white/60 hover:text-white transition-colors" data-target="review" type="button">剧评</button>
+<button class="post-target-btn px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-white/60 hover:text-white transition-colors" data-target="comment" type="button">本集评论</button>
+<button class="post-target-btn px-2.5 py-1 rounded-full bg-[#e50914]/20 border border-[#e50914]/60 text-[#ff6b72] font-medium transition-colors" data-target="danmaku" type="button">弹幕</button>
+</div>
+<form class="flex items-center gap-2" id="compose-form">
+<input class="flex-1 px-4 py-2 rounded-full bg-white/[0.06] border border-white/10 text-white placeholder:text-white/35 text-[13px] focus:outline-none focus:border-[#e50914] transition-colors" id="compose-input" placeholder="发一条弹幕..." type="text">
+<button class="px-4 py-2 rounded-full bg-[#e50914] hover:bg-[#c0000c] text-white text-[13px] font-medium transition-all active:scale-95 shrink-0 shadow-[0_0_16px_rgba(229,9,20,0.4)]" type="submit">发送</button>
+</form>
+</div>
+</aside>
+</div>
+<script>
+    // Drawer Toggle
+    const commentDrawer = document.getElementById('comment-drawer');
+    const commentToggleBtn = document.getElementById('comment-toggle-btn');
+    const closeDrawerBtn = document.getElementById('close-drawer-btn');
+
+    function toggleDrawer(forceOpen) {
+      const isClosed = commentDrawer.classList.contains('hidden');
+      if (forceOpen === true || isClosed) {
+        commentDrawer.classList.remove('hidden');
+      } else {
+        commentDrawer.classList.add('hidden');
+      }
+    }
+
+    commentToggleBtn.addEventListener('click', () => toggleDrawer());
+    closeDrawerBtn.addEventListener('click', () => commentDrawer.classList.add('hidden'));
+
+    // Like & Bookmark Toggle
+    const likeBtn = document.getElementById('like-btn');
+    likeBtn.addEventListener('click', () => {
+      const active = likeBtn.dataset.liked === 'true';
+      likeBtn.dataset.liked = active ? 'false' : 'true';
+      const iconWrap = likeBtn.querySelector('div');
+      const icon = likeBtn.querySelector('.material-symbols-outlined');
+      const count = likeBtn.querySelector('.action-count');
+      icon.classList.toggle('icon-filled', !active);
+      icon.classList.toggle('text-[#e50914]', !active);
+      iconWrap.classList.toggle('border-[#e50914]/60', !active);
+      iconWrap.classList.toggle('bg-[#e50914]/15', !active);
+      count.textContent = active ? '12.4万' : '12.5万';
+    });
+
+    const bookmarkBtn = document.getElementById('bookmark-btn');
+    bookmarkBtn.addEventListener('click', () => {
+      const active = bookmarkBtn.dataset.saved === 'true';
+      bookmarkBtn.dataset.saved = active ? 'false' : 'true';
+      const iconWrap = bookmarkBtn.querySelector('div');
+      const icon = bookmarkBtn.querySelector('.material-symbols-outlined');
+      const label = bookmarkBtn.querySelector('.action-label');
+      icon.classList.toggle('icon-filled', !active);
+      icon.classList.toggle('text-[#e50914]', !active);
+      iconWrap.classList.toggle('border-[#e50914]/60', !active);
+      iconWrap.classList.toggle('bg-[#e50914]/15', !active);
+      label.textContent = active ? '收藏' : '已收藏';
+    });
+
+    // Drawer Data & Tabs
+    const drawerData = {
+      danmaku: [
+        { time: '00:12', text: '这眼神拉丝绝了！！' },
+        { time: '00:24', text: '第8集终于摊牌了吗！' },
+        { time: '00:45', text: '男主微表情太有电影感了' },
+        { time: '01:08', text: '高能预警，注意看男主手里的戒指' },
+        { time: '01:24', text: '这段配乐和冷暖调色直接封神' },
+        { time: '01:45', text: '红果这画质绝了，每一帧都能当壁纸' },
+        { time: '02:10', text: '下一秒是不是要直接壁咚了？' }
+      ],
+      comment: [
+        { author: '林深见鹿', time: '2分钟前', text: '暴雨夜落地窗前的对峙戏张力拉满，男女主演技都在线！' },
+        { author: '玫瑰与酒', time: '8分钟前', text: '细节控狂喜，男主西装上的雨滴和手里捏着的戒指盒太戳了。' },
+        { author: '电影质感控', time: '15分钟前', text: '4K HDR 下这个青橙色调绝了，完全是院线大片水准。' }
+      ],
+      review: [
+        { author: '影评人周默', time: '精选剧评', text: '《初见玫瑰》第8集完成了全剧最重要的情感转折，用极简的对白和极具压迫感的构图，将都市悬疑与爱恨交织推向高潮。' },
+        { author: '阿梨看剧', time: '精选剧评', text: '从第一集追到现在，服化道和镜头语言一直在升级，红果 STUDIO 这次真的把短剧做出了电影感。' }
+      ]
+    };
+
+    let activeTab = 'danmaku';
+    let postTarget = 'danmaku';
+    const drawerList = document.getElementById('drawer-list');
+    const drawerTabs = document.querySelectorAll('.drawer-tab');
+    const postTargetBtns = document.querySelectorAll('.post-target-btn');
+    const composeInput = document.getElementById('compose-input');
+    const composeForm = document.getElementById('compose-form');
+
+    function renderDrawerList() {
+      drawerList.innerHTML = '';
+      if (activeTab === 'danmaku') {
+        drawerData.danmaku.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors';
+          row.innerHTML = `
+            <span class="px-2 py-0.5 rounded bg-[#e50914]/15 border border-[#e50914]/40 text-[#ff6b72] font-mono text-[11px] shrink-0 tabular-nums">${item.time}</span>
+            <span class="text-[13px] text-white/90 leading-relaxed">${item.text}</span>
+          `;
+          drawerList.appendChild(row);
+        });
+      } else {
+        drawerData[activeTab].forEach((item) => {
+          const card = document.createElement('div');
+          card.className = 'p-3.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 transition-colors flex flex-col gap-1.5';
+          card.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-[12px] font-semibold text-white/90">${item.author}</span>
+              <span class="text-[11px] text-white/40">${item.time}</span>
+            </div>
+            <p class="text-[13px] text-white/80 leading-relaxed">${item.text}</p>
+          `;
+          drawerList.appendChild(card);
+        });
+      }
+    }
+
+    function setActiveTab(tab) {
+      activeTab = tab;
+      drawerTabs.forEach((btn) => {
+        const isCurrent = btn.dataset.tab === tab;
+        btn.className = isCurrent
+          ? 'drawer-tab pb-3 text-[13px] font-semibold text-white border-b-2 border-[#e50914] transition-colors'
+          : 'drawer-tab pb-3 text-[13px] font-medium text-white/50 hover:text-white border-b-2 border-transparent transition-colors';
+      });
+      renderDrawerList();
+    }
+
+    function setPostTarget(target) {
+      postTarget = target;
+      const placeholders = {
+        danmaku: '发一条弹幕...',
+        comment: '写下本集评论...',
+        review: '发表你的剧评...'
+      };
+      composeInput.placeholder = placeholders[target];
+      postTargetBtns.forEach((btn) => {
+        const isCurrent = btn.dataset.target === target;
+        btn.className = isCurrent
+          ? 'post-target-btn px-2.5 py-1 rounded-full bg-[#e50914]/20 border border-[#e50914]/60 text-[#ff6b72] font-medium transition-colors'
+          : 'post-target-btn px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-white/60 hover:text-white transition-colors';
+      });
+    }
+
+    drawerTabs.forEach((btn) => {
+      btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+    });
+
+    postTargetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => setPostTarget(btn.dataset.target));
+    });
+
+    composeForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = composeInput.value.trim();
+      if (!val) return;
+      if (postTarget === 'danmaku') {
+        const currentTime = document.getElementById('current-time').textContent;
+        drawerData.danmaku.unshift({ time: currentTime, text: val });
+      } else {
+        drawerData[postTarget].unshift({ author: '我', time: '刚刚', text: val });
+      }
+      composeInput.value = '';
+      setActiveTab(postTarget);
+    });
+
+    renderDrawerList();
+
+    // Player Controls & Mutual Exclusive Popovers
+    const playToggle = document.getElementById('play-toggle');
+    const playIcon = document.getElementById('play-icon');
+    let isPlaying = true;
+    playToggle.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      playIcon.textContent = isPlaying ? 'pause' : 'play_arrow';
+    });
+
+    const episodeBtn = document.getElementById('episode-btn');
+    const episodePanel = document.getElementById('episode-panel');
+    const closeEpisodePanel = document.getElementById('close-episode-panel');
+    const danmakuSettingsBtn = document.getElementById('danmaku-settings-btn');
+    const danmakuSettingsPanel = document.getElementById('danmaku-settings-panel');
+    const closeDanmakuPanel = document.getElementById('close-danmaku-panel');
+    const speedBtn = document.getElementById('speed-btn');
+    const speedPanel = document.getElementById('speed-panel');
+    const moreBtn = document.getElementById('more-btn');
+    const morePanel = document.getElementById('more-panel');
+
+    const allPopovers = [episodePanel, danmakuSettingsPanel, speedPanel, morePanel];
+    function togglePopover(targetPanel) {
+      const willOpen = targetPanel.classList.contains('hidden');
+      allPopovers.forEach((p) => p.classList.add('hidden'));
+      if (willOpen) targetPanel.classList.remove('hidden');
+    }
+
+    // Series Seasons & Episode Grid
+    const seasonsData = [
+      { id: 1, label: '第一季（当前）', shortName: '第一季', total: 78 },
+      { id: 2, label: '第二季 · 暗涌', shortName: '第二季', total: 60 },
+      { id: 3, label: '第三季 · 终章', shortName: '第三季', total: 48 }
+    ];
+    let viewingSeasonId = 1;
+    let playingSeasonId = 1;
+    let currentEpisode = 8;
+    let currentRangeStart = 1;
+
+    const seasonTabsEl = document.getElementById('season-tabs');
+    const rangeTabsEl = document.getElementById('episode-range-tabs');
+    const episodeGrid = document.getElementById('episode-grid');
+    const episodeSeasonMeta = document.getElementById('episode-season-meta');
+    const episodeTitle = document.getElementById('episode-title');
+    const nextEpBtn = document.getElementById('next-ep-btn');
+
+    function updateEpisodeTitle() {
+      const season = seasonsData.find((s) => s.id === playingSeasonId);
+      const prefix = playingSeasonId === 1 ? '' : `${season.shortName} · `;
+      episodeTitle.textContent = `《初见玫瑰》· ${prefix}第 ${String(currentEpisode).padStart(2, '0')} 集`;
+    }
+
+    function renderSeasons() {
+      seasonTabsEl.innerHTML = '';
+      seasonsData.forEach((s) => {
+        const isSelected = s.id === viewingSeasonId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = s.label;
+        btn.className = isSelected
+          ? 'px-3 py-1 rounded-full bg-[#e50914] text-white text-[12px] font-semibold whitespace-nowrap shadow-[0_0_12px_rgba(229,9,20,0.45)] transition-all'
+          : 'px-3 py-1 rounded-full bg-white/5 border border-white/10 text-white/70 hover:text-white hover:bg-white/10 text-[12px] font-medium whitespace-nowrap transition-all';
+        btn.addEventListener('click', () => {
+          viewingSeasonId = s.id;
+          currentRangeStart = 1;
+          renderEpisodePanel();
+        });
+        seasonTabsEl.appendChild(btn);
+      });
+    }
+
+    function renderRanges(total) {
+      rangeTabsEl.innerHTML = '';
+      for (let start = 1; start <= total; start += 30) {
+        const end = Math.min(start + 29, total);
+        const isSelected = currentRangeStart === start;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = `${start}-${end}`;
+        btn.className = isSelected
+          ? 'px-2.5 py-1 rounded-lg bg-white/15 text-white text-[11px] font-semibold border border-white/20 transition-all tabular-nums'
+          : 'px-2.5 py-1 rounded-lg text-white/55 hover:text-white hover:bg-white/10 text-[11px] font-medium transition-all tabular-nums';
+        btn.addEventListener('click', () => {
+          currentRangeStart = start;
+          renderEpisodePanel();
+        });
+        rangeTabsEl.appendChild(btn);
+      }
+    }
+
+    function renderEpisodesGrid(total) {
+      episodeGrid.innerHTML = '';
+      const end = Math.min(currentRangeStart + 29, total);
+      for (let i = currentRangeStart; i <= end; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = viewingSeasonId === playingSeasonId && i === currentEpisode;
+        btn.textContent = String(i).padStart(2, '0');
+        btn.className = isActive
+          ? 'h-8 rounded-lg bg-[#e50914] text-white text-[12px] font-semibold shadow-[0_0_12px_rgba(229,9,20,0.55)] transition-all active:scale-95 tabular-nums'
+          : 'h-8 rounded-lg bg-white/5 border border-white/10 text-white/80 hover:bg-white/15 hover:text-white text-[12px] font-medium transition-all active:scale-95 tabular-nums';
+        btn.addEventListener('click', () => {
+          playingSeasonId = viewingSeasonId;
+          currentEpisode = i;
+          updateEpisodeTitle();
+          renderEpisodePanel();
+          episodePanel.classList.add('hidden');
+        });
+        episodeGrid.appendChild(btn);
+      }
+    }
+
+    function renderEpisodePanel() {
+      const season = seasonsData.find((s) => s.id === viewingSeasonId);
+      episodeSeasonMeta.textContent = `${season.shortName} · 共 ${season.total} 集`;
+      renderSeasons();
+      renderRanges(season.total);
+      renderEpisodesGrid(season.total);
+    }
+    renderEpisodePanel();
+
+    episodeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePopover(episodePanel);
+    });
+    closeEpisodePanel.addEventListener('click', () => episodePanel.classList.add('hidden'));
+
+    nextEpBtn.addEventListener('click', () => {
+      const season = seasonsData.find((s) => s.id === playingSeasonId);
+      if (currentEpisode < season.total) {
+        currentEpisode += 1;
+        updateEpisodeTitle();
+        renderEpisodePanel();
+      }
+    });
+
+    // Danmaku Toggle & Settings Panel
+    const danmakuToggleBtn = document.getElementById('danmaku-toggle-btn');
+    const danmakuControlGroup = document.getElementById('danmaku-control-group');
+    const dmMasterSwitch = document.getElementById('dm-master-switch');
+    const dmShieldSwitch = document.getElementById('dm-shield-switch');
+    const dmOpacitySlider = document.getElementById('dm-opacity-slider');
+    const dmOpacityVal = document.getElementById('dm-opacity-val');
+    const dmResetBtn = document.getElementById('dm-reset-btn');
+
+    function setSwitchUI(btn, isOn) {
+      btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+      btn.classList.toggle('bg-[#e50914]', isOn);
+      btn.classList.toggle('bg-white/20', !isOn);
+      const knob = btn.querySelector('span');
+      knob.classList.toggle('translate-x-5', isOn);
+      knob.classList.toggle('translate-x-0', !isOn);
+    }
+
+    function setDanmakuActive(isOn) {
+      danmakuToggleBtn.dataset.active = isOn ? 'true' : 'false';
+      danmakuControlGroup.classList.toggle('bg-[#e50914]/20', isOn);
+      danmakuControlGroup.classList.toggle('border-[#e50914]/60', isOn);
+      danmakuControlGroup.classList.toggle('bg-white/10', !isOn);
+      danmakuControlGroup.classList.toggle('border-white/10', !isOn);
+      danmakuToggleBtn.classList.toggle('text-[#ff6b72]', isOn);
+      danmakuToggleBtn.classList.toggle('text-white/75', !isOn);
+      setSwitchUI(dmMasterSwitch, isOn);
+    }
+
+    danmakuToggleBtn.addEventListener('click', () => {
+      const currentlyOn = danmakuToggleBtn.dataset.active !== 'false';
+      setDanmakuActive(!currentlyOn);
+    });
+
+    dmMasterSwitch.addEventListener('click', () => {
+      const currentlyOn = dmMasterSwitch.getAttribute('aria-pressed') === 'true';
+      setDanmakuActive(!currentlyOn);
+    });
+
+    dmShieldSwitch.addEventListener('click', () => {
+      const currentlyOn = dmShieldSwitch.getAttribute('aria-pressed') === 'true';
+      setSwitchUI(dmShieldSwitch, !currentlyOn);
+    });
+
+    dmOpacitySlider.addEventListener('input', (e) => {
+      dmOpacityVal.textContent = `${e.target.value}%`;
+    });
+
+    function bindPillGroup(groupId, defaultVal) {
+      const group = document.getElementById(groupId);
+      const pills = group.querySelectorAll('.dm-pill');
+      function selectVal(val) {
+        pills.forEach((p) => {
+          const active = p.dataset.val === val;
+          p.className = active
+            ? 'dm-pill px-2.5 py-1 rounded-full bg-[#e50914] text-white font-medium shadow-sm transition-colors'
+            : 'dm-pill px-2.5 py-1 rounded-full text-white/65 hover:text-white transition-colors';
+        });
+      }
+      pills.forEach((p) => p.addEventListener('click', () => selectVal(p.dataset.val)));
+      return () => selectVal(defaultVal);
+    }
+
+    const resetSize = bindPillGroup('dm-size-group', '标准');
+    const resetSpeed = bindPillGroup('dm-speed-group', '适中');
+    const resetArea = bindPillGroup('dm-area-group', '半屏');
+
+    dmResetBtn.addEventListener('click', () => {
+      setDanmakuActive(true);
+      setSwitchUI(dmShieldSwitch, true);
+      dmOpacitySlider.value = 80;
+      dmOpacityVal.textContent = '80%';
+      resetSize();
+      resetSpeed();
+      resetArea();
+    });
+
+    danmakuSettingsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePopover(danmakuSettingsPanel);
+    });
+    closeDanmakuPanel.addEventListener('click', () => danmakuSettingsPanel.classList.add('hidden'));
+
+    // Speed Panel
+    const speedList = document.getElementById('speed-list');
+    const speeds = [
+      { value: '0.5x', label: '0.5x' },
+      { value: '0.75x', label: '0.75x' },
+      { value: '1.0x', label: '1.0x (正常)' },
+      { value: '1.25x', label: '1.25x' },
+      { value: '1.5x', label: '1.5x' },
+      { value: '2.0x', label: '2.0x' }
+    ];
+    let currentSpeed = '1.0x';
+
+    function renderSpeeds() {
+      speedList.innerHTML = '';
+      speeds.forEach((sp) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = sp.value === currentSpeed;
+        btn.textContent = sp.label;
+        btn.className = isActive
+          ? 'w-full px-3 py-1.5 rounded-lg bg-[#e50914] text-white text-[12px] font-semibold text-center shadow-[0_0_12px_rgba(229,9,20,0.4)] transition-all tabular-nums'
+          : 'w-full px-3 py-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white text-[12px] font-medium text-center transition-all tabular-nums';
+        btn.addEventListener('click', () => {
+          currentSpeed = sp.value;
+          speedBtn.textContent = `倍速 ${currentSpeed}`;
+          renderSpeeds();
+          speedPanel.classList.add('hidden');
+        });
+        speedList.appendChild(btn);
+      });
+    }
+    renderSpeeds();
+
+    speedBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePopover(speedPanel);
+    });
+
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePopover(morePanel);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!episodePanel.contains(e.target) && !episodeBtn.contains(e.target)) {
+        episodePanel.classList.add('hidden');
+      }
+      if (!danmakuSettingsPanel.contains(e.target) && !danmakuSettingsBtn.contains(e.target)) {
+        danmakuSettingsPanel.classList.add('hidden');
+      }
+      if (!speedPanel.contains(e.target) && !speedBtn.contains(e.target)) {
+        speedPanel.classList.add('hidden');
+      }
+      if (!morePanel.contains(e.target) && !moreBtn.contains(e.target)) {
+        morePanel.classList.add('hidden');
+      }
+    });
+
+    const progressContainer = document.getElementById('progress-container');
+    const progressFill = document.getElementById('progress-fill');
+    const currentTimeEl = document.getElementById('current-time');
+    const totalSeconds = 198;
+
+    progressContainer.addEventListener('click', (e) => {
+      const rect = progressContainer.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      progressFill.style.width = `${(ratio * 100).toFixed(1)}%`;
+      const secs = Math.round(ratio * totalSeconds);
+      const mins = String(Math.floor(secs / 60)).padStart(2, '0');
+      const remSecs = String(secs % 60).padStart(2, '0');
+      currentTimeEl.textContent = `${mins}:${remSecs}`;
+    });
+
+    document.getElementById('fullscreen-btn').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+  </script>
+
+
+</body></html>

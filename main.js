@@ -5943,8 +5943,15 @@ function createWindow() {
   windowLayout = 'landscape';
   landscapeBounds = null;
   const workArea = screen.getPrimaryDisplay()?.workAreaSize || { width: 1440, height: 900 };
-  const defaultWidth = Math.min(1380, Math.max(960, workArea.width - 48));
-  const defaultHeight = Math.min(880, Math.max(640, workArea.height - 48));
+  // 主窗口默认按 16:9 打开；工作区放不下时先收高度再等比收宽度。
+  const maxWidth = Math.max(960, workArea.width - 48);
+  const maxHeight = Math.max(640, workArea.height - 48);
+  let defaultWidth = Math.min(1600, maxWidth);
+  let defaultHeight = Math.round(defaultWidth * 9 / 16);
+  if (defaultHeight > maxHeight) {
+    defaultHeight = maxHeight;
+    defaultWidth = Math.min(maxWidth, Math.round(defaultHeight * 16 / 9));
+  }
   const options = {
     width: defaultWidth,
     height: defaultHeight,
