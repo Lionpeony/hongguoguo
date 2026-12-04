@@ -38,7 +38,7 @@
   transition: background .15s ease, color .15s ease, box-shadow .15s ease;
 }
 .feed-tab:hover { color: #e5e2e1; background: rgba(255, 255, 255, .06); }
-.feed-tab.is-active { color: #110d06; background: #e6c588; box-shadow: 0 2px 12px rgba(230, 197, 136, .5); }
+.feed-tab.is-active { color: #ffffff; background: #e50914; box-shadow: 0 2px 12px rgba(229, 9, 20, .5); }
 .feed-top-left {
   display: flex;
   align-items: center;
@@ -76,8 +76,8 @@
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: #e6c588;
-  box-shadow: 0 0 6px #e6c588;
+  background: #e50914;
+  box-shadow: 0 0 6px #e50914;
 }
 .feed-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #c8c6c5; white-space: nowrap; }
 .recommend-feed.has-comments .feed-hint { display: none; }
@@ -107,8 +107,8 @@
   background: rgba(255, 255, 255, .32);
 }
 .feed-autonext-btn.is-on .feed-autonext-dot {
-  background: #e6c588;
-  box-shadow: 0 0 6px #e6c588;
+  background: #e50914;
+  box-shadow: 0 0 6px #e50914;
 }
 .feed-slide {
   padding: 76px 88px 120px 28px;
@@ -246,8 +246,8 @@
 .feed-control-pill:hover:not(:disabled) { background: rgba(255, 255, 255, .15); border-color: rgba(255, 255, 255, .18); color: #fff; }
 .feed-control-pill.is-set,
 .feed-control-pill.is-active {
-  border-color: rgba(230, 197, 136, .45);
-  background: rgba(230, 197, 136, .14);
+  border-color: rgba(229, 9, 20, .45);
+  background: rgba(229, 9, 20, .14);
   color: #fff;
 }
 .feed-control-pill:disabled { opacity: .35; cursor: default; }
@@ -259,8 +259,8 @@
   transition: background-color .15s ease, box-shadow .15s ease;
 }
 .feed-control-pill.is-active .feed-enhance-dot {
-  background: #e6c588;
-  box-shadow: 0 0 6px #e6c588;
+  background: #e50914;
+  box-shadow: 0 0 6px #e50914;
 }
 .feed-pill-sub { color: rgba(255, 255, 255, .60); font-variant-numeric: tabular-nums; }
 .feed-icon-circle {
@@ -314,7 +314,7 @@
   transition: background-color .14s ease, color .14s ease;
 }
 .feed-pop button:hover { background: rgba(255, 255, 255, .10); color: #fff; }
-.feed-pop button.is-active { color: #e6c588; font-weight: 600; background: rgba(230, 197, 136, .15); }
+.feed-pop button.is-active { color: #e50914; font-weight: 600; background: rgba(229, 9, 20, .15); }
 .feed-control-anchor { position: relative; display: inline-flex; align-items: center; }
 .feed-pop-settings { width: min(360px, calc(100% - 32px)); padding: 12px 14px; gap: 10px; }
 .feed-pop-episodes {
@@ -339,8 +339,8 @@
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background: #e6c588;
-  box-shadow: 0 0 6px #e6c588;
+  background: #e50914;
+  box-shadow: 0 0 6px #e50914;
   flex-shrink: 0;
 }
 .feed-ep-ranges {
@@ -364,9 +364,9 @@
 }
 .feed-ep-range:hover { background: rgba(255, 255, 255, .10) !important; color: #fff !important; }
 .feed-ep-range.is-active {
-  background: rgba(230, 197, 136, .20) !important;
-  color: #e6c588 !important;
-  border-color: rgba(230, 197, 136, .40) !important;
+  background: rgba(229, 9, 20, .20) !important;
+  color: #e50914 !important;
+  border-color: rgba(229, 9, 20, .40) !important;
 }
 .feed-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .feed-settings-head strong { font-size: 13px; color: #fff; }
@@ -383,7 +383,7 @@
   font-size: 11.5px;
   cursor: default;
 }
-.feed-segmented button.is-active { border-color: rgba(230, 197, 136, .55); background: rgba(230, 197, 136, .15); color: #e6c588; }
+.feed-segmented button.is-active { border-color: rgba(229, 9, 20, .55); background: rgba(229, 9, 20, .15); color: #e50914; }
 .feed-settings-danmaku .danmaku-settings {
   position: static;
   width: 100%;
@@ -425,7 +425,7 @@
   cursor: pointer;
 }
 .feed-episode:hover:not(:disabled) { background: rgba(255, 255, 255, .15); color: #fff; }
-.feed-episode.is-active { border-color: #e6c588; background: #e6c588; color: #110d06; box-shadow: 0 0 10px rgba(230, 197, 136, .4); }
+.feed-episode.is-active { border-color: #e50914; background: #e50914; color: #ffffff; box-shadow: 0 0 10px rgba(229, 9, 20, .4); }
 .feed-episode.is-locked, .feed-episode:disabled { opacity: .35; }
 .feed-pop-backdrop { position: absolute; inset: 0; z-index: 6; background: transparent; }
 
@@ -440,7 +440,7 @@
 .feed-back:focus-visible,
 .feed-refresh:focus-visible,
 .feed-autonext-btn:focus-visible {
-  outline: 2px solid #e6c588;
+  outline: 2px solid #e50914;
   outline-offset: 2px;
 }
 .recommend-feed.is-fullscreen .feed-top { padding-top: 18px; }

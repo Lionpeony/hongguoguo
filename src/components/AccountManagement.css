@@ -12,7 +12,7 @@
   right: 16%;
   width: 520px;
   height: 220px;
-  background: radial-gradient(ellipse at center, rgba(230, 197, 136, 0.14) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(229, 9, 20, 0.14) 0%, transparent 70%);
   filter: blur(48px);
   pointer-events: none;
   z-index: 0;
@@ -601,15 +601,15 @@
 
 .account-logout-btn {
   margin-left: auto;
-  border-color: rgba(230, 197, 136, 0.45) !important;
-  color: #f0d6a3 !important;
-  background: rgba(230, 197, 136, 0.1) !important;
+  border-color: rgba(229, 9, 20, 0.45) !important;
+  color: #ffb4aa !important;
+  background: rgba(229, 9, 20, 0.1) !important;
 }
 
 .account-logout-btn:hover:not(:disabled) {
-  border-color: #e6c588 !important;
-  background: #e6c588 !important;
- color: #110d06 !important;
+  border-color: #e50914 !important;
+  background: #e50914 !important;
+ color: #ffffff !important;
 }
 
 .account-devices-card {
@@ -706,8 +706,8 @@
 }
 
 .account-device-icon.is-active {
-  background: rgba(230, 197, 136, 0.15);
-  color: #f0d6a3;
+  background: rgba(229, 9, 20, 0.15);
+  color: #ffb4aa;
 }
 
 .account-device-copy {
@@ -744,8 +744,8 @@
 }
 
 .account-device-badge.is-live {
-  background: #e6c588;
- color: #110d06;
+  background: #e50914;
+ color: #ffffff;
 }
 
 .account-device-right {
@@ -812,4 +812,41 @@
     padding-left: 0;
     padding-top: 10px;
   }
+}
+
+/* === Stitch 14395240 账号中心玻璃卡片与扫描光束对齐 === */
+.account-page {
+  padding: 20px 24px 32px;
+}
+
+.account-bento-main,
+.account-bento-side,
+.account-card {
+  border-radius: 20px;
+  background: #1c1b1b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.account-qr-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.account-qr-box::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #e50914, transparent);
+  box-shadow: 0 0 12px rgba(229, 9, 20, 0.8);
+  animation: accountScanBeam 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes accountScanBeam {
+  0%, 100% { top: 8%; opacity: 0.35; }
+  50% { top: 90%; opacity: 1; }
 }

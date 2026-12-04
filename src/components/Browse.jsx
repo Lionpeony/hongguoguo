@@ -69,6 +69,9 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
   const [genre, setGenre] = useState('');
   const [genresExpanded, setGenresExpanded] = useState(false);
   const [randomOpen, setRandomOpen] = useState(false);
+  const [allLibraryOpen, setAllLibraryOpen] = useState(false);
+  const [modalQuery, setModalQuery] = useState('');
+  const [modalSort, setModalSort] = useState('default');
   const [page, setPage] = useState(1);
   const [completion, setCompletion] = useState('all');
 
@@ -95,9 +98,37 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
   const [localLibrary, setLocalLibrary] = useState(() => {
     try { return readLocalLibrary(); } catch { return { items: [] }; }
   });
+  const [continueList, setContinueList] = useState([]);
+  const [continueTotal, setContinueTotal] = useState(0);
   useEffect(() => {
     try { return subscribeLocalLibrary(setLocalLibrary); } catch { return undefined; }
   }, []);
+  useEffect(() => {
+    if (mobile || !window.electronAPI?.getWatchHistory) return;
+    let alive = true;
+    const syncHistory = async () => {
+      try {
+        const res = await window.electronAPI.getWatchHistory();
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.results) ? res.results : (Array.isArray(res?.items) ? res.items : []));
+        if (!alive) return;
+        setContinueTotal(list.length);
+        let top3 = list.slice(0, 3).map((item) => ({ ...item }));
+        if (top3.length && window.electronAPI?.getSeriesList) {
+          try {
+            const sList = await window.electronAPI.getSeriesList();
+            if (Array.isArray(sList)) {
+              const coverMap = new Map(sList.filter((s) => s?.series_id && s?.cover).map((s) => [String(s.series_id), s.cover]));
+              top3 = top3.map((row) => ({ ...row, cover: coverMap.get(String(row.series_id)) || row.cover }));
+            }
+          } catch {}
+        }
+        if (alive) setContinueList(top3);
+      } catch {}
+    };
+    syncHistory();
+    const off = window.electronAPI.onWatchHistoryUpdated?.(syncHistory);
+    return () => { alive = false; off?.(); };
+  }, [mobile, active]);
   const inspectorRequest = useRef(0);
   const inspectorCache = useRef(new Map()).current;
   const [openingId, setOpeningId] = useState('');
@@ -818,132 +849,261 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
   const activeGenreLabel = genre ? (meta.genres.find((item) => item.slug === genre)?.label || '') : '全部题材';
   const inspectedId = inspectedItem?.series_id ? String(inspectedItem.series_id) : '';
   const inspectorEpisodes = inspectorData?.episodes || [];
+  const spotlightDrama = inspectedItem || visibleResults[0] || results[0] || null;
+  const spotlightInLibrary = Boolean(
+    spotlightDrama && (localLibrary?.items || []).some((entry) => entry.id === String(spotlightDrama.series_id) && entry.favorite)
+  );
+  const modalFilteredResults = useMemo(() => {
+    const q = modalQuery.trim().toLowerCase();
+    let list = visibleResults.filter((it) => !q || String(it.series_title || '').toLowerCase().includes(q) || (it.tags || []).some((tg) => String(tg).toLowerCase().includes(q)));
+    if (modalSort === 'episodes') {
+      list = [...list].sort((a, b) => (Number(b.episode_count) || 0) - (Number(a.episode_count) || 0));
+    } else if (modalSort === 'heat') {
+      list = [...list].sort((a, b) => parseFloat(String(b.heat || '0')) - parseFloat(String(a.heat || '0')));
+    }
+    return list;
+  }, [visibleResults, modalQuery, modalSort]);
 
   if (!mobile) {
     return (
-      <div className="browse-container studio-cockpit studio-glass-content">
-          {inspectedItem?.cover && (
-            <div
-              className="studio-cover-ambient"
-              aria-hidden="true"
-              style={{ backgroundImage: `url("${inspectedItem.cover}")` }}
-            />
-          )}
-          {/* 顶部多维筛选矩阵 */}
-          <section className="studio-filter-matrix" aria-label={t('多维筛选矩阵')}>
-            <div className="matrix-row-primary">
-              <div className="matrix-groups">
-                {source === 'hongguo' && orderedCategories.length > 0 && (
-                  <div className="matrix-group" role="group" aria-label={t('短剧分类')}>
-                    <span className="matrix-label">{t('体裁')}</span>
-                    {orderedCategories.map((c) => (
-                      <button
-                        key={c.slug}
-                        type="button"
-                        className={`matrix-pill ${category === c.slug ? 'active' : ''}`}
-                        aria-pressed={category === c.slug}
-                        onClick={() => switchCategory(c.slug)}
+      <div className="h-full overflow-y-auto px-4 md:px-7 pb-6 pt-2 max-w-[1760px] w-full mx-auto space-y-3">
+          {/* 1. Hero Bento 8+4 Focus Area */}
+          {spotlightDrama && (
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" aria-label={t('今日精选与继续观看')}>
+              <div className="lg:col-span-8 relative overflow-hidden min-h-[196px] xl:min-h-[212px] flex flex-col justify-end p-4 md:p-5 group rounded-xl border border-white/[0.06] bg-[#161515] transition-all duration-300 ease-out hover:border-primary-container/30">
+                {spotlightDrama.cover && (
+                  <>
+                    <div
+                      className="absolute inset-0 bg-cover bg-center blur-2xl scale-110 opacity-35"
+                      style={{ backgroundImage: `url("${spotlightDrama.cover}")` }}
+                      aria-hidden="true"
+                    />
+                    <div
+                      className="hidden sm:block absolute inset-y-0 right-0 w-[44%] overflow-hidden pointer-events-none"
+                      style={{ WebkitMaskImage: 'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.85) 38%, black 100%)', maskImage: 'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.85) 38%, black 100%)' }}
+                      aria-hidden="true"
+                    >
+                      <CoverImage
+                        src={spotlightDrama.cover}
+                        alt={spotlightDrama.series_title}
+                        className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                        fallback={null}
+                      />
+                    </div>
+                  </>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/95 via-surface-container-lowest/45 to-transparent" aria-hidden="true" />
+                <div className="absolute inset-0 bg-gradient-to-r from-surface-container-lowest/95 via-surface-container-lowest/70 to-transparent" aria-hidden="true" />
+                <div className="relative z-10 max-w-xl space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-lg bg-primary-container text-on-primary-container font-label-sm text-label-sm">STUDIO 独播</span>
+                    {spotlightDrama.heat && (
+                      <span className="px-2 py-0.5 rounded-lg bg-surface-container-high/80 backdrop-blur-md text-on-surface font-label-sm text-label-sm flex items-center gap-1">
+                        <span className="text-primary-container">★</span> {spotlightDrama.heat}
+                      </span>
+                    )}
+                    {Array.isArray(spotlightDrama.tags) && spotlightDrama.tags.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-lg bg-surface-container-high/60 backdrop-blur-md text-on-surface-variant font-label-sm text-label-sm">
+                        {spotlightDrama.tags.slice(0, 2).join(' · ')}
+                      </span>
+                    )}
+                    {(spotlightDrama.episode_label || spotlightDrama.episode_count > 0) && (
+                      <span className="px-2 py-0.5 rounded-lg bg-surface-container-high/60 backdrop-blur-md text-tertiary font-label-sm text-label-sm">
+                        {spotlightDrama.episode_label || `全 ${spotlightDrama.episode_count} 集`}
+                      </span>
+                    )}
+                  </div>
+                  <h1 className="text-[26px] xl:text-[32px] font-bold leading-tight text-on-surface tracking-tight m-0">
+                    {spotlightDrama.series_title}
+                  </h1>
+                  <p className="font-body-md text-[12.5px] text-on-surface/80 line-clamp-2 leading-snug m-0">
+                    {spotlightDrama.description || t('点击立即播放或打开选集面板，支持多线路极速缓冲与离线批量下载。')}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                    <button
+                      type="button"
+                      className="px-5 py-1.5 rounded-full bg-on-surface text-surface-container-lowest font-label-md text-label-md font-bold flex items-center gap-1.5 hover:bg-on-surface/90 transition-all duration-200 active:scale-95 shadow-lg border-0 cursor-pointer"
+                      disabled={openingId === spotlightDrama.series_id}
+                      onClick={() => openSeries(spotlightDrama, true)}
+                    >
+                      <Play size={15} />
+                      <span>{t('立即播放')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="px-4 py-1.5 rounded-full bg-surface-container-high/70 backdrop-blur-md text-on-surface font-label-md text-label-md flex items-center gap-1.5 ring-1 ring-on-surface/15 hover:bg-surface-container-highest transition-all duration-200 active:scale-95 border-0 cursor-pointer"
+                      onClick={() => {
+                        const next = saveLocalSeries({
+                          id: String(spotlightDrama.series_id),
+                          title: spotlightDrama.series_title || '',
+                          cover: spotlightDrama.cover || '',
+                          favorite: !spotlightInLibrary,
+                        });
+                        setLocalLibrary(next);
+                        showToast(spotlightInLibrary ? '已取消追剧' : '已加入追剧片单');
+                      }}
+                    >
+                      <span>{spotlightInLibrary ? '✓' : '+'}</span>
+                      <span>{t(spotlightInLibrary ? '已在追剧' : '加入追剧')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="px-3.5 py-1.5 rounded-full bg-surface-container-high/70 backdrop-blur-md text-on-surface-variant hover:text-on-surface font-label-md text-label-md flex items-center gap-1.5 ring-1 ring-on-surface/10 hover:bg-surface-container-highest transition-all duration-200 border-0 cursor-pointer"
+                      onClick={() => openSeries(spotlightDrama, false)}
+                    >
+                      <Download size={14} />
+                      <span>{t('选集')}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 backdrop-blur-xl flex flex-col justify-between bg-[#181818] rounded-xl p-3.5 border border-white/[0.06]" aria-label={t('正在追 · 继续观看')}>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-1.5 h-4 rounded-full bg-primary-container" />
+                    <h2 className="font-headline-sm text-[14px] font-bold text-on-surface m-0">{t('正在追 · 继续观看')}</h2>
+                  </div>
+                  <button type="button" className="font-label-sm text-label-sm text-tertiary hover:text-on-surface bg-transparent border-0 cursor-pointer transition-colors" onClick={() => onNavigate?.('history')}>
+                    {t(`全部 ${continueTotal} 部`)}
+                  </button>
+                </div>
+                <div className="flex flex-col gap-1.5 flex-1 justify-center">
+                  {continueList.length > 0 ? continueList.map((row) => {
+                    const epNum = row.vid_index || 1;
+                    const totalEp = row.total || row.episode_count || 0;
+                    const pct = totalEp > 0 ? Math.min(100, Math.max(8, Math.round((epNum / totalEp) * 100))) : 45;
+                    return (
+                      <div
+                        key={row.series_id}
+                        role="button"
+                        tabIndex={0}
+                        className="continue-watch-card group flex items-center gap-2.5 p-1.5 rounded-xl bg-surface-container/60 hover:bg-surface-container-high/80 transition-all duration-300 ease-out hover:ring-primary-container/60 cursor-pointer ring-1 ring-on-surface/5"
+                        onClick={() => window.electronAPI?.playSeries?.({ seriesId: row.series_id, resume: true })}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.electronAPI?.playSeries?.({ seriesId: row.series_id, resume: true }); } }}
                       >
-                        {t(c.label)}
+                        <div className="relative w-14 h-9 rounded-lg overflow-hidden shrink-0 bg-surface-container-lowest">
+                          <CoverImage
+                            src={row.cover}
+                            alt={row.series_title}
+                            className="w-full h-full object-cover"
+                            fallback={<span className="w-full h-full flex items-center justify-center text-tertiary"><Film size={13} /></span>}
+                            onExhausted={() => {
+                              const sid = String(row.series_id || '');
+                              if (!sid || !window.electronAPI?.getPublicDetails) return;
+                              window.electronAPI.getPublicDetails(sid).then((d) => {
+                                const fresh = d?.cover || d?.series_cover || d?.data?.cover || '';
+                                if (fresh) {
+                                  setContinueList((prev) => prev.map((it) => String(it.series_id) === sid ? { ...it, cover: fresh } : it));
+                                }
+                              }).catch(() => {});
+                            }}
+                          />
+                          <div className="absolute inset-0 bg-surface-container-lowest/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 ease-out">
+                            <Play size={14} className="text-on-surface" />
+                          </div>
+                        </div>
+                        <div className="flex-1 min-w-0 space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="font-label-md text-[12.5px] font-semibold text-on-surface truncate m-0">{row.series_title}</h3>
+                            <span className="font-label-sm text-label-sm text-primary shrink-0">{pct}%</span>
+                          </div>
+                          <p className="font-label-sm text-[11px] text-tertiary truncate m-0">
+                            {t(`第 ${epNum} 集`)}{totalEp > 0 ? ` · 共 ${totalEp} 集` : ''}
+                          </p>
+                          <div className="w-full h-1 bg-surface-container-highest rounded-full overflow-hidden">
+                            <div className="h-full bg-primary-container rounded-full" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }) : (
+                    <div className="flex-1 flex flex-col items-center justify-center text-center text-tertiary py-6 gap-1">
+                      <p className="font-label-md text-on-surface m-0">{t('暂无最近观看记录')}</p>
+                      <span className="font-label-sm">{t('播放任意短剧后将自动同步续播进度')}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 2. Middle Lightweight Pill Filter Bar */}
+          <section className="flex flex-col gap-2 py-0.5" aria-label={t('多维筛选')}>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              {source === 'hongguo' && orderedCategories.length > 0 && (
+                <div className="flex items-center gap-2 flex-wrap" role="group" aria-label={t('短剧分类')}>
+                  <span className="font-label-sm text-label-sm text-tertiary mr-1">{t('体裁')}</span>
+                  {orderedCategories.map((c) => (
+                    <button
+                      key={c.slug}
+                      type="button"
+                      className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-all duration-200 active:scale-95 border-0 cursor-pointer ${category === c.slug ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high ring-1 ring-on-surface/5'}`}
+                      aria-pressed={category === c.slug}
+                      onClick={() => switchCategory(c.slug)}
+                    >
+                      {t(c.label)}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 flex-wrap" role="group" aria-label={t('题材刻度')}>
+                {meta.genres.length > 0 && (
+                  <>
+                    <span className="font-label-sm text-label-sm text-tertiary mr-1">{t('题材')}</span>
+                    <button
+                      type="button"
+                      className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-all duration-200 active:scale-95 border-0 cursor-pointer ${genre === '' ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high ring-1 ring-on-surface/5'}`}
+                      onClick={() => switchGenre('')}
+                    >
+                      {t(source === 'xifan' ? '默认分类' : '全部')}
+                    </button>
+                    {(genresExpanded ? meta.genres : meta.genres.slice(0, 6)).map((g) => (
+                      <button
+                        key={g.slug}
+                        type="button"
+                        className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-all duration-200 active:scale-95 border-0 cursor-pointer ${genre === g.slug ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high ring-1 ring-on-surface/5'}`}
+                        onClick={() => switchGenre(g.slug)}
+                      >
+                        {t(g.label)}
                       </button>
                     ))}
-                  </div>
+                  </>
                 )}
-                {source === 'hongguo' && orderedCategories.length > 0 && <span className="matrix-divider" aria-hidden="true" />}
-                <div className="matrix-group" role="group" aria-label={t('连载状态')}>
-                  <span className="matrix-label">{t('状态')}</span>
+                <button
+                  type="button"
+                  className="px-3 py-1.5 rounded-full font-label-sm text-label-sm bg-surface-container-low/80 text-tertiary hover:text-on-surface ring-1 ring-on-surface/10 border-0 cursor-pointer transition-colors"
+                  onClick={() => setGenresExpanded((v) => !v)}
+                >
+                  {t(genresExpanded ? '收起 ▴' : '更多 ▾')}
+                </button>
+              </div>
+            </div>
+
+            {genresExpanded && (
+              <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-white/[0.06]">
+                <div className="flex items-center gap-2">
+                  <span className="font-label-sm text-label-sm text-tertiary">{t('状态')}</span>
                   {[['all', '全部'], ['completed', '已完结'], ['ongoing', '连载中']].map(([val, label]) => (
                     <button
                       key={val}
                       type="button"
-                      className={`matrix-pill ${completion === val ? 'active' : ''}`}
-                      aria-pressed={completion === val}
+                      className={`px-3 py-1 rounded-full font-label-sm text-label-sm border-0 cursor-pointer ${completion === val ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface'}`}
                       onClick={() => setCompletion(val)}
                     >
                       {t(label)}
                     </button>
                   ))}
                 </div>
-              </div>
-
-              <div className="matrix-right">
-                <span className="matrix-count">
-                  <strong>{meta.total > 0 ? meta.total : visibleResults.length}</strong> {t('部')}
-                </span>
-                <button
-                  type="button"
-                  className="matrix-action-pill is-icon"
-                  onClick={() => setRandomOpen(true)}
-                  aria-label={t('摇一摇')}
-                  title={t('不知道看什么？摇一摇随机抽一部')}
-                >
-                  <Film size={13} />
-                </button>
-                <button
-                  type="button"
-                  className="matrix-action-pill is-icon"
-                  disabled={loading || sourcesLoading || meta.cursorExpired || page !== displayedPage || !hasNextBatch}
-                  onClick={() => gotoPage(displayedPage + 1)}
-                  aria-label={t('换一批')}
-                  title={t('换一批')}
-                >
-                  <RefreshCw size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="matrix-action-pill is-icon"
-                  aria-label={t('刷新片单')}
-                  title={t('刷新片单')}
-                  disabled={loading || sourcesLoading}
-                  onClick={refreshList}
-                >
-                  <RefreshCw size={12} className={loading ? 'spin' : ''} />
-                </button>
-                <button
-                  type="button"
-                  className={`matrix-action-pill ${genresExpanded ? 'is-open' : ''}`}
-                  onClick={() => setGenresExpanded((v) => !v)}
-                >
-                  <span>{t(genresExpanded ? '收起筛选 ▴' : '展开更多筛选 ▾')}</span>
-                </button>
-              </div>
-            </div>
-
-            {meta.genres.length > 0 && (
-              <div className="matrix-row-secondary">
-                <div className="matrix-genre-scroll" role="group" aria-label={t('题材刻度')}>
-                  <span className="matrix-label">{t('主题')}</span>
-                  <button
-                    type="button"
-                    className={`matrix-pill ${genre === '' ? 'active' : ''}`}
-                    onClick={() => switchGenre('')}
-                  >
-                    {t(source === 'xifan' ? '默认分类' : '全部')}
-                  </button>
-                  {meta.genres.map((g) => (
-                    <button
-                      key={g.slug}
-                      type="button"
-                      className={`matrix-pill ${genre === g.slug ? 'active' : ''}`}
-                      onClick={() => switchGenre(g.slug)}
-                    >
-                      {t(g.label)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {genresExpanded && (
-              <div className="matrix-row-more">
                 {mediaSources.length > 1 && (
-                  <div className="matrix-group">
-                    <span className="matrix-label">{t('片源')}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-label-sm text-label-sm text-tertiary">{t('片源')}</span>
                     {mediaSources.map(({ id, label }) => (
                       <button
                         key={id}
                         type="button"
-                        className={`matrix-pill ${source === id ? 'active' : ''}`}
+                        className={`px-3 py-1 rounded-full font-label-sm text-label-sm border-0 cursor-pointer ${source === id ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface'}`}
                         onClick={() => switchSource(id)}
                       >
                         {id.startsWith('custom:') ? label : t(label)}
@@ -951,158 +1111,147 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
                     ))}
                   </div>
                 )}
-                {mediaSources.length > 1 && source === 'hongguo' && <span className="matrix-divider" aria-hidden="true" />}
                 {source === 'hongguo' && (
-                  <div className="matrix-group">
-                    <span className="matrix-label">{t('线路')}</span>
-                    <button type="button" className={`matrix-pill ${catalogChannel === 'app' ? 'active' : ''}`} onClick={() => switchCatalogChannel('app')}>{t('App 快速')}</button>
-                    <button type="button" className={`matrix-pill ${catalogChannel === 'web' ? 'active' : ''}`} onClick={() => switchCatalogChannel('web')}>{t('官网')}</button>
+                  <div className="flex items-center gap-2">
+                    <span className="font-label-sm text-label-sm text-tertiary">{t('线路')}</span>
+                    <button type="button" className={`px-3 py-1 rounded-full font-label-sm text-label-sm border-0 cursor-pointer ${catalogChannel === 'app' ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant'}`} onClick={() => switchCatalogChannel('app')}>{t('App 快速')}</button>
+                    <button type="button" className={`px-3 py-1 rounded-full font-label-sm text-label-sm border-0 cursor-pointer ${catalogChannel === 'web' ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant'}`} onClick={() => switchCatalogChannel('web')}>{t('官网')}</button>
                   </div>
                 )}
-                {source === 'hongguo' && catalogChannel === 'web' && sourceUrl && (
-                  <button type="button" className="matrix-action-pill" onClick={showBrowser}>
-                    <ExternalLink size={12} /><span>{t('来源页')}</span>
-                  </button>
-                )}
+                <div className="flex items-center gap-2 ml-auto">
+                  <button type="button" className="px-3 py-1 rounded-full bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface font-label-sm border-0 cursor-pointer" onClick={() => setRandomOpen(true)}>{t('摇一摇')}</button>
+                  <button type="button" className="px-3 py-1 rounded-full bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface font-label-sm border-0 cursor-pointer" disabled={loading || sourcesLoading || meta.cursorExpired || page !== displayedPage || !hasNextBatch} onClick={() => gotoPage(displayedPage + 1)}>{t('换一批')}</button>
+                  <button type="button" className="px-3 py-1 rounded-full bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface font-label-sm border-0 cursor-pointer" onClick={refreshList} disabled={loading || sourcesLoading}>{t('刷新片单')}</button>
+                  {source === 'hongguo' && catalogChannel === 'web' && sourceUrl && (
+                    <button type="button" className="px-3 py-1 rounded-full bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface font-label-sm border-0 cursor-pointer" onClick={showBrowser}>{t('来源页')}</button>
+                  )}
+                </div>
               </div>
             )}
           </section>
 
-          {/* 主体双栏工作区：左侧海报片库 + 右侧详情检视 */}
-          <div className="studio-workbench">
-            <section className="studio-gallery-canvas" aria-label={t('片库网格')}>
-              {refreshNotice && <p className="browse-source-note" role="status">{t(refreshNotice)}</p>}
-              {sourcesError && <p className="browse-source-note" role="status">{t("来源列表更新失败，暂用上次列表。")}</p>}
-              {!loading && !error && results.length > 0 && visibleResults.length === 0 && (
-                <div className="browse-filter-empty" role="status">
-                  <p>{t("本页没有明确标记为")}{t(completion === 'completed' ? '已完结' : '更新中')}{t("的剧集。")}</p>
-                  <button className="btn btn-outline btn-sm" onClick={() => setCompletion('all')}>{t("显示本页全部")}</button>
-                </div>
-              )}
-              {error && results.length > 0 && (
-                <div className="alert alert-error browse-update-error" role="alert">
-                  <span>{t(error)}</span>
-                  <button className="btn btn-outline btn-sm" disabled={loading || sourcesLoading} onClick={retryList}>{t("重试")}</button>
-                </div>
-              )}
-              {error && results.length === 0 && (
-                <div className="browse-error-state" role={unsupported ? 'status' : 'alert'}>
-                  <Film size={36} />
-                  <h3>{t(unsupported ? '这里是图文漫画' : '暂时没能加载剧集')}</h3>
-                  <p>{t(error)}</p>
-                  <div className="search-empty-actions">
-                    {unsupported ? (
-                      <button className="btn btn-primary" onClick={() => switchCategory('comic-drama')}>{t("查看漫剧")}</button>
-                    ) : (
-                      <button className="btn btn-primary" onClick={retryList}><RefreshCw size={15} />{t("重新加载")}</button>
-                    )}
-                  </div>
-                </div>
-              )}
+          {/* 3. Bottom 5-Column 2:3 Vertical Poster Matrix */}
+          <section className="space-y-4" aria-label={t('片库网格')}>
+            <div className="flex items-center justify-between">
+              <h2 className="font-headline-md text-headline-md text-on-surface m-0">{t('片库精选')}</h2>
+              <div className="flex items-center gap-3">
+                <span className="font-label-sm text-label-sm text-tertiary" id="poster-count">
+                  {t(`共 ${meta.total > 0 ? meta.total : visibleResults.length} 部高分短剧`)}
+                </span>
+                <button
+                  type="button"
+                  id="view-all-btn"
+                  className="px-3 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 hover:border-[#e50914]/50 text-xs font-label-md text-on-surface-variant hover:text-on-surface transition-all duration-200 active:scale-95 flex items-center gap-1 cursor-pointer"
+                  onClick={() => setAllLibraryOpen(true)}
+                >
+                  <span>{t('查看全部')}</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </div>
 
-              {loading && results.length === 0 ? (
-                <div className="browse-loading-state" role="status">
-                  <div className="browse-loading">
-                    <RefreshCw size={16} className="spin" />
-                    <span>{t("正在加载")}{t(activeCategoryLabel)}…</span>
-                    <button className="btn btn-outline btn-sm" onClick={cancelList}>{t("取消")}</button>
-                  </div>
-                  <div className="poster-skeletons" aria-hidden="true">
-                    {Array.from({ length: 10 }, (_, i) => <div className="poster-skeleton" key={i}><div /><span /><span /></div>)}
-                  </div>
-                </div>
-              ) : (
-                <div className={`browse-grid-stage ${loading ? 'is-refreshing' : ''}`}>
-                  {loading && results.length > 0 && (
-                    <div className="browse-refresh-pill" role="status">
-                      <RefreshCw size={13} className="spin" />
-                      <span>{t("正在更新片单…")}</span>
-                      <button type="button" className="browse-refresh-cancel" onClick={cancelList}>{t("取消")}</button>
-                    </div>
+            {refreshNotice && <p className="browse-source-note" role="status">{t(refreshNotice)}</p>}
+            {sourcesError && <p className="browse-source-note" role="status">{t("来源列表更新失败，暂用上次列表。")}</p>}
+            {!loading && !error && results.length > 0 && visibleResults.length === 0 && (
+              <div className="browse-filter-empty" role="status">
+                <p>{t("本页没有明确标记为")}{t(completion === 'completed' ? '已完结' : '更新中')}{t("的剧集。")}</p>
+                <button className="btn btn-outline btn-sm" onClick={() => setCompletion('all')}>{t("显示本页全部")}</button>
+              </div>
+            )}
+            {error && results.length > 0 && (
+              <div className="alert alert-error browse-update-error" role="alert">
+                <span>{t(error)}</span>
+                <button className="btn btn-outline btn-sm" disabled={loading || sourcesLoading} onClick={retryList}>{t("重试")}</button>
+              </div>
+            )}
+            {error && results.length === 0 && (
+              <div className="browse-error-state" role={unsupported ? 'status' : 'alert'}>
+                <Film size={36} />
+                <h3>{t(unsupported ? '这里是图文漫画' : '暂时没能加载剧集')}</h3>
+                <p>{t(error)}</p>
+                <div className="search-empty-actions">
+                  {unsupported ? (
+                    <button className="btn btn-primary" onClick={() => switchCategory('comic-drama')}>{t("查看漫剧")}</button>
+                  ) : (
+                    <button className="btn btn-primary" onClick={retryList}><RefreshCw size={15} />{t("重新加载")}</button>
                   )}
-                  <div className="browse-grid" key={`${source}:${catalogChannel}:${category}:${genre}:${displayedPage}:${results[0]?.series_id || ''}`}>
-                    {visibleResults.map((item, idx) => {
-                      const dl = downloadedMap[String(item.series_id)];
-                      const isInspected = inspectedId === String(item.series_id);
-                      return (
-                        <div className="browse-card-item" key={item.series_id} style={{ '--card-delay': `${Math.min(idx, 12) * 18}ms` }}>
-                          <button
-                            type="button"
-                            className={`browse-card glass-poster-card ${isInspected ? 'is-inspected' : ''}`}
-                            disabled={openingId === item.series_id}
-                            onClick={() => inspectSeries(item)}
-                            onDoubleClick={() => openSeries(item, true)}
-                            title={item.series_title}
-                          >
-                            <div className="browse-cover">
-                              <CoverImage
-                                src={item.cover}
-                                alt={item.series_title}
-                                fallback={<div className="cover-placeholder"><Film size={22} /></div>}
-                              />
-                              <div className="poster-top-badges">
-                                {item.completion_status === 'completed' ? (
-                                  <span className="poster-badge is-done">{t('已完结')}</span>
-                                ) : item.completion_status === 'ongoing' ? (
-                                  <span className="poster-badge is-ongoing">{t('连载中')}</span>
-                                ) : (
-                                  <span />
-                                )}
-                                {(item.episode_label || item.episode_count > 0) && (
-                                  <span className="poster-ep-badge">
-                                    {item.episode_count > 0 ? `EP.${item.episode_count}` : t(item.episode_label)}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="browse-hover">
-                                <span
-                                  className="browse-hover-play"
-                                  role="button"
-                                  tabIndex={0}
-                                  onClick={(e) => { e.stopPropagation(); openSeries(item, true); }}
-                                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openSeries(item, true); } }}
-                                >
-                                  <Play size={13} /> {t('立即播放')}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="poster-bottom-info">
-                              <div className="browse-card-title">{item.series_title}</div>
-                              {(item.heat || (item.tags && item.tags.length > 0)) && (
-                                <div className="browse-card-meta">
-                                  {item.heat && <span className="poster-heat">★ {item.heat}</span>}
-                                  {item.tags && item.tags.length > 0 && (
-                                    <span className="poster-tags">{item.tags.slice(0, 2).join(' · ')}</span>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
                 </div>
-              )}
+              </div>
+            )}
 
-              {renderPager()}
-
-              {visibleResults.length > 0 && (
-                <div className="studio-discovery-cache-bar">
-                  <div className="studio-discovery-cache-left">
-                    <span className="studio-live-dot" />
-                    <div>
-                      <strong>{t("库内快速渲染缓存池 (DISCOVERY CACHE)")}</strong>
-                      <span>{t(`通道：${catalogChannel === 'app' ? 'App 极速直连' : '官网全量片库'} · 已加载 ${visibleResults.length} 部剧集`)}</span>
+            {loading && results.length === 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-5" aria-busy="true">
+                {Array.from({ length: 10 }, (_, i) => (
+                  <div className="aspect-[2/3] rounded-xl bg-surface-container-low animate-pulse border border-white/[0.06]" key={i} />
+                ))}
+              </div>
+            ) : (
+              <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-5 ${loading ? 'opacity-65' : ''}`} id="poster-grid">
+                {visibleResults.map((item) => (
+                  <article
+                    key={item.series_id}
+                    className="poster-card group relative aspect-[2/3] overflow-hidden bg-surface-container-low transition-all duration-300 ease-out hover:scale-[1.03] hover:ring-1 hover:ring-primary-container/70 hover:shadow-[0_0_24px_rgba(229,9,20,0.22)] cursor-pointer rounded-xl border border-white/[0.06]"
+                    onClick={() => openSeries(item, true)}
+                    title={item.series_title}
+                  >
+                    <CoverImage
+                      src={item.cover}
+                      alt={item.series_title}
+                      className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                      fallback={<div className="w-full h-full flex items-center justify-center bg-surface-container-high text-tertiary"><Film size={24} /></div>}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/20 to-transparent" aria-hidden="true" />
+                    <button
+                      type="button"
+                      aria-label={t(`播放 ${item.series_title}`)}
+                      className="absolute bottom-14 right-3 w-10 h-10 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 ease-out hover:scale-110 shadow-xl shadow-primary-container/40 border-0 cursor-pointer"
+                      onClick={(e) => { e.stopPropagation(); openSeries(item, true); }}
+                    >
+                      <Play size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t(`选集与下载 ${item.series_title}`)}
+                      title={t('选集与下载')}
+                      className="absolute bottom-14 right-14 w-9 h-9 rounded-full bg-surface-container-high/85 backdrop-blur-md text-on-surface flex items-center justify-center opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 ease-out hover:bg-surface-container-highest border border-white/10 cursor-pointer"
+                      onClick={(e) => { e.stopPropagation(); openSeries(item, false); }}
+                    >
+                      <Download size={15} />
+                    </button>
+                    <div className="absolute bottom-0 inset-x-0 p-4 space-y-1">
+                      <h3 className="font-title-md text-title-md text-on-surface truncate m-0">{item.series_title}</h3>
+                      <div className="flex items-center justify-between font-label-sm text-label-sm text-tertiary">
+                        <span>{item.episode_count > 0 ? t(`全 ${item.episode_count} 集`) : t(item.episode_label || '短剧')}</span>
+                        {item.heat ? (
+                          <span className="text-primary flex items-center gap-0.5">
+                            <span className="text-primary-container">★</span> {item.heat}
+                          </span>
+                        ) : <span />}
+                      </div>
                     </div>
-                  </div>
-                  <span className="studio-discovery-cache-ready">READY</span>
-                </div>
-              )}
-            </section>
+                  </article>
+                ))}
+              </div>
+            )}
 
-            {/* 右栏：常驻剧集检视器（Inspector，纯播模式） */}
-            <aside className="studio-inspector-pane" aria-label={t('剧集检视器')}>
+            {renderPager()}
+
+            {visibleResults.length > 0 && (
+              <div className="studio-discovery-cache-bar">
+                <div className="studio-discovery-cache-left">
+                  <span className="studio-live-dot" />
+                  <div>
+                    <strong>{t("库内快速渲染缓存池 (DISCOVERY CACHE)")}</strong>
+                    <span>{t(`通道：${catalogChannel === 'app' ? 'App 极速直连' : '官网全量片库'} · 已加载 ${visibleResults.length} 部剧集`)}</span>
+                  </div>
+                </div>
+                <span className="studio-discovery-cache-ready">READY</span>
+              </div>
+            )}
+          </section>
+
+            {/* 右栏：保留隐藏节点以兼容快捷键或按需抽屉，主画廊全宽铺开 */}
+            <aside className="studio-inspector-pane is-hidden" aria-hidden="true" aria-label={t('剧集检视器')}>
           {inspectedItem ? (() => {
             const isFav = (localLibrary?.items || []).some((entry) => entry.id === String(inspectedItem.series_id) && entry.favorite);
             const toggleInspectorFav = () => {
@@ -1313,7 +1462,6 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
             </div>
           )}
         </aside>
-          </div>
 
         {(detail || detailLoading) && (
           <div className="browse-drawer-mask" onClick={closeDetail}>
@@ -1368,6 +1516,69 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        )}
+        {allLibraryOpen && (
+          <div className="browse-drawer-mask" id="all-library-modal" onClick={() => setAllLibraryOpen(false)}>
+            <div className="stitch-all-library-panel" role="dialog" aria-modal="true" aria-label={t('全部片库')} onClick={(e) => e.stopPropagation()}>
+              <div className="stitch-modal-head">
+                <div>
+                  <h2>{t(`全部片库 · 共 ${modalFilteredResults.length} 部`)}</h2>
+                  <p>{t(`${activeCategoryLabel} · ${activeGenreLabel}`)}</p>
+                </div>
+                <div className="stitch-modal-controls">
+                  <div className="stitch-modal-search">
+                    <Search size={14} />
+                    <input
+                      type="text"
+                      value={modalQuery}
+                      onChange={(e) => setModalQuery(e.target.value)}
+                      placeholder={t('筛选当前片库剧名或标签...')}
+                    />
+                  </div>
+                  <div className="stitch-modal-sorts" role="group" aria-label={t('排序')}>
+                    {[
+                      ['default', '默认'],
+                      ['heat', '热度'],
+                      ['episodes', '集数'],
+                    ].map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        className={modalSort === val ? 'active' : ''}
+                        onClick={() => setModalSort(val)}
+                      >
+                        {t(label)}
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" className="icon-btn" onClick={() => setAllLibraryOpen(false)} aria-label={t('关闭')}>
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+              <div className="stitch-modal-grid">
+                {modalFilteredResults.map((item) => (
+                  <button
+                    key={item.series_id}
+                    type="button"
+                    className="browse-card glass-poster-card"
+                    onClick={() => { setAllLibraryOpen(false); openSeries(item, true); }}
+                  >
+                    <div className="browse-cover">
+                      <CoverImage src={item.cover} alt={item.series_title} fallback={<div className="cover-placeholder"><Film size={22} /></div>} />
+                      {(item.episode_label || item.episode_count > 0) && (
+                        <span className="poster-ep-badge">{item.episode_count > 0 ? `EP.${item.episode_count}` : t(item.episode_label)}</span>
+                      )}
+                    </div>
+                    <div className="poster-bottom-info">
+                      <div className="browse-card-title">{item.series_title}</div>
+                      {item.heat && <div className="browse-card-meta"><span className="poster-heat">★ {item.heat}</span></div>}
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}

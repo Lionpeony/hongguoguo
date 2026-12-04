@@ -1,6 +1,8 @@
 import { t, useLanguage } from '../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { publicDateKey, readLocalLibrary, removeLocalSeries, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
+import { Film, Play, RefreshCw, Check } from './icons';
+import CoverImage from './CoverImage';
 import './ReleaseCalendar.css';
 
 const NEW_RELEASES_CACHE_KEY = 'hongguo:new-releases-cache:v1';
@@ -29,6 +31,8 @@ export default function ReleaseCalendar({ onPlay, onNavigate, opening = '', acti
   const [favPage, setFavPage] = useState(1);
   const favSearchRef = useRef(null);
   const [chosenMonth, setChosenMonth] = useState('');
+  const [batchManage, setBatchManage] = useState(false);
+  const [batchSelected, setBatchSelected] = useState(new Set());
   const [catalogCovers, setCatalogCovers] = useState(() => new Map());
   const [cloudState, setCloudState] = useState({ signedIn: false, items: [], loading: false, error: '', loaded: false });
   const [resState, setResState] = useState({ signedIn: false, items: [], loading: false, error: '', loaded: false });
@@ -217,118 +221,150 @@ export default function ReleaseCalendar({ onPlay, onNavigate, opening = '', acti
     </div>
   </li>;
 
-  return <section className="release-calendar">
-    <div className="release-ambient-glow" aria-hidden="true" />
-    <header className="release-head">
-      <div className="release-head-main">
-        <div className="release-meta-strip">
-          <span className="studio-eyebrow">COLLECTION &amp; RELEASE TELEMETRY</span>
-          <span className="studio-live-pill">
-            <span className={`studio-live-dot${cloudState.signedIn ? '' : ' offline'}`} />
-            <span>{t(viewMode === 'favorites' ? `云端书架 · ${cloudState.items.length} 部` : `近期上新 · ${newReleases.items.length || dated.length} 部`)}</span>
-          </span>
-        </div>
-        <h2>{t(viewMode === 'favorites' ? '官方收藏剧目矩阵' : viewMode === 'reservations' ? '我的预约片单' : '近期上新与首发片单')}</h2>
-        <p className="page-description">{t(viewMode === 'favorites'
-          ? '同步红果 App「我的 → 收藏」云端书架与今日首发推荐 · 点击海报即可继续播放。'
-          : '同步红果 App 近 7 天新上线短剧（真人与 AI 剧），按上线时间倒序排列。')}</p>
+  return <section className="h-full overflow-y-auto px-4 md:px-7 pb-10 pt-3 max-w-[1600px] w-full mx-auto flex flex-col gap-6">
+    {/* Page Header & Segmented Controls */}
+    <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+      <div>
+        <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight m-0">
+          {t(viewMode === 'favorites' ? '收藏与上新' : viewMode === 'reservations' ? '我的预约' : '近期上新')}
+        </h1>
+        <p className="font-body-md text-body-md text-on-surface-variant mt-1 m-0">
+          {t(viewMode === 'favorites'
+            ? '同步红果 App 云端书架与近 7 天首发短剧'
+            : '同步红果 App 近 7 天新上线短剧，按上线时间倒序排列')}
+        </p>
       </div>
-      <div className="release-head-actions">
-        <div className="release-filter" role="group" aria-label={t("视图切换")}>
-          <button type="button" aria-pressed={viewMode === 'favorites'} onClick={() => setViewMode('favorites')}>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="inline-flex p-1 rounded-full bg-surface-container-low border border-white/[0.08]" role="group" aria-label={t("视图切换")}>
+          <button
+            type="button"
+            className={`px-4 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-all duration-200 ${viewMode === 'favorites' ? 'bg-primary-container text-on-primary-container shadow-md shadow-primary-container/25' : 'bg-transparent text-on-surface-variant hover:text-on-surface'}`}
+            aria-pressed={viewMode === 'favorites'}
+            onClick={() => setViewMode('favorites')}
+          >
             {t("官方收藏")}{cloudState.signedIn ? ` ${t(cloudState.items.length)}` : ''}
           </button>
-          <button type="button" aria-pressed={viewMode === 'calendar'} onClick={() => setViewMode('calendar')}>
-            {t("近期上新")}{newReleases.items.length > 0 ? ` ${t(newReleases.items.length)}` : dated.length > 0 ? ` ${t(dated.length)}` : ''}
-            {todayNew.length > 0 && <span className="release-today-pill">{t(`今日+${todayNew.length}`)}</span>}
+          <button
+            type="button"
+            className={`px-4 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-all duration-200 flex items-center gap-1.5 ${viewMode === 'calendar' ? 'bg-primary-container text-on-primary-container shadow-md shadow-primary-container/25' : 'bg-transparent text-on-surface-variant hover:text-on-surface'}`}
+            aria-pressed={viewMode === 'calendar'}
+            onClick={() => setViewMode('calendar')}
+          >
+            <span>{t("近期上新")}{newReleases.items.length > 0 ? ` ${t(newReleases.items.length)}` : dated.length > 0 ? ` ${t(dated.length)}` : ''}</span>
+            {todayNew.length > 0 && <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-bold">{t(`今日+${todayNew.length}`)}</span>}
           </button>
           {hasReservationsApi && (
-            <button type="button" aria-pressed={viewMode === 'reservations'} onClick={() => setViewMode('reservations')}>
+            <button
+              type="button"
+              className={`px-4 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-all duration-200 ${viewMode === 'reservations' ? 'bg-primary-container text-on-primary-container shadow-md shadow-primary-container/25' : 'bg-transparent text-on-surface-variant hover:text-on-surface'}`}
+              aria-pressed={viewMode === 'reservations'}
+              onClick={() => setViewMode('reservations')}
+            >
               {t("我的预约")}{resState.signedIn ? ` ${t(resState.items.length)}` : ''}
             </button>
           )}
         </div>
-        {cloudState.signedIn && viewMode === 'favorites' && (
-          <button type="button" className="btn release-sync-btn" disabled={cloudState.loading} onClick={() => loadCloudFavorites(true)}>
-            {t(cloudState.loading ? '同步中…' : '刷新云端 (Sync)')}
-          </button>
+        {viewMode === 'favorites' && cloudState.signedIn && (
+          <>
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-md border font-label-md text-label-md cursor-pointer transition-all duration-200 active:scale-95 ${batchManage ? 'bg-primary-container/20 border-primary-container/60 text-primary' : 'bg-surface-container-low/80 border-white/[0.08] text-on-surface hover:bg-surface-container-high'}`}
+              onClick={() => { setBatchManage(v => !v); setBatchSelected(new Set()); }}
+            >
+              <Check size={15} />
+              <span>{t(batchManage ? `完成 (${batchSelected.size})` : '批量管理')}</span>
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-low/80 backdrop-blur-md border border-white/[0.08] text-on-surface font-label-md text-label-md hover:bg-surface-container-high transition-all duration-200 active:scale-95 cursor-pointer"
+              disabled={cloudState.loading}
+              onClick={() => loadCloudFavorites(true)}
+            >
+              <RefreshCw size={15} className={cloudState.loading ? 'spin' : ''} />
+              <span>{t(cloudState.loading ? '同步中…' : '刷新同步')}</span>
+            </button>
+          </>
         )}
       </div>
     </header>
 
+    {/* Today's Premiere Bento Spotlight (今日上新 · 重点首推) */}
     {hasNewReleasesApi && viewMode === 'favorites' && (todayNew.length > 0 || (!newReleases.loaded && !newReleases.error)) && (
-      <section className="release-featured-strip">
-        <div className="release-featured-head">
-          <div className="release-featured-title">
-            <span className="release-featured-dot" />
-            <h3>{t("今日上新 · 重点母带推荐")}</h3>
-            <span className="release-featured-eyebrow">{todayNew.length > 0 ? `TODAY ${todayNew.length} TILES` : 'SYNCING...'}</span>
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-1.5 h-5 rounded-full bg-primary-container" />
+            <h2 className="font-headline-sm text-headline-sm text-on-surface m-0">{t("今日上新 · 重点首推")}</h2>
           </div>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => setViewMode('calendar')}>{t("查看全部上新")}</button>
+          <div className="flex items-center gap-3">
+            <span className="font-label-sm text-label-sm text-on-surface-variant">
+              {todayNew.length > 0 ? t(`${todayNew.length} 部重磅首发`) : 'SYNCING...'}
+            </span>
+            <button type="button" className="px-3 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 text-xs font-label-md text-on-surface-variant hover:text-on-surface transition-all cursor-pointer" onClick={() => setViewMode('calendar')}>
+              {t("查看全部 →")}
+            </button>
+          </div>
         </div>
-        <div className="release-featured-grid">
-          {todayNew.length > 0 ? todayNew.slice(0, 4).map(item => {
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {todayNew.length > 0 ? todayNew.slice(0, 2).map(item => {
             const sid = String(item.series_id);
             return (
-              <div className="release-featured-card" key={`feat:${sid}`}>
-                <div className="release-featured-stage" onClick={() => onPlay?.({ seriesId: sid, title: item.series_title })}>
-                  {item.cover ? (
-                    <img src={item.cover} alt={item.series_title} loading="lazy" onError={event => { event.currentTarget.remove(); }} />
-                  ) : (
-                    <span className="release-fav-fallback">{t("暂无海报")}</span>
-                  )}
-                  <span className="release-featured-scrim" aria-hidden="true" />
-                  <span className="release-new-badge">{t("首发今日上新")}</span>
-                  {item.episode_count > 0 && <span className="release-featured-ep">{t(`更新至 ${item.episode_count} 集`)}</span>}
+              <div
+                key={`feat:${sid}`}
+                onClick={() => onPlay?.({ seriesId: sid, title: item.series_title })}
+                className="group relative h-[196px] xl:h-[214px] rounded-xl overflow-hidden bg-[#181818] border border-white/[0.08] shadow-xl transition-all duration-300 hover:border-primary-container/60 cursor-pointer"
+              >
+                {item.cover && (
+                  <>
+                    <div className="absolute inset-0 bg-cover bg-center blur-2xl scale-110 opacity-35" style={{ backgroundImage: `url("${item.cover}")` }} aria-hidden="true" />
+                    <div
+                      className="absolute inset-y-0 right-0 w-[44%] overflow-hidden pointer-events-none"
+                      style={{ WebkitMaskImage: 'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.85) 38%, black 100%)', maskImage: 'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.85) 38%, black 100%)' }}
+                      aria-hidden="true"
+                    >
+                      <CoverImage src={item.cover} alt={item.series_title} className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105" fallback={null} />
+                    </div>
+                  </>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/95 via-surface-container-lowest/45 to-transparent" aria-hidden="true" />
+                <div className="absolute inset-0 bg-gradient-to-r from-surface-container-lowest/95 via-surface-container-lowest/70 to-transparent" aria-hidden="true" />
+                <div className="absolute top-3.5 left-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-container/90 backdrop-blur-md text-on-primary-container font-label-sm text-label-sm shadow-lg">
+                  <span className="w-1.5 h-1.5 rounded-full bg-on-primary-container animate-ping" />
+                  <span>{t("今日首发")}</span>
                 </div>
-                <div className="release-featured-body">
-                  <h4>{item.series_title}</h4>
-                  <p>{item.tags?.slice(0, 2).join(' · ') || t('红果首发 · 近期上新')}</p>
-                  <div className="release-featured-foot">
-                    <span>{item.date || t('今日首发')}</span>
-                    <button type="button" className="release-featured-play" disabled={!onPlay || !!opening || !active} onClick={() => onPlay?.({ seriesId: sid, title: item.series_title })}>
-                      {t(opening === sid ? '打开中…' : '快速预览')}
-                    </button>
+                <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-4">
+                  <div className="min-w-0">
+                    <h3 className="font-headline-md text-[20px] font-bold text-on-surface truncate m-0">《{item.series_title}》</h3>
+                    <p className="font-body-md text-[12.5px] text-on-surface-variant mt-1 m-0 truncate">
+                      {item.episode_count > 0 ? t(`更新至 ${item.episode_count} 集`) : ''}{item.tags?.length ? ` · ${item.tags.slice(0, 2).join(' · ')}` : ''}
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    disabled={!onPlay || !!opening || !active}
+                    onClick={(e) => { e.stopPropagation(); onPlay?.({ seriesId: sid, title: item.series_title }); }}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-on-surface text-surface-container-lowest font-label-md text-label-md font-bold hover:bg-primary-container hover:text-on-primary-container transition-all duration-200 shadow-lg active:scale-95 border-0 cursor-pointer"
+                  >
+                    <Play size={15} />
+                    <span>{t(opening === sid ? '打开中…' : '立即播放')}</span>
+                  </button>
                 </div>
               </div>
             );
-          }) : Array.from({ length: 4 }, (_, idx) => (
-            <div className="release-featured-card release-featured-skeleton" key={`feat-skel:${idx}`} aria-hidden="true">
-              <div className="release-featured-stage" />
-              <div className="release-featured-body">
-                <span className="release-skel-line is-title" />
-                <span className="release-skel-line is-sub" />
-                <div className="release-featured-foot">
-                  <span className="release-skel-line is-foot" />
-                </div>
-              </div>
-            </div>
+          }) : Array.from({ length: 2 }, (_, idx) => (
+            <div className="h-[196px] xl:h-[214px] rounded-xl bg-surface-container-low animate-pulse border border-white/[0.06]" key={`feat-skel:${idx}`} aria-hidden="true" />
           ))}
         </div>
       </section>
     )}
 
     {viewMode === 'favorites' ? (
-      <div className="release-cloud-favorites">
-        <div className="release-toolbar release-toolbar-card">
-          <div className="release-search-wrap">
-            <input
-              ref={favSearchRef}
-              type="search"
-              className="input-field release-search"
-              value={favoriteQuery}
-              onChange={event => { setFavoriteQuery(event.target.value); setFavPage(1); }}
-              placeholder={t("在官方收藏中检索剧名…")}
-              aria-label={t("搜索官方收藏")}
-              disabled={!cloudState.signedIn || !cloudState.items.length}
-            />
-            <kbd className="release-search-kbd">Ctrl+F</kbd>
-          </div>
-          <div className="release-chip-pills" role="group" aria-label={t("收藏筛选")}>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+          <div className="flex items-center gap-2 flex-wrap" role="group" aria-label={t("收藏筛选")}>
             <button
               type="button"
-              className={`release-chip-pill${favFilter === 'all' ? ' is-active' : ''}`}
+              className={`px-3.5 py-1.5 rounded-full font-label-sm text-label-sm border-0 cursor-pointer transition-all ${favFilter === 'all' ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface ring-1 ring-white/5'}`}
               onClick={() => { setFavFilter('all'); setFavPage(1); }}
             >
               {t(`全部 ${cloudState.items.length}`)}
@@ -336,7 +372,7 @@ export default function ReleaseCalendar({ onPlay, onNavigate, opening = '', acti
             {todayNew.length > 0 && (
               <button
                 type="button"
-                className={`release-chip-pill${favFilter === 'today' ? ' is-active' : ''}`}
+                className={`px-3.5 py-1.5 rounded-full font-label-sm text-label-sm border-0 cursor-pointer transition-all ${favFilter === 'today' ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface ring-1 ring-white/5'}`}
                 onClick={() => { setFavFilter(prev => prev === 'today' ? 'all' : 'today'); setFavPage(1); }}
               >
                 {t(`今日上新 (${todayNew.length})`)}
@@ -346,19 +382,34 @@ export default function ReleaseCalendar({ onPlay, onNavigate, opening = '', acti
               <button
                 key={tag.name}
                 type="button"
-                className={`release-chip-pill${favFilter === tag.name ? ' is-active' : ''}`}
+                className={`px-3.5 py-1.5 rounded-full font-label-sm text-label-sm border-0 cursor-pointer transition-all ${favFilter === tag.name ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-low/80 text-on-surface-variant hover:text-on-surface ring-1 ring-white/5'}`}
                 onClick={() => { setFavFilter(prev => prev === tag.name ? 'all' : tag.name); setFavPage(1); }}
               >
                 {tag.name}
               </button>
             ))}
           </div>
+          <div className="relative flex items-center">
+            <input
+              ref={favSearchRef}
+              type="search"
+              className="w-56 bg-surface-container-lowest/90 text-on-surface placeholder:text-tertiary font-body-md text-[13px] pl-3.5 pr-12 py-1.5 rounded-full ring-1 ring-white/10 focus:ring-2 focus:ring-primary-container focus:outline-none"
+              value={favoriteQuery}
+              onChange={event => { setFavoriteQuery(event.target.value); setFavPage(1); }}
+              placeholder={t("在官方收藏中检索剧名…")}
+              aria-label={t("搜索官方收藏")}
+              disabled={!cloudState.signedIn || !cloudState.items.length}
+            />
+            <kbd className="absolute right-2.5 px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] text-tertiary pointer-events-none">Ctrl+F</kbd>
+          </div>
         </div>
+
         {cloudState.error && <div className="release-error" role="alert"><p>{t(cloudState.error)}</p><button type="button" className="btn btn-sm" onClick={() => loadCloudFavorites(true)}>{t("重试")}</button></div>}
         {cloudState.loading && !cloudState.items.length ? (
-          <div className="release-empty" role="status">
-            <h3>{t('正在同步官方收藏…')}</h3>
-            <p>{t("正在读取红果账号云端书架，请稍候。")}</p>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5" aria-busy="true">
+            {Array.from({ length: 10 }, (_, idx) => (
+              <div key={idx} className="aspect-[2/3] rounded-xl bg-surface-container-low animate-pulse border border-white/[0.06]" />
+            ))}
           </div>
         ) : !cloudState.signedIn ? (
           <div className="release-empty">
@@ -369,7 +420,7 @@ export default function ReleaseCalendar({ onPlay, onNavigate, opening = '', acti
         ) : !cloudState.items.length ? (
           <div className="release-empty">
             <h3>{t("红果账号收藏夹为空")}</h3>
-            <p>{t("在红果 App「我的 → 收藏」添加短剧后，点右上角「刷新收藏」即可同步到这里。")}</p>
+            <p>{t("在红果 App「我的 → 收藏」添加短剧后，点右上角「刷新同步」即可同步到这里。")}</p>
           </div>
         ) : !visibleFavorites.length ? (
           <div className="release-empty">
@@ -378,39 +429,68 @@ export default function ReleaseCalendar({ onPlay, onNavigate, opening = '', acti
           </div>
         ) : (
           <>
-            <div className="release-matrix-head">
-              <div className="release-matrix-title">
-                <h3>{t("官方收藏剧目矩阵")}</h3>
-                <span>{t(`共 ${visibleFavorites.length} 部作品 · 按最近收藏时间倒序排列`)}</span>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="w-1.5 h-5 rounded-full bg-primary-container" />
+                <h2 className="font-headline-sm text-headline-sm text-on-surface m-0">{t("云端追剧书架")}</h2>
               </div>
-              <span className="release-matrix-meta">{t(`每页显示 ${FAV_PAGE_SIZE} 部`)}</span>
+              <span className="font-label-sm text-label-sm text-on-surface-variant">{t(`共 ${visibleFavorites.length} 部精选`)}</span>
             </div>
-            <div className="release-fav-grid">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5" id="poster-grid">
               {pagedFavorites.map(item => {
                 const sid = String(item.series_id);
+                const checked = batchSelected.has(sid);
                 return (
-                  <button
+                  <article
                     key={sid}
-                    type="button"
-                    className="release-fav-card"
-                    disabled={!onPlay || !!opening || !active}
-                    onClick={() => onPlay?.({ seriesId: sid, title: item.series_title })}
+                    onClick={() => {
+                      if (batchManage) {
+                        setBatchSelected(prev => {
+                          const next = new Set(prev);
+                          if (next.has(sid)) next.delete(sid); else next.add(sid);
+                          return next;
+                        });
+                        return;
+                      }
+                      if (onPlay && !opening && active) onPlay({ seriesId: sid, title: item.series_title });
+                    }}
                     title={item.series_title}
+                    className={`drama-card group relative aspect-[2/3] rounded-xl overflow-hidden bg-surface-container border transition-all duration-300 hover:scale-[1.03] hover:border-primary-container/70 hover:shadow-2xl cursor-pointer ${checked ? 'border-primary-container ring-2 ring-primary-container/50' : 'border-white/[0.06]'}`}
                   >
-                    <div className="release-fav-cover">
-                      {item.cover ? (
-                        <img src={item.cover} alt={item.series_title} loading="lazy" onError={event => { event.currentTarget.style.display = 'none'; }} />
-                      ) : (
-                        <span className="release-fav-fallback">{t("暂无海报")}</span>
-                      )}
-                      {item.episode_count > 0 && <span className="release-fav-ep">{t(`共 ${item.episode_count} 集`)}</span>}
-                      {opening === sid && <span className="release-fav-opening">{t("打开中…")}</span>}
-                    </div>
-                    <div className="release-fav-title">{item.series_title}</div>
-                    {Array.isArray(item.tags) && item.tags.length > 0 && (
-                      <div className="release-fav-tags">{item.tags.slice(0, 2).join(' · ')}</div>
+                    <CoverImage
+                      src={item.cover}
+                      alt={item.series_title}
+                      className="w-full h-full object-cover"
+                      fallback={<div className="w-full h-full flex items-center justify-center bg-surface-container-high text-tertiary"><Film size={24} /></div>}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/20 to-transparent" aria-hidden="true" />
+                    {batchManage && (
+                      <div className="absolute top-3 right-3 z-20 w-5 h-5 rounded bg-surface-container-lowest/90 border border-white/25 flex items-center justify-center text-white">
+                        {checked && <Check size={13} />}
+                      </div>
                     )}
-                  </button>
+                    {item.episode_count > 0 && (
+                      <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md border border-white/10 font-label-sm text-label-sm text-on-surface">
+                        <span className="w-1.5 h-1.5 rounded-full bg-primary-container" />
+                        <span>{t(`全 ${item.episode_count} 集`)}</span>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={t(`播放 ${item.series_title}`)}
+                      className="absolute inset-0 m-auto w-12 h-12 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 shadow-xl shadow-primary-container/40 border-0 cursor-pointer"
+                      onClick={(e) => { e.stopPropagation(); onPlay?.({ seriesId: sid, title: item.series_title }); }}
+                    >
+                      <Play size={22} />
+                    </button>
+                    <div className="absolute bottom-3.5 left-3.5 right-3.5">
+                      <h3 className="font-title-md text-title-md text-on-surface truncate m-0">《{item.series_title}》</h3>
+                      <p className="font-label-sm text-label-sm text-on-surface-variant mt-0.5 m-0 truncate">
+                        {[item.episode_count > 0 ? `全 ${item.episode_count} 集` : '', ...(Array.isArray(item.tags) ? item.tags.slice(0, 1) : [])].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    {opening === sid && <span className="release-fav-opening">{t("打开中…")}</span>}
+                  </article>
                 );
               })}
             </div>

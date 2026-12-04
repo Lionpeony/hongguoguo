@@ -2,7 +2,7 @@
 .arc-showcase-shell {
   position: relative;
   border-radius: 20px;
-  background: radial-gradient(ellipse at 50% 0%, rgba(230, 197, 136, 0.08) 0%, rgba(18, 18, 24, 0.94) 55%, rgba(10, 10, 14, 0.96) 100%);
+  background: radial-gradient(ellipse at 50% 0%, rgba(229, 9, 20, 0.08) 0%, rgba(18, 18, 24, 0.94) 55%, rgba(10, 10, 14, 0.96) 100%);
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   padding: 14px 18px 16px;
@@ -27,15 +27,15 @@
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: #e6c588;
+  color: #e50914;
 }
 
 .arc-eyebrow-dot {
   width: 7px;
   height: 7px;
   border-radius: 9999px;
-  background: #e6c588;
-  box-shadow: 0 0 10px rgba(230, 197, 136, 0.7);
+  background: #e50914;
+  box-shadow: 0 0 10px rgba(229, 9, 20, 0.7);
 }
 
 .arc-showcase-controls {
@@ -59,9 +59,9 @@
 
 .arc-ctrl-pill:hover,
 .arc-ctrl-pill.is-active {
-  background: rgba(230, 197, 136, 0.18);
-  border-color: rgba(230, 197, 136, 0.42);
-  color: #f0d6a3;
+  background: rgba(229, 9, 20, 0.18);
+  border-color: rgba(229, 9, 20, 0.42);
+  color: #ffb4aa;
 }
 
 .arc-drag-hint {
@@ -89,7 +89,7 @@
   transform: translateX(-50%);
   width: 320px;
   height: 220px;
-  background: radial-gradient(circle, rgba(230, 197, 136, 0.18) 0%, rgba(0, 0, 0, 0) 70%);
+  background: radial-gradient(circle, rgba(229, 9, 20, 0.18) 0%, rgba(0, 0, 0, 0) 70%);
   pointer-events: none;
 }
 
@@ -119,7 +119,7 @@
 
 .arc-card.is-focus {
   border-color: rgba(240, 214, 163, 0.65);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(230, 197, 136, 0.45);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(229, 9, 20, 0.45);
 }
 
 .arc-card img {
@@ -146,9 +146,9 @@
 }
 
 .arc-card.is-focus .arc-card-rank {
-  background: linear-gradient(135deg, #f0d6a3 0%, #c6974b 100%);
+  background: linear-gradient(135deg, #ffb4aa 0%, #b80710 100%);
   border-color: rgba(255, 245, 220, 0.45);
-  color: #110d06;
+  color: #ffffff;
 }
 
 .arc-card-sheen {
@@ -185,9 +185,9 @@
 .arc-meta-rank-badge {
   padding: 2px 8px;
   border-radius: 6px;
-  background: rgba(230, 197, 136, 0.14);
-  border: 1px solid rgba(230, 197, 136, 0.35);
-  color: #f0d6a3;
+  background: rgba(229, 9, 20, 0.14);
+  border: 1px solid rgba(229, 9, 20, 0.35);
+  color: #ffb4aa;
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 10.5px;
   font-weight: 700;
@@ -207,7 +207,7 @@
 .arc-meta-heat {
   font-size: 12px;
   font-weight: 600;
-  color: #f0d6a3;
+  color: #ffb4aa;
 }
 
 .arc-meta-tag {
@@ -260,15 +260,15 @@
   padding: 0 16px;
   border-radius: 9999px;
   border: 0;
-  background: linear-gradient(135deg, #f0d6a3 0%, #c6974b 100%);
-  color: #110d06;
+  background: linear-gradient(135deg, #ffb4aa 0%, #b80710 100%);
+  color: #ffffff;
   font-size: 12.5px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(230, 197, 136, 0.25), inset 0 1px 0 rgba(255, 245, 220, 0.4);
+  box-shadow: 0 6px 18px rgba(229, 9, 20, 0.25), inset 0 1px 0 rgba(255, 245, 220, 0.4);
   transition: transform 0.15s, box-shadow 0.15s;
 }
 
@@ -320,5 +320,5 @@
 }
 
 .arc-dot.is-active {
-  background: linear-gradient(135deg, #f0d6a3 0%, #c6974b 100%);
+  background: linear-gradient(135deg, #ffb4aa 0%, #b80710 100%);
 }

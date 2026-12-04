@@ -189,198 +189,253 @@ export default function AccountManagement({ active = true }) {
     clearTimeout(pollTimer.current);
   }, []);
 
-  if (loading) return <div className="account-page"><p role="status">{t("正在读取红果账号…")}</p></div>;
-
-  return <div className="account-page">
-    <div className="account-ambient-glow" aria-hidden="true" />
-    <div className="account-workbench-head">
-      <div className="account-workbench-title">
-        <div className="studio-sub-left">
-          <span className="studio-breadcrumb">{t("控制台")} / {t("工作站配置")} / <strong className="account-crumb-active">{t("账号与安全中心")}</strong></span>
-        </div>
-        <div className="account-title-row">
-          <h1>{t("账号管理与鉴权中心")}</h1>
-          <span className="studio-station-id">STATION ID #HG-8941</span>
-        </div>
-        <p>{t("管理红果 App 扫码登录态、工作站云端同步授权与官方书架读取。")}</p>
+  if (loading) {
+    return (
+      <div className="h-full flex items-center justify-center text-on-surface-variant">
+        <p role="status">{t("正在读取红果账号…")}</p>
       </div>
-      <div className="account-telemetry-badge">
-        <span className={`studio-live-dot${account ? '' : ' offline'}`} />
-        <div className="account-telemetry-copy">
-          <strong>{t(account ? '当前状态: 移动端实时互联' : '当前状态: 访客离线模式')}</strong>
-          <small>{t(account ? '云端通道在线 · 已授权读取记录与收藏' : '登录后可同步 APP 观看记录与官方收藏')}</small>
+    );
+  }
+
+  return (
+    <div className="h-full overflow-y-auto px-4 md:px-7 pb-10 pt-3 max-w-[1600px] w-full mx-auto flex flex-col gap-6 relative">
+      {/* Page Header & Live Connectivity Badge */}
+      <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight m-0">{t("账号与登录管理")}</h1>
+          <p className="font-body-md text-body-md text-on-surface-variant mt-1 m-0">{t("管理红果 App 扫码登录、多端设备同步与账号安全")}</p>
         </div>
-        {account && (
-          <button type="button" className="btn btn-outline btn-sm" disabled={busy || historyLoading || favoritesLoading} onClick={async () => {
-            setBusy(true); setError(''); setStatus('');
-            try { await Promise.all([loadHistory(true), loadFavorites()]); } finally { setBusy(false); }
-          }} title={t("强制刷新连接状态")}>
-            <RefreshCw size={14} className={historyLoading || favoritesLoading ? 'spin' : ''} />
-          </button>
-        )}
-      </div>
-    </div>
-
-    <div className="account-bento-grid">
-      <section className="account-card account-bento-main" aria-label={t("红果账号状态")}>
-        <div className="account-bento-head">
-          <span className="account-bento-eyebrow"><User size={16} />{t("工作站主操作者凭证")}</span>
-          <span className={`account-tier-pill${account ? ' active' : ''}`}>{t(account ? 'PRO TIER · 云端同步已授权' : 'GUEST · 未登录')}</span>
-        </div>
-
-        {account ? (
-          <>
-            <div className="account-identity">
-              <span className="account-avatar-ring">
-                <span className="account-avatar"><User size={24} /></span>
-                <span className="account-avatar-verified" aria-hidden="true" />
-              </span>
-              <div className="account-identity-meta">
-                <strong>{account.nickname}</strong>
-                <div className="account-identity-sub">{t("已登录红果账号 · 移动端 App 云端书架与记录通道已打通")}</div>
-              </div>
-            </div>
-
-            <div className="account-telemetry-strip">
-              <div className="account-telemetry-cell">
-                <span>{t("APP 观看记录")}</span>
-                <strong>{t(historyLoading && !rows.length ? '读取中' : `${rows.length} 部`)}</strong>
-                <small>{t("最近 50 部；不会批量导入本机")}</small>
-              </div>
-              <div className="account-telemetry-cell">
-                <span>{t("官方收藏夹")}</span>
-                <strong>{t(favoritesLoading && !favorites.length ? '读取中' : `${favorites.length} 部`)}</strong>
-                <small>{t("红果 App「我的 → 收藏」")}</small>
-              </div>
-              <div className="account-telemetry-cell">
-                <span>{t("云端剧库读写")}</span>
-                <strong className="account-status-ok">{t("全通道已授权")}</strong>
-                <small>{t("本机加密保存登录态")}</small>
-              </div>
-            </div>
-
-            <div className="account-page-actions">
-              <button className="btn btn-outline" type="button" disabled={busy || historyLoading} onClick={async () => {
-                setBusy(true); setError(''); setStatus('');
-                try { await loadHistory(true); } finally { setBusy(false); }
-              }}><RefreshCw size={15} className={historyLoading ? 'spin' : ''} />{t("刷新记录")}</button>
-              <button className="btn btn-outline" type="button" disabled={busy || favoritesLoading} onClick={async () => {
-                setBusy(true); setError(''); setStatus('');
-                try { await loadFavorites(); } finally { setBusy(false); }
-              }}><RefreshCw size={15} className={favoritesLoading ? 'spin' : ''} />{t("刷新收藏")}</button>
-              <button className="btn btn-outline account-logout-btn" type="button" disabled={busy} onClick={logout}><X size={15} />{t("安全登出工作站")}</button>
-            </div>
-          </>
-        ) : (
-          <div className="account-login-copy">
-            <h3>{t("尚未绑定红果账号")}</h3>
-            <p>{t("使用右侧扫码站或官网登录方式授权当前桌面工作站。登录态由系统安全存储加密，普通资料备份不会包含账号凭据。")}</p>
-            <div className="account-page-actions">
-              <button className="btn btn-outline" disabled={busy} onClick={async () => { try { const result = await window.electronAPI.openAccountWebLogin(); if (!result?.success) throw new Error(result?.error || '打开官网登录失败'); } catch(e) { setError(e.message); } }}>{t("使用官网登录")}</button>
-            </div>
-            <p className="account-login-hint">{t("手机提示二维码无效时，可打开官网并使用官网当前提供的登录方式。")}</p>
+        <div className="flex items-center gap-3 bg-surface-container-low px-4 py-2.5 rounded-xl border border-white/[0.08] shadow-lg self-start lg:self-auto">
+          <div className="relative flex items-center justify-center w-3 h-3">
+            {account && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />}
+            <span className={`relative inline-flex rounded-full h-2 w-2 ${account ? 'bg-emerald-500 shadow-[0_0_8px_#10b981]' : 'bg-zinc-500'}`} />
           </div>
-        )}
-      </section>
-
-      <aside className="account-card account-bento-side" aria-label={t("扫码鉴权与会话站")}>
-        <div className="account-bento-head">
-          <span className="account-bento-eyebrow">{t("移动端扫码鉴权站")}</span>
-          <span className="studio-station-id">{account ? 'ACTIVE' : 'READY'}</span>
-        </div>
-        {account ? (
-          <div className="account-session-box">
-            <div className="account-session-row">
-              <span>{t("当前活跃会话")}</span>
-              <strong>{account.nickname}</strong>
-            </div>
-            <div className="account-session-row">
-              <span>{t("本地存储方式")}</span>
-              <span>{t("OS 安全凭据加密")}</span>
-            </div>
-            <div className="account-session-row">
-              <span>{t("同步范围")}</span>
-              <span>{t("APP 观看记录 / 官方收藏")}</span>
-            </div>
-            <p className="account-session-note">{t("点击「刷新记录」或「刷新收藏」可立即与手机端对齐最新观看位置与收藏书架。")}</p>
+          <div className="flex flex-col">
+            <span className="font-label-sm text-label-sm text-on-surface font-semibold">
+              {t(account ? '当前状态: 手机端已连接' : '当前状态: 访客离线模式')}
+            </span>
+            <span className="font-label-sm text-[11px] text-tertiary">
+              {t(account ? '观影记录与追剧进度实时同步' : '登录后同步观看记录与官方书架')}
+            </span>
           </div>
-        ) : (
-          <div className="account-qr-station">
-            <p>{t("使用手机红果 App → 我的 → 扫一扫确认授权。")}</p>
-            {qr && <div className="account-qr"><img src={qr.image} alt={t("红果登录二维码")} /><span>{t("手机红果 App → 我的 → 扫一扫")}</span></div>}
-            <div className="account-page-actions">
-              {qr ? <button className="btn btn-outline" type="button" onClick={cancelLogin}>{t("取消扫码")}</button>
-                : <button className="btn btn-primary" type="button" disabled={busy} onClick={beginLogin}>{t(busy ? '正在获取二维码…' : '获取登录二维码')}</button>}
-            </div>
-          </div>
-        )}
-        {status && <p className="account-page-status" role="status">{t(status)}</p>}
-        {error && <div className="history-error" role="alert"><span>{t(error)}</span></div>}
-      </aside>
-    </div>
-
-    <section className="account-card account-devices-card" aria-label={t("已授权工作站设备与活跃会话")}>
-      <div className="account-devices-head">
-        <div className="account-devices-title">
-          <span className="account-bento-eyebrow">{t("已授权工作站设备与活跃会话")}</span>
-          <span className="account-devices-count">{t(account ? '2 个活跃通道' : '1 个本机节点')}</span>
-        </div>
-        <div className="account-devices-tags">
-          <span className="account-sec-pill is-ok">{t("OS 凭据加密隔离：已开启")}</span>
-          <span className="account-sec-pill">{t("普通备份不包含账号密钥")}</span>
-        </div>
-      </div>
-
-      <div className="account-device-list">
-        <div className="account-device-row">
-          <div className="account-device-main">
-            <span className="account-device-icon is-active" aria-hidden="true">PC</span>
-            <div className="account-device-copy">
-              <div className="account-device-name">
-                <strong>Studio Desktop Workstation ({t("本机")})</strong>
-                <span className="account-device-badge is-live">{t("当前活跃 · 正在监看")}</span>
-              </div>
-              <small>{t(`红果短剧桌面工作站 · ${window.electronAPI?.platform === 'darwin' ? 'macOS' : 'Windows'} 原生加密流式播放引擎`)}</small>
-            </div>
-          </div>
-          <div className="account-device-right">
-            <span className="account-device-meta">{t("本地安全隔离存储")}</span>
-            <span className="account-device-tag">{t("本机受保护")}</span>
-          </div>
-        </div>
-
-        <div className="account-device-row">
-          <div className="account-device-main">
-            <span className={`account-device-icon${account ? ' is-active' : ''}`} aria-hidden="true">APP</span>
-            <div className="account-device-copy">
-              <div className="account-device-name">
-                <strong>{t("红果短剧移动端 App 云端通道")}</strong>
-                <span className="account-device-badge">{t(account ? '已授权双向同步' : '未绑定')}</span>
-              </div>
-              <small>{t(account
-                ? `账号：${account.nickname} · 已同步观看记录 ${rows.length} 部 / 官方收藏 ${favorites.length} 部`
-                : '使用上方扫码或官网登录后，可实时同步 APP 收藏书架、预约片单与播放进度')}</small>
-            </div>
-          </div>
-          <div className="account-device-right">
-            <span className="account-device-meta">{t(account ? '云端接口在线' : '等待授权')}</span>
-            {account && (
-              <button type="button" className="btn btn-outline btn-sm" disabled={busy || historyLoading || favoritesLoading} onClick={async () => {
+          {account && (
+            <button
+              type="button"
+              disabled={busy || historyLoading || favoritesLoading}
+              onClick={async () => {
                 setBusy(true); setError(''); setStatus('');
                 try { await Promise.all([loadHistory(true), loadFavorites()]); } finally { setBusy(false); }
-              }}>{t("立即对齐")}</button>
+              }}
+              className="ml-1 p-1.5 rounded-lg hover:bg-surface-container-high text-tertiary hover:text-on-surface transition-colors border-0 bg-transparent cursor-pointer"
+              title={t("刷新同步状态")}
+            >
+              <RefreshCw size={16} className={historyLoading || favoritesLoading ? 'spin' : ''} />
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Top Grid: 2 Columns Bento (7 Cols Account Info | 5 Cols QR Scan) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Left Column: Current Account Card */}
+        <section className="lg:col-span-7 flex flex-col justify-between bg-surface-container-low rounded-2xl p-6 shadow-xl relative overflow-hidden border border-white/[0.08]" aria-label={t("红果账号状态")}>
+          <div className="absolute -top-24 -right-24 w-60 h-60 bg-gradient-to-br from-primary-container/20 to-transparent blur-3xl pointer-events-none rounded-full" aria-hidden="true" />
+          <div>
+            <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+              <div className="flex items-center gap-2 text-on-surface">
+                <User size={18} className="text-primary-container" />
+                <span className="font-headline-sm text-headline-sm">{t("当前登录账号信息")}</span>
+              </div>
+              <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full font-label-sm text-label-sm font-semibold ${account ? 'bg-secondary-container/40 text-on-secondary-container' : 'bg-surface-container-high text-tertiary'}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${account ? 'bg-primary-container animate-pulse' : 'bg-zinc-500'}`} />
+                <span>{t(account ? 'PRO · 云端同步已授权' : 'GUEST · 未登录')}</span>
+              </div>
+            </div>
+
+            {account ? (
+              <>
+                <div className="mt-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
+                  <div className="relative flex-shrink-0">
+                    <div className="w-20 h-20 rounded-full p-1 bg-gradient-to-tr from-primary-container via-surface-container-highest to-secondary-container shadow-[0_0_24px_rgba(229,9,20,0.32)]">
+                      <div className="w-full h-full rounded-full bg-surface-container-lowest flex items-center justify-center text-on-surface">
+                        <User size={30} />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex-1 flex flex-col gap-1 min-w-0">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <span className="font-headline-sm text-headline-sm text-on-surface truncate">{account.nickname}</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-surface-container-high text-tertiary-fixed font-label-sm text-[11px]">{t("已授权")}</span>
+                    </div>
+                    <p className="font-body-md text-body-md text-tertiary m-0">{t("已登录红果账号 · 移动端 App 云端书架与记录通道已打通")}</p>
+                    <div className="flex items-center gap-1.5 mt-1.5 text-emerald-400 font-label-sm text-[11.5px] bg-emerald-950/30 px-3 py-1 rounded-full w-fit border border-emerald-900/40">
+                      <span>{t("红果 App 已连接 · 追剧进度实时同步中")}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 bg-surface-container-lowest/80 p-4 rounded-xl border border-white/[0.06]">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-label-sm text-label-sm text-tertiary">{t("APP 观看记录")}</span>
+                    <strong className="font-title-md text-title-md text-on-surface">{t(historyLoading && !rows.length ? '读取中' : `${rows.length} 部`)}</strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5 sm:border-l sm:border-white/[0.08] sm:pl-4">
+                    <span className="font-label-sm text-label-sm text-tertiary">{t("官方收藏夹")}</span>
+                    <strong className="font-title-md text-title-md text-emerald-400">{t(favoritesLoading && !favorites.length ? '读取中' : `${favorites.length} 部`)}</strong>
+                  </div>
+                  <div className="flex flex-col gap-0.5 sm:border-l sm:border-white/[0.08] sm:pl-4">
+                    <span className="font-label-sm text-label-sm text-tertiary">{t("云端剧库读写")}</span>
+                    <strong className="font-title-md text-title-md text-on-surface">{t("全通道已授权")}</strong>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="py-10 flex flex-col gap-3">
+                <h3 className="font-headline-sm text-headline-sm text-on-surface m-0">{t("尚未绑定红果账号")}</h3>
+                <p className="font-body-md text-body-md text-on-surface-variant m-0 leading-relaxed">
+                  {t("使用右侧扫码站或官网登录方式授权当前桌面工作站。登录态由系统安全存储加密，普通资料备份不会包含账号凭据。")}
+                </p>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => { try { const result = await window.electronAPI.openAccountWebLogin(); if (!result?.success) throw new Error(result?.error || '打开官网登录失败'); } catch(e) { setError(e.message); } }}
+                    className="px-5 py-2 rounded-full bg-surface-container-high hover:bg-primary-container text-on-surface hover:text-on-primary-container font-label-md text-label-md border border-white/10 cursor-pointer transition-all"
+                  >
+                    {t("使用官网登录")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {account && (
+            <div className="mt-6 pt-4 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  disabled={busy || historyLoading}
+                  onClick={async () => { setBusy(true); setError(''); setStatus(''); try { await loadHistory(true); } finally { setBusy(false); } }}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm border border-white/10 cursor-pointer"
+                >
+                  <RefreshCw size={14} className={historyLoading ? 'spin' : ''} />
+                  <span>{t("刷新记录")}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || favoritesLoading}
+                  onClick={async () => { setBusy(true); setError(''); setStatus(''); try { await loadFavorites(); } finally { setBusy(false); } }}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm border border-white/10 cursor-pointer"
+                >
+                  <RefreshCw size={14} className={favoritesLoading ? 'spin' : ''} />
+                  <span>{t("刷新收藏")}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={logout}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-surface-container-high hover:bg-primary-container text-on-surface hover:text-on-primary-container font-label-md transition-all border border-white/10 hover:border-primary-container cursor-pointer"
+              >
+                <X size={15} />
+                <span>{t("安全登出")}</span>
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Right Column: QR Scan & Session Station (5 Cols) */}
+        <aside className="lg:col-span-5 flex flex-col justify-between bg-surface-container-low rounded-2xl p-6 shadow-xl relative border border-white/[0.08]" aria-label={t("扫码鉴权与会话站")}>
+          <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+            <span className="font-headline-sm text-headline-sm text-on-surface">{t("移动端扫码登录 / 会话")}</span>
+            <span className="text-tertiary font-label-sm text-label-sm">{account ? 'ACTIVE' : 'READY'}</span>
+          </div>
+
+          {account ? (
+            <div className="my-auto py-6 flex flex-col gap-3">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-container-lowest/80 border border-white/[0.05]">
+                <span className="text-tertiary text-[13px]">{t("当前活跃会话")}</span>
+                <strong className="text-on-surface text-[13.5px]">{account.nickname}</strong>
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-container-lowest/80 border border-white/[0.05]">
+                <span className="text-tertiary text-[13px]">{t("本地存储方式")}</span>
+                <span className="text-on-surface text-[13px]">{t("OS 安全凭据加密")}</span>
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-container-lowest/80 border border-white/[0.05]">
+                <span className="text-tertiary text-[13px]">{t("同步范围")}</span>
+                <span className="text-on-surface text-[13px]">{t("APP 观看记录 / 官方收藏")}</span>
+              </div>
+              <p className="text-[12.5px] text-tertiary leading-relaxed mt-1 m-0">{t("点击左侧「刷新记录」或「刷新收藏」可立即与手机端对齐最新观看位置与收藏书架。")}</p>
+            </div>
+          ) : (
+            <div className="my-auto py-5 flex flex-col items-center justify-center gap-4">
+              <p className="text-[13px] text-on-surface-variant m-0 text-center">{t("使用手机红果 App → 我的 → 扫一扫确认授权")}</p>
+              {qr && (
+                <div className="account-qr-box w-48 h-48 p-2.5 rounded-xl bg-white flex items-center justify-center shadow-xl">
+                  <img src={qr.image} alt={t("红果登录二维码")} className="w-full h-full object-contain" />
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                {qr ? (
+                  <button type="button" onClick={cancelLogin} className="px-5 py-2 rounded-full bg-surface-container-high text-on-surface font-label-md border border-white/10 cursor-pointer">{t("取消扫码")}</button>
+                ) : (
+                  <button type="button" disabled={busy} onClick={beginLogin} className="px-6 py-2.5 rounded-full bg-primary-container text-on-primary-container font-label-md font-bold border-0 shadow-lg shadow-primary-container/30 cursor-pointer">
+                    {t(busy ? '正在获取二维码…' : '获取登录二维码')}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {status && <p className="text-[12.5px] text-emerald-400 m-0" role="status">{t(status)}</p>}
+          {error && <div className="text-[12.5px] text-error bg-error-container/20 px-3 py-2 rounded-lg" role="alert">{t(error)}</div>}
+        </aside>
+      </div>
+
+      {/* Bottom: Authorized Devices & Security Settings */}
+      <section className="bg-surface-container-low rounded-2xl p-6 border border-white/[0.08] shadow-xl flex flex-col gap-4" aria-label={t("已授权工作站设备与活跃会话")}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-headline-sm text-headline-sm text-on-surface m-0">{t("已登录设备与安全设置")}</h2>
+          <span className="text-label-sm text-emerald-400 bg-emerald-950/30 px-3 py-1 rounded-full border border-emerald-900/40">
+            {t("OS 凭据加密隔离：已开启")}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-lowest/80 border border-white/[0.05]">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-xl bg-primary-container/20 text-primary flex items-center justify-center font-bold text-[12px] shrink-0">PC</span>
+              <div className="min-w-0">
+                <div className="font-label-md text-on-surface truncate">Studio Desktop Workstation ({t("本机")})</div>
+                <div className="text-[12px] text-tertiary truncate">{t(`红果短剧桌面工作站 · ${window.electronAPI?.platform === 'darwin' ? 'macOS' : 'Windows'} 原生流式引擎`)}</div>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-semibold shrink-0">{t("当前活跃")}</span>
+          </div>
+          <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-lowest/80 border border-white/[0.05]">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-xl bg-surface-container-high text-on-surface flex items-center justify-center font-bold text-[12px] shrink-0">APP</span>
+              <div className="min-w-0">
+                <div className="font-label-md text-on-surface truncate">{t("红果短剧移动端 App 云端通道")}</div>
+                <div className="text-[12px] text-tertiary truncate">
+                  {t(account ? `已同步观看记录 ${rows.length} 部 / 官方收藏 ${favorites.length} 部` : '绑定后同步收藏书架与进度')}
+                </div>
+              </div>
+            </div>
+            {account ? (
+              <button
+                type="button"
+                disabled={busy || historyLoading || favoritesLoading}
+                onClick={async () => { setBusy(true); setError(''); setStatus(''); try { await Promise.all([loadHistory(true), loadFavorites()]); } finally { setBusy(false); } }}
+                className="px-3 py-1 rounded-full bg-surface-container-high text-on-surface text-[11.5px] border border-white/10 cursor-pointer shrink-0"
+              >
+                {t("立即对齐")}
+              </button>
+            ) : (
+              <span className="px-2.5 py-1 rounded-full bg-surface-container-high text-tertiary text-[11px] shrink-0">{t("未绑定")}</span>
             )}
           </div>
         </div>
-      </div>
-    </section>
-
-    <footer className="account-status-footer">
-      <div className="account-status-footer-left">
-        <span className="account-status-live"><span className={`studio-live-dot${account ? '' : ' offline'}`} />{t(account ? '云端鉴权通道在线' : '本机离线工作站模式')}</span>
-        <span>{t("本地凭据仅存当前设备")}</span>
-      </div>
-      <span>RED FRUIT STUDIO WORKSTATION</span>
-    </footer>
-  </div>;
+      </section>
+    </div>
+  );
 }

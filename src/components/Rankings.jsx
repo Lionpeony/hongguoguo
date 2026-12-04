@@ -85,6 +85,7 @@ function Rankings({ onNavigate, active = true }) {
   const [page, setPage] = useState(1);
   const [items, setItems] = useState([]);
   const [genreFilter, setGenreFilter] = useState('all');
+  const [timeWindow, setTimeWindow] = useState('24h');
   const [lastSyncedAt, setLastSyncedAt] = useState(() => new Date());
   const [meta, setMeta] = useState({ totalPages: 0, hasMore: false });
   const [loading, setLoading] = useState(false);
@@ -501,127 +502,90 @@ function Rankings({ onNavigate, active = true }) {
   const timeLabel = lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   return (
-    <div className="rankings-page">
-      <div className="rankings-ambient-glow" aria-hidden="true" />
-      <div className="rankings-top-bar">
-        <div className="rankings-boards" role="tablist" aria-label={t('榜单分类')}>
-          {boards.map((b) => (
-            <button
-              key={b.slug}
-              type="button"
-              role="tab"
-              aria-selected={board === b.slug}
-              className={`rankings-board-pill ${board === b.slug ? 'active' : ''}`}
-              onClick={() => switchBoard(b.slug)}
-            >
-              {board === b.slug && <span className="rankings-pill-dot" aria-hidden="true" />}
-              <span>{t(b.label)}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="rankings-toolbar">
-          <div className="rankings-genre-pills" role="group" aria-label={t('题材过滤')}>
+    <div className="h-full overflow-y-auto px-4 md:px-6 lg:px-8 pb-10 pt-3 max-w-[1840px] w-full mx-auto flex flex-col gap-5">
+      {/* Top Filter Bar: Category Pills & Time Dimension Switcher */}
+      <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-col gap-2 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap" role="tablist" aria-label={t('榜单分类')}>
+            {boards.map((b) => (
+              <button
+                key={b.slug}
+                type="button"
+                role="tab"
+                aria-selected={board === b.slug}
+                className={`px-4 py-1.5 rounded-full text-label-md font-label-md transition-all duration-200 border-0 cursor-pointer shrink-0 ${board === b.slug ? 'bg-primary-container text-on-primary-container shadow-lg' : 'bg-surface-container/80 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'}`}
+                onClick={() => switchBoard(b.slug)}
+              >
+                {t(b.label)}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 flex-wrap" role="group" aria-label={t('题材过滤')}>
             <button
               type="button"
-              className={`rankings-genre-chip ${genreFilter === 'all' ? 'active' : ''}`}
+              className={`px-3.5 py-1 rounded-full text-label-sm font-label-sm transition-all duration-200 border-0 cursor-pointer shrink-0 ${genreFilter === 'all' ? 'bg-primary-container text-on-primary-container shadow' : 'bg-surface-container/80 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'}`}
               onClick={() => setGenreFilter('all')}
             >
               {t('全部题材')}
             </button>
-            {telemetry.topGenres.slice(0, 3).map(g => (
+            {telemetry.topGenres.slice(0, 5).map(g => (
               <button
                 key={g.name}
                 type="button"
-                className={`rankings-genre-chip ${genreFilter === g.name ? 'active' : ''}`}
+                className={`px-3.5 py-1 rounded-full text-label-sm font-label-sm transition-all duration-200 border-0 cursor-pointer shrink-0 ${genreFilter === g.name ? 'bg-primary-container text-on-primary-container shadow' : 'bg-surface-container/80 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'}`}
                 onClick={() => setGenreFilter(prev => prev === g.name ? 'all' : g.name)}
               >
                 {g.name}
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 self-start lg:self-auto shrink-0">
+          <div className="flex items-center bg-surface-container/90 p-1 rounded-full border border-white/[0.06]" role="group" aria-label={t('统计周期')}>
+            <button
+              type="button"
+              className={`px-3.5 py-1.5 rounded-full text-label-sm font-label-sm transition-all duration-200 border-0 cursor-pointer ${timeWindow === '24h' ? 'bg-surface-container-highest text-on-surface shadow-sm' : 'bg-transparent text-on-surface-variant hover:text-on-surface'}`}
+              onClick={() => setTimeWindow('24h')}
+            >
+              {t('24H 实时')}
+            </button>
+            <button
+              type="button"
+              className={`px-3.5 py-1.5 rounded-full text-label-sm font-label-sm transition-all duration-200 border-0 cursor-pointer ${timeWindow === '7d' ? 'bg-surface-container-highest text-on-surface shadow-sm' : 'bg-transparent text-on-surface-variant hover:text-on-surface'}`}
+              onClick={() => setTimeWindow('7d')}
+            >
+              {t('7日峰值')}
+            </button>
+          </div>
           <button
             type="button"
-            className="btn rankings-refresh-btn"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface-container/90 text-on-surface-variant hover:text-on-surface border border-white/[0.08] text-label-sm font-label-sm cursor-pointer transition-colors"
             disabled={loading}
             onClick={() => { setLastSyncedAt(new Date()); loadRankings(board, page, catalogChannel, true); }}
           >
             <RefreshCw size={13} className={loading ? 'spin' : ''} />
-            <span>{t('刷新刻度')}</span>
+            <span>{t('刷新')}</span>
           </button>
         </div>
-      </div>
+      </section>
 
-      <div className="rankings-live-strip">
-        <div className="rankings-live-left">
-          <span className="rankings-live-badge"><span className="studio-live-dot" />LIVE · {t('实时刻度')}</span>
-          <span className="rankings-live-time">{t(`核验时间：${timeLabel}`)}</span>
-        </div>
-        <span className="rankings-source-hint">{t(`官网热播榜 · 本页 ${filteredItems.length} 部 · 点击行即可播放`)}</span>
-      </div>
-
-      {!loading && !error && filteredItems.length > 0 && (
-        <ArcFocusCarousel
-          items={filteredItems.slice(0, 9)}
-          openingId={openingId}
-          onPlay={handleQuickPlay}
-          onSelectDetail={openDetail}
-        />
-      )}
-
-      <div className="rankings-workspace">
-        <div className="rankings-main-col">
-          <div className="rankings-col-head">
-            <span>RANK / POSTER</span>
-            <span>HEAT TELEMETRY &amp; SYNOPSIS</span>
-            <span>ENGAGEMENT &amp; ACTIONS</span>
-          </div>
-
-          {loading ? (
-            <div className="rankings-list" aria-busy="true">
-              {Array.from({ length: 6 }).map((_, idx) => (
-                <div className="rankings-skeleton-row" key={idx} />
-              ))}
-            </div>
-          ) : error ? (
-            <div className="rankings-empty" role="alert">
-              <p>{t(error)}</p>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => loadRankings(board, page, catalogChannel, true)}>
-                {t('重新加载')}
-              </button>
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="rankings-empty">
-              <p>{t(genreFilter === 'all' ? '当前榜单暂无数据' : `当前榜单暂无「${genreFilter}」题材剧集`)}</p>
-              {genreFilter !== 'all' && (
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => setGenreFilter('all')}>
-                  {t('查看全部题材')}
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="rankings-list">
-              {filteredItems.map((item, idx) => {
-                const rankNum = Number.isFinite(item.rank) ? item.rank : ((page - 1) * 20 + idx + 1);
-                const rankClass = rankNum <= 3 ? `rank-${rankNum}` : '';
-                const tags = Array.isArray(item.tags) ? item.tags.slice(0, 3) : [];
-                const castNames = Array.isArray(item.cast) ? item.cast.map((c) => c?.name).filter(Boolean).slice(0, 2) : [];
-                const epText = item.episode_label || (item.episode_count > 0 ? t(`EP.${item.episode_count}`) : '');
-                const metaParts = [epText, ...tags, ...castNames].filter(Boolean);
-                const likeText = formatCompactCount(item.like_count);
-                const favText = formatCompactCount(item.favorite_count);
-                const ratingText = Number.isFinite(Number(item.rating)) && Number(item.rating) > 0
-                  ? `${Number(item.rating).toFixed(1)}分`
-                  : '';
+      {/* Bento Dual-Column Layout (12 Columns) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* Left Column (8 Cols): TOP 3 Podium + Ranks 4-10 List */}
+        <div className="xl:col-span-8 flex flex-col gap-5">
+          {!loading && !error && page === 1 && filteredItems.length >= 3 && (
+            <section aria-label={t('TOP 3 领奖台')} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {filteredItems.slice(0, 3).map((item, idx) => {
+                const rankNum = Number.isFinite(item.rank) ? item.rank : idx + 1;
                 const isOpening = openingId === item.series_id;
-                const heatVal = parseHeatNumber(item.heat, rankNum);
-                const heatRatio = Math.max(0.2, Math.min(1, heatVal / telemetry.maxHeat));
-                const activeBars = Math.max(1, Math.round(heatRatio * 5));
-
+                const tags = Array.isArray(item.tags) ? item.tags.slice(0, 1) : [];
+                const epLabel = item.episode_label || (item.episode_count > 0 ? `${item.episode_count}集` : '');
+                const subMeta = [...tags, epLabel].filter(Boolean).join(' · ');
                 return (
-                  <div
+                  <article
                     key={item.series_id}
-                    className={`ranking-row${rankNum === 1 ? ' is-top-1' : ''}`}
+                    className={`podium-card group relative rounded-2xl overflow-hidden p-2.5 transition-all duration-300 hover:scale-[1.02] cursor-pointer bg-[#181818] border ${rankNum === 1 ? 'border-primary-container/50 shadow-[0_12px_36px_rgba(229,9,20,0.16)]' : 'border-white/[0.06] shadow-xl'}`}
                     role="button"
                     tabIndex={0}
                     onClick={(e) => handleQuickPlay(item, e)}
@@ -632,125 +596,186 @@ function Rankings({ onNavigate, active = true }) {
                       }
                     }}
                   >
-                    <div className="ranking-rank-col">
-                      <div className={`ranking-rank ${rankClass}`}>{String(rankNum).padStart(2, '0')}</div>
-                      <span className={`ranking-trend-tag${rankNum <= 3 ? ' is-hot' : ''}`}>
-                        {rankNum === 1 ? 'TOP PICK' : rankNum <= 3 ? 'HOT' : `#${rankNum}`}
-                      </span>
-                    </div>
-
-                    <div className="ranking-cover-wrap">
+                    <div className="relative w-full rounded-xl overflow-hidden bg-surface-container-lowest h-48">
                       <CoverImage
                         src={item.cover}
                         alt={item.series_title}
-                        fallback={<Film size={24} />}
+                        className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                        fallback={<div className="w-full h-full flex items-center justify-center text-tertiary"><Film size={28} /></div>}
                       />
-                    </div>
-
-                    <div className="ranking-info">
-                      <div className="ranking-title-line">
-                        <h3>{item.series_title}</h3>
-                        {metaParts.length > 0 && (
-                          <span className="ranking-meta-badge">{metaParts.slice(0, 3).join(' · ')}</span>
-                        )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/45 to-transparent" aria-hidden="true" />
+                      <div className={`absolute top-2.5 left-2.5 flex items-center gap-1 px-2.5 py-1 rounded-full ${rankNum === 1 ? 'bg-primary-container text-on-primary-container shadow-lg' : 'bg-surface-container-highest/90 backdrop-blur-md text-on-surface'}`}>
+                        {rankNum === 1 && <Flame size={12} />}
+                        <span className="text-label-sm font-label-sm tracking-wider">TOP 0{rankNum}</span>
                       </div>
-
-                      <div className="ranking-heat-row">
-                        <span className="ranking-heat-big">{item.heat || t(`热度 #${rankNum}`)}</span>
-                        <span className="ranking-heat-label">{t('实时热度刻度')}</span>
-                        <span className="ranking-heat-bars" aria-hidden="true">
-                          {[0, 1, 2, 3, 4].map(barIdx => (
-                            <span key={barIdx} className={`ranking-heat-bar${barIdx < activeBars ? ' is-on' : ''}`} style={{ height: `${6 + barIdx * 2}px` }} />
-                          ))}
-                        </span>
-                      </div>
-
-                      {item.description && (
-                        <p className="ranking-desc">{item.description}</p>
-                      )}
-                    </div>
-
-                    <div className="ranking-right-col">
-                      <div className="ranking-engagement">
-                        {likeText && <span>{likeText}赞</span>}
-                        {favText && <span>{favText}藏</span>}
-                        {ratingText && <span className="is-rating">{ratingText}</span>}
-                      </div>
-                      <div className="ranking-actions">
-                        <button
-                          type="button"
-                          className={`ranking-action-play${rankNum === 1 ? ' is-primary' : ''}`}
-                          disabled={isOpening}
-                          onClick={(e) => handleQuickPlay(item, e)}
-                        >
-                          {isOpening ? <RefreshCw size={13} className="spin" /> : <Play size={13} />}
-                          <span>{t(isOpening ? '打开中…' : rankNum === 1 ? '立即播放' : '播放')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ranking-action-more"
-                          onClick={(e) => openDetail(item, e)}
-                        >
-                          <span>{t('选集')}</span>
-                        </button>
+                      <div className="absolute bottom-0 inset-x-0 p-3.5 flex flex-col gap-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {subMeta && <span className="px-2 py-0.5 rounded-lg bg-surface-container-highest/80 backdrop-blur-md text-[11px] text-on-surface-variant">{subMeta}</span>}
+                          <span className="text-[11px] text-primary font-bold">{item.heat || `HOT #${rankNum}`}</span>
+                        </div>
+                        <h2 className="text-[16px] font-bold text-on-surface leading-tight truncate m-0">{item.series_title}</h2>
+                        <div className="flex items-center gap-2 mt-1">
+                          <button
+                            type="button"
+                            disabled={isOpening}
+                            onClick={(e) => handleQuickPlay(item, e)}
+                            className={`flex-1 py-2 rounded-xl font-label-md text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-all duration-200 border-0 cursor-pointer ${rankNum === 1 ? 'bg-on-primary-container text-surface-container-lowest group-hover:bg-primary-container group-hover:text-on-primary-container' : 'bg-surface-container-high/90 text-on-surface group-hover:bg-primary-container group-hover:text-on-primary-container'}`}
+                          >
+                            <Play size={14} />
+                            <span>{t(isOpening ? '打开中…' : '立即播放')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => openDetail(item, e)}
+                            className="px-3 py-2 rounded-xl bg-surface-container-high/80 text-on-surface-variant hover:text-on-surface text-[12px] font-semibold border border-white/10 cursor-pointer"
+                          >
+                            {t('选集')}
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  </article>
                 );
               })}
-            </div>
+            </section>
           )}
 
-          {!loading && items.length > 0 && (
-            <div className="rankings-pagination">
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                {t('上一页')}
-              </button>
-              <span className="rankings-page-num">
-                {meta.totalPages > 0 ? `${page} / ${meta.totalPages}` : t(`第 ${page} 页`)}
+          {/* 第 4–10 名紧凑排行列表 */}
+          <section aria-label={t('实时飙升排行列表')} className="rounded-2xl p-4 sm:p-5 bg-[#181818] border border-white/[0.06] shadow-xl">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-title-md font-title-md text-on-surface m-0">
+                {t(page === 1 ? '第 4 名起实时飙升' : `第 ${page} 页榜单`)}
+              </h3>
+              <span className="text-label-sm font-label-sm text-on-surface-variant/70">
+                {t(`核验时间 ${timeLabel} · 本页 ${filteredItems.length} 部`)}
               </span>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                disabled={!hasNextPage}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {t('下一页')}
-              </button>
             </div>
-          )}
+
+            {loading ? (
+              <div className="flex flex-col gap-2" aria-busy="true">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div className="h-20 rounded-xl bg-surface-container-high/50 animate-pulse" key={idx} />
+                ))}
+              </div>
+            ) : error ? (
+              <div className="rankings-empty" role="alert">
+                <p>{t(error)}</p>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => loadRankings(board, page, catalogChannel, true)}>{t('重新加载')}</button>
+              </div>
+            ) : filteredItems.length === 0 ? (
+              <div className="rankings-empty">
+                <p>{t(genreFilter === 'all' ? '当前榜单暂无数据' : `当前榜单暂无「${genreFilter}」题材剧集`)}</p>
+                {genreFilter !== 'all' && (
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setGenreFilter('all')}>{t('查看全部题材')}</button>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {(page === 1 && filteredItems.length >= 3 ? filteredItems.slice(3) : filteredItems).map((item, idx) => {
+                  const offset = (page === 1 && filteredItems.length >= 3) ? 3 : 0;
+                  const rankNum = Number.isFinite(item.rank) ? item.rank : ((page - 1) * 20 + idx + offset + 1);
+                  const tags = Array.isArray(item.tags) ? item.tags.slice(0, 2) : [];
+                  const epText = item.episode_label || (item.episode_count > 0 ? t(`全 ${item.episode_count} 集`) : '');
+                  const subText = [...tags, epText].filter(Boolean).join(' · ');
+                  const isOpening = openingId === item.series_id;
+                  const heatVal = parseHeatNumber(item.heat, rankNum);
+                  const heatPct = Math.max(18, Math.min(100, Math.round((heatVal / telemetry.maxHeat) * 100)));
+
+                  return (
+                    <div
+                      key={item.series_id}
+                      className="rank-row group flex items-center gap-3 sm:gap-4 p-2.5 pl-3 rounded-xl hover:bg-surface-container-high/60 transition-all duration-200 cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => handleQuickPlay(item, e)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleQuickPlay(item, e);
+                        }
+                      }}
+                    >
+                      <div className="w-8 text-center font-headline-sm text-headline-sm text-on-surface-variant font-bold tabular-nums shrink-0">
+                        {String(rankNum).padStart(2, '0')}
+                      </div>
+                      <div className="w-12 h-16 rounded-lg overflow-hidden shrink-0 bg-surface-container-lowest">
+                        <CoverImage
+                          src={item.cover}
+                          alt={item.series_title}
+                          className="w-full h-full object-cover"
+                          fallback={<div className="w-full h-full flex items-center justify-center text-tertiary"><Film size={18} /></div>}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h4 className="text-[15px] font-semibold text-on-surface truncate m-0">{item.series_title}</h4>
+                        {subText && <p className="text-label-sm font-label-sm text-on-surface-variant/75 truncate mt-0.5 m-0">{subText}</p>}
+                        {item.description && <p className="text-[12px] text-tertiary truncate mt-0.5 m-0">{item.description}</p>}
+                      </div>
+                      <div className="hidden sm:flex flex-col items-end gap-1.5 w-32 shrink-0">
+                        <span className="text-label-sm font-label-sm text-on-surface font-semibold tabular-nums">{item.heat || `#${rankNum}`}</span>
+                        <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+                          <div className="h-full rounded-full bg-gradient-to-r from-secondary-container to-primary-container" style={{ width: `${heatPct}%` }} />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={t('播放')}
+                          disabled={isOpening}
+                          onClick={(e) => handleQuickPlay(item, e)}
+                          className="w-9 h-9 rounded-full bg-surface-container-high group-hover:bg-primary-container text-on-surface group-hover:text-on-primary-container flex items-center justify-center transition-all duration-200 border-0 cursor-pointer"
+                        >
+                          {isOpening ? <RefreshCw size={14} className="spin" /> : <Play size={15} />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => openDetail(item, e)}
+                          className="px-2.5 py-1.5 rounded-full bg-surface-container-high/70 text-on-surface-variant hover:text-on-surface text-[11.5px] font-medium border border-white/10 cursor-pointer"
+                        >
+                          {t('选集')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {!loading && items.length > 0 && (
+              <div className="rankings-pagination mt-4">
+                <button type="button" className="btn btn-outline btn-sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>{t('上一页')}</button>
+                <span className="rankings-page-num">{meta.totalPages > 0 ? `${page} / ${meta.totalPages}` : t(`第 ${page} 页`)}</span>
+                <button type="button" className="btn btn-outline btn-sm" disabled={!hasNextPage} onClick={() => setPage((p) => p + 1)}>{t('下一页')}</button>
+              </div>
+            )}
+          </section>
         </div>
 
-        <aside className="rankings-telemetry-col" aria-label={t('实时遥测大盘')}>
-          <section className="rankings-tele-card">
-            <div className="rankings-tele-head">
-              <h3><span className="rankings-tele-dot" />{t('短剧热播实时遥测探针')}</h3>
-              <span className="rankings-tele-badge">ACTIVE CH</span>
-            </div>
-            <div className="rankings-tele-kpis">
-              <div className="rankings-tele-kpi">
-                <span className="rankings-tele-kpi-label">{t('榜首热度峰值')}</span>
-                <strong className="rankings-tele-kpi-val is-red">{telemetry.peakHeat}</strong>
+        {/* Right Column (4 Cols): Real-Time Heat Pulse & Genre Distribution */}
+        <aside className="xl:col-span-4 flex flex-col gap-5" aria-label={t('实时遥测大盘')}>
+          <section className="rounded-2xl p-5 bg-[#181818] border border-white/[0.06] shadow-xl flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-primary-container animate-pulse" />
+                <h3 className="text-title-md font-title-md text-on-surface m-0">{t('实时热度脉冲')}</h3>
               </div>
-              <div className="rankings-tele-kpi">
-                <span className="rankings-tele-kpi-label">{t('平均体量 / 样本')}</span>
-                <strong className="rankings-tele-kpi-val">{telemetry.avgEpisodes ? `${telemetry.avgEpisodes} 集` : '—'}</strong>
+              <span className="px-2 py-0.5 rounded bg-primary-container/15 text-primary text-[11px] font-bold">LIVE</span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3 rounded-xl bg-surface-container-lowest/80 border border-white/[0.05]">
+                <span className="text-[11px] text-tertiary block">{t('榜首热度峰值')}</span>
+                <strong className="text-[18px] font-bold text-primary mt-0.5 block">{telemetry.peakHeat}</strong>
+              </div>
+              <div className="p-3 rounded-xl bg-surface-container-lowest/80 border border-white/[0.05]">
+                <span className="text-[11px] text-tertiary block">{t('平均体量 / 样本')}</span>
+                <strong className="text-[18px] font-bold text-on-surface mt-0.5 block">{telemetry.avgEpisodes ? `${telemetry.avgEpisodes} 集` : '—'}</strong>
               </div>
             </div>
-            <div className="rankings-tele-chart-label">
-              <span>{t('TOP 10 热度脉冲分布')}</span>
-              <span>{t(`第 ${page} 页样本`)}</span>
-            </div>
-            <div className="rankings-tele-bars" role="img" aria-label={t('前10名热度分布柱状图')}>
+            <div className="flex items-end gap-2 h-28 pt-2 px-1" role="img" aria-label={t('前10名热度分布柱状图')}>
               {telemetry.bars.map((bar, idx) => (
                 <div
                   key={bar.id || idx}
-                  className={`rankings-tele-bar-item${idx >= 6 ? ' is-peak' : ''}`}
+                  className="flex-1 rounded-t-md bg-gradient-to-t from-primary-container/25 to-primary-container transition-all duration-300 hover:brightness-125"
                   title={`#${idx + 1} ${bar.title} (${bar.heat})`}
                   style={{ height: `${Math.max(18, Math.round((bar.val / telemetry.maxHeat) * 100))}%` }}
                 />
@@ -758,55 +783,30 @@ function Rankings({ onNavigate, active = true }) {
             </div>
           </section>
 
-          <section className="rankings-tele-card">
-            <div className="rankings-tele-head">
-              <h3>{t('高潜题材分布矩阵')}</h3>
-              <span className="rankings-tele-sub">{t('点击可筛选')}</span>
+          <section className="rounded-2xl p-5 bg-[#181818] border border-white/[0.06] shadow-xl flex flex-col gap-3.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-title-md font-title-md text-on-surface m-0">{t('高潜题材分布')}</h3>
+              <span className="text-label-sm text-tertiary">{t('点击可筛选')}</span>
             </div>
-            <div className="rankings-genre-matrix">
+            <div className="flex flex-col gap-2.5">
               {telemetry.topGenres.length > 0 ? telemetry.topGenres.map(g => (
                 <button
                   key={g.name}
                   type="button"
-                  className={`rankings-genre-row${genreFilter === g.name ? ' is-active' : ''}`}
+                  className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer ${genreFilter === g.name ? 'bg-primary-container/15 border-primary-container/50' : 'bg-surface-container-lowest/70 border-white/[0.04] hover:border-white/15'}`}
                   onClick={() => setGenreFilter(prev => prev === g.name ? 'all' : g.name)}
                 >
-                  <div className="rankings-genre-row-head">
+                  <div className="flex items-center justify-between text-[12.5px] font-medium text-on-surface mb-1.5">
                     <span>{g.name}</span>
-                    <span>{g.pct}% ({g.count})</span>
+                    <span className="text-tertiary font-mono text-[11.5px]">{g.pct}% ({g.count})</span>
                   </div>
-                  <div className="rankings-genre-track">
-                    <div className="rankings-genre-fill" style={{ width: `${Math.max(8, g.pct)}%` }} />
+                  <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+                    <div className="h-full rounded-full bg-gradient-to-r from-secondary-container to-primary-container" style={{ width: `${Math.max(8, g.pct)}%` }} />
                   </div>
                 </button>
               )) : (
-                <p className="rankings-tele-empty">{t('正在汇总本页题材标签…')}</p>
+                <p className="text-body-md text-tertiary m-0">{t('正在汇总本页题材标签…')}</p>
               )}
-            </div>
-          </section>
-
-          <section className="rankings-tele-card">
-            <div className="rankings-tele-head">
-              <h3>{t('榜单采集节点状态')}</h3>
-              <span className="rankings-tele-ok">ALL NORMAL</span>
-            </div>
-            <div className="rankings-node-grid">
-              <div className="rankings-node-box">
-                <span>{t('当前榜单')}</span>
-                <strong>{t(boards.find(b => b.slug === board)?.label || board)}</strong>
-              </div>
-              <div className="rankings-node-box">
-                <span>{t('简介补全')}</span>
-                <strong>{telemetry.enrichedCount} / {items.length}</strong>
-              </div>
-              <div className="rankings-node-box">
-                <span>{t('数据源')}</span>
-                <strong>{t('官网热播直连')}</strong>
-              </div>
-              <div className="rankings-node-box">
-                <span>{t('列表页码')}</span>
-                <strong>P.{page}</strong>
-              </div>
             </div>
           </section>
         </aside>

@@ -465,7 +465,7 @@
   position: absolute;
   inset: 6px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(230, 197, 136, .32), rgba(230, 197, 136, 0) 68%);
+  background: radial-gradient(circle, rgba(229, 9, 20, .32), rgba(229, 9, 20, 0) 68%);
   filter: blur(7px);
   animation: player-loader-breathe 2.8s ease-in-out infinite;
 }
@@ -474,7 +474,7 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, rgba(230, 197, 136, 0) 0deg, rgba(230, 197, 136, .15) 110deg, var(--accent) 300deg, rgba(255, 255, 255, .95) 352deg, rgba(230, 197, 136, 0) 360deg);
+  background: conic-gradient(from 0deg, rgba(229, 9, 20, 0) 0deg, rgba(229, 9, 20, .15) 110deg, var(--accent) 300deg, rgba(255, 255, 255, .95) 352deg, rgba(229, 9, 20, 0) 360deg);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   animation: player-loader-spin 1.4s linear infinite;
@@ -1118,14 +1118,14 @@
 .layout-landscape .player-episode-panel .player-now-title { color: #f4f4f5; }
 .layout-landscape .player-episode-panel .player-now-sub { color: rgba(255,255,255,.55); }
 .layout-landscape .player-episode-panel .player-now-status { background: rgba(255,255,255,.08); color: rgba(255,255,255,.65); }
-.layout-landscape .player-episode-panel .player-now-status.status-downloading { background: rgba(230, 197, 136,.16); color: #f0d6a3; }
+.layout-landscape .player-episode-panel .player-now-status.status-downloading { background: rgba(229, 9, 20,.16); color: #ffb4aa; }
 .layout-landscape .player-episode-panel .player-now-status.status-completed { background: rgba(52,211,153,.14); color: #86efac; }
 .layout-landscape .player-episode-panel .ep-chip { background: rgba(255,255,255,.055); border-color: rgba(255,255,255,.08); color: rgba(255,255,255,.78); }
 .layout-landscape .player-episode-panel .ep-chip:hover:not(:disabled) { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.16); color: #fff; }
 .layout-landscape .player-episode-panel .ep-chip.ep-current { background: var(--primary); color: #fff; border-color: transparent; box-shadow: var(--shadow-accent); }
 .layout-landscape .player-episode-panel .ep-chip.ep-lock-label { color: rgba(255,255,255,.42); }
 .layout-landscape .player-episode-panel .episode-autonext-pill { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.1); color: rgba(255,255,255,.7); }
-.layout-landscape .player-episode-panel .episode-autonext-pill.is-on { background: rgba(230, 197, 136,.18); color: #f0d6a3; border-color: rgba(230, 197, 136,.35); }
+.layout-landscape .player-episode-panel .episode-autonext-pill.is-on { background: rgba(229, 9, 20,.18); color: #ffb4aa; border-color: rgba(229, 9, 20,.35); }
 .layout-landscape .player-episode-panel .player-tips { color: rgba(255,255,255,.45); }
 .layout-landscape .player-episode-panel .player-shortcuts-tip { border-top-color: rgba(255,255,255,.08); color: rgba(255,255,255,.4); }
 .layout-landscape .player-episode-panel .player-shortcuts-tip summary { color: rgba(255,255,255,.58); }
@@ -1198,10 +1198,10 @@
 }
 
 .ep-row-item.ep-current {
-  background: linear-gradient(135deg, #f0d6a3 0%, #c6974b 100%);
+  background: linear-gradient(135deg, #ffb4aa 0%, #b80710 100%);
   border-color: rgba(255, 245, 220, 0.35);
-  color: color: #110d06;
-  box-shadow: 0 8px 20px rgba(230, 197, 136, 0.24);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(229, 9, 20, 0.24);
 }
 .ep-row-item.ep-current .ep-row-idx {
   color: #2b2010;
@@ -1260,7 +1260,7 @@
 
 .ep-row-item.ep-current .ep-row-action {
   background: #ffffff;
-  color: #c6974b;
+  color: #b80710;
 }
 
 .ep-row-item.ep-completed:not(.ep-current) .ep-row-action {
@@ -1422,7 +1422,7 @@
   transition: background-color .15s, border-color .15s, color .15s;
 }
 .player-top-win-btn:hover { background: rgba(255, 255, 255, .2); color: #fff; }
-.player-top-win-btn.is-close:hover { background: rgba(230, 197, 136, .82); border-color: rgba(230, 197, 136, .55); color: #fff; }
+.player-top-win-btn.is-close:hover { background: rgba(229, 9, 20, .82); border-color: rgba(229, 9, 20, .55); color: #fff; }
 .player-stage > .player-top-bar .player-series-current { flex-direction: column; align-items: flex-start; gap: 6px; max-width: min(62%, 560px); }
 .player-top-back-row { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .player-stage > .player-top-bar .player-eyebrow {
@@ -1443,8 +1443,8 @@
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background: #e6c588;
-  box-shadow: 0 0 6px #e6c588;
+  background: #e50914;
+  box-shadow: 0 0 6px #e50914;
 }
 .player-back-btn {
   display: inline-flex;
@@ -1475,7 +1475,7 @@
   backdrop-filter: blur(12px);
 }
 .player-stage > .player-top-bar .player-pill-btn:hover { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .24); }
-.player-stage > .player-top-bar .player-pill-btn.is-active { background: rgba(230, 197, 136, .2); border-color: rgba(230, 197, 136, .42); color: #fecdd3; }
+.player-stage > .player-top-bar .player-pill-btn.is-active { background: rgba(229, 9, 20, .2); border-color: rgba(229, 9, 20, .42); color: #fecdd3; }
 .player-stage > .player-top-bar .player-settings-popover {
   background: rgba(18, 18, 24, .96);
   border-color: rgba(255, 255, 255, .12);
@@ -1490,7 +1490,7 @@
 .player-stage > .player-top-bar .ps-toggle-row:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
 .player-stage > .player-top-bar .ps-toggle-row svg { color: rgba(255, 255, 255, .55); }
 .player-stage > .player-top-bar .ps-switch { background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .55); }
-.player-stage > .player-top-bar .ps-toggle-row.is-on .ps-switch { background: rgba(230, 197, 136, .2); color: #fecdd3; }
+.player-stage > .player-top-bar .ps-toggle-row.is-on .ps-switch { background: rgba(229, 9, 20, .2); color: #fecdd3; }
 .player-stage > .player-top-bar .ps-foot { border-top-color: rgba(255, 255, 255, .08); }
 .player-stage > .player-top-bar .ps-ext-btn { color: #e7e7ea; border-color: rgba(255, 255, 255, .2); }
 
@@ -1530,7 +1530,7 @@
   transition: background 150ms ease, color 150ms ease;
 }
 .player-rail-btn:hover { background: rgba(255, 255, 255, .12); color: #fff; }
-.player-rail-btn.is-active { color: #f0d6a3; }
+.player-rail-btn.is-active { color: #ffb4aa; }
 .player-rail-btn:disabled { opacity: .4; }
 .player-rail-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
@@ -1647,10 +1647,10 @@
 .player-rail-circle:active:not(:disabled) { transform: scale(0.95); }
 .player-rail-circle:disabled { opacity: .35; cursor: default; }
 .player-rail-circle.is-active {
-  color: #e6c588;
-  border-color: rgba(230, 197, 136, .48);
-  background: rgba(230, 197, 136, .18);
-  box-shadow: 0 4px 16px rgba(230, 197, 136, .35);
+  color: #e50914;
+  border-color: rgba(229, 9, 20, .48);
+  background: rgba(229, 9, 20, .18);
+  box-shadow: 0 4px 16px rgba(229, 9, 20, .35);
 }
 .player-rail-label {
   font-size: 11px;
@@ -1684,7 +1684,7 @@
 .player-dossier-secondary:focus-visible,
 .player-controls .player-pill-control:focus-visible,
 .player-controls .player-circle-control:focus-visible {
-  outline: 2px solid #e6c588;
+  outline: 2px solid #e50914;
   outline-offset: 2px;
 }
 .player-dossier-eyebrow {
@@ -1694,14 +1694,14 @@
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .06em;
-  color: #f0d6a3;
+  color: #ffb4aa;
 }
 .player-dossier-dot {
   width: 7px;
   height: 7px;
   border-radius: 9999px;
-  background: #e6c588;
-  box-shadow: 0 0 8px #e6c588;
+  background: #e50914;
+  box-shadow: 0 0 8px #e50914;
 }
 .player-dossier-sub { color: rgba(255, 255, 255, .65); font-family: "JetBrains Mono", Consolas, monospace; }
 .player-dossier-title {
@@ -1730,7 +1730,7 @@
   box-shadow: 0 4px 16px rgba(255, 255, 255, .22);
   transition: background-color .15s ease, transform .15s ease;
 }
-.player-dossier-primary:hover { background: #e6c588;color: #110d06; box-shadow: 0 0 18px rgba(230, 197, 136, .45); transform: scale(1.03); }
+.player-dossier-primary:hover { background: #e50914;color: #ffffff; box-shadow: 0 0 18px rgba(229, 9, 20, .45); transform: scale(1.03); }
 .player-dossier-secondary {
   display: inline-flex;
   align-items: center;
@@ -1748,7 +1748,7 @@
   transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
 }
 .player-dossier-secondary:hover { background: rgba(38, 37, 37, .92); border-color: rgba(255, 255, 255, .24); transform: scale(1.03); }
-.player-dossier-secondary.is-active { border-color: rgba(230, 197, 136, .5); color: #f0d6a3; background: rgba(230, 197, 136, .18); }
+.player-dossier-secondary.is-active { border-color: rgba(229, 9, 20, .5); color: #ffb4aa; background: rgba(229, 9, 20, .18); }
 
 .player-seasons-popover {
   margin-top: 8px;
@@ -1773,7 +1773,7 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   font-size: 12px;
   font-weight: 700;
-  color: #f0d6a3;
+  color: #ffb4aa;
 }
 .player-seasons-close {
   width: 24px;
@@ -1820,8 +1820,8 @@
 }
 .player-season-item:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.14); }
 .player-season-item.is-current {
-  border-color: rgba(230, 197, 136, 0.45);
-  background: rgba(230, 197, 136, 0.12);
+  border-color: rgba(229, 9, 20, 0.45);
+  background: rgba(229, 9, 20, 0.12);
 }
 .player-season-cover {
   width: 34px;
@@ -1856,8 +1856,8 @@
 .player-season-now {
   padding: 1px 6px;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #f0d6a3 0%, #c6974b 100%);
-  color: #110d06;
+  background: linear-gradient(135deg, #ffb4aa 0%, #b80710 100%);
+  color: #ffffff;
   font-size: 10px;
   font-weight: 700;
 }
@@ -1888,7 +1888,7 @@
   background: rgba(255, 255, 255, .10);
 }
 .layout-landscape.player-focused .player-controls-row > button:first-child:hover {
-  background: #e6c588;
+  background: #e50914;
 }
 .layout-landscape.player-focused .player-controls-selection button,
 .layout-landscape.player-focused .player-controls-rate {
@@ -1920,7 +1920,7 @@
 .layout-landscape.player-focused .player-tools-copy em { display: none; }
 .layout-landscape.player-focused .player-tools-summary:hover { background: rgba(255, 255, 255, .06); }
 .layout-landscape.player-focused .player-tools[open] .player-tools-summary { border-bottom-color: rgba(255, 255, 255, .08); }
-.layout-landscape.player-focused .player-tools-icon { background: rgba(230, 197, 136, .18); color: #f0d6a3; }
+.layout-landscape.player-focused .player-tools-icon { background: rgba(229, 9, 20, .18); color: #ffb4aa; }
 .layout-landscape.player-focused .player-tools-copy b { color: #f4f4f5; }
 .layout-landscape.player-focused .player-tools-copy em { color: rgba(255, 255, 255, .45); }
 .layout-landscape.player-focused .player-tools-chevron { color: rgba(255, 255, 255, .5); }
@@ -1949,13 +1949,13 @@
 }
 .layout-landscape.player-focused .player-tools .dock-quality-seg button { color: rgba(255, 255, 255, .6); }
 .layout-landscape.player-focused .player-tools .dock-quality-seg button.active {
-  background: rgba(230, 197, 136, .2);
-  color: #f0d6a3;
+  background: rgba(229, 9, 20, .2);
+  color: #ffb4aa;
   box-shadow: none;
 }
 .layout-landscape.player-focused .player-tools .community-switch button { color: rgba(255, 255, 255, .6); }
 .layout-landscape.player-focused .player-tools .community-switch button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
-.layout-landscape.player-focused .player-tools .community-switch button[aria-pressed="true"] { background: rgba(230, 197, 136, .18); color: #f0d6a3; }
+.layout-landscape.player-focused .player-tools .community-switch button[aria-pressed="true"] { background: rgba(229, 9, 20, .18); color: #ffb4aa; }
 .layout-landscape.player-focused .player-tools .community-reviews li,
 .layout-landscape.player-focused .player-tools .dock-nas-section,
 .layout-landscape.player-focused .player-tools .cast-panel { border-color: rgba(255, 255, 255, .08); }

@@ -12,17 +12,17 @@
 .danmaku-settings p { margin: 8px 0 12px; color: rgba(255, 255, 255, .48); font-size: 11px; line-height: 1.6; }
 .danmaku-settings label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 10px; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .85); }
 .danmaku-settings output { font-variant-numeric: tabular-nums; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: rgba(255, 255, 255, .60); }
-.danmaku-settings input[type="range"] { width: 100%; height: 18px; margin: 0; accent-color: #e6c588; }
+.danmaku-settings input[type="range"] { width: 100%; height: 18px; margin: 0; accent-color: #e50914; }
 .danmaku-settings select { min-height: 32px; max-width: 150px; padding: 3px 8px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; background: rgba(255, 255, 255, .06); color: #fff; font: inherit; }
 .danmaku-settings select option { background: #141419; color: #fff; }
 .danmaku-settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .player-controls .danmaku-settings button { border: 1px solid rgba(255, 255, 255, .14); border-radius: 9999px; color: rgba(255, 255, 255, .75); font-size: 11.5px; }
 .player-controls .danmaku-settings button:hover { background: rgba(255, 255, 255, .10); color: #fff; }
-.player-controls .danmaku-settings :is(button, input, select, textarea):focus-visible { outline: 2px solid #e6c588; outline-offset: 2px; }
+.player-controls .danmaku-settings :is(button, input, select, textarea):focus-visible { outline: 2px solid #e50914; outline-offset: 2px; }
 @media (max-width: 620px) { .player-controls-row { flex-wrap: wrap; gap: 3px; } .player-controls-volume input { width: 42px; } }
 @media (prefers-reduced-motion: reduce) { .player-controls { transition: none; } }
 
 .danmaku-settings textarea { width: 100%; min-height: 58px; resize: vertical; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, .10); border-radius: 12px; background: rgba(255, 255, 255, .05); color: #fff; font: inherit; font-size: 12px; line-height: 1.5; }
-.danmaku-filter-toggle input { width: 16px; height: 16px; accent-color: #e6c588; }
+.danmaku-filter-toggle input { width: 16px; height: 16px; accent-color: #e50914; }
 
 .comment-danmaku-status { position: absolute; top: 12px; left: 12px; max-width: calc(100% - 24px); padding: 4px 8px; border-radius: 6px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 12px; line-height: 1.5; }

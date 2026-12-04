@@ -155,7 +155,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [downloadedRevision, setDownloadedRevision] = useState(0);
   const [downloadedMap, setDownloadedMap] = useState({}); // series_id -> {completed,total}
   const [storageMap, setStorageMap] = useState({});       // series_id -> {files,bytes}
-  const { seasons: seriesSeasons, loading: seasonsLoading, error: seasonsError, reload: reloadSeasons } = useSeriesSeasons(activeSeriesId, { autoRemote: false });
+  const { seasons: seriesSeasons, loading: seasonsLoading, error: seasonsError, reload: reloadSeasons } = useSeriesSeasons(activeSeriesId, { autoRemote: false, seriesTitle: detail?.series_title || '' });
   const [storageTotal, setStorageTotal] = useState({ files: 0, bytes: 0 });
   const [autoDelete, setAutoDelete] = useState(false);    // 看完自动删本地文件
   const [confirmAsk, setConfirmAsk] = useState(null);     // {title, message, danger, onOk}

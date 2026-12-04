@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>红果 MOCK 预览</title>
+  <script>
+    (function () {
+      const now = Date.now();
+      const results = [
+        { series_id: 'a1', series_title: '夜色温柔之暗涌', vid_index: 14, total: 18, currentTime: 138, updatedAt: now, completed: false, unreadEpisodes: 3, cover: '' },
+        { series_id: 'a2', series_title: '玫瑰与枪火', vid_index: 9, total: 20, currentTime: 100, updatedAt: now - 3600e3, completed: false, unreadEpisodes: 0, cover: '' },
+        { series_id: 'a3', series_title: '长安十二时辰·番外', vid_index: 24, total: 24, currentTime: 215, updatedAt: now - 7200e3, completed: true, unreadEpisodes: 0, cover: '' },
+        { series_id: 'a4', series_title: '重生之顶流归来', vid_index: 11, total: 15, currentTime: 125, updatedAt: now - 86400e3, completed: false, unreadEpisodes: 1, cover: '' },
+        { series_id: 'a5', series_title: '迷雾剧场：双面法则', vid_index: 5, total: 16, currentTime: 60, updatedAt: now - 90000e3, completed: false, unreadEpisodes: 0, cover: '' },
+        { series_id: 'a6', series_title: '星辰大海的尽头', vid_index: 30, total: 30, currentTime: 240, updatedAt: now - 95000e3, completed: true, unreadEpisodes: 0, cover: '' }
+      ];
+      const base = {
+        platform: 'win32',
+        getAppInfo: () => Promise.resolve({ platform: 'win32', version: '8.5.0', brand: '红果', appName: '红果' }),
+        getAlwaysOnTop: () => Promise.resolve(false),
+        setAlwaysOnTop: () => Promise.resolve(false),
+        setWindowChrome: () => Promise.resolve(),
+        windowControl: () => Promise.resolve(),
+        getWatchHistory: () => Promise.resolve({ success: true, results }),
+        getSeriesList: () => Promise.resolve([]),
+        getPublicDetails: () => Promise.resolve({}),
+        refreshWatchHistory: () => Promise.resolve({ success: true, checked: results.length, failed: 0, remaining: 0 }),
+        checkWatchHistoryItem: () => Promise.resolve({ success: true, checked: false }),
+        removeWatchHistory: () => Promise.resolve({ success: true }),
+        playSeries: () => Promise.resolve({ success: true }),
+        acknowledgeWatchUpdates: () => Promise.resolve({ success: true }),
+        searchResolve: () => Promise.resolve({ success: true, data: { episodes: [] } }),
+        onWatchHistoryUpdated: () => () => {},
+        onWatchHistoryProgress: () => () => {},
+        onStorageError: () => () => {},
+        onNavigate: () => () => {},
+        setStealthMode: () => Promise.resolve({ success: true })
+      };
+      window.electronAPI = new Proxy(base, {
+        get(target, prop) {
+          if (prop in target) return target[prop];
+          return () => Promise.resolve({ success: true });
+        }
+      });
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/mock-main.jsx"></script>
+</body>
+</html>

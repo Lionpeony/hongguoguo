@@ -15,7 +15,7 @@
   left: 20%;
   width: 600px;
   height: 240px;
-  background: radial-gradient(ellipse at center, rgba(230, 197, 136, 0.08) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(229, 9, 20, 0.08) 0%, transparent 70%);
   filter: blur(48px);
   pointer-events: none;
   z-index: 0;
@@ -66,10 +66,10 @@
 }
 
 .rankings-board-pill.active {
-  background: #e6c588;
- color: #110d06;
+  background: #e50914;
+ color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 0 14px rgba(230, 197, 136, 0.35);
+  box-shadow: 0 0 14px rgba(229, 9, 20, 0.35);
 }
 
 .rankings-pill-dot {
@@ -111,7 +111,7 @@
 
 .rankings-genre-chip.active {
   background: #2a2a2a;
-  color: #f0d6a3;
+  color: #ffb4aa;
   font-weight: 600;
 }
 
@@ -152,8 +152,8 @@
   gap: 6px;
   padding: 3px 9px;
   border-radius: 4px;
-  background: rgba(230, 197, 136, 0.14);
-  color: #f0d6a3;
+  background: rgba(229, 9, 20, 0.14);
+  color: #ffb4aa;
   font-weight: 600;
 }
 
@@ -216,7 +216,7 @@
 }
 
 .ranking-row.is-top-1 {
-  background: linear-gradient(90deg, rgba(230, 197, 136, 0.08) 0%, transparent 45%);
+  background: linear-gradient(90deg, rgba(229, 9, 20, 0.08) 0%, transparent 45%);
 }
 
 .ranking-row:last-child {
@@ -247,9 +247,9 @@
 }
 
 .ranking-rank.rank-1 {
-  color: #e6c588;
+  color: #e50914;
   font-size: 26px;
-  text-shadow: 0 0 16px rgba(230, 197, 136, 0.55);
+  text-shadow: 0 0 16px rgba(229, 9, 20, 0.55);
 }
 
 .ranking-rank.rank-2 {
@@ -270,7 +270,7 @@
 }
 
 .ranking-trend-tag.is-hot {
-  color: #f0d6a3;
+  color: #ffb4aa;
   font-weight: 600;
 }
 
@@ -342,7 +342,7 @@
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 15px;
   font-weight: 700;
-  color: #e6c588;
+  color: #e50914;
   font-variant-numeric: tabular-nums;
 }
 
@@ -365,7 +365,7 @@
 }
 
 .ranking-heat-bar.is-on {
-  background: #e6c588;
+  background: #e50914;
 }
 
 .ranking-desc {
@@ -397,7 +397,7 @@
 }
 
 .ranking-engagement .is-rating {
-  color: #f0d6a3;
+  color: #ffb4aa;
   font-weight: 700;
 }
 
@@ -429,8 +429,8 @@
 
 .ranking-action-play.is-primary,
 .ranking-row:hover .ranking-action-play {
-  background: #e6c588;
- color: #110d06;
+  background: #e50914;
+ color: #ffffff;
 }
 
 .ranking-action-more {
@@ -483,15 +483,15 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #e6c588;
-  box-shadow: 0 0 8px #e6c588;
+  background: #e50914;
+  box-shadow: 0 0 8px #e50914;
 }
 
 .rankings-tele-badge {
   padding: 2px 6px;
   border-radius: 4px;
   background: #2a2a2a;
-  color: #f0d6a3;
+  color: #ffb4aa;
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 10px;
   font-weight: 700;
@@ -537,7 +537,7 @@
 }
 
 .rankings-tele-kpi-val.is-red {
-  color: #e6c588;
+  color: #e50914;
 }
 
 .rankings-tele-chart-label {
@@ -560,7 +560,7 @@
 
 .rankings-tele-bar-item {
   border-radius: 3px 3px 0 0;
-  background: linear-gradient(180deg, #e6c588 0%, #7a050b 100%);
+  background: linear-gradient(180deg, #e50914 0%, #7a050b 100%);
   min-height: 12px;
   transition: height .25s ease, opacity .15s ease;
 }
@@ -603,7 +603,7 @@
 
 .rankings-genre-row-head span:last-child {
   font-family: "JetBrains Mono", Consolas, monospace;
-  color: #f0d6a3;
+  color: #ffb4aa;
 }
 
 .rankings-genre-track {
@@ -616,7 +616,7 @@
 .rankings-genre-fill {
   height: 100%;
   border-radius: 999px;
-  background: #e6c588;
+  background: #e50914;
 }
 
 .rankings-tele-empty {
@@ -837,4 +837,224 @@
     justify-content: flex-end;
     opacity: 1;
   }
+}
+
+/* === Stitch ddf6da62 热播刻度领奖台与玻璃遥测对齐 === */
+.rankings-page {
+  padding: 20px 24px 32px;
+}
+
+.rankings-board-pill.active {
+  background: #ffffff;
+  color: #131313;
+  border-color: #ffffff;
+  font-weight: 700;
+}
+
+.rankings-genre-chip.active {
+  background: #e50914;
+  color: #ffffff;
+  border-color: #e50914;
+}
+
+.rankings-window-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: #1c1b1b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rankings-window-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  border: 0;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.rankings-window-btn.active {
+  background: #e50914;
+  color: #ffffff;
+}
+
+.stitch-podium-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 900px) {
+  .stitch-podium-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stitch-podium-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #1c1b1b;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.stitch-podium-card.is-rank-1 {
+  border-color: rgba(229, 9, 20, 0.48);
+  box-shadow: 0 18px 40px rgba(229, 9, 20, 0.14);
+}
+
+.stitch-podium-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.stitch-podium-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #131313;
+}
+
+.stitch-podium-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.stitch-podium-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.15) 20%, rgba(28, 27, 27, 0.96) 100%);
+}
+
+.stitch-podium-rank {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: rgba(19, 19, 19, 0.85);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.stitch-podium-rank.rank-1 {
+  background: #e50914;
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 12px rgba(229, 9, 20, 0.45);
+}
+
+.stitch-podium-heat {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffb4aa;
+}
+
+.stitch-podium-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stitch-podium-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stitch-podium-meta {
+  font-size: 12px;
+  color: #a1a1aa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stitch-podium-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.stitch-podium-play {
+  flex: 1;
+  height: 32px;
+  border-radius: 9999px;
+  border: 0;
+  background: #e50914;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.stitch-podium-play:hover:not(:disabled) {
+  background: #ff1e29;
+}
+
+.stitch-podium-ep {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e5e2e1;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stitch-podium-ep:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.rankings-tele-card {
+  border-radius: 20px;
+  background: #1c1b1b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rankings-tele-bars {
+  gap: 8px;
+}
+
+.rankings-tele-bar-item {
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, rgba(229, 9, 20, 0.85) 0%, rgba(229, 9, 20, 0.25) 100%) !important;
+}
+
+.rankings-tele-bar-item.is-peak {
+  background: linear-gradient(180deg, #ff3b44 0%, rgba(229, 9, 20, 0.4) 100%) !important;
 }

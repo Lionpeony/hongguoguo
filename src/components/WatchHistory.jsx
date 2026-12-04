@@ -1,6 +1,6 @@
 import { t, useLanguage, getLanguage } from '../i18n';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Play, RefreshCw, Clock, Trash2, Check, Bell, Download } from './icons';
+import { Play, RefreshCw, Clock, Trash2, Check, Bell, Download, Search } from './icons';
 import CoverImage from './CoverImage';
 import './WatchHistory.css';
 import { groupHistory, historyGroupSuggestions } from './historyGroups.mjs';
@@ -370,16 +370,8 @@ export default function WatchHistory({ active = true, hasActivePlayer = false, o
     } catch {}
   };
 
-  const renderRowCard = (row, forcedMode = null) => {
-    const mode = forcedMode || viewMode;
-    const group = groupById.get(row.series_id);
-    const groupHeadId = group[0].series_id;
-    const isHead = visibleRows.find(item => groupById.get(item.series_id) === group) === row;
-    const { sequels, similarSeries: similar, hasUnreadSequels } = suggestionsByGroup.get(group);
-    const hasUpdates = row.unreadEpisodes > 0 || (isHead && hasUnreadSequels);
-    const progressPct = Math.min(100, Math.max(2, Math.round(((row.vid_index || 1) / Math.max(row.total || 1, 1)) * 100)));
-    const timeStr = `${Math.floor((row.currentTime || 0) / 60)}:${String(Math.floor((row.currentTime || 0) % 60)).padStart(2, '0')}`;
-    const watchedAt = new Date(row.updatedAt).toLocaleString(getLanguage(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  const coverState = (row) => {
     const sid = String(row.series_id);
     const candidateCovers = [fallbackCovers[sid], row.cover].filter(Boolean);
     const activeCover = candidateCovers.find(url => !failedCovers[url]) || '';
@@ -387,440 +379,340 @@ export default function WatchHistory({ active = true, hasActivePlayer = false, o
       if (activeCover) setFailedCovers(prev => ({ ...prev, [activeCover]: true }));
       void ensureFallbackCover(sid);
     };
+    return { sid, activeCover, onCoverError };
+  };
+
+  const progressOf = (row) => Math.min(100, Math.max(2, Math.round(((row.vid_index || 1) / Math.max(row.total || 1, 1)) * 100)));
+
+  const relatedPanel = (row, group, isHead) => {
+    const { sequels = [], similarSeries: similar = [], hasUnreadSequels = false } = suggestionsByGroup.get(group) || {};
     const hasGroupControl = group.length > 1 || Object.hasOwn(decisions, row.series_id);
     const hasRelated = hasGroupControl || (isHead && (sequels.length > 0 || similar.length > 0));
+    if (!hasRelated) return null;
     const relatedCount = (group.length > 1 ? group.length : 0) + (isHead ? sequels.length + similar.length : 0);
-    const isRelatedOpen = !!relatedOpen[row.series_id];
-
-    const relatedBlock = hasRelated && (
-      <div className="history-card-related">
+    const isOpen = !!relatedOpen[row.series_id];
+    return (
+      <div className="mt-1">
         <button
           type="button"
-          className="history-card-related-toggle"
-          aria-expanded={isRelatedOpen}
+          className="w-full flex items-center justify-between px-2 py-1 text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface transition-colors"
+          aria-expanded={isOpen}
           onClick={() => setRelatedOpen(prev => ({ ...prev, [row.series_id]: !prev[row.series_id] }))}
         >
-          <span className="history-card-related-label">
-            {isHead && hasUnreadSequels && <span className="history-dot" aria-hidden="true" />}
-            {t(group.length > 1 ? `同系列与续作 (${relatedCount})` : `相关剧集与分组 (${relatedCount})`)}
+          <span className="flex items-center gap-1.5">
+            {isHead && hasUnreadSequels && <span className="w-1.5 h-1.5 rounded-full bg-primary-container" aria-hidden="true" />}
+            {t(`同系列与续作 (${relatedCount})`)}
           </span>
-          <span className="history-card-related-arrow">{isRelatedOpen ? '▴' : '▾'}</span>
+          <span aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
         </button>
-        <div className={`history-card-related-panel${isRelatedOpen ? ' is-open' : ''}`} hidden={!isRelatedOpen}>
-          {hasGroupControl && (
-            <div className="history-group-actions">
-              {group.length > 1 && isHead && <button className="btn btn-outline btn-sm" aria-expanded={!hideLowSeasons || !!expanded[groupHeadId]} onClick={() => { if (!hideLowSeasons) savePreferences({ ...preferences, hideLowSeasons: true }); setExpanded(value => ({ ...value, [groupHeadId]: hideLowSeasons ? !value[groupHeadId] : false })); }}>{t(!hideLowSeasons || expanded[groupHeadId] ? '折叠低季' : '展开全部季')}</button>}
-              {group.length > 1 && <button className="btn btn-outline btn-sm" onClick={() => decide(row.series_id, null)}>{t("独立显示")}</button>}
-              {Object.hasOwn(decisions, row.series_id) && <button className="btn btn-outline btn-sm" onClick={() => decide(row.series_id, undefined)}>{t("恢复自动分组")}</button>}
-            </div>
-          )}
-          {isHead && !!sequels.length && (
-            <div className="history-sequels">
-              <span className="history-sequels-label">{t("疑似续作")}</span>
-              <div className="history-sequels-list">
-                {sequels.map(sequel => <button key={sequel.series_id} className="btn btn-outline btn-sm history-sequel-chip" title={sequel.series_title} disabled={!active || !!opening || !!removing} onClick={() => resume(sequel.origin, sequel)}>{sequel.series_title}</button>)}
-              </div>
-            </div>
-          )}
-          {isHead && !!similar.length && (
-            <div className="history-sequels" title={t("名称相近，仅供核对；不会用于隐藏低季或批量归组")}>
-              <span className="history-sequels-label">{t("疑似同剧")}</span>
-              <div className="history-sequels-list">
-                {similar.map(candidate => <button key={candidate.series_id} className="btn btn-outline btn-sm history-sequel-chip" title={candidate.series_title} disabled={!active || !!opening || !!removing} onClick={() => resume(candidate.origin, candidate)}>{candidate.series_title}</button>)}
-                {similar.filter(candidate => rows.some(item => item.series_id === candidate.series_id)).map(candidate => <button key={`group:${candidate.series_id}`} className="btn btn-outline btn-sm history-sequel-chip" title={t(`确认《${candidate.series_title}》为同剧`)} onClick={() => decide(candidate.series_id, row.series_id)}>{t("归为同剧 · ")}{candidate.series_title}</button>)}
-              </div>
-            </div>
-          )}
-        </div>
+        {isOpen && (
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {group.length > 1 && isHead && (
+              <button className="px-2 py-1 rounded-lg bg-white/5 text-label-sm text-on-surface-variant hover:text-on-surface" onClick={() => setExpanded(v => ({ ...v, [group[0].series_id]: !v[group[0].series_id] }))}>{t('展开/折叠低季')}</button>
+            )}
+            {group.length > 1 && (
+              <button className="px-2 py-1 rounded-lg bg-white/5 text-label-sm text-on-surface-variant hover:text-on-surface" onClick={() => decide(row.series_id, null)}>{t('独立显示')}</button>
+            )}
+            {Object.hasOwn(decisions, row.series_id) && (
+              <button className="px-2 py-1 rounded-lg bg-white/5 text-label-sm text-on-surface-variant hover:text-on-surface" onClick={() => decide(row.series_id, undefined)}>{t('恢复自动分组')}</button>
+            )}
+            {isHead && sequels.map(s => (
+              <button key={s.series_id} className="px-2 py-1 rounded-lg bg-primary-container/15 text-label-sm text-primary hover:bg-primary-container/25" title={s.series_title} disabled={!active || !!opening || !!removing} onClick={() => resume(s.origin, s)}>{s.series_title}</button>
+            ))}
+            {isHead && similar.map(c => (
+              <button key={c.series_id} className="px-2 py-1 rounded-lg bg-white/5 text-label-sm text-on-surface-variant hover:text-on-surface" title={c.series_title} disabled={!active || !!opening || !!removing} onClick={() => resume(c.origin, c)}>{c.series_title}</button>
+            ))}
+          </div>
+        )}
       </div>
     );
+  };
 
-    if (mode === 'list') {
-      return <li className={`history-row ${!isHead ? 'history-child' : ''}`} key={row.series_id}>
-        <div className="history-archive-row">
-          <div className="history-archive-info">
-            <span className="history-cover-wrap history-archive-thumb" onClick={() => { if (active && !opening && !removing) resume(row); }}>
-              <span className="history-cover history-cover-empty"><Play size={16} /></span>
-              {activeCover && <img className="history-cover" src={activeCover} alt="" loading="lazy" onError={onCoverError} />}
-            </span>
-            <div className="history-copy">
-              <div className="history-archive-title-row">
-                <span className="history-name" title={row.series_title}>{hasUpdates && <span className="history-dot" role="img" aria-label={t("有更新")} />}{row.series_title}</span>
-                {row.completed && <span className="history-completed-pill">{t("已看完")}</span>}
-                {row.unreadEpisodes > 0 && <span className="history-update">{t("新增 ")}{t(row.unreadEpisodes)}{t(" 集")}</span>}
-                {group.length > 1 && <span className="history-series-mini-pill">{t(`系列 ${group.length} 部`)}</span>}
-              </div>
-              <span className="history-archive-sub">
-                {t(decisions[row.series_id] === null ? '独立显示 · 手动' : group.length > 1 && group.some(item => Object.hasOwn(decisions, item.series_id)) ? '手动分组' : '桌面 Studio 工作台')}
-              </span>
-            </div>
-          </div>
-
-          <div className="history-archive-progress">
-            <div className="history-archive-progress-head">
-              <span className="history-progress">{t("第 ")}{t(row.vid_index)}{t(" 集 / 共 ")}{t(row.total)}{t(" 集")}</span>
-              <span className={`history-archive-pct${row.completed ? ' is-done' : ''}`}>{t(timeStr)} ({progressPct}%)</span>
-            </div>
-            <span className="history-progress-track" aria-hidden="true">
-              <span className={`history-progress-fill${row.completed ? ' is-done' : ''}`} style={{ width: `${progressPct}%` }} />
-            </span>
-          </div>
-
-          <div className="history-archive-time">
-            <span>{t(watchedAt)}</span>
-            <span className="history-archive-device">{t("本机记录")}</span>
-          </div>
-
-          <div className="history-archive-actions">
-            <button className="history-resume" onClick={() => resume(row)} disabled={!active || !!opening || !!removing} aria-label={t(`继续观看 ${row.series_title} 第${row.vid_index}集${hasUpdates ? `，有更新${row.unreadEpisodes ? `，新增${row.unreadEpisodes}集` : '，发现疑似续作'}` : ''}`)}>
-              <Play size={13} />{t(opening === row.series_id ? '打开中…' : row.completed ? '重温' : '播放')}
-            </button>
-            <button type="button" className="btn btn-outline btn-sm history-check" disabled={checking || !!checkingRow || !!removing || !!opening} aria-label={t(`检测《${row.series_title}》的更新`)} title={t("只检测这一条观看记录")} onClick={() => checkRow(row)}>
-              <RefreshCw size={13} className={checkingRow === row.series_id ? 'spin' : ''} />
-            </button>
-            <button type="button" className="btn btn-outline btn-sm history-remove" disabled={!!removing || !!opening || !!checkingRow} aria-label={t(`移除观看记录《${row.series_title}》`)} title={t("仅移除观看记录，不删除视频文件")} onClick={() => remove(row)}>{t(removing === row.series_id ? '移除中…' : '移除')}</button>
-          </div>
-        </div>
-        {relatedBlock}
-        {row.lastEpisodeCheckError && <p className="history-check-error">{t("分集更新检查未完成：")}{t(row.lastEpisodeCheckError)}</p>}
-        {row.lastSequelCheckError && <p className="history-check-error">{t("续作检查未完成：")}{t(row.lastSequelCheckError)}</p>}
-        {!row.lastEpisodeCheckError && !row.lastSequelCheckError && row.lastCheckError && <p className="history-check-error">{t("更新检查未完成：")}{t(row.lastCheckError)}</p>}
-      </li>;
-    }
-
-    if (mode === 'poster') {
-      const isCached = localIds.has(sid);
-      const isRemoving = removing === row.series_id;
-      return <article className={`history-poster-card ${!isHead ? 'history-child' : ''}${isRemoving ? ' is-removing' : ''}`} key={row.series_id}>
-        <div className="history-poster-stage" onClick={() => { if (active && !opening && !removing) resume(row); }}>
+  const renderPosterCard = (row) => {
+    const { sid, activeCover, onCoverError } = coverState(row);
+    const group = groupById.get(row.series_id) || [row];
+    const isHead = visibleRows.find(item => groupById.get(item.series_id) === group) === row;
+    const progressPct = progressOf(row);
+    const isCached = localIds.has(sid);
+    const isRemoving = removing === row.series_id;
+    const go = () => { if (active && !opening && !removing) resume(row); };
+    return (
+      <article key={row.series_id} className={`group flex flex-col transition-all duration-300 ${isRemoving ? 'opacity-0 scale-90' : ''}`}>
+        <div
+          className="relative aspect-[2/3] rounded-2xl overflow-hidden bg-surface-container border border-white/5 hover:border-white/20 hover:shadow-[0_20px_40px_rgba(0,0,0,0.85)] hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+          onClick={go}
+        >
           <CoverImage
             src={activeCover}
             alt={row.series_title}
-            className="history-poster-img"
-            fallback={<span className="history-cover history-cover-empty"><Play size={28} /></span>}
+            className="w-full h-full object-cover"
+            fallback={<span className="w-full h-full flex items-center justify-center bg-surface-container-high text-on-surface-variant"><Play size={28} /></span>}
             onExhausted={onCoverError}
           />
-          <span className="history-poster-scrim" aria-hidden="true" />
-          <div className="history-poster-top">
-            {row.unreadEpisodes > 0 ? (
-              <span className="history-poster-badge is-red">{t(`新增 ${row.unreadEpisodes} 集`)}</span>
-            ) : row.completed ? (
-              <span className="history-poster-badge is-done">{t("已完结")}</span>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent" aria-hidden="true" />
+          <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-label-sm font-label-sm flex items-center gap-1.5">
+            {row.completed ? (
+              <span className="text-on-surface-variant">{t('已完结')}</span>
+            ) : row.unreadEpisodes > 0 ? (
+              <><span className="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse" /><span className="text-on-surface">{t(`新增 ${row.unreadEpisodes} 集`)}</span></>
             ) : (
-              <span className="history-poster-badge is-red">{t(`更新至第 ${row.total || row.vid_index || 1} 集`)}</span>
+              <><span className="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse" /><span className="text-on-surface">{t(`更新至 ${row.total || row.vid_index || 1} 集`)}</span></>
             )}
-            <div className="history-poster-top-right">
-              {isCached && <span className="history-poster-cached" title={t("已本地缓存")}><Download size={12} /></span>}
-              {group.length > 1 && <span className="history-poster-series">{group.length}季</span>}
-            </div>
           </div>
-          <div className="history-poster-overlay">
+          <div className="absolute top-3 right-3 flex items-center gap-1.5">
+            {group.length > 1 && <span className="px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-on-surface-variant text-label-sm font-label-sm">{group.length}{t('季')}</span>}
+            {isCached && <span className="w-7 h-7 rounded-full bg-black/50 backdrop-blur-md border border-white/10 text-on-surface flex items-center justify-center" title={t('已本地缓存')}><Download size={13} /></span>}
+          </div>
+          <div className="opacity-0 group-hover:opacity-100 absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[1px] transition-opacity duration-200">
             <button
               type="button"
-              className="history-poster-play"
-              onClick={e => { e.stopPropagation(); if (active && !opening && !removing) resume(row); }}
+              className="w-12 h-12 rounded-full bg-on-surface text-surface-container-lowest flex items-center justify-center shadow-2xl hover:bg-primary-container hover:text-on-primary-container transition-all duration-200 scale-90 group-hover:scale-100"
+              onClick={e => { e.stopPropagation(); go(); }}
               disabled={!active || !!opening || !!removing}
-              aria-label={t(`继续观看 ${row.series_title} 第${row.vid_index}集${hasUpdates ? `，有更新${row.unreadEpisodes ? `，新增${row.unreadEpisodes}集` : '，发现疑似续作'}` : ''}`)}
-            >
-              <Play size={15} />
-              <span>{t(opening === row.series_id ? '打开中…' : row.completed ? '重新观看' : '继续播放')}</span>
-            </button>
-            <div className="history-poster-overlay-actions">
-              <button
-                type="button"
-                className="history-poster-hover-btn"
-                disabled={checking || !!checkingRow || !!removing || !!opening}
-                aria-label={t(`检测《${row.series_title}》的更新`)}
-                title={t("检测更新")}
-                onClick={e => { e.stopPropagation(); checkRow(row); }}
-              >
-                <RefreshCw size={14} className={checkingRow === row.series_id ? 'spin' : ''} />
-              </button>
-              <button
-                type="button"
-                className="history-poster-hover-btn is-danger"
-                disabled={!!removing || !!opening || !!checkingRow}
-                aria-label={t(`移除观看记录《${row.series_title}》`)}
-                title={t("移出剧库")}
-                onClick={e => { e.stopPropagation(); remove(row); }}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
+              aria-label={t(`继续观看 ${row.series_title}`)}
+            ><Play size={22} /></button>
           </div>
-        </div>
-        <div className="history-poster-body">
-          <h3 className="history-poster-title" title={row.series_title}>
-            {hasUpdates && <span className="history-dot" role="img" aria-label={t("有更新")} />}
-            <span>{row.series_title}</span>
-          </h3>
-          <div className="history-poster-progress-row">
-            <span>{t(row.completed ? `已看完 ${row.total} / ${row.total} 集` : `看到第 ${row.vid_index} / ${row.total} 集`)}</span>
-            <strong className={row.completed ? 'is-done' : ''}>{progressPct}%</strong>
+          <div className="opacity-0 group-hover:opacity-100 absolute top-11 right-3 flex flex-col gap-1.5">
+            <button
+              type="button"
+              className="w-7 h-7 rounded-full bg-black/55 backdrop-blur-md border border-white/10 text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors"
+              title={t('检测更新')}
+              disabled={checking || !!checkingRow || !!removing || !!opening}
+              onClick={e => { e.stopPropagation(); checkRow(row); }}
+            ><RefreshCw size={13} className={checkingRow === row.series_id ? 'spin' : ''} /></button>
+            <button
+              type="button"
+              className="w-7 h-7 rounded-full bg-black/55 backdrop-blur-md border border-white/10 text-on-surface-variant hover:text-on-primary-container hover:bg-primary-container flex items-center justify-center transition-colors"
+              title={t('移出剧库')}
+              disabled={!!removing || !!opening || !!checkingRow}
+              onClick={e => { e.stopPropagation(); remove(row); }}
+            ><Trash2 size={13} /></button>
           </div>
-          <span className="history-poster-track" aria-hidden="true">
-            <span className={`history-poster-fill${row.completed ? ' is-done' : ''}`} style={{ width: `${progressPct}%` }} />
-          </span>
-          <div className="history-poster-meta">
-            <span>{t(watchedAt)}</span>
-            <span>{t(isCached ? '已缓存' : 'Studio')}</span>
+          <div className="absolute bottom-0 inset-x-0 p-4 flex flex-col gap-0.5">
+            <h3 className="text-title-md font-title-md text-on-surface truncate">{row.series_title}</h3>
+            <p className="text-label-sm font-label-sm text-on-surface-variant/80">
+              {row.completed ? t(`已看完 · ${row.total} 集`) : `${t('第')} ${row.vid_index} ${t('集')} · ${progressPct}%`}
+            </p>
           </div>
+          <div className="absolute bottom-0 inset-x-0 h-[2px] bg-white/15"><div className={`h-full ${row.completed ? 'bg-on-surface-variant' : 'bg-primary-container'}`} style={{ width: `${progressPct}%` }} /></div>
         </div>
-        {relatedBlock}
-      </article>;
-    }
-
-    return <article className={`history-card ${!isHead ? 'history-child' : ''}`} key={row.series_id}>
-      <div className="history-card-top">
-        <div className="history-card-stage" onClick={() => { if (active && !opening && !removing) resume(row); }}>
-          <span className="history-cover history-cover-empty"><Play size={26} /></span>
-          {activeCover && <img className="history-card-img" src={activeCover} alt="" decoding="async" onError={onCoverError} />}
-          <span className="history-card-scrim" aria-hidden="true" />
-          <div className="history-card-badges">
-            <span className="history-ep-badge">EP.{String(row.vid_index || 1).padStart(2, '0')}</span>
-            {row.unreadEpisodes > 0 && <span className="history-update">{t("新增 ")}{t(row.unreadEpisodes)}{t(" 集")}</span>}
-            {row.completed && <span className="history-completed-badge">{t("已看完")}</span>}
-          </div>
-          {(group.length > 1 || (isHead && sequels.length > 0)) && (
-            <span className="history-card-series-pill">
-              {group.length > 1 ? t(`系列 ${group.length} 部`) : t(`续作 ${sequels.length}`)}
-            </span>
-          )}
-          <span className="history-card-timecode">{t(timeStr)}</span>
-          <span className="history-card-track" aria-hidden="true"><span className="history-progress-fill" style={{ width: `${progressPct}%` }} /></span>
-        </div>
-        <div className="history-card-body">
-          <div className="history-card-meta">
-            <span>{t("最近观看 ")}{t(watchedAt)}</span>
-            <span className="history-card-pct">{t("进度")} {progressPct}%</span>
-          </div>
-          <h3 className="history-name" title={row.series_title}>{hasUpdates && <span className="history-dot" role="img" aria-label={t("有更新")} />}{row.series_title}</h3>
-          <div className="history-progress">{t("看到第 ")}{t(row.vid_index)}{t(" 集 / 共 ")}{t(row.total)}{t(" 集")}</div>
-          {t(decisions[row.series_id] === null ? <span className="history-group-state">{t("独立显示 · 手动")}</span> : group.length > 1 && group.some(item => Object.hasOwn(decisions, item.series_id)) && <span className="history-group-state">{t("手动分组")}</span>)}
-        </div>
-      </div>
-      <div className="history-card-footer">
-        <div className="history-card-actions-main">
-          <button className="history-resume" onClick={() => resume(row)} disabled={!active || !!opening || !!removing} aria-label={t(`继续观看 ${row.series_title} 第${row.vid_index}集${hasUpdates ? `，有更新${row.unreadEpisodes ? `，新增${row.unreadEpisodes}集` : '，发现疑似续作'}` : ''}`)}>
-            <Play size={14} />{t(opening === row.series_id ? '打开中…' : `继续播放 (EP.${String(row.vid_index || 1).padStart(2, '0')})`)}
-          </button>
-          <button type="button" className="btn btn-outline btn-sm history-check" disabled={checking || !!checkingRow || !!removing || !!opening} aria-label={t(`检测《${row.series_title}》的更新`)} title={t("只检测这一条观看记录")} onClick={() => checkRow(row)}>
-            <RefreshCw size={14} className={checkingRow === row.series_id ? 'spin' : ''} />
-          </button>
-          <button type="button" className="btn btn-outline btn-sm history-remove" disabled={!!removing || !!opening || !!checkingRow} aria-label={t(`移除观看记录《${row.series_title}》`)} title={t("仅移除观看记录，不删除视频文件")} onClick={() => remove(row)}>{t(removing === row.series_id ? '移除中…' : '移除')}</button>
-        </div>
-        {relatedBlock}
-        {row.lastEpisodeCheckError && <p className="history-check-error">{t("分集更新检查未完成：")}{t(row.lastEpisodeCheckError)}</p>}
-        {row.lastSequelCheckError && <p className="history-check-error">{t("续作检查未完成：")}{t(row.lastSequelCheckError)}</p>}
-        {!row.lastEpisodeCheckError && !row.lastSequelCheckError && row.lastCheckError && <p className="history-check-error">{t("更新检查未完成：")}{t(row.lastCheckError)}</p>}
-      </div>
-    </article>;
+        {isHead && relatedPanel(row, group, isHead)}
+      </article>
+    );
   };
 
-  return <section className="history-container" aria-labelledby="history-title">
-    <div className="history-ambient-glow" aria-hidden="true" />
-    <div className="history-header">
-      <div className="history-header-main">
-        <div className="history-meta-strip">
-          <span className="studio-eyebrow is-red">WATCHLIST &amp; HISTORY</span>
-          <span className="studio-live-pill">
-            <span className="studio-live-dot" />
-            <span>{t(`本机存档 · ${rows.length} 部`)}</span>
-          </span>
-          <span className="studio-station-id">SYNCED · 4K HDR MASTER</span>
-        </div>
-        <h1 id="history-title">{t("追剧与历史")} <span className="history-title-index">/ WATCHING &amp; HISTORY</span></h1>
-        <p>{t("统一管理正在追更的短剧、本地缓存剧库与全端播放历史记录，支持断点续播与时间线回溯。")}</p>
-      </div>
-      <div className="history-tools">
-        {hasActivePlayer && typeof onOpenPlayer === 'function' && (
-          <button type="button" className="btn history-player-return-btn" onClick={onOpenPlayer}>
-            <Play size={14} /><span>{t("回到剧场")}</span>
-          </button>
-        )}
-        <div className="history-scope-dropdown" ref={scopeRef}>
-          <button
-            type="button"
-            className="history-scope-trigger"
-            aria-haspopup="listbox"
-            aria-expanded={scopeOpen}
-            aria-label={t("筛选与检测范围")}
-            disabled={checking || !!checkingRow || loading}
-            onClick={() => setScopeOpen(v => !v)}
-          >
-            <span>{t(SCOPE_OPTIONS.find(o => o.id === scope)?.label || '全部记录')}</span>
-            <span className="history-scope-caret" aria-hidden="true">{scopeOpen ? '▴' : '▾'}</span>
-          </button>
-          {scopeOpen && (
-            <div className="history-scope-menu" role="listbox" aria-label={t("筛选与检测范围")}>
-              {SCOPE_OPTIONS.map(opt => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="option"
-                  aria-selected={scope === opt.id}
-                  className={`history-scope-option${scope === opt.id ? ' is-active' : ''}`}
-                  onClick={() => {
-                    savePreferences({ ...preferences, scope: opt.id });
-                    setScopeOpen(false);
-                  }}
-                >
-                  <span>{t(opt.label)}</span>
-                  {scope === opt.id && <span className="history-scope-check">✓</span>}
-                </button>
-              ))}
+  const renderTimelineRow = (row) => {
+    const { activeCover, onCoverError } = coverState(row);
+    const group = groupById.get(row.series_id) || [row];
+    const isHead = visibleRows.find(item => groupById.get(item.series_id) === group) === row;
+    const progressPct = progressOf(row);
+    const watchedAt = new Date(row.updatedAt || Date.now()).toLocaleString(getLanguage(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const timeStr = `${Math.floor((row.currentTime || 0) / 60)}:${String(Math.floor((row.currentTime || 0) % 60)).padStart(2, '0')}`;
+    const isOpening = opening === row.series_id;
+    const go = () => { if (active && !opening && !removing) resume(row); };
+    const hasUnread = row.unreadEpisodes > 0 || (isHead && suggestionsByGroup.get(group)?.hasUnreadSequels);
+    return (
+      <div key={row.series_id} className="flex flex-col gap-1">
+        <div className="history-row group flex items-center justify-between gap-4 rounded-2xl bg-surface-container-low/50 backdrop-blur-md border border-white/5 hover:bg-surface-container/70 hover:border-white/15 transition-all px-3 py-2.5">
+          <div className="flex items-center min-w-0 flex-1 gap-3">
+            <div className="relative w-32 aspect-video rounded-xl overflow-hidden shrink-0 border border-white/5 cursor-pointer" onClick={go}>
+              <CoverImage
+                src={activeCover}
+                alt={row.series_title}
+                className="w-full h-full object-cover"
+                fallback={<span className="w-full h-full flex items-center justify-center bg-surface-container-high text-on-surface-variant"><Play size={18} /></span>}
+                onExhausted={onCoverError}
+              />
+              <div className="absolute bottom-0 inset-x-0 h-[2px] bg-white/15"><div className={`h-full ${row.completed ? 'bg-on-surface-variant' : 'bg-primary-container'}`} style={{ width: `${progressPct}%` }} /></div>
             </div>
-          )}
-        </div>
-        <button className="btn history-sync-btn" onClick={checkUpdates} disabled={checking || !!checkingRow || loading || !rows.length}>
-          <RefreshCw size={15} className={checking ? 'spin' : ''} />{t(checking ? '正在检查更新…' : '检查更新')}
-        </button>
-      </div>
-    </div>
-
-    <div className="history-kpi-grid" aria-label={t("追剧统计")}>
-      <div className="history-kpi-card">
-        <div className="history-kpi-copy">
-          <span>{t("正在追更")}</span>
-          <strong>{listedRows.length - completedCount} <small>{t("部未看完")}</small></strong>
-        </div>
-        <svg className="history-kpi-spark" fill="none" viewBox="0 0 64 32" aria-hidden="true">
-          <path d="M2 28 L14 22 L26 24 L38 12 L50 16 L62 4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" />
-        </svg>
-      </div>
-      <div className="history-kpi-card">
-        <div className="history-kpi-copy">
-          <span>{t("今日观看")}</span>
-          <strong>{todayRows.length} <small>{t("部今日记录")}</small></strong>
-        </div>
-        <span className="history-kpi-icon is-coral" aria-hidden="true"><Check size={22} /></span>
-      </div>
-      <div className="history-kpi-card">
-        <div className="history-kpi-copy">
-          <span>{t("本地缓存剧库")}</span>
-          <strong>{localLibraryList.length} <small>{t("部离线剧集")}</small></strong>
-        </div>
-        <span className="history-kpi-icon is-well" aria-hidden="true"><Download size={18} /></span>
-      </div>
-      <div className="history-kpi-card">
-        <div className="history-kpi-copy">
-          <span>{t("待看更新提醒")}</span>
-          <strong className={updatesCount > 0 ? 'is-red' : ''}>{updatesCount} <small>{t("部有新集/续作")}</small></strong>
-        </div>
-        <span className={`history-kpi-icon ${updatesCount > 0 ? 'is-crimson' : 'is-well'}`} aria-hidden="true"><Bell size={20} /></span>
-      </div>
-    </div>
-
-    <div className="history-filter-bar history-toolbar-card">
-      <div className="history-filter" role="group" aria-label={t("观看进度筛选")}>
-        {[
-          ['all', '全部', listedRows.length],
-          ['unfinished', '未看完', listedRows.length - completedCount],
-          ['completed', '已看完', completedCount],
-          ['cached', '本地缓存', cachedCount],
-        ].map(([value, label, count]) => <button key={value} type="button" aria-pressed={filter === value} disabled={loading} onClick={() => setFilter(value)}>{t(label)} {t(count)}</button>)}
-      </div>
-      <div className="history-filter-right">
-        <div className="history-search-wrap">
-          <input
-            ref={searchInputRef}
-            type="search"
-            className="input-field history-search-input"
-            value={historyQuery}
-            onChange={event => setHistoryQuery(event.target.value)}
-            placeholder={t("检索剧库剧名或标签…")}
-            aria-label={t("检索观看记录")}
-          />
-          <kbd className="history-search-kbd">Ctrl+F</kbd>
-        </div>
-        <label className="history-display-option" title={t("只调整当前列表；批量检测范围不变，也不会删除记录")}>
-          <input type="checkbox" checked={hideLowSeasons} disabled={loading} onChange={event => savePreferences({ ...preferences, hideLowSeasons: event.target.checked })} />
-          <span>{t("折叠同剧低季")}</span>
-        </label>
-        <div className="history-view-switch" role="group" aria-label={t("视图切换")}>
-          <button type="button" className={viewMode === 'poster' ? 'active' : ''} onClick={() => setViewMode('poster')}>{t("剧库墙")}</button>
-          <button type="button" className={viewMode === 'split' ? 'active' : ''} onClick={() => setViewMode('split')}>{t("工作台")}</button>
-          <button type="button" className={viewMode === 'list' ? 'active' : ''} onClick={() => setViewMode('list')}>{t("列表")}</button>
-        </div>
-        <details className="history-rules-drawer">
-          <summary>{t("检测与归组规则")}</summary>
-          <div className="history-rules-body">
-            <p className="history-hint">{t("运行期间自动检查新集；同一部剧的多个季会共用一次续作搜索，已看完的低季每 24 小时检测一次。不同剧号的新一季标为“疑似续作”。批量检测范围只决定本次检查哪些记录，不会隐藏记录或清除已有红点。同组续作和疑似同剧汇总到组头，子级红点仅表示新增分集。可在设置中关闭检测或开启系统通知。")}</p>
-            <p className="history-hint">{t("按最近观看时间排序，检查更新不改变观看顺序。同组提醒汇总到首个可见记录。")}{t("按当前最后一集的片尾进度判断；隐藏低季后，计数仅代表列表中的季，旧记录可能显示未看完。")}</p>
-          </div>
-        </details>
-      </div>
-    </div>
-    {error && <div className="history-error" role="alert"><span>{t(error)}</span><button className="btn btn-outline btn-sm" onClick={load}>{t("重新加载")}</button></div>}
-    {status && <p className="history-hint" role="status">{t(status)}</p>}
-    {checking && progress?.total > 0 && <p className="history-hint" role="status">{t("正在检查 ")}{t((progress.checked || 0) + (progress.failed || 0) + (progress.skipped || 0))} / {t(progress.total)}{t(progress.current ? `：${progress.current}` : '')}
-    </p>}
-    {t(loading ? <p role="status">{t("正在读取观看记录…")}</p> : !rows.length ? <div className="history-empty">
-      <Clock size={30} /><h2>{t("还没有观看记录")}</h2><p>{t("真正开始播放后，短剧和进度会出现在这里。")}</p>
-      <button className="btn btn-primary" onClick={() => onNavigate?.('browse')}>{t("去发现短剧")}</button>
-    </div> : !filteredRows.length ? <div className="history-empty" role="status">
-      <Clock size={30} /><h2>{t(normalizedQuery ? '没有匹配的观看记录' : emptyTitle)}</h2>
-      <button type="button" className="btn btn-outline" onClick={() => { setFilter('all'); setHistoryQuery(''); }}>{t("查看全部")}</button>
-    </div> : viewMode === 'list' ? (
-      <ul className="history-list">{filteredRows.map(row => renderRowCard(row, 'list'))}</ul>
-    ) : viewMode === 'poster' ? (
-      <div className="history-sections">
-        <div className="history-poster-grid">
-          {filteredRows.map(row => renderRowCard(row, 'poster'))}
-        </div>
-        <footer className="history-status-footer">
-          <div className="history-status-footer-left">
-            <span className="history-status-live"><span className="studio-live-dot" />{t("本地监看记录正常")}</span>
-            <span>{t(`共 ${rows.length} 部存档`)}</span>
-            <span>{t(`已看完 ${completedCount} 部`)}</span>
-            <span>{t(`本地缓存 ${localLibraryList.length} 部`)}</span>
-          </div>
-          <span>{t(`当前显示 ${filteredRows.length} 条记录`)}</span>
-        </footer>
-      </div>
-    ) : (
-      <div className="history-sections">
-        {sections.map(section => {
-          const useArchiveList = viewMode === 'split' && section.key === 'earlier';
-          return (
-            <section className="history-section" key={section.key}>
-              <div className="history-section-head">
-                <div className="history-section-title">
-                  <span className={`history-section-dot${section.live ? ' live' : ''}`} />
-                  <h2>{t(section.title)}</h2>
-                  <span className="history-section-eyebrow">{useArchiveList ? 'CHRONOLOGICAL ARCHIVE' : section.eyebrow}</span>
-                </div>
-                <span className="history-section-count">{t(section.countLabel)}</span>
+            <div className="flex flex-col min-w-0">
+              <h3 className="text-title-md font-title-md text-on-surface flex items-center gap-1.5 min-w-0">
+                {hasUnread && <span className="w-1.5 h-1.5 rounded-full bg-primary-container shrink-0" aria-hidden="true" />}
+                <span className="truncate">{row.series_title}</span>
+              </h3>
+              <div className="flex items-center flex-wrap gap-x-3 gap-y-1 mt-1 text-label-sm font-label-sm text-on-surface-variant/80">
+                <span>{t('第')} {row.vid_index} {t('集')} · {timeStr}</span>
+                <span className="w-1 h-1 rounded-full bg-white/20" />
+                <span>{watchedAt}</span>
+                {row.unreadEpisodes > 0 && <span className="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary">{t(`新增 ${row.unreadEpisodes} 集`)}</span>}
+                {group.length > 1 && <span className="px-1.5 py-0.5 rounded bg-white/5 text-on-surface-variant">{t(`系列 ${group.length} 部`)}</span>}
               </div>
-              {useArchiveList ? (
-                <div className="history-archive-box">
-                  <div className="history-archive-head">
-                    <span>{t("剧名与档案信息")}</span>
-                    <span>{t("观看进度 / 集数")}</span>
-                    <span>{t("最后播放时间")}</span>
-                    <span className="history-archive-head-actions">{t("审片操作")}</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              className="px-4 py-1.5 rounded-full bg-on-surface text-surface-container-lowest text-label-sm font-label-sm font-bold flex items-center gap-1 hover:bg-primary-container hover:text-on-primary-container transition-colors active:scale-95 disabled:opacity-50"
+              onClick={go}
+              disabled={!active || !!opening || !!removing}
+            ><Play size={14} />{t(isOpening ? '打开中…' : row.completed ? '重温' : '继续观看')}</button>
+            <button
+              type="button"
+              className="w-8 h-8 rounded-full bg-white/5 text-on-surface-variant hover:text-on-primary-container hover:bg-primary-container flex items-center justify-center transition-colors"
+              title={t('移除')}
+              disabled={!!removing || !!opening || !!checkingRow}
+              onClick={() => remove(row)}
+            ><Trash2 size={15} /></button>
+          </div>
+        </div>
+        {row.lastEpisodeCheckError && <p className="text-label-sm text-error pl-2">{t('分集更新检查未完成：')}{t(row.lastEpisodeCheckError)}</p>}
+        {isHead && relatedPanel(row, group, isHead)}
+      </div>
+    );
+  };
+
+  const heroRow = filteredRows[0] || visibleRows[0] || null;
+  const heroCover = heroRow ? ([fallbackCovers[String(heroRow.series_id)], heroRow.cover].filter(Boolean)[0] || '') : '';
+  const heroProgress = heroRow ? progressOf(heroRow) : 0;
+  const followingCount = listedRows.length - completedCount;
+  const updateItems = listedRows.filter(row => row.unreadEpisodes > 0).slice(0, 2);
+  const filterOptions = [
+    ['all', '全部', listedRows.length],
+    ['unfinished', '未看完', listedRows.length - completedCount],
+    ['completed', '已完结', completedCount],
+    ['cached', '本地缓存', cachedCount],
+  ];
+
+  return (
+    <section className="relative min-h-full" aria-labelledby="history-title">
+      <div className="pointer-events-none fixed -top-40 left-1/3 w-[600px] h-[400px] rounded-full bg-primary-container/10 blur-[140px] z-0" aria-hidden="true" />
+      <div className="relative z-10 max-w-7xl mx-auto flex flex-col gap-8 pb-10">
+        {/* Hero: 继续观看焦点横幅 + 追更动态 */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-8 relative rounded-2xl overflow-hidden bg-surface-container-lowest border border-white/5 min-h-[220px] flex items-end p-6 sm:p-8 group shadow-[0_20px_50px_rgba(0,0,0,0.6)]">
+            {heroCover && (
+              <img
+                alt={heroRow?.series_title || ''}
+                className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
+                src={heroCover}
+                onError={e => { e.currentTarget.style.opacity = '0'; }}
+              />
+            )}
+            <div className="absolute inset-0 bg-gradient-to-r from-surface-container-lowest via-surface-container-lowest/80 to-transparent" aria-hidden="true" />
+            <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/90 via-transparent to-transparent" aria-hidden="true" />
+            <div className="relative z-10 flex flex-col gap-3 max-w-lg w-full">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/10 self-start whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse" />
+                <span className="text-label-sm font-label-sm text-on-surface">{t(heroRow ? '继续观看' : '开始观看')}</span>
+              </div>
+              {heroRow ? (
+                <>
+                  <div>
+                    <h1 id="history-title" className="text-headline-lg font-headline-lg text-on-surface tracking-tight">{heroRow.series_title}</h1>
+                    <p className="text-body-md font-body-md text-on-surface-variant mt-1">{t('第')} {heroRow.vid_index} {t('集')} · {heroProgress}%</p>
                   </div>
-                  <ul className="history-list history-list-archive">
-                    {section.items.map(row => renderRowCard(row, 'list'))}
-                  </ul>
-                </div>
+                  <div className="w-full max-w-xs h-[2px] bg-white/15 rounded-full overflow-hidden my-1"><div className="h-full bg-primary-container rounded-full" style={{ width: `${heroProgress}%` }} /></div>
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      className="px-6 py-2.5 rounded-full bg-on-surface text-surface-container-lowest font-label-md text-label-md font-bold inline-flex items-center gap-2 hover:bg-primary-container hover:text-on-primary-container transition-all duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.5)] active:scale-95 disabled:opacity-50"
+                      disabled={!active || !!opening || !!removing}
+                      onClick={() => { if (active && !opening && !removing) resume(heroRow); }}
+                    ><Play size={18} /><span>{t(opening === heroRow.series_id ? '打开中…' : '继续播放')}</span></button>
+                  </div>
+                </>
               ) : (
-                <div className="history-card-grid">
-                  {section.items.map(row => renderRowCard(row, 'grid'))}
+                <div>
+                  <h1 id="history-title" className="text-headline-lg font-headline-lg text-on-surface tracking-tight">{t('还没有观看记录')}</h1>
+                  <p className="text-body-md font-body-md text-on-surface-variant mt-1">{t('真正开始播放后，短剧和进度会出现在这里。')}</p>
+                  <div className="pt-2">
+                    <button type="button" className="px-6 py-2.5 rounded-full bg-on-surface text-surface-container-lowest font-label-md font-bold inline-flex items-center gap-2 hover:bg-primary-container hover:text-on-primary-container transition-all" onClick={() => onNavigate?.('browse')}>{t('去发现短剧')}</button>
+                  </div>
                 </div>
               )}
-            </section>
-          );
-        })}
-        <footer className="history-status-footer">
-          <div className="history-status-footer-left">
-            <span className="history-status-live"><span className="studio-live-dot" />{t("本地监看记录正常")}</span>
-            <span>{t(`共 ${rows.length} 部存档`)}</span>
-            <span>{t(`已看完 ${completedCount} 部`)}</span>
+            </div>
           </div>
-          <span>{t(`当前显示 ${filteredRows.length} 条记录`)}</span>
-        </footer>
+          <div className="lg:col-span-4 rounded-2xl bg-surface-container-low/60 backdrop-blur-md border border-white/5 p-6 flex flex-col justify-between gap-4 shadow-[0_20px_50px_rgba(0,0,0,0.4)]">
+            <div className="flex items-center justify-between">
+              <span className="text-title-md font-title-md text-on-surface">{t('追更动态')}</span>
+              <span className="text-label-sm font-label-sm text-on-surface-variant/70">{t('实时同步')}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3.5 flex flex-col gap-1">
+                <span className="text-label-sm font-label-sm text-on-surface-variant">{t('今日观看')}</span>
+                <span className="text-headline-md font-headline-md text-on-surface font-bold">{todayRows.length} <span className="text-body-md font-normal text-on-surface-variant">{t('部')}</span></span>
+              </div>
+              <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3.5 flex flex-col gap-1">
+                <span className="text-label-sm font-label-sm text-on-surface-variant">{t('正在追')}</span>
+                <span className="text-headline-md font-headline-md text-on-surface font-bold">{followingCount} <span className="text-body-md font-normal text-on-surface-variant">{t('部')}</span></span>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              {updateItems.length ? updateItems.map(item => (
+                <button key={item.series_id} className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.02] hover:bg-white/[0.07] border border-transparent hover:border-white/5 transition-all group" onClick={() => { if (active && !opening && !removing) resume(item); }}>
+                  <div className="flex items-center gap-2.5 min-w-0"><span className="w-1.5 h-1.5 rounded-full bg-primary-container shrink-0" /><span className="text-body-md font-body-md text-on-surface truncate">{item.series_title}</span></div>
+                  <span className="text-label-sm font-label-sm text-on-surface-variant group-hover:text-on-surface shrink-0">{t(`更新第 ${item.total || item.vid_index} 集`)}</span>
+                </button>
+              )) : <p className="text-body-md text-on-surface-variant/70 px-1 py-4 text-center">{t('暂无新的更新提醒')}</p>}
+            </div>
+          </div>
+        </section>
+
+        {/* 顶部控制栏：Tab 切换 + 筛选 + 搜索 + 检查 */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="inline-flex items-center p-1 rounded-full bg-surface-container-lowest/80 backdrop-blur-md border border-white/5 self-start">
+            <button type="button" className={`px-6 py-2 rounded-full text-label-md font-label-md transition-all duration-200 ${viewMode === 'poster' ? 'bg-primary-container text-on-primary-container shadow-[0_4px_16px_rgba(229,9,20,0.3)]' : 'text-on-surface-variant hover:text-on-surface'}`} onClick={() => setViewMode('poster')}>{t('正在追')} ({listedRows.length})</button>
+            <button type="button" className={`px-6 py-2 rounded-full text-label-md font-label-md transition-all duration-200 ${viewMode === 'list' ? 'bg-primary-container text-on-primary-container shadow-[0_4px_16px_rgba(229,9,20,0.3)]' : 'text-on-surface-variant hover:text-on-surface'}`} onClick={() => setViewMode('list')}>{t('观看历史')} ({filteredRows.length})</button>
+          </div>
+          <div className="flex items-center flex-wrap gap-2.5">
+            <div className="flex items-center gap-1 bg-surface-container-low/60 backdrop-blur-md p-1 rounded-full border border-white/5">
+              {filterOptions.map(([value, label, count]) => (
+                <button key={value} type="button" className={`px-3.5 py-1 rounded-full text-label-sm font-label-sm transition-all whitespace-nowrap ${filter === value ? 'bg-white/10 text-on-surface' : 'text-on-surface-variant hover:text-on-surface'}`} disabled={loading} onClick={() => setFilter(value)}>{t(label)} {count}</button>
+              ))}
+            </div>
+            <div className="relative flex items-center">
+              <Search size={15} className="absolute left-3 text-tertiary pointer-events-none" />
+              <input ref={searchInputRef} type="search" className="w-44 bg-surface-container-lowest/90 text-on-surface placeholder:text-tertiary font-body-md pl-9 pr-3 py-1.5 rounded-full ring-1 ring-on-surface/10 focus:ring-2 focus:ring-primary-container focus:outline-none transition-all" value={historyQuery} onChange={e => setHistoryQuery(e.target.value)} placeholder={t('搜索剧名…')} aria-label={t('检索观看记录')} />
+            </div>
+            <div className="history-scope-dropdown" ref={scopeRef}>
+              <button type="button" className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface bg-surface-container-low/60 backdrop-blur-md border border-white/5 hover:border-white/15 transition-all" aria-haspopup="listbox" aria-expanded={scopeOpen} disabled={checking || !!checkingRow || loading} onClick={() => setScopeOpen(v => !v)}>
+                <span>{t(SCOPE_OPTIONS.find(o => o.id === scope)?.label || '全部记录')}</span><span aria-hidden="true">{scopeOpen ? '▴' : '▾'}</span>
+              </button>
+              {scopeOpen && (
+                <div className="history-scope-menu" role="listbox" aria-label={t('筛选与检测范围')}>
+                  {SCOPE_OPTIONS.map(opt => (
+                    <button key={opt.id} type="button" role="option" aria-selected={scope === opt.id} className={`history-scope-option${scope === opt.id ? ' is-active' : ''}`} onClick={() => { savePreferences({ ...preferences, scope: opt.id }); setScopeOpen(false); }}>
+                      <span>{t(opt.label)}</span>{scope === opt.id && <span aria-hidden="true">✓</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button type="button" className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-label-sm font-label-sm text-on-surface bg-surface-container-low/60 backdrop-blur-md border border-white/5 hover:border-white/15 transition-all active:scale-95 whitespace-nowrap disabled:opacity-50" onClick={checkUpdates} disabled={checking || !!checkingRow || loading || !rows.length}>
+              <RefreshCw size={15} className={checking ? 'spin' : ''} />{t(checking ? '检查中…' : '检查更新')}
+            </button>
+          </div>
+        </div>
+
+        {error && <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-error-container/30 border border-error/30 text-error text-body-md" role="alert"><span>{t(error)}</span><button className="btn btn-outline btn-sm" onClick={load}>{t('重新加载')}</button></div>}
+        {status && <p className="text-body-md text-on-surface-variant" role="status">{t(status)}</p>}
+        {checking && progress?.total > 0 && <p className="text-body-md text-on-surface-variant" role="status">{t('正在检查')} {(progress.checked || 0) + (progress.failed || 0) + (progress.skipped || 0)} / {progress.total}{progress.current ? `：${progress.current}` : ''}</p>}
+
+        {loading ? (
+          <div className="py-20 text-center text-on-surface-variant"><Clock size={30} className="mx-auto mb-3 opacity-60" /><p>{t('正在读取观看记录…')}</p></div>
+        ) : !rows.length ? (
+          <div className="py-20 text-center text-on-surface-variant"><Clock size={34} className="mx-auto mb-3 opacity-60" /><h2 className="text-headline-sm font-headline-sm text-on-surface">{t('还没有观看记录')}</h2><p className="mt-1">{t('真正开始播放后，短剧和进度会出现在这里。')}</p><button className="mt-4 px-5 py-2 rounded-full bg-primary-container text-on-primary-container font-label-md font-bold" onClick={() => onNavigate?.('browse')}>{t('去发现短剧')}</button></div>
+        ) : !filteredRows.length ? (
+          <div className="py-20 text-center text-on-surface-variant" role="status"><Clock size={30} className="mx-auto mb-3 opacity-60" /><h2 className="text-headline-sm font-headline-sm text-on-surface">{t(normalizedQuery ? '没有匹配的观看记录' : emptyTitle)}</h2><button className="mt-4 px-5 py-2 rounded-full bg-white/10 text-on-surface font-label-md" onClick={() => { setFilter('all'); setHistoryQuery(''); }}>{t('查看全部')}</button></div>
+        ) : viewMode === 'poster' ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6">{filteredRows.map(row => renderPosterCard(row))}</div>
+        ) : (
+          <div className="flex flex-col gap-6">
+            {todayRows.length > 0 && (
+              <section className="flex flex-col gap-3">
+                <h2 className="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2.5"><span className="w-1.5 h-4 rounded-full bg-primary-container" />{t('今天')}</h2>
+                <div className="flex flex-col gap-2.5">{todayRows.map(row => renderTimelineRow(row))}</div>
+              </section>
+            )}
+            {earlierRows.length > 0 && (
+              <section className="flex flex-col gap-3">
+                <h2 className="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2.5"><span className="w-1.5 h-4 rounded-full bg-white/30" />{t('更早')}</h2>
+                <div className="flex flex-col gap-2.5">{earlierRows.map(row => renderTimelineRow(row))}</div>
+              </section>
+            )}
+          </div>
+        )}
       </div>
-    ))}
-  </section>;
+    </section>
+  );
 }

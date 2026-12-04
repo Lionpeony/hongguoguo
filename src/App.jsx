@@ -18,6 +18,7 @@ import AnnouncementNotice from './components/AnnouncementNotice';
 import DramaFeed from './components/DramaFeed';
 import ReleaseCalendar from './components/ReleaseCalendar';
 import AccountManagement from './components/AccountManagement';
+import CoverImage from './components/CoverImage';
 
 const MENU = [
   { id: 'recommend', label: '推荐流', icon: Film, group: '发现' },
@@ -50,6 +51,7 @@ export default function App({ platformPages = {} }) {
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
+  const [latestResume, setLatestResume] = useState(null);
   const [page, setPage] = useState('recommend');
   const pageRef = useRef('recommend');
   const calendarRequest = useRef(0);
@@ -73,6 +75,31 @@ export default function App({ platformPages = {} }) {
       setAppInfo(info);
     });
   }, []);
+
+  useEffect(() => {
+    if (mobile || !window.electronAPI?.getWatchHistory) return;
+    let alive = true;
+    const syncLatestResume = async () => {
+      try {
+        const res = await window.electronAPI.getWatchHistory();
+        const list = Array.isArray(res) ? res : (Array.isArray(res?.results) ? res.results : (Array.isArray(res?.items) ? res.items : []));
+        if (!alive || !list.length) return;
+        const candidate = { ...(list.find((item) => !item?.completed) || list[0]) };
+        const sid = String(candidate.series_id || candidate.seriesId || '');
+        if (sid && window.electronAPI?.getSeriesList) {
+          try {
+            const sList = await window.electronAPI.getSeriesList();
+            const found = Array.isArray(sList) ? sList.find((it) => String(it?.series_id) === sid) : null;
+            if (found?.cover) candidate.cover = found.cover;
+          } catch {}
+        }
+        if (alive) setLatestResume(candidate);
+      } catch {}
+    };
+    syncLatestResume();
+    const off = window.electronAPI.onWatchHistoryUpdated?.(syncLatestResume);
+    return () => { alive = false; off?.(); };
+  }, [mobile, page]);
 
   useEffect(() => {
     window.electronAPI.setWindowChrome?.('dark')?.catch?.(() => {});
@@ -216,15 +243,27 @@ export default function App({ platformPages = {} }) {
   const PRIMARY_TABS = MENU.filter((item) => ['recommend', 'browse', 'rankings', 'history', 'calendar'].includes(item.id));
   const UTILITY_TABS = MENU.filter((item) => ['settings'].includes(item.id));
   const DISCOVER_SIDEBAR = [
-    { id: 'recommend', label: '推荐流', icon: NavRecommend },
-    { id: 'browse', label: '发现短剧', icon: NavExplore },
+    { id: 'browse', label: '发现片库', icon: NavExplore },
     { id: 'rankings', label: '热播刻度', icon: Flame },
+    { id: 'recommend', label: '推荐流', icon: NavRecommend },
     { id: 'history', label: '追剧与历史', icon: NavHistory },
     { id: 'calendar', label: '收藏与上新', icon: NavBookmark },
     { id: 'account', label: '账号中心', icon: User },
     { id: 'settings', label: '设置', icon: Settings },
   ];
-  const glassDiscover = !mobile && page !== 'player';
+  const PAGE_SUBTITLES = {
+    browse: '发现片库 / 精选剧场',
+    rankings: '热播刻度 / 实时榜单',
+    history: '追剧与历史 / WATCHING & HISTORY',
+    calendar: '收藏与上新 / 云端书架',
+    account: '账号中心 / 多端同步',
+    manager: '下载管理 / 离线缓存',
+    settings: '工作站设置 / 偏好与线路',
+  };
+  const glassDiscover = !mobile && page !== 'player' && page !== 'recommend';
+  const resumePercent = (latestResume?.total || latestResume?.totalEpisodes)
+    ? Math.min(100, Math.max(8, Math.round((((latestResume.vid_index || latestResume.episodeIndex) || 1) / (latestResume.total || latestResume.totalEpisodes)) * 100)))
+    : 45;
   const versionBadge = appInfo?.version ? `v${String(appInfo.version).replace(/^(\d+\.\d+).*/, '$1')} PRO` : 'v8.5 PRO';
 
   const handleToolbarSearchSubmit = (e) => {
@@ -252,7 +291,7 @@ export default function App({ platformPages = {} }) {
             <div className="glass-ambient-glow-2" aria-hidden="true" />
           </>
         )}
-        {!glassDiscover && (
+        {!glassDiscover && page !== 'recommend' && (
         <header className="window-toolbar">
           {mobile ? (
             <div className="toolbar-left-cluster">
@@ -397,44 +436,73 @@ export default function App({ platformPages = {} }) {
         <div className={glassDiscover ? 'glass-app-shell' : 'standard-app-shell'}>
           {glassDiscover && (
             <aside className="floating-sidebar-pill glass-panel" aria-label={t('主导航栏')}>
-              <div className="sidebar-group">
-                {DISCOVER_SIDEBAR.slice(0, 5).map((item) => {
-                  const Icon = item.icon;
-                  const isActive = page === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`floating-sidebar-btn ${isActive ? 'active' : ''}`}
-                      title={t(item.label)}
-                      aria-label={t(item.label)}
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => navigate(item.id)}
-                    >
-                      <Icon size={21} strokeWidth={2} filled={isActive} />
-                    </button>
-                  );
-                })}
+              <div className="sidebar-top-stack">
+                <div className="sidebar-logo-wrap">
+                  <span className="sidebar-logo-glow" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="sidebar-logo-btn"
+                    aria-label="红果 · STUDIO"
+                    onClick={() => navigate('browse')}
+                  >
+                    <Film size={20} />
+                  </button>
+                  <span className="sidebar-tooltip">红果 · STUDIO</span>
+                </div>
+                <span className="sidebar-divider" aria-hidden="true" />
+                <nav className="sidebar-group" aria-label={t('主导航')}>
+                  {DISCOVER_SIDEBAR.slice(0, 6).map((item) => {
+                    const Icon = item.icon;
+                    const isActive = page === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`floating-sidebar-btn ${isActive ? 'active' : ''}`}
+                        aria-label={t(item.label)}
+                        aria-current={isActive ? 'page' : undefined}
+                        onClick={() => navigate(item.id)}
+                      >
+                        <Icon size={20} strokeWidth={2} filled={isActive} />
+                        <span className="sidebar-tooltip">{t(item.label)}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
               </div>
-              <span className="sidebar-divider" aria-hidden="true" />
-              <div className="sidebar-group sidebar-group-util">
-                {DISCOVER_SIDEBAR.slice(5).map((item) => {
-                  const Icon = item.icon;
-                  const isActive = page === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`floating-sidebar-btn ${isActive ? 'active' : ''}`}
-                      title={t(item.label)}
-                      aria-label={t(item.label)}
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => navigate(item.id)}
-                    >
-                      <Icon size={21} strokeWidth={2} filled={isActive} />
-                    </button>
-                  );
-                })}
+              <div className="sidebar-bottom-stack">
+                {(latestResume?.series_id || latestResume?.seriesId) && (
+                  <button
+                    type="button"
+                    id="mini-continue-btn"
+                    className="sidebar-mini-continue"
+                    aria-label={t('继续观看')}
+                    onClick={() => window.electronAPI?.playSeries?.({ seriesId: latestResume.series_id || latestResume.seriesId, resume: true })}
+                  >
+                    <CoverImage
+                      src={latestResume.cover}
+                      alt={latestResume.series_title || latestResume.title || ''}
+                      fallback={<span className="w-full h-full flex items-center justify-center bg-[#201f1f] text-white/40"><Film size={16} /></span>}
+                      onExhausted={() => {
+                        const sid = String(latestResume.series_id || latestResume.seriesId || '');
+                        if (!sid || !window.electronAPI?.getPublicDetails) return;
+                        window.electronAPI.getPublicDetails(sid).then((d) => {
+                          const fresh = d?.cover || d?.series_cover || d?.data?.cover || '';
+                          if (fresh) setLatestResume((prev) => prev ? { ...prev, cover: fresh } : prev);
+                        }).catch(() => {});
+                      }}
+                    />
+                    <div className="sidebar-mini-continue-play" aria-hidden="true">
+                      <Play size={12} />
+                    </div>
+                    <div className="sidebar-mini-continue-scrim">
+                      <span className="sidebar-mini-continue-title">{latestResume.series_title || latestResume.title || ''}</span>
+                      <span className="sidebar-mini-continue-ep">EP.{String((latestResume.vid_index || latestResume.episodeIndex) || 1).padStart(2, '0')}</span>
+                      <span className="sidebar-mini-continue-bar"><span style={{ width: `${resumePercent}%` }} /></span>
+                    </div>
+                    <span className="sidebar-tooltip">{t('继续观看')}《{latestResume.series_title || latestResume.title || latestResume.series_id || latestResume.seriesId}》</span>
+                  </button>
+                )}
               </div>
             </aside>
           )}
@@ -442,92 +510,85 @@ export default function App({ platformPages = {} }) {
             {glassDiscover && (
               <header className="glass-top-bar">
                 <div className="glass-top-left">
-                  <div className="glass-brand">
-                    <span className="glass-brand-dot" aria-hidden="true" />
-                    <span className="glass-brand-name">{t('红果')} · STUDIO</span>
-                  </div>
-                  <form className="glass-search-pill" onSubmit={handleToolbarSearchSubmit}>
-                    <Search size={15} className="glass-search-icon" />
-                    <input
-                      ref={searchInputRef}
-                      type="text"
-                      className="glass-search-input"
-                      aria-label={t('搜索剧名、题材...')}
-                      placeholder={t('搜索剧名、题材...')}
-                      value={toolbarQuery}
-                      onChange={(e) => setToolbarQuery(e.target.value)}
-                    />
-                    {toolbarQuery && (
-                      <button
-                        type="button"
-                        className="toolbar-search-clear"
-                        aria-label={t('清空搜索')}
-                        onClick={() => setToolbarQuery('')}
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </form>
+                  <span className="glass-top-subtitle is-standalone">{t(PAGE_SUBTITLES[page] || currentPage?.label || '发现片库 / 精选剧场')}</span>
                 </div>
+                <form className="glass-search-pill" onSubmit={handleToolbarSearchSubmit}>
+                  <Search size={15} className="glass-search-icon" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    className="glass-search-input"
+                    aria-label={t('搜索短剧、导演、演员或题材...')}
+                    placeholder={t('搜索短剧、导演、演员或题材...')}
+                    value={toolbarQuery}
+                    onChange={(e) => setToolbarQuery(e.target.value)}
+                  />
+                  {toolbarQuery ? (
+                    <button
+                      type="button"
+                      className="toolbar-search-clear"
+                      aria-label={t('清空搜索')}
+                      onClick={() => setToolbarQuery('')}
+                    >
+                      <X size={12} />
+                    </button>
+                  ) : (
+                    <kbd className="glass-search-kbd">⌘K</kbd>
+                  )}
+                </form>
                 <div className="glass-top-right">
-                  <div className="glass-utility-dock" role="group" aria-label={t('快捷工具')}>
-                    <button
-                      type="button"
-                      className={`glass-circle-btn ${alwaysOnTop ? 'active' : ''}`}
-                      aria-pressed={alwaysOnTop}
-                      disabled={pinBusy}
-                      title={t(alwaysOnTop ? '取消置顶' : '置顶')}
-                      aria-label={t(alwaysOnTop ? '取消置顶' : '置顶')}
-                      onClick={async () => {
-                        setPinBusy(true);
-                        try { setAlwaysOnTop(await window.electronAPI.setAlwaysOnTop(!alwaysOnTop)); }
-                        catch { setStorageError('置顶切换失败，请重试。'); }
-                        finally { setPinBusy(false); }
-                      }}
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill={alwaysOnTop ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3h8l-1 6 4 4v2H5v-2l4-4-1-6Z" /><path d="M12 15v6" /></svg>
-                    </button>
-                    <button
-                      type="button"
-                      className="glass-circle-btn has-dot"
-                      title={t('通知')}
-                      aria-label={t('通知')}
-                      onClick={() => navigate('calendar')}
-                    >
-                      <Bell size={16} />
-                      <span className="glass-bell-dot" aria-hidden="true" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="glass-circle-btn-standalone has-dot"
+                    title={t('通知')}
+                    aria-label={t('通知')}
+                    onClick={() => navigate('calendar')}
+                  >
+                    <Bell size={17} />
+                    <span className="glass-bell-dot" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className={`glass-circle-btn-standalone ${page === 'settings' ? 'active' : ''}`}
+                    title={t('设置')}
+                    aria-label={t('设置')}
+                    onClick={() => navigate('settings')}
+                  >
+                    <Settings size={17} />
+                  </button>
                   {isWin && (
-                    <div className="glass-win-controls" data-purpose="window-controls">
-                      <button
-                        type="button"
-                        className="glass-win-btn"
-                        aria-label={t('最小化')}
-                        title={t('最小化')}
-                        onClick={() => handleWindowControl('minimize')}
-                      >
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>
-                      </button>
-                      <button
-                        type="button"
-                        className="glass-win-btn"
-                        aria-label={t('最大化')}
-                        title={t('最大化')}
-                        onClick={() => handleWindowControl('maximize')}
-                      >
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5" /></svg>
-                      </button>
-                      <button
-                        type="button"
-                        className="glass-win-btn is-close"
-                        aria-label={t('关闭')}
-                        title={t('关闭')}
-                        onClick={() => handleWindowControl('close')}
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
+                    <>
+                      <span className="glass-top-divider" aria-hidden="true" />
+                      <div className="glass-win-controls is-minimal" data-purpose="window-controls">
+                        <button
+                          type="button"
+                          className="glass-win-btn"
+                          aria-label={t('最小化')}
+                          title={t('最小化')}
+                          onClick={() => handleWindowControl('minimize')}
+                        >
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                        </button>
+                        <button
+                          type="button"
+                          className="glass-win-btn"
+                          aria-label={t('最大化')}
+                          title={t('最大化')}
+                          onClick={() => handleWindowControl('maximize')}
+                        >
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5" /></svg>
+                        </button>
+                        <button
+                          type="button"
+                          className="glass-win-btn is-close"
+                          aria-label={t('关闭')}
+                          title={t('关闭')}
+                          onClick={() => handleWindowControl('close')}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    </>
                   )}
                 </div>
               </header>

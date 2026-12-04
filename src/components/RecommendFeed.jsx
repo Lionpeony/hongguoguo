@@ -1280,21 +1280,20 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         <div className="feed-top-left">
           <button type="button" className="feed-back" aria-label={t('返回发现短剧')} title={t('返回发现短剧')}
             onClick={() => onNavigate?.('browse')}>
-            <ChevronLeft size={16} />{t('发现')}
+            <ChevronLeft size={16} />{t('返回发现')}
           </button>
-          <span className="feed-top-divider" aria-hidden="true" />
-          <div className="feed-tabs" role="tablist" aria-label={t('推荐分类')} onKeyDown={tabKeyboard}>
-            {FEED_TABS.map(entry => (
-              <button key={entry.id} type="button" role="tab" aria-selected={tab === entry.id}
-                className={`feed-tab${tab === entry.id ? ' is-active' : ''}`} onClick={() => { showChrome(); setTab(entry.id); }}>
-                {t(entry.label)}
-              </button>
-            ))}
-          </div>
+        </div>
+        <div className="feed-tabs" role="tablist" aria-label={t('推荐分类')} onKeyDown={tabKeyboard}>
+          {FEED_TABS.map(entry => (
+            <button key={entry.id} type="button" role="tab" aria-selected={tab === entry.id}
+              className={`feed-tab${tab === entry.id ? ' is-active' : ''}`} onClick={() => { showChrome(); setTab(entry.id); }}>
+              {t(entry.label)}
+            </button>
+          ))}
         </div>
         <div className="feed-top-right">
           <span className="feed-counter">{items.length ? `${index + 1}/${items.length}${morePages ? '+' : ''}` : '—'}</span>
-          <span className="feed-hint">{t('滚轮 / ↑↓ 快速切集')}</span>
+          <span className="feed-hint">{t('滚轮 / ↑↓ 切换')}</span>
           <span className="feed-top-divider" aria-hidden="true" />
           <button type="button" className={`feed-autonext-btn${autoNext ? ' is-on' : ''}`} aria-pressed={autoNext}
             title={t(autoNext ? '完播自动切下一部（点击改为循环）' : '单集循环播放（点击改为连播）')}
@@ -1309,11 +1308,6 @@ export default function RecommendFeed({ active = true, onNavigate }) {
           </button>
         </div>
       </header>
-
-      <div className="feed-quality-badge" aria-hidden="true">
-        <span className="feed-quality-badge-dot" />
-        <span>{t(QUALITY_OPTIONS.find(option => option.id === quality)?.label || '自动')} · {rate}×{videoEnhance ? ' · 锐化' : ''}</span>
-      </div>
 
       <div className="feed-mini-progress" aria-hidden="true">
         <div className="feed-mini-progress-fill" style={{ width: `${seekPercent}%` }} />
@@ -1464,6 +1458,30 @@ export default function RecommendFeed({ active = true, onNavigate }) {
               onChange={event => changeVolume(event.target.value)} />
           </div>
           <div className="feed-controls-spacer" />
+          <div className="feed-danmaku-group">
+            <button
+              type="button"
+              className={`feed-control-pill is-dm${danmaku?.enabled ? ' is-active' : ''}`}
+              aria-pressed={Boolean(danmaku?.enabled)}
+              onClick={() => danmaku?.setEnabled?.(!danmaku?.enabled)}
+            >
+              <span>{t(danmaku?.enabled ? '弹幕 开' : '弹幕 关')}</span>
+            </button>
+            <button
+              type="button"
+              className={`feed-icon-circle is-sm${settingsOpen ? ' is-active' : ''}`}
+              aria-label={t('弹幕与播放设置')}
+              title={t('弹幕与播放设置')}
+              onClick={event => {
+                event.stopPropagation();
+                const next = !settingsOpen;
+                closePops();
+                setSettingsOpen(next);
+              }}
+            >
+              <Settings size={14} />
+            </button>
+          </div>
           <button type="button" className={`feed-control-pill${videoEnhance ? ' is-active' : ''}`} aria-pressed={videoEnhance}
             title={t('一键画质增强（锐化与对比度优化）')} onClick={toggleEnhance}>
             <span className="feed-enhance-dot" aria-hidden="true" />
