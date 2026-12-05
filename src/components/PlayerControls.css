@@ -369,3 +369,132 @@
   .layout-landscape .player-controls .player-quality-pill { display: none; }
   .layout-landscape .player-controls-volume input { display: none; }
 }
+
+/* ===== Stitch「沉浸影院」：无边框渐变压暗底栏 ===== */
+.player-social-btn { gap: 6px; color: rgba(255, 255, 255, .82); font-size: 12px; font-weight: 500; }
+.player-social-btn:hover { color: #fff; }
+.player-social-btn.is-active { color: #e50914; }
+.player-social-btn.is-saved.is-active { color: #ff9aa2; }
+.player-social-label { font-variant-numeric: tabular-nums; }
+.player-controls-divider { width: 1px; height: 16px; background: rgba(255, 255, 255, .15); margin: 0 4px; flex-shrink: 0; }
+
+.layout-landscape.player-focused .player-controls-bar {
+  padding: 64px 24px 14px;
+  background: linear-gradient(to top, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .70) 46%, transparent 100%);
+}
+.layout-landscape.player-focused .player-controls-row { gap: 12px; min-height: 40px; }
+.layout-landscape.player-focused .player-controls-seek { height: 6px; margin: 0; }
+.player-seek-tick {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 6px;
+  margin-top: -3px;
+  background: rgba(255, 255, 255, .30);
+  pointer-events: none;
+  z-index: 2;
+}
+.layout-landscape.player-focused .player-controls-seek::-webkit-slider-runnable-track {
+  height: 6px;
+  background: linear-gradient(90deg, #e50914 0 var(--seek-progress, 0%), rgba(255, 255, 255, .20) var(--seek-progress, 0%) 100%);
+}
+.layout-landscape.player-focused .player-controls-seek::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -3px;
+  background: #e50914;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .8), 0 0 12px rgba(229, 9, 20, .85);
+}
+.layout-landscape.player-focused .player-controls .player-play-circle {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  background: rgba(255, 255, 255, .14);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  box-shadow: none;
+}
+.layout-landscape.player-focused .player-controls .player-play-circle:hover { background: rgba(255, 255, 255, .24); color: #fff; }
+.layout-landscape.player-focused .player-controls-time {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, .90);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+.layout-landscape.player-focused .player-controls .player-pill-control {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, .86);
+  font-size: 12px;
+}
+.layout-landscape.player-focused .player-controls .player-pill-control:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+}
+.layout-landscape.player-focused .player-controls .player-danmaku-pill {
+  border: 0;
+  background: rgba(255, 255, 255, .10);
+  color: #fff;
+}
+.layout-landscape.player-focused .player-controls .player-danmaku-pill:hover:not(:disabled) { background: rgba(255, 255, 255, .16); }
+.layout-landscape.player-focused .player-controls .player-danmaku-dot.is-on { background: #e50914; box-shadow: none; }
+.layout-landscape.player-focused .player-controls .player-circle-control {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+}
+.layout-landscape.player-focused .player-controls .player-circle-control:hover { background: rgba(255, 255, 255, .12); }
+.layout-landscape.player-focused .player-social-btn { height: 32px; padding: 0 10px; }
+.layout-landscape.player-focused .player-controls-volume input[type="range"] { width: 64px; }
+
+/* 沉浸影院：底栏贴边，不自动隐藏（与 Stitch 原型一致）。 */
+.layout-landscape.player-focused .player-stage:not(:fullscreen) .player-controls-bar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 64px 24px 14px;
+  border-radius: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .70) 46%, transparent 100%);
+}
+.layout-landscape.player-focused .player-controls.controls-hidden { opacity: 1; pointer-events: auto; cursor: auto; }
+.layout-landscape.player-focused .player-controls.controls-hidden .player-controls-bar { opacity: 1; pointer-events: auto; transform: none; }
+.layout-landscape.player-focused .player-controls.controls-hidden .player-mini-progress { opacity: 0; }
+
+/* 沉浸影院：右侧工具组、音量与时间与 Stitch 原型对齐。 */
+.layout-landscape.player-focused .player-controls-row { min-height: 36px; }
+.layout-landscape.player-focused .player-controls .player-controls-res {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, .86);
+  font-size: 12px;
+}
+.layout-landscape.player-focused .player-controls .player-controls-res:hover:not(:disabled) { background: rgba(255, 255, 255, .12); color: #fff; }
+.layout-landscape.player-focused .player-controls .player-controls-selection > button { display: inline-flex; align-items: center; gap: 4px; }
+.layout-landscape.player-focused .player-controls-time span:last-child { color: rgba(255, 255, 255, .55); }
+.layout-landscape.player-focused .player-controls-volume input[type="range"] { height: 16px; }
+.layout-landscape.player-focused .player-controls-volume input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .85) 0 var(--volume-progress, 75%), rgba(255, 255, 255, .20) var(--volume-progress, 75%) 100%);
+}
+.layout-landscape.player-focused .player-controls-volume input[type="range"]::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  background: transparent;
+  box-shadow: none;
+}
+@media (min-width: 981px) {
+  .layout-landscape.player-focused .player-controls-options { display: none; }
+}

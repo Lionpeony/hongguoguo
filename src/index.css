@@ -881,26 +881,28 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
   line-height: 1.25;
 }
 
-/* Stitch 设计稿使用的 Material Symbols 图标字体。 */
-.material-symbols-outlined {
-  display: inline-block;
-  font-family: "Material Symbols Outlined";
-  font-weight: normal;
-  font-style: normal;
-  font-size: 20px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24;
-  -webkit-font-feature-settings: "liga";
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-}
-.material-symbols-outlined.is-filled {
-  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+/* Stitch 设计稿使用的 Material Symbols 图标字体。放在 base 层，允许 text-[Npx] 工具类覆盖字号。 */
+@layer base {
+  .material-symbols-outlined {
+    display: inline-block;
+    font-family: "Material Symbols Outlined";
+    font-weight: normal;
+    font-style: normal;
+    font-size: 20px;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24;
+    -webkit-font-feature-settings: "liga";
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  .material-symbols-outlined.is-filled {
+    font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+  }
 }
 
 /* Stitch 设计稿字体：全局 UI 使用 DM Sans，中文回退 Noto Sans SC。 */

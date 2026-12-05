@@ -9,16 +9,14 @@ import {
   normalizeFeedItem, rankRecommendedFeed, tabLabel,
 } from './feed/feedModel.mjs';
 import FeedComments from './feed/FeedComments';
-import {
-  ChevronLeft, ChevronUp, ChevronDown, Play, Pause, RefreshCw, Share2,
-  ExternalLink, Volume2, VolumeX, X, ThumbsUp, MessageSquare, Bookmark,
-  Download, EyeOff, Settings, Gauge, RectangleHorizontal, Maximize, Minimize, ListVideo,
-} from './icons';
-import { useCommentDanmaku, DanmakuSettings } from './CommentDanmaku';
+import { RefreshCw } from './icons';
+import { useCommentDanmaku } from './CommentDanmaku';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import VideoEnhancement from './VideoEnhancement';
+import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
 import './RecommendFeed.css';
 import './feed/feed-ui.css';
+import './studio/studio.css';
 
 const PREF_KEY = 'hongguo:playback-preferences';
 const QUALITY_KEY = 'hongguo:online-quality';
@@ -1150,11 +1148,8 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   return (
     <div
       ref={feedRef}
-      className={`recommend-feed ${fullscreen ? 'is-fullscreen' : ''} ${commentsOpen ? 'has-comments' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`}
+      className={`recommend-feed studio-feed ${fullscreen ? 'is-fullscreen' : ''}`}
       aria-label={t('推荐视频')}
-      onPointerEnter={() => { pointerInside.current = true; showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}
-      onPointerMove={event => { if (event.pointerType !== 'touch') { pointerInside.current = true; showChrome(); if (playing && !anyOverlayOpen) hideChromeSoon(2500); } }}
-      onPointerLeave={() => { pointerInside.current = false; hudHoveredRef.current = false; stopHoldSpeed(); hideChrome(); }}
       onWheel={event => {
         if (anyOverlayOpen) return;
         if (event.target.closest?.('input, textarea, [role="dialog"], .feed-pop, .feed-comments')) return;
@@ -1164,16 +1159,14 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         const now = Date.now();
         if (now - wheelLockRef.current < 360) return;
         wheelLockRef.current = now;
-        showChrome();
-        if (playing && !anyOverlayOpen) hideChromeSoon(2500);
         goTo(indexRef.current + (dy > 0 ? 1 : -1));
       }}
     >
-      <div className="recommend-stage"
+      <div
+        className="relative flex-1 h-full min-w-0 overflow-hidden transition-all duration-300 ease-out"
+        id="feed-stage"
         onPointerLeave={stopHoldSpeed}
         onPointerDown={event => {
-          showChrome();
-          if (event.pointerType === 'touch') hideChromeSoon(3000);
           if (event.button === 0 && !event.target.closest?.('button, input, a, [role="dialog"]')) {
             clearTimeout(holdTimerRef.current);
             holdTimerRef.current = setTimeout(() => {
@@ -1186,478 +1179,402 @@ export default function RecommendFeed({ active = true, onNavigate }) {
           }
         }}
         onPointerUp={stopHoldSpeed}
-        onPointerCancel={stopHoldSpeed}>
-      <div className="feed-media">
-        {current?.cover && <div className="feed-poster" style={{ backgroundImage: `url("${current.cover}")` }} aria-hidden="true" />}
-        <div className="feed-side-scrim" aria-hidden="true" />
-        <video
-          ref={videoRef}
-          crossOrigin="anonymous"
-          className={`feed-video${videoEnhance ? ' is-enhanced' : ''}`}
-          style={{ objectFit: fit }}
-          playsInline
-          muted={muted}
-          onPlay={() => setPlaying(true)}
-          onPause={() => {
-            setPlaying(false);
-            const v = videoRef.current;
-            if (currentId && episode?.vid && v && v.currentTime >= 3) {
-              window.electronAPI?.uploadAccountProgress?.({
-                seriesId: currentId,
-                vid: episode.vid,
-                vidIndex: episode.vid_index || 1,
-                currentTime: v.currentTime,
-                duration: v.duration || 0,
-                episodeCount: total,
-              }).catch?.(() => {});
-            }
-          }}
-          onTimeUpdate={event => { if (!seekingRef.current) setTime(event.currentTarget.currentTime || 0); }}
-          onLoadedMetadata={event => {
-            const video = event.currentTarget;
-            setDuration(Number.isFinite(video.duration) ? video.duration : 0);
-            video.volume = volumeRef.current;
-            video.muted = mutedRef.current || volumeRef.current === 0;
-            video.playbackRate = rateRef.current;
-            video.style.objectFit = fit;
-          }}
-          onEnded={() => {
-            if (autoNext && index < items.length - 1) {
-              goTo(index + 1);
-            } else {
+        onPointerCancel={stopHoldSpeed}
+      >
+        <div className="feed-media">
+          {current?.cover && <div className="feed-poster" style={{ backgroundImage: `url("${current.cover}")` }} aria-hidden="true" />}
+          <div className="feed-side-scrim" aria-hidden="true" />
+          <video
+            ref={videoRef}
+            crossOrigin="anonymous"
+            className={`feed-video${videoEnhance ? ' is-enhanced' : ''}`}
+            style={{ objectFit: fit }}
+            playsInline
+            muted={muted}
+            onPlay={() => setPlaying(true)}
+            onPause={() => {
+              setPlaying(false);
               const v = videoRef.current;
-              if (v) { v.currentTime = 0; v.play().catch(() => {}); }
-            }
-          }}
-          onClick={() => { showChrome(); togglePlay(); }}
-          onDoubleClick={() => { showChrome(); toggleFullscreen(); }}
-          onError={() => setActiveState({ status: 'error', error: '播放失败，请重试本集' })}
-        />
-        <div className="feed-copy-scrim" aria-hidden="true" />
-        <VideoEnhancement
-          videoRef={videoRef}
-          source={activeState.status === 'ready' ? `${currentId}:${episode?.vid || ''}` : ''}
-          available={active && activeState.status === 'ready'}
-          fit={fit}
-          enhancement={feedEnhancement}
-        />
-        <div className="feed-danmaku">
-          <OfficialDanmaku videoRef={videoRef} source="hongguo" available={Boolean(episode?.vid)} danmaku={danmaku} />
-        </div>
-      </div>
-
-      <div className="feed-scroll" ref={scrollRef} onScroll={handleScroll}
-        onWheel={event => {
-          if (anyOverlayOpen || event.target.closest?.('.feed-desc.is-open')) return;
-          const dy = event.deltaY;
-          if (Math.abs(dy) < 12) return;
-          event.preventDefault();
-          const now = Date.now();
-          if (now - wheelLockRef.current < 360) return;
-          wheelLockRef.current = now;
-          showChrome();
-          if (playing && !anyOverlayOpen) hideChromeSoon(2500);
-          goTo(indexRef.current + (dy > 0 ? 1 : -1));
-        }}>
-        {items.map((item, itemIndex) => {
-          const isActive = itemIndex === index;
-          return (
-            <section className={`feed-slide${isActive ? ' is-active' : ''}`} key={`${item.source}:${item.series_id}`} aria-hidden={!isActive}>
-              {isActive && (
-                <div className="feed-slide-copy">
-                  <div className="feed-badges">
-                    {publicInfo?.rating ? (
-                      <span className="feed-badge feed-badge-rating">
-                        <span className="material-symbols-outlined is-filled">star</span>{publicInfo.rating} 分
-                      </span>
-                    ) : null}
-                    <span className="feed-badge">
-                      {episode?.vid_index ? t('第 {0} 集', [String(episode.vid_index).padStart(2, '0')]) : t('第 01 集')}
-                      {total > 0 ? ` / 共 ${total} 集` : item.episode_count > 0 ? ` / 共 ${item.episode_count} 集` : ''}
-                    </span>
-                    <span className="feed-badge feed-badge-muted">
-                      {tags.slice(0, 2).join(' · ') || sourceLabel || t('精选短剧')}
-                    </span>
-                  </div>
-                  <h2 className="feed-title">《{item.series_title}》</h2>
-                  {description && <p className="feed-synopsis">{description}</p>}
-                  {cast.length > 0 && <p className="feed-cast-line">{t('主演')}：{cast.map(person => person.name).slice(0, 3).join(' / ')}</p>}
-                  <div className="feed-slide-actions">
-                    <button type="button" className="feed-cta-primary" onClick={event => { event.stopPropagation(); openInLibrary(); }}>
-                      <span className="material-symbols-outlined is-filled">play_arrow</span><span>{t('观看正片全集')}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </section>
-          );
-        })}
-      </div>
-
-      <section className="feed-title-block"
-        onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
-        onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
-        <p className="feed-title-meta">
-          {publicInfo?.rating ? `${publicInfo.rating}分 · ` : ''}
-          {t('第 {0} 集 / 共 {1} 集', [String(episode?.vid_index || 1).padStart(2, '0'), String(total || 0)])}
-          {(tags.slice(0, 2).join(' · ') || sourceLabel) ? ` · ${tags.slice(0, 2).join(' · ') || sourceLabel}` : ''}
-        </p>
-        <div className="feed-title-row">
-          <h1 className="feed-title" onClick={() => onNavigate?.('detail', { seriesId: currentId, title: current?.series_title || '', cover: current?.cover || '' })}>《{current?.series_title || '—'}》</h1>
-          <button type="button" className="feed-detail-link" onClick={() => onNavigate?.('detail', { seriesId: currentId, title: current?.series_title || '', cover: current?.cover || '' })}>
-            {t('查看详情')}<span className="material-symbols-outlined">chevron_right</span>
-          </button>
-        </div>
-        {description && (
-          <div className="feed-desc-row">
-            <p className={`feed-synopsis${descOpen ? '' : ' is-clamp'}`}>{description}</p>
-            <button type="button" className="feed-desc-toggle" onClick={() => setDescOpen(v => !v)}>{descOpen ? t('收起') : t('展开')}</button>
-          </div>
-        )}
-        <div className="feed-slide-actions">
-          <button type="button" className="feed-cta-primary" onClick={event => { event.stopPropagation(); openInLibrary(); }}>
-            <span className="material-symbols-outlined is-filled">play_arrow</span><span>{t('观看正片全集')}</span>
-          </button>
-        </div>
-      </section>
-      <header className="feed-top"
-        onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
-        onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
-        <div className="flex items-center gap-3">
-          <button type="button" className="feed-back" aria-label={t('返回')} title={t('返回')}
-            onClick={() => onNavigate?.('browse')}>
-            <ChevronLeft size={16} />
-          </button>
-          <span className="font-headline-sm text-headline-sm font-bold tracking-tight text-on-surface">红果 · STUDIO</span>
-        </div>
-        <div className="feed-tabs" role="tablist" aria-label={t('推荐分类')} onKeyDown={tabKeyboard}>
-          {FEED_TABS.map(entry => (
-            <button key={entry.id} type="button" role="tab" aria-selected={tab === entry.id}
-              className={`feed-tab${tab === entry.id ? ' is-active' : ''}`} onClick={() => { showChrome(); setTab(entry.id); }}>
-              {t(entry.label)}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="font-label-md text-label-md tabular-nums text-on-surface/90 tracking-wider">
-            {items.length ? `${String(index + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}` : '—'}
-          </span>
-          <button type="button" onClick={toggleAutoNext} aria-pressed={autoNext}
-            className={`feed-autonext-btn${autoNext ? ' is-on' : ''}`}
-            title={t(autoNext ? '完播自动切下一部（点击改为循环）' : '单集循环播放（点击改为连播）')}>
-            <span className="font-label-sm text-label-sm text-tertiary">{t('连播')}</span>
-            <span className={`relative inline-flex items-center w-7 h-4 rounded-full transition-colors ${autoNext ? 'bg-primary-container' : 'bg-white/20'}`}>
-              <span className={`inline-block w-3 h-3 rounded-full bg-white transition-transform ${autoNext ? 'translate-x-3' : 'translate-x-0.5'}`} />
-            </span>
-          </button>
-          <button type="button" className="feed-refresh" aria-label={t('关闭播放')} title={t('关闭播放')}
-            onClick={() => onNavigate?.('browse')}>
-            <X size={16} />
-          </button>
-        </div>
-      </header>
-
-      <div className="feed-mini-progress" aria-hidden="true">
-        <div className="feed-mini-progress-fill" style={{ width: `${seekPercent}%` }} />
-      </div>
-
-      <div className="feed-rail" role="group" aria-label={t('推荐操作')}
-        onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
-        onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
-        <div className="feed-rail-item">
-          <button type="button" className={`feed-rail-circle${likedNow ? ' is-active' : ''}`} aria-pressed={likedNow}
-            title={t('本机点赞')} onClick={toggleLike}>
-            <ThumbsUp size={20} />
-          </button>
-          <span className="feed-rail-label">{formatCount(likeCount) || t('点赞')}</span>
-        </div>
-        <div className="feed-rail-item">
-          <button type="button" className={`feed-rail-circle${favorite ? ' is-active' : ''}`} aria-pressed={favorite}
-            disabled={cloudFav.busy}
-            title={t(cloudFav.signedIn ? (favorite ? '取消红果官方收藏' : '收藏到红果账号') : '收藏到本机')} onClick={toggleFavorite}>
-            <Bookmark size={19} />
-          </button>
-          <span className="feed-rail-label">{formatCount(favoriteCount) || t('收藏')}</span>
-        </div>
-        <div className="feed-rail-item">
-          <button type="button" className={`feed-rail-circle${commentsOpen ? ' is-active' : ''}`} aria-pressed={commentsOpen}
-            title={t('展开/收起互动抽屉')} onClick={() => openComments('reviews')}>
-            <MessageSquare size={19} />
-          </button>
-          <span className="feed-rail-label">{formatCount(commentCount) || t('评论')}</span>
-        </div>
-        <div className="feed-rail-item">
-          <button type="button" className="feed-rail-circle" title={t('不感兴趣')} onClick={dismissCurrent}>
-            <EyeOff size={19} />
-          </button>
-          <span className="feed-rail-label">{t('不感兴趣')}</span>
-        </div>
-      </div>
-
-      {holdSpeeding && <div className="feed-speed-pill" role="status">{t('2.5x 快进中')}</div>}
-
-      <div className="feed-controls"
-        onPointerEnter={() => { hudHoveredRef.current = true; showChrome(); }}
-        onPointerLeave={() => { hudHoveredRef.current = false; if (playing && !anyOverlayOpen) hideChromeSoon(2500); }}>
-        <div className="feed-progress-wrap">
-          {hoverSeek && (
-            <span className="feed-progress-tip" style={{ left: `${hoverSeek.pct}%` }}>
-              {formatTime(hoverSeek.time)}
-            </span>
-          )}
-          <input
-            className="feed-progress"
-            type="range"
-            min="0"
-            max={duration || 0}
-            step="0.1"
-            value={Math.min(displayTime, duration || 0)}
-            style={{ '--feed-progress': `${seekPercent}%` }}
-            aria-label={t('播放进度')}
-            onPointerMove={event => {
-              if (!duration) return;
-              const rect = event.currentTarget.getBoundingClientRect();
-              const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
-              setHoverSeek({ pct: ratio * 100, time: ratio * duration });
-            }}
-            onPointerLeave={() => setHoverSeek(null)}
-            onPointerDown={event => {
-              event.stopPropagation();
-              if (!duration) return;
-              seekingRef.current = true;
-              const inputEl = event.currentTarget;
-              const calcTime = clientX => {
-                const rect = inputEl.getBoundingClientRect();
-                const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
-                return ratio * duration;
-              };
-              const initial = calcTime(event.clientX);
-              seekDraftRef.current = initial;
-              setSeekDraft(initial);
-              const onMove = moveEvent => {
-                if (!seekingRef.current) return;
-                const next = calcTime(moveEvent.clientX);
-                seekDraftRef.current = next;
-                setSeekDraft(next);
-              };
-              const commit = upEvent => {
-                window.removeEventListener('pointermove', onMove);
-                window.removeEventListener('pointerup', commit);
-                window.removeEventListener('pointercancel', commit);
-                if (!seekingRef.current) return;
-                seekingRef.current = false;
-                const next = typeof upEvent?.clientX === 'number'
-                  ? calcTime(upEvent.clientX)
-                  : (Number.isFinite(seekDraftRef.current) ? seekDraftRef.current : Number(inputEl.value));
-                seekDraftRef.current = null;
-                const video = videoRef.current;
-                if (video && Number.isFinite(next)) video.currentTime = next;
-                setTime(next);
-                setSeekDraft(null);
-              };
-              window.addEventListener('pointermove', onMove);
-              window.addEventListener('pointerup', commit, { once: true });
-              window.addEventListener('pointercancel', commit, { once: true });
-            }}
-            onChange={event => {
-              const next = Number(event.target.value);
-              seekDraftRef.current = next;
-              setSeekDraft(next);
-              if (!seekingRef.current) {
-                const video = videoRef.current;
-                if (video && Number.isFinite(next)) video.currentTime = next;
-                setTime(next);
-                setSeekDraft(null);
-                seekDraftRef.current = null;
+              if (currentId && episode?.vid && v && v.currentTime >= 3) {
+                window.electronAPI?.uploadAccountProgress?.({
+                  seriesId: currentId,
+                  vid: episode.vid,
+                  vidIndex: episode.vid_index || 1,
+                  currentTime: v.currentTime,
+                  duration: v.duration || 0,
+                  episodeCount: total,
+                }).catch?.(() => {});
               }
             }}
+            onTimeUpdate={event => { if (!seekingRef.current) setTime(event.currentTarget.currentTime || 0); }}
+            onLoadedMetadata={event => {
+              const video = event.currentTarget;
+              setDuration(Number.isFinite(video.duration) ? video.duration : 0);
+              video.volume = volumeRef.current;
+              video.muted = mutedRef.current || volumeRef.current === 0;
+              video.playbackRate = rateRef.current;
+              video.style.objectFit = fit;
+            }}
+            onEnded={() => {
+              if (autoNext && index < items.length - 1) {
+                goTo(index + 1);
+              } else {
+                const v = videoRef.current;
+                if (v) { v.currentTime = 0; v.play().catch(() => {}); }
+              }
+            }}
+            onClick={() => togglePlay()}
+            onDoubleClick={() => toggleFullscreen()}
+            onError={() => setActiveState({ status: 'error', error: '播放失败，请重试本集' })}
           />
-        </div>
-        <div className="feed-controls-row">
-          <button type="button" className="feed-play" aria-label={t(playing ? '暂停' : '播放')} onClick={togglePlay}>
-            {playing ? <Pause size={16} /> : <Play size={16} />}
-          </button>
-          <span className="feed-time">
-            <span>{formatTime(displayTime)}</span>
-            <span className="feed-time-sep"> / </span>
-            <span>{formatTime(duration)}</span>
-          </span>
-          <div className="feed-volume">
-            <button type="button" className="feed-icon-btn" aria-label={t(muted ? '取消静音' : '静音')} onClick={toggleMuted}>
-              {muted || volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />}
-            </button>
-            <input type="range" min="0" max="100" step="1" value={Math.round((muted ? 0 : volume) * 100)}
-              aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
-              onChange={event => changeVolume(event.target.value)} />
+          <div className="feed-copy-scrim" aria-hidden="true" />
+          <VideoEnhancement
+            videoRef={videoRef}
+            source={activeState.status === 'ready' ? `${currentId}:${episode?.vid || ''}` : ''}
+            available={active && activeState.status === 'ready'}
+            fit={fit}
+            enhancement={feedEnhancement}
+          />
+          <div className="feed-danmaku">
+            <OfficialDanmaku videoRef={videoRef} source="hongguo" available={Boolean(episode?.vid)} danmaku={danmaku} />
           </div>
-          <div className="feed-controls-spacer" />
-          <button type="button" className={`feed-danmaku-btn${danmaku?.enabled ? ' is-on' : ''}`}
-            aria-pressed={Boolean(danmaku?.enabled)} title={t('弹幕开关')}
-            onClick={() => { if (danmaku?.toggle) danmaku.toggle(); else danmaku?.setEnabled?.(!danmaku?.enabled); }}>
-            <span className="material-symbols-outlined">subtitles</span>
-            <span className="feed-dm-dot" aria-hidden="true" />
+        </div>
+
+        {/* 竖向切换用的滚动容器：只负责过渡与定位，不拦截指针。 */}
+        <div className="feed-scroll" ref={scrollRef} onScroll={handleScroll} style={{ pointerEvents: 'none' }}>
+          {items.map((item, itemIndex) => (
+            <section
+              className={`feed-slide${itemIndex === index ? ' is-active' : ''}`}
+              key={`${item.source}:${item.series_id}`}
+              aria-hidden={itemIndex !== index}
+              style={{ pointerEvents: 'none' }}
+            />
+          ))}
+        </div>
+
+        {/* 顶部渐变顶栏 */}
+        <header className="studio-drag-region absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/80 via-black/35 to-transparent pt-4 pb-12 px-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 shrink-0">
+            <button type="button" aria-label={t('返回')}
+              className="group studio-no-drag inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md text-xs font-medium text-white/90 transition-all active:scale-95 cursor-pointer"
+              onClick={() => onNavigate?.('browse')}>
+              <span className="material-symbols-outlined text-[16px] transition-transform group-hover:-translate-x-0.5">arrow_back</span>
+              <span>{t('返回')}</span>
+            </button>
+            <span className="font-display text-base font-bold tracking-tight text-white select-none">红果 · STUDIO</span>
+          </div>
+
+          <nav aria-label={t('推荐分类')} className="flex items-center gap-1 p-1 rounded-[9999px] bg-white/[0.08] backdrop-blur-xl border border-white/[0.08]" onKeyDown={tabKeyboard}>
+            {FEED_TABS.map(entry => (
+              <button key={entry.id} type="button" aria-current={tab === entry.id ? 'true' : undefined}
+                className={`channel-tab px-3.5 py-1 rounded-[9999px] text-xs transition-colors cursor-pointer ${tab === entry.id
+                  ? 'font-semibold bg-[#E50914] text-white shadow-sm'
+                  : 'font-medium text-white/65 hover:text-white'}`}
+                onClick={() => setTab(entry.id)}>
+                {t(entry.label)}
+              </button>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-2.5 shrink-0 studio-no-drag">
+            <span className="px-2.5 py-1 rounded-[9999px] bg-white/[0.06] text-xs font-display font-medium tabular-nums text-white/80 tracking-wider">
+              {items.length ? `${String(index + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}` : '— / —'}
+            </span>
+            <button type="button" role="switch" aria-checked={autoNext} aria-label={t('自动连播')}
+              className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.14] backdrop-blur-md text-xs text-white/85 transition-colors cursor-pointer"
+              onClick={toggleAutoNext}>
+              <span className="text-[11px] text-white/70">{t('连播')}</span>
+              <span className={`relative inline-flex items-center w-7 h-4 rounded-[9999px] transition-colors ${autoNext ? 'bg-[#E50914]' : 'bg-white/20'}`}>
+                <span className={`inline-block w-3 h-3 rounded-[9999px] bg-white transition-transform ${autoNext ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
+              </span>
+            </button>
+            <div className="w-px h-4 bg-white/15 mx-0.5" />
+            <StudioWindowControls />
+          </div>
+        </header>
+
+        {/* 中央暂停徽标 */}
+        <button type="button" aria-label={t(playing ? '暂停' : '播放')}
+          className="absolute inset-0 z-10 flex items-center justify-center cursor-pointer"
+          onClick={togglePlay}>
+          <span className={`w-16 h-16 rounded-[9999px] bg-black/55 backdrop-blur-md border border-white/15 flex items-center justify-center text-white transition-all duration-200 shadow-2xl ${playing ? 'opacity-0 scale-90' : 'opacity-100 scale-100'}`}>
+            <span className="material-symbols-outlined text-[34px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</span>
+          </span>
+        </button>
+
+        {/* 左下剧集信息 */}
+        <section aria-label={t('剧集信息')} className="absolute left-6 bottom-28 z-20 max-w-lg">
+          <div className="flex items-center gap-2 mb-2 text-xs font-display tracking-wide tabular-nums">
+            {publicInfo?.rating ? (
+              <span className="px-2 py-0.5 rounded-[4px] bg-amber-400/15 text-amber-300 font-semibold border border-amber-400/20">{publicInfo.rating} 分</span>
+            ) : null}
+            <span className="text-white/75">
+              {t('第 {0} 集', [String(episode?.vid_index || 1).padStart(2, '0')])}{total > 0 ? ` / ${t('共 {0} 集', [String(total)])}` : ''}
+            </span>
+            <span className="text-white/35">·</span>
+            <span className="text-white/70">{tags.slice(0, 2).join(' · ') || sourceLabel || t('精选短剧')}</span>
+          </div>
+          <div className="flex items-center gap-3 mb-2">
+            <h1 className="font-display text-[32px] leading-tight font-bold text-white tracking-tight cursor-pointer hover:underline underline-offset-4"
+              onClick={() => onNavigate?.('detail', { seriesId: currentId, title: current?.series_title || '', cover: current?.cover || '' })}>
+              《{current?.series_title || '—'}》
+            </h1>
+            <button type="button"
+              className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] text-xs font-medium text-white/80 hover:text-white transition-colors cursor-pointer shrink-0"
+              onClick={() => onNavigate?.('detail', { seriesId: currentId, title: current?.series_title || '', cover: current?.cover || '' })}>
+              <span>{t('详情')}</span>
+              <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+            </button>
+          </div>
+          {description && (
+            <div className="flex items-end gap-2 mb-4 max-w-md">
+              <p className={`text-sm text-white/80 flex-1 leading-relaxed ${descOpen ? '' : 'line-clamp-1'}`}>{description}</p>
+              <button type="button" className="text-xs font-medium text-white/60 hover:text-white transition-colors shrink-0 cursor-pointer" onClick={() => setDescOpen(v => !v)}>
+                {descOpen ? t('收起') : t('展开')}
+              </button>
+            </div>
+          )}
+          <div className="flex items-center gap-3">
+            <button type="button"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[9999px] bg-[#E50914] hover:bg-[#f0131e] text-xs font-semibold text-white shadow-[0_6px_20px_rgba(229,9,20,0.4)] transition-all active:scale-95 cursor-pointer"
+              onClick={openInLibrary}>
+              <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</span>
+              <span>{t('观看正片全集')}</span>
+            </button>
+            <span className="text-[11px] text-white/45 hidden sm:inline-flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 rounded-[4px] bg-white/[0.08] border border-white/[0.08] font-display text-white/65">↑</kbd>
+              <kbd className="px-1.5 py-0.5 rounded-[4px] bg-white/[0.08] border border-white/[0.08] font-display text-white/65">↓</kbd>
+              <span>{t('切换推荐')}</span>
+            </span>
+          </div>
+        </section>
+
+        {/* 右侧互动栏 */}
+        <aside aria-label={t('推荐操作')} className="absolute right-6 bottom-28 z-20 flex flex-col items-center gap-3.5">
+          <div className="flex flex-col items-center p-1 rounded-[9999px] bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] gap-0.5 mb-1">
+            <button type="button" aria-label={t('上一条推荐')} title={t('上一条推荐')}
+              className="w-8 h-8 rounded-[9999px] hover:bg-white/[0.14] text-white/75 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              onClick={() => goTo(Math.max(0, index - 1))}>
+              <span className="material-symbols-outlined text-[18px]">keyboard_arrow_up</span>
+            </button>
+            <button type="button" aria-label={t('下一条推荐')} title={t('下一条推荐')}
+              className="w-8 h-8 rounded-[9999px] hover:bg-white/[0.14] text-white/75 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              onClick={() => goTo(index + 1)}>
+              <span className="material-symbols-outlined text-[18px]">keyboard_arrow_down</span>
+            </button>
+          </div>
+
+          <button type="button" className="group flex flex-col items-center gap-1 cursor-pointer" aria-pressed={likedNow}
+            aria-label={t('点赞')} onClick={toggleLike}>
+            <span className={`flex items-center justify-center w-10 h-10 rounded-[9999px] backdrop-blur-xl border transition-all group-hover:scale-105 ${likedNow ? 'bg-[#E50914]/90 border-[#E50914] text-white' : 'bg-white/[0.1] border-white/[0.1] text-white group-hover:bg-white/[0.18]'}`}>
+              <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: likedNow ? "'FILL' 1" : undefined }}>favorite</span>
+            </span>
+            <span className="text-[11px] font-display font-medium tabular-nums text-white/85">{formatCount(likeCount) || t('点赞')}</span>
           </button>
-          <button
-            type="button"
-            className={`feed-icon-circle is-sm${settingsOpen ? ' is-active' : ''}`}
-            aria-label={t('弹幕与播放设置')}
-            title={t('弹幕与播放设置')}
-            onClick={event => {
-              event.stopPropagation();
-              const next = !settingsOpen;
-              closePops();
-              setSettingsOpen(next);
+
+          <button type="button" className="group flex flex-col items-center gap-1 cursor-pointer" aria-pressed={favorite}
+            aria-label={t('收藏')} onClick={toggleFavorite} disabled={cloudFav.busy}>
+            <span className={`flex items-center justify-center w-10 h-10 rounded-[9999px] backdrop-blur-xl border transition-all group-hover:scale-105 ${favorite ? 'bg-[#ff9aa2]/20 border-[#ff9aa2]/60 text-[#ff9aa2]' : 'bg-white/[0.1] border-white/[0.1] text-white group-hover:bg-white/[0.18]'}`}>
+              <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</span>
+            </span>
+            <span className="text-[11px] font-display font-medium tabular-nums text-white/85">{formatCount(favoriteCount) || t('收藏')}</span>
+          </button>
+
+          <button type="button" className="group flex flex-col items-center gap-1 cursor-pointer" aria-pressed={commentsOpen}
+            aria-label={t('评论')} onClick={() => openComments('reviews')}>
+            <span className={`flex items-center justify-center w-10 h-10 rounded-[9999px] backdrop-blur-xl border transition-all group-hover:scale-105 ${commentsOpen ? 'bg-[#E50914] border-[#E50914] text-white' : 'bg-white/[0.1] border-white/[0.1] text-white group-hover:bg-white/[0.18]'}`}>
+              <span className="material-symbols-outlined text-[20px]">comment</span>
+            </span>
+            <span className="text-[11px] font-display font-medium tabular-nums text-white/85">{formatCount(commentCount) || t('评论')}</span>
+          </button>
+
+          <button type="button" className="group flex flex-col items-center gap-1 cursor-pointer" onClick={dismissCurrent}>
+            <span className="flex items-center justify-center w-10 h-10 rounded-[9999px] bg-white/[0.08] group-hover:bg-white/[0.16] group-hover:scale-105 backdrop-blur-xl border border-white/[0.08] text-white/65 group-hover:text-white transition-all">
+              <span className="material-symbols-outlined text-[19px]">heart_broken</span>
+            </span>
+            <span className="text-[11px] text-white/60 group-hover:text-white/85">{t('不感兴趣')}</span>
+          </button>
+        </aside>
+
+        {/* 底部无边框渐变压暗播控栏 */}
+        <footer aria-label={t('播控栏')} className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent pt-16 pb-3.5 px-6 flex flex-col gap-3">
+          <div
+            className="relative w-full h-1.5 bg-white/20 rounded-[9999px] cursor-pointer group select-none"
+            role="slider" tabIndex={0} aria-label={t('播放进度')} aria-valuemin={0} aria-valuemax={Math.round(duration) || 0} aria-valuenow={Math.round(displayTime) || 0}
+            onKeyDown={event => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+              event.preventDefault();
+              const video = videoRef.current;
+              if (!video) return;
+              video.currentTime = Math.max(0, Math.min(duration || 0, video.currentTime + (event.key === 'ArrowRight' ? 5 : -5)));
+            }}
+            onPointerDown={event => {
+              if (!duration) return;
+              const track = event.currentTarget;
+              const seek = clientX => {
+                const rect = track.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+                const video = videoRef.current;
+                if (video) video.currentTime = ratio * duration;
+                setTime(ratio * duration);
+              };
+              seek(event.clientX);
+              const move = moveEvent => seek(moveEvent.clientX);
+              const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+              window.addEventListener('pointermove', move);
+              window.addEventListener('pointerup', up, { once: true });
             }}
           >
-            <Settings size={15} />
-          </button>
-          <div className="feed-control-anchor">
-            <button type="button" className={`feed-control-pill${rateOpen || rate !== 1 ? ' is-set' : ''}`}
-              onClick={event => {
-                event.stopPropagation();
-                const next = !rateOpen;
-                closePops();
-                setRateOpen(next);
-              }}>
-              <span>{t('倍速')} <span className="feed-pill-sub">{Number(rate).toFixed(rate % 1 === 0 ? 1 : 2)}x</span></span>
-            </button>
-            {rateOpen && (
-              <div className="feed-pop feed-pop-rate" role="menu" aria-label={t('倍速')} onClick={event => event.stopPropagation()}>
-                {RATE_OPTIONS.map(option => (
-                  <button key={option} type="button" role="menuitemradio" aria-checked={rate === option}
-                    className={rate === option ? 'is-active' : ''} onClick={() => changeRate(option)}>
-                    <span>{Number(option).toFixed(option % 1 === 0 ? 1 : 2)}x</span>
-                    {rate === option && <span className="feed-pop-dot" aria-hidden="true" />}
-                  </button>
-                ))}
-              </div>
-            )}
+            <span className="absolute top-0 bottom-0 left-[22%] w-px bg-white/30 pointer-events-none" />
+            <span className="absolute top-0 bottom-0 left-[54%] w-px bg-white/30 pointer-events-none" />
+            <span className="absolute top-0 bottom-0 left-[78%] w-px bg-white/30 pointer-events-none" />
+            <div className="absolute inset-y-0 left-0 bg-[#E50914] rounded-[9999px] pointer-events-none transition-all duration-100" style={{ width: `${seekPercent}%` }} />
+            <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-[9999px] bg-[#E50914] ring-2 ring-white/80 shadow-[0_0_12px_rgba(229,9,20,0.85)] pointer-events-none transition-transform group-hover:scale-125" style={{ left: `${seekPercent}%` }} />
           </div>
-          <button type="button" className="feed-icon-circle" aria-label={t(fullscreen ? '退出全屏' : '全屏')} title={t(fullscreen ? '退出全屏' : '全屏')} onClick={toggleFullscreen}>
-            {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
-          </button>
-          <div className="feed-control-anchor">
-            <button type="button" className={`feed-icon-circle${moreOpen ? ' is-active' : ''}`} aria-label={t('更多')} title={t('更多')}
-              onClick={event => { event.stopPropagation(); const next = !moreOpen; closePops(); setMoreOpen(next); }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 18 }}>more_horiz</span>
-            </button>
-            {moreOpen && (
-              <div className="feed-pop feed-pop-more" role="dialog" aria-label={t('快捷键')} onClick={event => event.stopPropagation()}>
-                <div className="feed-settings-head"><strong>{t('快捷键')}</strong></div>
-                <div className="feed-shortcuts">
-                  <div><span>{t('播放 / 暂停')}</span><kbd>Space</kbd></div>
-                  <div><span>{t('切换剧集')}</span><kbd>↑ / ↓</kbd></div>
-                  <div><span>{t('全屏切换')}</span><kbd>F</kbd></div>
-                  <div><span>{t('静音')}</span><kbd>M</kbd></div>
-                  <div><span>{t('弹幕')}</span><kbd>D</kbd></div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
 
-      {qualityOpen && (
-        <div className="feed-pop feed-pop-quality" role="menu" aria-label={t('清晰度')}>
-          {QUALITY_OPTIONS.map(option => (
-            <button key={option.id} type="button" role="menuitemradio" aria-checked={quality === option.id}
-              className={quality === option.id ? 'is-active' : ''} onClick={() => changeQuality(option.id)}>
-              {option.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {fitOpen && (
-        <div className="feed-pop feed-pop-fit" role="menu" aria-label={t('画面比例')}>
-          {FIT_OPTIONS.map(option => (
-            <button key={option.id} type="button" role="menuitemradio" aria-checked={fit === option.id}
-              className={fit === option.id ? 'is-active' : ''} onClick={() => { setFit(option.id); setFitOpen(false); }}>
-              {t(option.label)}
-            </button>
-          ))}
-        </div>
-      )}
-      {settingsOpen && (
-        <div className="feed-pop feed-pop-settings" role="dialog" aria-label={t('播放设置')}>
-          <div className="feed-settings-head"><strong>{t('播放设置')}</strong><button type="button" className="feed-icon-btn" aria-label={t('关闭设置')} onClick={() => setSettingsOpen(false)}><X size={16} /></button></div>
-          <div className="feed-settings-grid">
-            <span>{t('清晰度')}</span>
-            <div className="feed-segmented">{QUALITY_OPTIONS.map(option => <button key={option.id} type="button" className={quality === option.id ? 'is-active' : ''} onClick={() => setQuality(option.id)}>{option.label}</button>)}</div>
-            <span>{t('倍速')}</span>
-            <div className="feed-segmented">{RATE_OPTIONS.map(option => <button key={option} type="button" className={rate === option ? 'is-active' : ''} onClick={() => changeRate(option)}>{option === 1 ? '1×' : `${option}×`}</button>)}</div>
-            <span>{t('画面比例')}</span>
-            <div className="feed-segmented">{FIT_OPTIONS.map(option => <button key={option.id} type="button" className={fit === option.id ? 'is-active' : ''} onClick={() => setFit(option.id)}>{t(option.label)}</button>)}</div>
-          </div>
-          <div className="feed-settings-danmaku">
-            <DanmakuSettings danmaku={settingsDanmaku} onClose={() => setSettingsOpen(false)} maxHeight={260} />
-          </div>
-        </div>
-      )}
-      {anyPop && <div className="feed-pop-backdrop" onClick={closePops} />}
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 shrink-0">
+              <button type="button" aria-label={t(playing ? '暂停' : '播放')}
+                className="w-9 h-9 rounded-[9999px] bg-white/14 hover:bg-white/24 backdrop-blur-md text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                onClick={togglePlay}>
+                <span className="material-symbols-outlined text-[21px]" style={{ fontVariationSettings: "'FILL' 1" }}>{playing ? 'pause' : 'play_arrow'}</span>
+              </button>
+              <button type="button" aria-label={t('下一条推荐')} title={t('下一条推荐')}
+                className="w-8 h-8 rounded-[9999px] hover:bg-white/12 text-white/85 hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                onClick={() => goTo(index + 1)}>
+                <span className="material-symbols-outlined text-[20px]">skip_next</span>
+              </button>
+              <div className="text-xs font-display font-medium tabular-nums text-white/90 select-none">
+                <span>{formatTime(displayTime)}</span>
+                <span className="text-white/40 mx-1">/</span>
+                <span className="text-white/55">{formatTime(duration)}</span>
+              </div>
+              <div className="hidden sm:flex items-center gap-2 pl-2 group/vol">
+                <button type="button" aria-label={t(muted ? '取消静音' : '静音')}
+                  className="w-7 h-7 rounded-[9999px] hover:bg-white/12 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  onClick={toggleMuted}>
+                  <span className="material-symbols-outlined text-[18px]">{muted || volume === 0 ? 'volume_off' : 'volume_up'}</span>
+                </button>
+                <input
+                  type="range" min="0" max="100" step="1"
+                  aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+                  value={Math.round((muted ? 0 : volume) * 100)}
+                  className="studio-volume w-16 h-1 rounded-[9999px] cursor-pointer appearance-none"
+                  style={{ background: `linear-gradient(to right, rgba(255,255,255,.85) ${Math.round((muted ? 0 : volume) * 100)}%, rgba(255,255,255,.2) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
+                  onChange={event => changeVolume(event.target.value)}
+                />
+              </div>
+            </div>
 
-      {activeState.status === 'preparing' && !loading && (
-        <div className="feed-preparing" role="status">
-          <div className="feed-preparing-ring"><span /></div>
-          <strong>{t('正在准备片源')}</strong>
-          <span>{t('稍候，马上播放')}</span>
-        </div>
-      )}
-      {activeState.status === 'error' && !loading && (
-        <div className="feed-status" role="alert">
-          <div className="feed-status-card">
-            <strong>{t('暂时无法播放本集')}</strong>
-            <span>{activeState.error}</span>
-            <div className="feed-status-actions">
-              <button type="button" className="btn btn-primary btn-sm" onClick={retry}>{t('重试本集')}</button>
-              <button type="button" className="btn btn-outline btn-sm" onClick={openInLibrary}>{t('在剧库打开')}</button>
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => goTo(index + 1)} disabled={index >= items.length - 1}>{t('下一条')}</button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" aria-pressed={Boolean(danmaku?.enabled)} title={t('弹幕开关')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9999px] bg-white/[0.1] hover:bg-white/[0.16] text-xs font-medium text-white transition-all cursor-pointer"
+                onClick={() => { if (danmaku?.toggle) danmaku.toggle(); else danmaku?.setEnabled?.(!danmaku?.enabled); }}>
+                <span className={`w-1.5 h-1.5 rounded-[9999px] ${danmaku?.enabled ? 'bg-[#E50914]' : 'bg-white/35'}`} />
+                <span>{danmaku?.enabled ? t('弹幕 开') : t('弹幕 关')}</span>
+              </button>
+              <button type="button"
+                className="px-2.5 py-1.5 rounded-[9999px] hover:bg-white/12 text-xs font-medium text-white/90 hover:text-white transition-all cursor-pointer"
+                onClick={() => {
+                  const at = QUALITY_OPTIONS.findIndex(option => option.id === quality);
+                  changeQuality(QUALITY_OPTIONS[(at + 1) % QUALITY_OPTIONS.length].id);
+                }}>
+                {QUALITY_OPTIONS.find(option => option.id === quality)?.label || t('自动')}
+              </button>
+              <button type="button" aria-label={t(fullscreen ? '退出全屏' : '全屏')} title={t(fullscreen ? '退出全屏' : '全屏')}
+                className="w-8 h-8 rounded-[9999px] hover:bg-white/12 text-white/85 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                onClick={toggleFullscreen}>
+                <span className="material-symbols-outlined text-[19px]">{fullscreen ? 'fullscreen_exit' : 'fullscreen'}</span>
+              </button>
             </div>
           </div>
-        </div>
-      )}
-      {loading && (
-        <div className="feed-status" role="status">
-          <div className="feed-status-card">
-            <RefreshCw size={24} className="spin" />
-            <strong>{t('正在加载推荐')}</strong>
-            <span>{tabLabel(tab)}</span>
+        </footer>
+
+        {holdSpeeding && <div className="feed-speed-pill" role="status">{t('2.5x 快进中')}</div>}
+
+        {activeState.status === 'preparing' && !loading && (
+          <div className="feed-preparing" role="status">
+            <div className="feed-preparing-ring"><span /></div>
+            <strong>{t('正在准备片源')}</strong>
+            <span>{t('稍候，马上播放')}</span>
           </div>
-        </div>
-      )}
-      {!loading && error && (
-        <div className="feed-status" role="alert">
-          <div className="feed-status-card">
-            <strong>{error}</strong>
-            <div className="feed-status-actions">
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => loadTab(tab, { force: true })}>{t('重新加载')}</button>
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => onNavigate?.('browse')}>{t('返回发现')}</button>
+        )}
+        {activeState.status === 'error' && !loading && (
+          <div className="feed-status" role="alert">
+            <div className="feed-status-card">
+              <strong>{t('暂时无法播放本集')}</strong>
+              <span>{activeState.error}</span>
+              <div className="feed-status-actions">
+                <button type="button" className="btn btn-primary btn-sm" onClick={retry}>{t('重试本集')}</button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={openInLibrary}>{t('在剧库打开')}</button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => goTo(index + 1)} disabled={index >= items.length - 1}>{t('下一条')}</button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-
-      {notice && (
-        <div className="feed-toast dm-toast dm-toast-success" role="status" onClick={() => setNotice(null)}>
-          <span>{notice.text}</span>
-          {notice.action && <button type="button" onClick={event => { event.stopPropagation(); notice.action.run(); }}>{notice.action.label}</button>}
-        </div>
-      )}
+        )}
+        {loading && (
+          <div className="feed-status" role="status">
+            <div className="feed-status-card">
+              <RefreshCw size={24} className="spin" />
+              <strong>{t('正在加载推荐')}</strong>
+              <span>{tabLabel(tab)}</span>
+            </div>
+          </div>
+        )}
+        {!loading && error && (
+          <div className="feed-status" role="alert">
+            <div className="feed-status-card">
+              <strong>{error}</strong>
+              <div className="feed-status-actions">
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => loadTab(tab, { force: true })}>{t('重新加载')}</button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => onNavigate?.('browse')}>{t('返回发现')}</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      <FeedComments
-        docked
-        open={commentsOpen}
-        initialTab={commentsTab}
-        onClose={() => setCommentsOpen(false)}
-        seriesId={currentId}
-        videoId={episode?.vid || ''}
-        episodeIndex={episode?.vid_index || 1}
-        title={current?.series_title || ''}
-        duration={duration}
-        currentTime={time}
-        danmaku={danmaku}
-        onSeek={value => { const video = videoRef.current; if (video) { video.currentTime = value; video.play().catch(() => {}); } }}
-        onNotice={showNotice}
+      <TheaterDock open={commentsOpen} label={t('推荐流评论侧栏')}>
+        <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm font-semibold text-white truncate">{t('精选评论')}</span>
+            <span className="px-2 py-0.5 rounded-[9999px] bg-white/[0.08] text-[11px] font-display text-white/75 tabular-nums">{formatCount(commentCount) || 0}</span>
+          </div>
+          <button type="button" aria-label={t('收起评论侧栏')} title={t('收起评论侧栏')}
+            className="w-8 h-8 rounded-[9999px] hover:bg-white/[0.08] text-white/55 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            onClick={() => setCommentsOpen(false)}>
+            <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+          </button>
+        </div>
+        <div className="flex-1 min-h-0 flex flex-col">
+          <FeedComments
+            docked
+            hideHeader
+            open={commentsOpen}
+            initialTab={commentsTab}
+            onClose={() => setCommentsOpen(false)}
+            seriesId={currentId}
+            videoId={episode?.vid || ''}
+            episodeIndex={episode?.vid_index || 1}
+            title={current?.series_title || ''}
+            duration={duration}
+            currentTime={time}
+            danmaku={danmaku}
+            onSeek={value => { const video = videoRef.current; if (video) { video.currentTime = value; video.play().catch(() => {}); } }}
+            onNotice={showNotice}
+          />
+        </div>
+      </TheaterDock>
+
+      <StudioToast
+        visible={Boolean(notice)}
+        text={notice?.text || ''}
+        action={notice?.action ? (
+          <button type="button" className="studio-no-drag pointer-events-auto ml-2 text-[11px] font-semibold text-[#ff9aa2] hover:text-white"
+            onClick={event => { event.stopPropagation(); notice.action.run(); }}>
+            {notice.action.label}
+          </button>
+        ) : null}
       />
     </div>
   );

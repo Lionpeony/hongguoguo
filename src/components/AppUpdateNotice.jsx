@@ -11,6 +11,7 @@ export default function AppUpdateNotice() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [state, setState] = useState({ supported: false, reason: '正在读取更新方式…', status: 'idle', percent: 0 });
+  const [manualFallback, setManualFallback] = useState(true);
   const currentState = useRef(state);
   const enabled = useRef(true);
   const actionPending = useRef(false);
@@ -43,6 +44,7 @@ export default function AppUpdateNotice() {
         const result = await window.electronAPI.checkAppUpdate();
         if (!active || request !== generation) return;
         enabled.current = result?.enabled === true;
+        setManualFallback(result?.manualFallback !== false);
         if (!enabled.current) {
           setRelease(null);
           if (requestedManually.current) setError(result?.error || '更新检测已关闭，请在设置中开启并保存后重试。');
@@ -153,7 +155,7 @@ export default function AppUpdateNotice() {
     </button>}
     {(!version || updateError) && !busy && <button type="button" className="btn btn-outline" onClick={() => checkNow.current?.(true)}>{t("重新检查")}</button>}
     {(downloading || state.status === 'checking' || pending && actionPending.current === 'downloadAppUpdate') && <button type="button" className="btn btn-outline" disabled={actionPending.current === 'cancelAppUpdate' || !enabled.current} onClick={() => act('cancelAppUpdate')}>{t("取消下载")}</button>}
-    {(state.supported || !version) && <button type="button" className="btn btn-outline" disabled={!enabled.current} onClick={() => act('openAppUpdate')}>{t("前往发布页手动下载")}</button>}
+    {(state.supported || !version) && manualFallback && <button type="button" className="btn btn-outline" disabled={!enabled.current} onClick={() => act('openAppUpdate')}>{t("前往发布页手动下载")}</button>}
     </div>
     {updateError && <p role="alert">{t(updateError)}</p>}
   </section>;

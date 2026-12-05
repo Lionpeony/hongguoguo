@@ -1,6 +1,6 @@
-# Hongguo Drama 8.2 release target; updater provider is unchanged.
-# Hongguo Drama 7.1: public update source.
-# 红果短剧 6.4：应用内更新来源；实际版本读取发行清单。
+# 二创版本：以下 owner/repo 仍是上游作者的仓库，仅作 electron-updater 的占位配置。
+# 应用内更新检查已在 src/native/app-update.js 的 UPDATE_SOURCE 关闭，不会请求此源。
+# 如需启用更新，请把这里与 UPDATE_SOURCE 同时改成你自己的 GitHub 仓库。
 provider: github
 owner: jackotom
 repo: hongguo-drama

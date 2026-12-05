@@ -40,7 +40,7 @@ const formatDate = value => {
 
 export default function FeedComments({
   open, docked = false, initialTab = 'reviews', onClose, seriesId, videoId, episodeIndex = 1, title,
-  duration = 0, currentTime = 0, danmaku, onSeek, onNotice,
+  duration = 0, currentTime = 0, danmaku, onSeek, onNotice, hideHeader = false, onCounts,
 }) {
   const [panel, setPanel] = useState(initialTab);
   const [account, setAccount] = useState(null);
@@ -60,6 +60,11 @@ export default function FeedComments({
 
   useEffect(() => { if (open) setPanel(initialTab); }, [open, initialTab]);
   useEffect(() => { setTarget(PANEL_TARGET[panel] || 'reviews'); }, [panel]);
+
+  useEffect(() => {
+    if (!onCounts) return;
+    onCounts({ reviews: reviews.loaded ? reviews.total : 0, episode: episode.loaded ? episode.total : 0 });
+  }, [onCounts, reviews.loaded, reviews.total, episode.loaded, episode.total]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -388,13 +393,15 @@ export default function FeedComments({
 
   const panelContent = (
     <section className={`feed-comments ${docked ? 'is-docked' : ''}`} role={docked ? 'complementary' : 'dialog'} aria-modal={docked ? undefined : true} aria-label={t('评论与弹幕')}>
-      <header className="feed-comments-head">
-        <div className="feed-comments-title-wrap">
-          <strong>{t(title || '评论与弹幕')}</strong>
-          <span>{t('第 {0} 集', [episodeIndex])}</span>
-        </div>
-        <button type="button" className="feed-icon-btn" aria-label={t('关闭评论')} title={t('收起评论区')} onClick={onClose}><X size={16} /></button>
-      </header>
+      {!hideHeader && (
+        <header className="feed-comments-head">
+          <div className="feed-comments-title-wrap">
+            <strong>{t(title || '评论与弹幕')}</strong>
+            <span>{t('第 {0} 集', [episodeIndex])}</span>
+          </div>
+          <button type="button" className="feed-icon-btn" aria-label={t('关闭评论')} title={t('收起评论区')} onClick={onClose}><X size={16} /></button>
+        </header>
+      )}
 
         <div className="feed-comments-tabs" role="tablist" aria-label={t('评论分类')}>
           <button type="button" role="tab" aria-selected={panel === 'reviews'} className={panel === 'reviews' ? 'is-active' : ''} onClick={() => changePanel('reviews')}>

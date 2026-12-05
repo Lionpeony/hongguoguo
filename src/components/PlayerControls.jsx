@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Settings as SettingsIcon, PictureInPicture } from './icons';
+import { Play, Pause, Settings as SettingsIcon, PictureInPicture, Heart, Bookmark, MessageSquare } from './icons';
 import './PlayerControls.css';
 import { DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS, formatShortcut, ignoresPlaybackShortcut, shortcutKey } from '../shortcuts';
 import { VideoEnhancementControls } from './VideoEnhancement';
@@ -9,12 +9,12 @@ import { formatClock, formatQualityMeta } from '../playerDisplay.mjs';
 
 const formatTime = seconds => {
   const value = Math.max(0, Math.floor(seconds || 0));
-  return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
+  return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
 };
 const Icon = ({ children }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{t(children)}</svg>;
 const CheckIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 6" /></svg>;
 
-export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAULT_SHORTCUTS, onToggleFullscreen, videoRef, stageRef, source, available, floating = false, onToggleFloating, continuing = false, autoContinue = false, rate, onRateChange, onError, pictureMode = 'fit', onPictureModeChange, portrait = false, windowFill = false, onWindowFill, seriesTitle = '', episodes = [], currentIndex, onEpisodeChange, onlineQuality = 'auto', supportsOnlineQuality = false, onQualityChange, onOpenSettings, episodesOpen = false, onOpenEpisodes, onOpenDownloads, onOpenInfo, cacheNext = false, autoNext = false, autoDelete = false, playbackSettingsBusy = false, onToggleCacheNext, onToggleAutoNext, onToggleAutoDelete, onControlsHiddenChange, decoderMode = 'auto', onDecoderChange, decoderBusy = false }) {
+export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAULT_SHORTCUTS, onToggleFullscreen, videoRef, stageRef, source, available, floating = false, onToggleFloating, continuing = false, autoContinue = false, rate, onRateChange, onError, pictureMode = 'fit', onPictureModeChange, portrait = false, windowFill = false, onWindowFill, seriesTitle = '', episodes = [], currentIndex, onEpisodeChange, onlineQuality = 'auto', supportsOnlineQuality = false, onQualityChange, onOpenSettings, episodesOpen = false, onOpenEpisodes, onOpenDownloads, onOpenInfo, cacheNext = false, autoNext = false, autoDelete = false, playbackSettingsBusy = false, onToggleCacheNext, onToggleAutoNext, onToggleAutoDelete, onControlsHiddenChange, decoderMode = 'auto', onDecoderChange, decoderBusy = false, liked = false, likeLabel = '', onToggleLike, favorite = false, favoriteLabel = '', onToggleFavorite, commentsOpen = false, commentCount = 0, onToggleComments, onOpenTheaterEpisodes }) {
   useLanguage();
   const mobile = window.electronAPI?.platform === 'android';
   const controlsIdleMs = 2000;
@@ -338,6 +338,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
   }, [stageRef]);
 
   const progressPct = media.duration > 0 ? Math.min(100, Math.max(0, (media.time / media.duration) * 100)) : 0;
+  const volumePct = Math.round((media.muted ? 0 : media.volume) * 100);
   const frameHeight = Math.min(Number(media.width) || 0, Number(media.height) || 0);
   // 清晰度胶囊优先显示实际画面档位（Stitch 设计稿的「4K HDR」位置），未出画时回退到偏好。
   const qualityLabel = frameHeight > 0
@@ -363,6 +364,8 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
             {formatTime(hoverSeek.time)}
           </span>
         )}
+        <span className="player-seek-tick" style={{ left: '25%' }} aria-hidden="true" />
+        <span className="player-seek-tick" style={{ left: '62%' }} aria-hidden="true" />
         <input className="player-controls-seek" type="range" aria-label={t("播放进度")} aria-valuetext={`${formatTime(media.time)} / ${formatTime(media.duration)}`} min="0" max={media.duration || 0} step="0.1" value={Math.min(media.time, media.duration)} disabled={!available || !media.duration} onChange={seek}
           onPointerMove={event => {
             if (!media.duration) return;
@@ -389,9 +392,28 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
           <button type="button" data-player-control className="player-vol-btn" aria-label={t(media.muted ? '取消静音' : '静音')} onClick={() => { const video = videoRef.current; if (video) video.muted = !video.muted; }}>
             <Icon><path d="M11 5 6 9H3v6h3l5 4Z" />{media.muted ? <path d="m16 9 5 6m0-6-5 6" /> : <path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />}</Icon>
           </button>
-          <input type="range" aria-label={t("音量")} aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume} onChange={changeVolume} />
+          <input type="range" className="player-volume-range" style={{ '--volume-progress': `${volumePct}%` }} aria-label={t("音量")} aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume} onChange={changeVolume} />
         </div>
         <div className="player-controls-spacer" />
+        {onToggleLike && (
+          <button type="button" data-player-control className={`player-social-btn ${liked ? 'is-active' : ''}`} aria-pressed={liked} aria-label={t('点赞')} title={t(liked ? '取消点赞' : '点赞')} onClick={onToggleLike}>
+            <Heart size={17} />
+            <span className="player-social-label">{likeLabel || t('点赞')}</span>
+          </button>
+        )}
+        {onToggleFavorite && (
+          <button type="button" data-player-control className={`player-social-btn ${favorite ? 'is-active is-saved' : ''}`} aria-pressed={favorite} aria-label={t('收藏')} title={t(favorite ? '取消收藏' : '收藏')} onClick={onToggleFavorite}>
+            <Bookmark size={17} />
+            <span className="player-social-label">{favoriteLabel || t('收藏')}</span>
+          </button>
+        )}
+        {onToggleComments && (
+          <button type="button" data-player-control className={`player-social-btn ${commentsOpen ? 'is-active' : ''}`} aria-pressed={commentsOpen} aria-label={t('评论')} title={t('评论')} onClick={onToggleComments}>
+            <MessageSquare size={17} />
+            <span className="player-social-label">{commentCount > 0 ? (commentCount >= 10000 ? `${(commentCount / 10000).toFixed(1).replace(/\.0$/, '')}万` : commentCount) : t('评论')}</span>
+          </button>
+        )}
+        <div className="player-controls-divider" aria-hidden="true" />
         {danmaku && (
           <div className="player-controls-danmaku">
             <button type="button" data-player-menu className={`player-pill-control player-danmaku-pill ${danmakuOpen ? 'is-active' : ''}`} ref={danmakuButtonRef} aria-label={t("弹幕设置")} title={t("弹幕来源与显示设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
@@ -405,7 +427,10 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
         )}
         <div className="player-controls-selection" data-player-menu ref={selectionRef}>
           {!!episodes.length && <button type="button" className={`player-pill-control ${selectionPanel === 'episodes' ? 'is-active' : ''}`} ref={episodeButtonRef} aria-label={t("选集")} aria-haspopup="dialog" aria-expanded={episodesOpen || selectionPanel === 'episodes'}
-            onClick={() => mobile && !fullscreen && onOpenEpisodes ? onOpenEpisodes() : toggleSelection('episodes')}>{t("选集")}</button>}
+            onClick={() => {
+              if (onOpenTheaterEpisodes) { setSelectionPanel(null); setMenuOpen(false); onOpenTheaterEpisodes(); return; }
+              if (mobile && !fullscreen && onOpenEpisodes) onOpenEpisodes(); else toggleSelection('episodes');
+            }}>{!mobile && <span className="material-symbols-outlined text-[16px]" aria-hidden="true">video_library</span>}<span>{t("选集")}</span></button>}
           {selectionPanel === 'quality' && (
             <div className="player-controls-popover player-quality-popover" role="dialog" aria-label={t("清晰度")} style={{ maxHeight: selectionHeight }}>
               <div className="player-popover-heading"><strong>{t("清晰度")}</strong><span>{t(supportsOnlineQuality ? '自动优先 1080P' : '由片源决定')}</span></div>
@@ -434,7 +459,15 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
         </div>
         {mobile ? <select data-player-menu className="player-pill-control player-controls-rate" aria-label={t("播放速度")} value={rate} onChange={event => { idleDeadlineRef.current = Date.now() + controlsIdleMs; event.currentTarget.blur(); onRateChange(Number(event.target.value)); }}>
           {Array.from({ length: 16 }, (_, index) => (index + 1) / 4).map(value => <option key={value} value={value}>{t(value)}×</option>)}
-        </select> : <button type="button" data-player-control className={`player-pill-control player-controls-rate ${rate !== 1 ? 'is-active' : ''}`} aria-label={t("增加播放速度")} title={t(`播放速度 ${rate}×，点击增加 0.25 倍，4 倍后回到 1 倍`)} onClick={() => onRateChange(rate >= 4 ? 1 : Math.min(4, rate + 0.25))}>{t("倍速")} <span className="player-rate-sub">{Number(rate).toFixed(rate % 1 === 0 ? 1 : 2)}x</span></button>}
+        </select> : <button type="button" data-player-control className={`player-pill-control player-controls-rate ${rate !== 1 ? 'is-active' : ''}`} aria-label={t("增加播放速度")} title={t(`播放速度 ${rate}×，点击增加 0.25 倍，4 倍后回到 1 倍`)} onClick={() => onRateChange(rate >= 4 ? 1 : Math.min(4, rate + 0.25))}><span className="player-rate-sub">{Number(rate).toFixed(rate % 1 === 0 ? 1 : 2)}x</span></button>}
+        {!mobile && onQualityChange && (
+          <button type="button" data-player-control className={`player-pill-control player-controls-res ${selectionPanel === 'quality' ? 'is-active' : ''}`}
+            aria-label={t('清晰度')} aria-haspopup="dialog" aria-expanded={selectionPanel === 'quality'}
+            title={t('切换在线播放清晰度')}
+            onClick={() => { setDanmakuOpen(false); setMenuOpen(false); toggleSelection('quality'); }}>
+            {onlineQuality === 'auto' ? t('自动') : onlineQuality === 'compat' ? t('兼容') : String(onlineQuality).toUpperCase()}
+          </button>
+        )}
         <button type="button" data-player-control className="player-circle-control" aria-label={t(expanded ? '退出全屏' : '全屏')} title={t(expanded ? '退出全屏（{0}）' : portrait ? '填满当前窗口（{0}）' : '全屏（{0}）', [formatShortcut(shortcuts.fullscreen, t)])} onClick={onToggleFullscreen}>
           <Icon><path d={expanded ? 'M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6' : 'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6'} /></Icon>
         </button>

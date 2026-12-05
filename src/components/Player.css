@@ -1882,18 +1882,19 @@
   backdrop-filter: blur(28px) saturate(1.25);
 }
 .layout-landscape.player-focused .player-controls-row > button:first-child {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
   padding: 0;
-  background: #ffffff;
-  color: #0b0b0b;
-  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .9);
+  background: rgba(255, 255, 255, .14);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  box-shadow: none;
 }
 .layout-landscape.player-focused .player-controls-row > button:first-child:hover {
-  background: #e50914;
-  color: #ffffff;
+  background: rgba(255, 255, 255, .24);
+  color: #fff;
 }
 .layout-landscape.player-focused .player-controls-selection > button,
 .layout-landscape.player-focused .player-controls-rate {
@@ -2016,9 +2017,9 @@
   right: 24px;
 }
 .layout-landscape.player-focused .player-stage:not(:fullscreen) .player-controls-bar {
-  left: max(24px, calc(50% - 560px));
-  right: max(24px, calc(50% - 560px));
-  bottom: 22px;
+  left: 0;
+  right: 0;
+  bottom: 0;
 }
 .player-rail-circle { width: 46px; height: 46px; }
 .player-rail-circle.is-sm { width: 40px; height: 40px; }
@@ -2055,17 +2056,17 @@
   }
 }
 
-/* ===== 独立播放页：对齐设计稿（全宽圆角控制条 / 右轨方块 / 顶栏胶囊） ===== */
+/* ===== 独立播放页：无边框渐变压暗底栏 ===== */
 .layout-landscape.player-focused .player-stage:not(:fullscreen) .player-controls-bar {
-  left: 40px;
-  right: 40px;
-  bottom: 22px;
-  border-radius: 16px;
-  padding: 14px 20px;
-  background: linear-gradient(180deg, rgba(14, 14, 14, .82), rgba(8, 8, 8, .9));
-  border: 1px solid rgba(255, 255, 255, .08);
-  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .92);
-  backdrop-filter: blur(22px) saturate(1.2);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0;
+  padding: 64px 24px 14px;
+  background: linear-gradient(to top, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .70) 46%, transparent 100%);
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
 /* 右轨：圆角方块，与推荐流统一 */

@@ -1,0 +1,176 @@
+/* 红果 · STUDIO 三页（推荐流 / 剧集详情 / 播放页）共用的影院外壳基础样式。 */
+.font-display {
+  font-family: "Space Grotesk", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* 16:9 画布：窗口大于 1820×1024 时居中留黑边，1600×900 时正好铺满。 */
+.studio-artboard {
+  position: relative;
+  width: 100%;
+  max-width: min(1820px, 177.78vh);
+  max-height: 1024px;
+  aspect-ratio: 16 / 9;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, .65);
+}
+
+.studio-artboard-scroll {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .14) transparent;
+}
+.studio-artboard-scroll::-webkit-scrollbar { width: 6px; }
+.studio-artboard-scroll::-webkit-scrollbar-track { background: transparent; }
+.studio-artboard-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .14); border-radius: 9999px; }
+.studio-artboard-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .28); }
+
+/* 右侧挤压式剧场侧栏：展开时压缩主画面，不覆盖右侧栏和底栏。 */
+.studio-theater-dock {
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: width .3s cubic-bezier(.23, 1, .32, 1), opacity .2s ease-out;
+}
+.studio-theater-dock.is-open {
+  width: 344px;
+  opacity: 1;
+}
+
+/* 侧栏内的评论组件占满 344px，不再使用自身的 380px 停靠宽度。 */
+.studio-theater-dock .feed-comments.is-docked {
+  width: 100%;
+  max-width: none;
+  flex: 1 1 auto;
+  height: auto;
+  background: transparent;
+  backdrop-filter: none;
+  border-left: 0;
+  animation: none;
+}
+
+/* 音量条：白色填充、无可见滑块，贴合原型。 */
+.studio-volume { appearance: none; outline: none; }
+.studio-volume::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+/* 推荐流/播放页占满整个沉浸窗口，不留工具栏高度。 */
+.layout-landscape.recommend-focused .main-content[data-page="recommend"],
+.layout-landscape.player-focused .main-content[data-page="player"] {
+  height: 100vh;
+}
+
+/* 剧集详情：16:9 画布居中，页面自身负责滚动。 */
+.layout-landscape .main-content[data-page="detail"] {
+  padding: 0;
+  height: 100vh;
+  overflow: hidden;
+  background: #000;
+}
+
+/* 播放页：主舞台 + 右侧挤压侧栏横排，侧栏展开时舞台与底栏一起变窄。 */
+.layout-landscape.player-focused .player-container {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  padding: 0;
+}
+.layout-landscape.player-focused .player-viewing-layout {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100vh;
+  display: block;
+  --player-hero-h: 100vh;
+}
+.layout-landscape.player-focused .player-floating-slot,
+.layout-landscape.player-focused .player-floating-host {
+  width: 100%;
+  height: 100%;
+}
+.layout-landscape.player-focused .player-stage:not(.player-window-fill) {
+  width: 100%;
+  height: 100vh;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+  margin: 0;
+}
+.layout-landscape.player-focused .main-content[data-page="player"] .player-tools { display: none; }
+
+/* 顶栏拖动区域（Electron 无边框窗口）。 */
+.studio-drag-region { -webkit-app-region: drag; }
+.studio-no-drag, .studio-drag-region button, .studio-drag-region input { -webkit-app-region: no-drag; }
+
+/* Toast：与原型一致，顶部居中、毛玻璃胶囊、向下淡入。 */
+.studio-toast {
+  pointer-events: none;
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  z-index: 200;
+  transform: translate(-50%, -8px);
+  opacity: 0;
+  transition: opacity .2s ease-out, transform .2s ease-out;
+}
+.studio-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.studio-toast > div {
+  padding: 8px 16px;
+  border-radius: 9999px;
+  background: rgba(24, 24, 28, .9);
+  border: 1px solid rgba(255, 255, 255, .12);
+  backdrop-filter: blur(24px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, .65);
+  white-space: nowrap;
+}
+
+/* 播放页顶栏的设置图标保持原型里的裸图标。 */
+.layout-landscape.player-focused .player-stage header .player-settings-menu > summary {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(255, 255, 255, .75);
+}
+.layout-landscape.player-focused .player-stage header .player-settings-menu > summary:hover {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+}
+.layout-landscape.player-focused .player-stage header .player-settings-menu > summary {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  list-style: none;
+}
+.layout-landscape.player-focused .player-stage header .player-settings-menu > summary::-webkit-details-marker { display: none; }
+
+/* 旧版右侧选集栏的 padding 会占走 302px，新版由挤压 dock 负责，清零。 */
+.layout-landscape.player-focused .player-viewing-layout { padding-right: 0; }
+.layout-landscape.player-focused .player-controls-bar { display: flex; flex-direction: column; gap: 12px; }
+
+/* 横向滚动的区间胶囊条（播放页选集）。 */
+.studio-x-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.studio-x-scroll::-webkit-scrollbar { display: none; }
+
+/* 侧栏评论内部页签：344px 宽度下保持单行。 */
+.studio-theater-dock .feed-comments-tabs { gap: 4px; }
+.studio-theater-dock .feed-comments-tabs button { white-space: nowrap; padding-inline: 10px; font-size: 11px; }

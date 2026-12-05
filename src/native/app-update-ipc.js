@@ -1,6 +1,12 @@
 /**
  * IPC handlers for in-app update checking, downloading, cancellation, and installation.
  */
+const { UPDATE_SOURCE, releasePageUrl } = require('./app-update');
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function registerAppUpdateIpc({
   ipcMain,
   app,
@@ -30,6 +36,7 @@ function registerAppUpdateIpc({
   getUpdateDownloadGeneration,
   bumpUpdateDownloadGeneration,
   getInstallBlocker,
+  updateSource = UPDATE_SOURCE,
 }) {
   let updateRequest = null;
 
@@ -117,21 +124,29 @@ function registerAppUpdateIpc({
       setLatestAppRelease(null);
       return { enabled: false, release: null };
     }
+    if (!updateSource) {
+      // 二创版本：不访问上游作者的发行源，避免把上游新版误报为本项目的更新。
+      setLatestAppRelease(null);
+      return { enabled: true, release: null, error: '当前为二创版本，不检查上游作者的更新。', manualFallback: false };
+    }
+    const apiUrl = `https://api.github.com/repos/${updateSource.owner}/${updateSource.repo}/releases/latest`;
+    const latestPageUrl = `${releasePageUrl(updateSource)}/latest`;
+    const tagPattern = new RegExp(`^https://github\\.com/${escapeRegExp(updateSource.owner)}/${escapeRegExp(updateSource.repo)}/releases/tag/(v?\\d+\\.\\d+(?:\\.\\d+)?)$`);
     if (!updateRequest) {
-      updateRequest = axios.get('https://api.github.com/repos/jackotom/hongguo-drama/releases/latest', {
+      updateRequest = axios.get(apiUrl, {
         timeout: 10000, maxRedirects: 0, maxContentLength: 1024 * 1024,
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Hongguo-Drama-Update-Check' },
-      }).catch(() => axios.get('https://github.com/jackotom/hongguo-drama/releases/latest', {
+      }).catch(() => axios.get(latestPageUrl, {
         // GitHub's public release endpoint does not consume the anonymous API quota.
         timeout: 10000, maxRedirects: 0, maxContentLength: 1024 * 1024,
         headers: { Accept: 'application/json', 'User-Agent': 'Hongguo-Drama-Update-Check' },
         validateStatus: status => status === 200 || status === 302,
       }).then(response => {
         if (response.status !== 302) return response;
-        const tag = /^https:\/\/github\.com\/jackotom\/hongguo-drama\/releases\/tag\/(v?\d+\.\d+(?:\.\d+)?)$/.exec(response.headers.location || '');
+        const tag = tagPattern.exec(response.headers.location || '');
         if (!tag) throw new Error('Unexpected update redirect');
         return { data: { tag_name: tag[1] } };
-      })).then(response => ({ release: availableRelease(response.data, APP_VERSION), error: '' }))
+      })).then(response => ({ release: availableRelease(response.data, APP_VERSION, updateSource), error: '' }))
         .catch(() => ({ release: null, error: '暂时无法检查更新，请检查网络后重试。' }))
         .finally(() => { updateRequest = null; });
     }
@@ -146,7 +161,8 @@ function registerAppUpdateIpc({
     if (IS_PREVIEW || !mainWindow || event.sender !== mainWindow.webContents || getCurrentSettings().app_updates_enabled === false) {
       return { success: false, error: '更新信息已失效，请稍后重试' };
     }
-    try { await shell.openExternal(getLatestAppRelease()?.url || 'https://github.com/jackotom/hongguo-drama/releases/latest'); return { success: true }; }
+    if (!updateSource) return { success: false, error: '当前为二创版本，未配置更新来源。' };
+    try { await shell.openExternal(getLatestAppRelease()?.url || `${releasePageUrl(updateSource)}/latest`); return { success: true }; }
     catch { return { success: false, error: '无法打开浏览器，请稍后重试' }; }
   });
   return { appUpdateSupport, appUpdateState };
