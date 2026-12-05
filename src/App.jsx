@@ -10,6 +10,7 @@ import Browse from './components/Browse';
 import Rankings from './components/Rankings';
 import WatchHistory from './components/WatchHistory';
 import RecommendFeed from './components/RecommendFeed';
+import SeriesDetail from './components/SeriesDetail';
 import { initializeTheme } from './theme';
 import useStealthWindow from './components/useStealthWindow';
 import './components/StealthWindow.css';
@@ -22,6 +23,7 @@ import CoverImage from './components/CoverImage';
 
 const MENU = [
   { id: 'recommend', label: '推荐流', icon: Film, group: '发现' },
+  { id: 'detail', label: '剧集详情', icon: Film, group: '发现' },
   { id: 'browse', label: '发现片库', icon: Home, group: '发现' },
   { id: 'rankings', label: '热播刻度', icon: BarChart3, group: '发现' },
   { id: 'history', label: '追剧与历史', icon: Clock, group: '我的' },
@@ -85,6 +87,7 @@ export default function App({ platformPages = {} }) {
   const floatingPlayer = useRef(false);
   const setFloatingPlayer = useCallback(value => { floatingPlayer.current = value; }, []);
   const [playerTarget, setPlayerTarget] = useState(null); // 浏览页点播 -> 播放页选中
+  const [detailTarget, setDetailTarget] = useState(null); // 推荐流/卡片 -> 剧集详情选中
   const rememberPlayerSeries = useCallback((seriesId) => {
     // 保留命令时间戳避免重复初始化；重新挂载时只按当前系列的最新断点恢复。
     setPlayerTarget(target => ({ seriesId, resume: true, autoplay: false, ts: target?.ts }));
@@ -175,7 +178,10 @@ export default function App({ platformPages = {} }) {
     });
   }, []);
 
-  const navigate = (nextPage) => {
+  const navigate = (nextPage, payload) => {
+    if (nextPage === 'detail') {
+      setDetailTarget(payload && (payload.seriesId || payload.id) ? payload : null);
+    }
     setMoreOpen(false);
     if (mobile && nextPage !== pageRef.current) {
       if (!backNavigation.current) navigationHistory.current.push(nextPage);
@@ -223,7 +229,9 @@ export default function App({ platformPages = {} }) {
       case 'rankings':
         return <Rankings active={page === id} onNavigate={navigate} />;
       case 'recommend':
-        return page === id ? <RecommendFeed active onNavigate={navigate} /> : null;
+        return <RecommendFeed active={page === id} onNavigate={navigate} />;
+      case 'detail':
+        return page === id ? <SeriesDetail onNavigate={navigate} target={detailTarget} /> : null;
       case 'player':
         return playerMounted ? <Player portrait={false} episodesOpen={episodesOpen} setEpisodesOpen={setEpisodesOpen} actionsHidden={actionsHidden} active={page === id} target={playerTarget} onSeriesSelected={rememberPlayerSeries} onFloatingChange={setFloatingPlayer} onNavigate={navigate} /> : null;
       case 'feed':
@@ -289,7 +297,7 @@ export default function App({ platformPages = {} }) {
     manager: '下载管理 / 离线缓存',
     settings: '工作站设置 / 偏好与线路',
   };
-  const glassDiscover = !mobile && page !== 'player' && page !== 'recommend';
+  const glassDiscover = !mobile && page !== 'player' && page !== 'recommend' && page !== 'detail';
   const resumePercent = (latestResume?.total || latestResume?.totalEpisodes)
     ? Math.min(100, Math.max(8, Math.round((((latestResume.vid_index || latestResume.episodeIndex) || 1) / (latestResume.total || latestResume.totalEpisodes)) * 100)))
     : 45;
@@ -320,7 +328,7 @@ export default function App({ platformPages = {} }) {
             <div className="glass-ambient-glow-2" aria-hidden="true" />
           </>
         )}
-        {!glassDiscover && page !== 'recommend' && (
+        {!glassDiscover && page !== 'recommend' && page !== 'detail' && (
         <header className="window-toolbar">
           {mobile ? (
             <div className="toolbar-left-cluster">

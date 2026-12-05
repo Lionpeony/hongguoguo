@@ -606,3 +606,160 @@
 .feed-tab { height: 30px; padding: 0 16px; font-size: 13px; }
 .feed-back { height: 36px; padding: 0 16px; font-size: 13px; }
 .feed-rail-label { font-weight: 500; }
+
+/* ===== 对齐设计稿「推荐流」目标图（2026-12）===== */
+/* 1) 评分/集数/标签：一行朴素小字 + 中点分隔，不再用胶囊 */
+.recommend-feed .feed-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin-bottom: 10px; }
+.recommend-feed .feed-badge {
+  min-height: 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent !important; box-shadow: none !important; backdrop-filter: none;
+  color: rgba(229, 226, 225, .72); font-size: 13px; font-weight: 500; letter-spacing: .01em;
+}
+.recommend-feed .feed-badge + .feed-badge::before { content: '·'; margin: 0 10px; color: rgba(255, 255, 255, .35); }
+.recommend-feed .feed-badge-rating { color: #e5e2e1 !important; }
+.recommend-feed .feed-badge-rating .material-symbols-outlined { display: none; }
+.recommend-feed .feed-badge-muted { color: rgba(229, 226, 225, .55) !important; }
+
+/* 2) 标题更大、两行截断；正文块更宽 */
+.recommend-feed .feed-slide-copy { max-width: min(720px, 70%); }
+.recommend-feed .feed-title {
+  font-size: clamp(26px, 2.4vw, 38px) !important;
+  line-height: 1.12 !important;
+  font-weight: 700; letter-spacing: -.02em;
+  text-shadow: 0 4px 30px rgba(0, 0, 0, .6);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.recommend-feed .feed-synopsis {
+  -webkit-line-clamp: 2; max-width: 560px; margin-bottom: 20px;
+  font-size: 13.5px; color: rgba(229, 226, 225, .72);
+}
+
+/* 3) 主按钮：红色小圆角矩形（非胶囊），红只给主按钮 */
+.recommend-feed .feed-cta-primary {
+  height: 44px; padding: 0 22px; border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(229, 9, 20, .35) !important;
+}
+
+/* 4) 右轨：圆角方块玻璃按钮，贴右下、去除上下翻页小圆 */
+.recommend-feed .feed-rail { top: auto; bottom: 118px; right: 28px; transform: none; gap: 14px; }
+.recommend-feed .feed-rail-nav { display: none; }
+.recommend-feed .feed-rail-circle {
+  width: 54px; height: 54px; border-radius: 16px;
+  background: rgba(12, 12, 12, .66); border: 1px solid rgba(255, 255, 255, .08);
+  color: #e5e2e1; backdrop-filter: blur(12px);
+}
+.recommend-feed .feed-rail-circle:hover:not(:disabled) { background: rgba(30, 30, 30, .9); transform: none; }
+.recommend-feed .feed-rail-circle.is-active { background: rgba(229, 9, 20, .18); border-color: rgba(229, 9, 20, .5); color: #ffb4aa; }
+.recommend-feed .feed-rail-label { font-size: 11px; color: rgba(229, 226, 225, .7); text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
+
+/* 5) 底部控制条：贴底全宽细条（取代居中红色胶囊坞） */
+.recommend-feed .feed-controls {
+  left: 0 !important; right: 0 !important; bottom: 0 !important;
+  border-radius: 0 !important; border: 0 !important; border-top: 1px solid rgba(255, 255, 255, .08) !important;
+  background: linear-gradient(180deg, rgba(10, 10, 10, .86), rgba(6, 6, 6, .96)) !important;
+  box-shadow: none !important;
+  padding: 12px 28px 14px !important;
+}
+.recommend-feed .feed-play {
+  width: 36px; height: 36px; background: #f5f5f5; color: #111;
+}
+.recommend-feed .feed-play:hover { background: #fff; color: #111; }
+.recommend-feed .feed-time { color: rgba(255, 255, 255, .82); }
+.recommend-feed .feed-control-pill {
+  height: 28px; padding: 0 12px; font-size: 12px;
+  background: transparent; border: 1px solid rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .78);
+}
+.recommend-feed .feed-control-pill:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
+.recommend-feed .feed-control-pill.is-active,
+.recommend-feed .feed-control-pill.is-set { background: rgba(229, 9, 20, .14); border-color: rgba(229, 9, 20, .4); color: #ffb4aa; }
+.recommend-feed .feed-control-pill.is-dm.is-active {
+  background: rgba(229, 9, 20, .16) !important; color: #ffb4aa !important; border-color: rgba(229, 9, 20, .42) !important;
+}
+.recommend-feed .feed-icon-circle { width: 30px; height: 30px; background: transparent; border-color: rgba(255, 255, 255, .12); }
+
+/* 6) 弹幕区域避开右轨 */
+.recommend-feed .feed-danmaku { inset: 70px 130px 300px 120px; }
+
+@media (max-width: 800px) {
+  .recommend-feed .feed-rail { bottom: 150px; right: 14px; }
+  .recommend-feed .feed-danmaku { inset: 64px 72px 260px 24px; }
+}
+
+/* ===== 推荐流：设计稿视图层（重建）===== */
+/* 滚动层仅作切集吸附，不拦截点击，也不显示旧信息副本 */
+.recommend-feed .feed-scroll { pointer-events: none; }
+.recommend-feed .feed-scroll .feed-slide { pointer-events: none !important; }
+.recommend-feed .feed-scroll .feed-slide-copy { display: none !important; }
+
+/* 顶栏圆钮 */
+.recommend-feed .feed-back,
+.recommend-feed .feed-refresh {
+  width: 36px; height: 36px; padding: 0; border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .1); background: rgba(19, 19, 19, .6); color: #e5e2e1;
+}
+.recommend-feed .feed-back:hover, .recommend-feed .feed-refresh:hover { background: rgba(53, 53, 52, .9); color: #fff; }
+
+/* 左下信息块 */
+.recommend-feed .feed-title-block {
+  position: absolute; left: 40px; bottom: 112px; z-index: 4;
+  max-width: min(680px, 62%); display: flex; flex-direction: column;
+  transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+.recommend-feed .feed-title-meta {
+  margin: 0 0 12px; font-size: 13px; font-weight: 500; letter-spacing: .02em;
+  color: rgba(229, 226, 225, .6); font-variant-numeric: tabular-nums;
+}
+.recommend-feed .feed-title-row { display: flex; align-items: baseline; gap: 16px; margin-bottom: 12px; min-width: 0; }
+.recommend-feed .feed-title-row .feed-title { margin: 0; cursor: pointer; }
+.recommend-feed .feed-detail-link {
+  display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0;
+  border: 0; background: transparent; cursor: pointer;
+  color: rgba(229, 226, 225, .6); font-size: 13px; font-weight: 600;
+}
+.recommend-feed .feed-detail-link:hover { color: #e5e2e1; }
+.recommend-feed .feed-detail-link .material-symbols-outlined { font-size: 16px; }
+.recommend-feed .feed-desc-row { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 22px; max-width: 560px; }
+.recommend-feed .feed-synopsis { margin: 0; flex: 1; }
+.recommend-feed .feed-synopsis.is-clamp {
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+}
+.recommend-feed .feed-desc-toggle {
+  flex-shrink: 0; border: 0; background: transparent; cursor: pointer; padding: 0;
+  color: rgba(229, 226, 225, .6); font-size: 13px; font-weight: 600;
+}
+.recommend-feed .feed-desc-toggle:hover { color: #e5e2e1; }
+.recommend-feed .feed-title-block .feed-slide-actions { margin-top: 0; }
+
+/* 控制条：弹幕图标 + 红点 */
+.recommend-feed .feed-danmaku-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px;
+  border: 0; border-radius: 9999px; background: transparent; color: rgba(255, 255, 255, .8); cursor: pointer;
+}
+.recommend-feed .feed-danmaku-btn:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.recommend-feed .feed-danmaku-btn .material-symbols-outlined { font-size: 19px; }
+.recommend-feed .feed-dm-dot { width: 6px; height: 6px; border-radius: 9999px; background: rgba(255, 255, 255, .3); }
+.recommend-feed .feed-danmaku-btn.is-on .feed-dm-dot { background: #e50914; box-shadow: 0 0 6px #e50914; }
+
+/* 更多：快捷键面板 */
+.recommend-feed .feed-pop-more { width: 220px; padding: 12px 14px; gap: 8px; }
+.recommend-feed .feed-shortcuts { display: flex; flex-direction: column; gap: 8px; }
+.recommend-feed .feed-shortcuts > div { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: rgba(255, 255, 255, .6); }
+.recommend-feed .feed-shortcuts kbd { padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, .1); color: #e5e2e1; font-size: 11px; }
+
+/* 自动隐藏：信息块也随 HUD 淡出 */
+.recommend-feed.is-chrome-hidden .feed-title-block {
+  opacity: .3; visibility: visible; pointer-events: auto;
+  transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+
+@media (max-width: 900px) {
+  .recommend-feed .feed-title-block { left: 24px; bottom: 108px; max-width: 78%; }
+}
+
+/* 顶栏/右轨/控制条：确保绝对定位，覆盖旧 relative 规则 */
+.recommend-feed .feed-top {
+  position: absolute !important; inset: 0 0 auto 0 !important;
+  padding: 20px 40px 12px !important;
+}
+.recommend-feed .feed-rail { position: absolute; }
+.recommend-feed .feed-controls { position: absolute; }

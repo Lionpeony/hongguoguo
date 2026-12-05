@@ -1,0 +1,52 @@
+
+    @keyframes fadeRise {
+      from {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    @keyframes consoleSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-fade-rise {
+      animation: fadeRise 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .animate-console-up {
+      animation: consoleSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+    }
+    .crimson-knob-glow {
+      box-shadow: 0 0 12px 2px rgba(229, 9, 20, 0.75);
+    }
+    .hairline-border {
+      border-color: rgba(255, 255, 255, 0.10);
+    }
+    .hud-chrome {
+      transition: opacity 350ms ease;
+    }
+    .hud-chrome.dim {
+      opacity: 0.30;
+    }
+    /* Custom scrollbar for comment drawer */
+    .drawer-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .drawer-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .drawer-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 9999px;
+    }
+    #btn-player-close:hover{color:#E50914;border-color:rgba(229,9,20,.55);background:rgba(229,9,20,.18);}
+  

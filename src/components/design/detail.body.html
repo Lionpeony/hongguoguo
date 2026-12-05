@@ -1,0 +1,186 @@
+
+<!-- 16:9 Artboard Container -->
+<div class="relative w-full max-w-[1600px] max-h-[1024px] cinema-canvas overflow-hidden shadow-2xl border border-white/5" style="aspect-ratio: 16 / 9;" data-stitch-vh="max-h-[1024px]===max-h-screen">
+<!-- Subtle grain overlay -->
+<div class="pointer-events-none absolute inset-0 cinema-grain opacity-60 z-0"></div>
+<!-- Internal Vertical Scrolling Container -->
+<div class="relative z-10 w-full h-full overflow-y-auto artboard-scroll" id="artboard-scroll">
+<!-- 1) TOP BAR -->
+<header class="sticky top-0 z-40 w-full bg-surface-container-lowest/85 backdrop-blur-xl px-8 py-3.5 flex items-center justify-between border-b border-white/5">
+<!-- Left: Back Button -->
+<button class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface/60 backdrop-blur-md border border-white/10 text-on-surface/90 hover:text-on-surface hover:bg-surface-container-high transition-all duration-200 active:scale-95 font-label-md text-label-md" id="btn-back" type="button">
+<span class="material-symbols-outlined text-[18px]">arrow_back</span>
+<span>返回</span>
+</button>
+<!-- Right Cluster: 追更 + 收藏 -->
+<div class="flex items-center gap-2.5">
+<!-- 追更 Toggle -->
+<button class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface/60 backdrop-blur-md border border-white/10 text-on-surface/90 hover:bg-surface-container-high transition-all duration-200 active:scale-95 font-label-md text-label-md" id="btn-follow" type="button">
+<span class="material-symbols-outlined text-[17px]" id="icon-follow">notifications</span>
+<span id="text-follow">追更</span>
+</button>
+<!-- 收藏 Toggle -->
+<button class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface/60 backdrop-blur-md border border-white/10 text-on-surface/90 hover:bg-surface-container-high transition-all duration-200 active:scale-95 font-label-md text-label-md" id="btn-favorite" type="button">
+<span class="material-symbols-outlined text-[17px]" id="icon-favorite">bookmark</span>
+<span id="text-favorite">收藏</span>
+</button>
+</div>
+</header>
+<!-- MAIN CONTENT FLOW -->
+<main class="max-w-[1280px] mx-auto px-10 pb-16 animate-fade-rise pt-5 space-y-8">
+<!-- 2) HERO (Poster-driven) -->
+<section class="flex flex-col md:flex-row items-start gap-9">
+<!-- Left: 2:3 vertical poster -->
+<div class="shrink-0 w-52">
+<div class="relative w-full aspect-[2/3] rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.85)] border border-white/10 bg-surface-container">
+<img alt="全球死考：刚下刑场你让我去考试" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/ALJJyrC031GNfYYVDaXQVHnnivPy3WOw-kAVLg7ow3nGtUemy6ra2stoNA0l0rbU9df-NVy_vGh1TUAgKTTpsRvrdysZZc4by1VWmSoX0oDVvBu56A6VcAu7onukT_MtpZeG4hedpUNV4AAbvoTgjvMs0ZKrNYP-D2_3dhD3bja85O9V6Y8Ew1iGrzrKg-prmSk2H34GKql36dTpHjVVlm_uMEMTsnQBHpBtm_Npo8GBYVsW">
+</div>
+</div>
+<!-- Right: Info Column -->
+<div class="flex-1 max-w-3xl pt-1">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">
+              全球死考：刚下刑场你让我去考试
+            </h1>
+<p class="mt-2.5 font-body-md text-body-md text-on-surface/65" id="hero-meta">
+              第1季 · 全130集 · 热度9700万 · 当前第10集
+            </p>
+<!-- Separate Tag Row -->
+<div class="mt-4 flex flex-wrap items-center gap-2">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: &#39;FILL&#39; 1;">star</span>
+<span>9.5分</span>
+</span>
+<span class="px-3 py-1 rounded-full border border-white/15 text-on-surface/80 font-label-sm text-label-sm">脑洞</span>
+<span class="px-3 py-1 rounded-full border border-white/15 text-on-surface/80 font-label-sm text-label-sm">求生</span>
+<span class="px-3 py-1 rounded-full border border-white/15 text-on-surface/80 font-label-sm text-label-sm">无限流</span>
+<span class="px-3 py-1 rounded-full border border-white/15 text-on-surface/80 font-label-sm text-label-sm">悬疑</span>
+</div>
+<!-- 简介 with exact 3-line clamp + light 展开 button -->
+<div class="mt-4">
+<div class="font-label-md text-label-md text-on-surface/60 mb-1.5">简介</div>
+<p class="font-body-md text-body-md text-on-surface/75 leading-relaxed line-clamp-3" id="synopsis-text">
+                刚刚经历死刑判决的林夜，在行刑前一秒被神秘的“全球死考”系统强行征召。这里没有仁慈的考官，只有步步紧逼的规则怪谈与致命陷阱。从血色考场到无限轮回的都市异闻，他必须依靠极致的逻辑推演与冷酷决断，在一次次必死之局中撕开生路，揭开隐藏在考卷背后的终极真相。
+              </p>
+<div class="mt-4 flex flex-wrap items-center gap-3">
+<button class="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-primary-container text-on-primary-container hover:bg-secondary-container transition-all duration-200 active:scale-95 shadow-[0_8px_24px_rgba(229,9,20,0.35)] font-label-md text-label-md" id="btn-hero-play" type="button">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+<span id="hero-play-label">继续播放 第10集</span>
+</button>
+<button class="inline-flex items-center gap-1 px-4 py-2.5 rounded-full bg-surface/60 backdrop-blur-md border border-white/10 text-on-surface/80 hover:text-on-surface hover:bg-surface-container-high transition-all duration-200 font-label-md text-label-md" id="btn-synopsis-toggle" type="button">
+<span id="synopsis-btn-label">展开</span>
+<span class="material-symbols-outlined text-[16px]" id="synopsis-btn-icon">expand_more</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- 3) 选集 (Full-width section) -->
+<section class="w-full space-y-5">
+<!-- Control Row -->
+<div class="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-white/5">
+<!-- Left: Season Tabs (primary) -->
+<div class="flex items-center gap-6">
+<h2 class="font-headline-sm text-headline-sm text-on-surface mr-2">选集</h2>
+<div class="flex items-center gap-5" id="season-tabs">
+<button class="season-tab pb-2 font-title-md text-title-md text-on-surface border-b-2 border-primary-container transition-colors" data-season="1" type="button">第1季</button>
+<button class="season-tab pb-2 font-title-md text-title-md text-on-surface/65 hover:text-on-surface/85 border-b-2 border-transparent transition-colors" data-season="2" type="button">第2季</button>
+<button class="season-tab pb-2 font-title-md text-title-md text-on-surface/65 hover:text-on-surface/85 border-b-2 border-transparent transition-colors" data-season="3" type="button">第3季</button>
+<button class="season-tab pb-2 font-title-md text-title-md text-on-surface/65 hover:text-on-surface/85 border-b-2 border-transparent transition-colors" data-season="4" type="button">第4季</button>
+</div>
+</div>
+<!-- Right: View Toggle + Pagination + Quick Jump -->
+<div class="flex flex-wrap items-center gap-3">
+<!-- Grid / List Toggle -->
+<div class="flex items-center bg-surface-container/80 border border-white/10 rounded-lg p-0.5">
+<button class="p-1.5 rounded-md bg-surface-container-high text-on-surface transition-colors" id="btn-view-grid" title="网格视图" type="button">
+<span class="material-symbols-outlined text-[16px]">grid_view</span>
+</button>
+<button class="p-1.5 rounded-md text-on-surface/65 hover:text-on-surface transition-colors" id="btn-view-list" title="列表视图" type="button">
+<span class="material-symbols-outlined text-[16px]">format_list_bulleted</span>
+</button>
+</div>
+<!-- Quick Jump -->
+<div class="flex items-center gap-1.5 ml-1">
+<input class="w-24 px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-white/10 text-on-surface placeholder-on-surface/35 focus:outline-none focus:border-primary-container font-body-md text-body-md" id="jump-input" max="130" min="1" placeholder="跳转集数" type="number">
+<button class="px-3 py-1 rounded-lg bg-surface-container/90 border border-white/10 text-on-surface/85 hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" id="btn-jump" type="button">
+                  定位
+                </button>
+</div>
+</div>
+</div>
+<!-- Episode Range Quick Tabs -->
+<div class="flex flex-wrap items-center gap-2" id="range-tabs"></div>
+<!-- Skeleton Shimmer Placeholder (Hidden by default, shown briefly on season switch) -->
+<div class="hidden grid grid-cols-10 gap-2.5" id="episode-skeleton">
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+<div class="h-11 rounded-lg skeleton-shimmer"></div>
+</div>
+<!-- Episode Grid (10 columns, 100 episodes/page) -->
+<div class="grid grid-cols-10 gap-2.5 py-1.5" id="episode-grid"></div>
+<!-- Episode List View (Hidden by default) -->
+<div class="hidden max-h-72 overflow-y-auto artboard-scroll rounded-xl border border-white/10 bg-surface-container-low/60 divide-y divide-white/5 leading-relaxed py-1" id="episode-list"><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface/45"><span>第 01 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="material-symbols-outlined text-[16px] text-on-surface/45">check</span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface/45"><span>第 02 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="material-symbols-outlined text-[16px] text-on-surface/45">check</span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface/45"><span>第 03 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="material-symbols-outlined text-[16px] text-on-surface/45">check</span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface/45"><span>第 04 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="material-symbols-outlined text-[16px] text-on-surface/45">check</span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface/45"><span>第 05 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="material-symbols-outlined text-[16px] text-on-surface/45">check</span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface/45"><span>第 06 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="material-symbols-outlined text-[16px] text-on-surface/45">check</span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface/45"><span>第 07 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="material-symbols-outlined text-[16px] text-on-surface/45">check</span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface/45"><span>第 08 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="material-symbols-outlined text-[16px] text-on-surface/45">check</span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface/45"><span>第 09 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="material-symbols-outlined text-[16px] text-on-surface/45">check</span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors bg-white/5"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 10 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"><span class="w-2 h-2 rounded-full bg-primary-container"></span></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 11 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 12 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 13 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 14 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 15 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 16 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 17 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 18 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 19 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 20 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 21 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 22 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 23 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button><button type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.03]"><div class="flex items-center gap-4 font-body-md text-body-md tabular-nums text-on-surface"><span>第 24 集</span><span class="text-on-surface/40">03:45</span></div><div class="flex items-center"></div></button></div>
+</section>
+<!-- 4) 猜你喜欢 (4 vertical 2:3 cards) -->
+<section class="w-full space-y-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">猜你喜欢</h2>
+<div class="grid grid-cols-4 gap-5">
+<!-- Card 1 -->
+<div class="group cursor-pointer">
+<div class="relative w-full aspect-[2/3] rounded-xl overflow-hidden border border-white/10 bg-surface-container transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
+<img alt="镜渊迷局" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrDHkqxbONOvcrnqa0IWzWXNh6x6H9209B3dUZDqq3X1_NPhyuZT16kY8z_0X_FlXMEZ3PA3I-sS-aGJ773sPzhy1PagAV3X1mx17QbVfr00bMM7JQo6pExubA-8VmhRHlx1QlpYI5UjTRzTuOKIaTsoesOWwA-Qm0FOCnnwlIAITj3hgQUO5wBThvj8pFxdBq299hthUNjYq1Z3JmQPs2OKHWhayxQf6sNmRKwIuoCh">
+</div>
+<div class="mt-2.5 flex items-center justify-between gap-2">
+<span class="font-title-md text-title-md text-on-surface truncate">镜渊迷局</span>
+<span class="shrink-0 px-2 py-0.5 rounded bg-surface-container border border-white/10 font-label-sm text-label-sm text-on-surface/65">悬疑</span>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="group cursor-pointer">
+<div class="relative w-full aspect-[2/3] rounded-xl overflow-hidden border border-white/10 bg-surface-container transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
+<img alt="凤唳九霄" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCsqJ87zQvJhsbN6qf75ZdU67xb624VIw5nfzG9Y4-DY45KFwPFPsjJsicrzvNX305W8M6nOdYOHjVGsZdc7vfMiG6BJyWb8ylZMbHBcf1NwlfSGPP9h_FyvamsKcTdb8VUIpu4RU6rH6rQMnVdhue5dVw5r3HlYffe9GGYbKkVxQaYWiPZgddeFEctuPeAsKrxr-Xu49vh4QXGT5-Y0c7VbAOArQYwRmCOEl6MDEPQ">
+</div>
+<div class="mt-2.5 flex items-center justify-between gap-2">
+<span class="font-title-md text-title-md text-on-surface truncate">凤唳九霄</span>
+<span class="shrink-0 px-2 py-0.5 rounded bg-surface-container border border-white/10 font-label-sm text-label-sm text-on-surface/65">古装</span>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="group cursor-pointer">
+<div class="relative w-full aspect-[2/3] rounded-xl overflow-hidden border border-white/10 bg-surface-container transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
+<img alt="青云剑问" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrCukV3H8jIFfW1cMSFh9vCoAgIdSl2hoNFc-aGKBtxCXznZ8q7Ax2ljanCsbAmJo80Qs2m2Hc5HhPO0IfniF5XWOj3cd6iLq2unRoNMlQL1yBmLlGOb1_EoF0CNohcsLG0-JhCilEtCztWAQzoV1OxeubU9HUt89MMaILGcAUbdtr5kTN_ITyXWyBCxq7C5MZu9zMmyO6kto0QVtreI_la0XAPDicfXBPZWYyJ9G5Dq">
+</div>
+<div class="mt-2.5 flex items-center justify-between gap-2">
+<span class="font-title-md text-title-md text-on-surface truncate">青云剑问</span>
+<span class="shrink-0 px-2 py-0.5 rounded bg-surface-container border border-white/10 font-label-sm text-label-sm text-on-surface/65">仙侠</span>
+</div>
+</div>
+<!-- Card 4 -->
+<div class="group cursor-pointer">
+<div class="relative w-full aspect-[2/3] rounded-xl overflow-hidden border border-white/10 bg-surface-container transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
+<img alt="暗夜玫瑰" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src="https://lh3.googleusercontent.com/aida/ALJJyrAh1d1MJ4LEjOiumqN6CQZOYIStJrpovnJNjdJ9nu6V9t6XbL7arsHVJEXpIsJODmlx4tDOQJ9HVrMjkCdBorAVAk_w_COXIWjnfGuc4UJpEsl7HWqISd4n-uMEMD2pch3bTGckJwBwJF_wWiZALHaZnd9iHFXybl95tvUDcK29SBfDz8Uega7o6Ty4Cma5TK3GznbKHW0BoY03cYXXRT6trSUTWQjogpUSw7QtEG4">
+</div>
+<div class="mt-2.5 flex items-center justify-between gap-2">
+<span class="font-title-md text-title-md text-on-surface truncate">暗夜玫瑰</span>
+<span class="shrink-0 px-2 py-0.5 rounded bg-surface-container border border-white/10 font-label-sm text-label-sm text-on-surface/65">都市</span>
+</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+</div>
+<!-- Toast Feedback -->
+<div class="pointer-events-none fixed bottom-8 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-surface-container-highest border border-white/10 text-on-surface font-body-md text-body-md shadow-2xl transition-opacity duration-200 opacity-0" id="toast">返回上一页</div>
+
+
+
+
+

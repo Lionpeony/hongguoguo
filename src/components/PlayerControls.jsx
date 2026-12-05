@@ -17,7 +17,7 @@ const CheckIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="no
 export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAULT_SHORTCUTS, onToggleFullscreen, videoRef, stageRef, source, available, floating = false, onToggleFloating, continuing = false, autoContinue = false, rate, onRateChange, onError, pictureMode = 'fit', onPictureModeChange, portrait = false, windowFill = false, onWindowFill, seriesTitle = '', episodes = [], currentIndex, onEpisodeChange, onlineQuality = 'auto', supportsOnlineQuality = false, onQualityChange, onOpenSettings, episodesOpen = false, onOpenEpisodes, onOpenDownloads, onOpenInfo, cacheNext = false, autoNext = false, autoDelete = false, playbackSettingsBusy = false, onToggleCacheNext, onToggleAutoNext, onToggleAutoDelete, onControlsHiddenChange, decoderMode = 'auto', onDecoderChange, decoderBusy = false }) {
   useLanguage();
   const mobile = window.electronAPI?.platform === 'android';
-  const controlsIdleMs = 2600;
+  const controlsIdleMs = 2000;
   const [media, setMedia] = useState({ paused: true, ended: false, time: 0, duration: 0, muted: false, volume: 1 });
   const [fullscreen, setFullscreen] = useState(false);
   const [clock, setClock] = useState(() => formatClock());
@@ -87,9 +87,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
     };
     const scheduleHide = () => {
       clearTimeout(timer);
-      // Hover-driven chrome: keep controls visible while the pointer is over
-      // the player; hide on pointer leave instead of on an idle timer.
-      if (pointerRef.current) return;
+      // 指针停在界面上不动，2 秒后也进入沉浸（隐藏顶栏/右轨/控制条），移动即恢复。
       if (available && !media.paused && !menuOpen && !danmakuOpen && !selectionPanel && !episodesOpen && !dragging) {
         // Fullscreen and source changes keep the deadline set by actual user activity.
         if (!idleDeadlineRef.current) idleDeadlineRef.current = Date.now() + controlsIdleMs;
@@ -405,23 +403,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
             {danmakuOpen && <DanmakuSettings danmaku={danmaku} onClose={closeDanmaku} panelRef={danmakuPanelRef} maxHeight={danmakuHeight} />}
           </div>
         )}
-        {enhancement && (
-          <button type="button" data-player-control className={`player-pill-control ${enhancement.mode !== 'original' ? 'is-active' : ''}`}
-            aria-pressed={enhancement.mode !== 'original'} disabled={!available}
-            title={t("一键画质增强（锐化）")} onClick={() => enhancement.update({ mode: enhancement.mode === 'original' ? 'sharpen' : 'original' })}>
-            <span className={`player-enhance-dot ${enhancement.mode !== 'original' ? 'is-on' : ''}`} aria-hidden="true" />
-            <span>{t("画质增强")}</span>
-          </button>
-        )}
         <div className="player-controls-selection" data-player-menu ref={selectionRef}>
-          {!mobile && onQualityChange && (
-            <button type="button" className={`player-pill-control player-quality-pill ${selectionPanel === 'quality' ? 'is-active' : ''}`} ref={qualityButtonRef}
-              aria-label={t("清晰度")} aria-haspopup="dialog" aria-expanded={selectionPanel === 'quality'} title={t("在线播放清晰度")}
-              onClick={() => toggleSelection('quality')}>
-              <span className="player-quality-dot" aria-hidden="true" />
-              <span>{qualityLabel}</span>
-            </button>
-          )}
           {!!episodes.length && <button type="button" className={`player-pill-control ${selectionPanel === 'episodes' ? 'is-active' : ''}`} ref={episodeButtonRef} aria-label={t("选集")} aria-haspopup="dialog" aria-expanded={episodesOpen || selectionPanel === 'episodes'}
             onClick={() => mobile && !fullscreen && onOpenEpisodes ? onOpenEpisodes() : toggleSelection('episodes')}>{t("选集")}</button>}
           {selectionPanel === 'quality' && (

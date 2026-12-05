@@ -121,6 +121,7 @@ input::placeholder { color: var(--text-tertiary); }
 .toolbar-actions .btn-outline:hover:not(:disabled) { background: var(--bg-inset); color: var(--text-primary); border-color: transparent; }
 .toolbar-caption { display: none; }
 .main-content { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 14px 20px 32px; }
+.main-content[data-page="recommend"], .main-content[data-page="detail"] { padding: 0 !important; overflow: hidden; }
 .main-content[data-page="browse"] { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .main-content[data-page="player"] { padding: 12px 18px 32px; }
 .main-content[data-page="player"] .player-container { max-width: 1720px; margin: 0 auto; }

@@ -1,6 +1,6 @@
 import { t, useLanguage, getLanguage } from '../i18n';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Play, RefreshCw, Clock, X, Trash2, Search, Check } from './icons';
+import { Play, RefreshCw, Clock, X, Trash2, Search, Check, Filter } from './icons';
 import CoverImage from './CoverImage';
 import './WatchHistory.css';
 import { groupHistory } from './historyGroups.mjs';
@@ -681,7 +681,7 @@ export default function WatchHistory({ active = true, hasActivePlayer = false, o
               aria-expanded={toolsOpen}
               onClick={() => setToolsOpen(value => !value)}
             >
-              <span className="material-symbols-outlined text-[16px]">tune</span>
+              <Filter size={16} />
               <span>{t('管理')}</span>
             </button>
             {toolsOpen && (

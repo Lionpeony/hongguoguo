@@ -1,0 +1,417 @@
+
+<!-- Centered 16:9 Artboard -->
+<main class="relative w-full max-w-[1820px] max-h-[1024px] bg-[#0B0B0D] text-[#E5E2E1] overflow-hidden select-none shadow-2xl" id="artboard" style="aspect-ratio: 16 / 9;" data-stitch-vh="max-w-[1820px]===max-w-[177.78vh]|||max-h-[1024px]===max-h-screen">
+<!-- Full-bleed 16:9 Film Still (Clickable cover/stage -> 剧集详情) -->
+<img alt="《镜渊迷局》剧照" class="detail-trigger absolute inset-0 w-full h-full object-cover object-center cursor-pointer transition-all duration-300 hover:brightness-90" id="cover-stage" src="https://lh3.googleusercontent.com/aida/ALJJyrATwVtQaUqnHTbQIyFAvQ8vRGonpPwL2hzX7WAfnLgXI72GYRvB9lUxbeQfuqdx6JjC48N6HsIORXIyuS9XlOqc9gRCF5zl75tePtww5d6NZF40pSXTW1Ccr0GpRnpH-ofO4EWGjnhluryC9AW5hNlmaqhP8OzCMH5_OttGrkz2LbC0JTKBcacgNpiHenCAAZvNOtJiStCEOhVvmm8pfIzr9NZFbmwuYeUAbE5tFxmT">
+<!-- Optional Danmaku Overlay Layer (stays 100% visible when HUD chrome dims) -->
+<div aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-20 h-44 z-10 overflow-hidden select-none" id="danmaku-overlay">
+<div class="absolute left-[18%] top-2 text-on-surface/90 text-body-md font-medium drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">前方高能，注意看镜子里的手！</div>
+<div class="absolute left-[56%] top-12 text-on-surface/90 text-body-md font-medium drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">倒影比现实快了整整五分钟！！</div>
+<div class="absolute left-[34%] top-24 text-on-surface/85 text-body-md font-medium drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">这个构图和运镜太电影感了</div>
+</div>
+<!-- Top-edge subtle dark scrim -->
+<div class="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-surface-container-lowest/85 via-surface-container-lowest/35 to-transparent"></div>
+<!-- Bottom-left & bottom-edge dark scrims for crisp legibility -->
+<div class="pointer-events-none absolute inset-0 bg-gradient-to-tr from-surface-container-lowest/95 via-surface-container-lowest/45 to-transparent"></div>
+<div class="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-surface-container-lowest/90 via-surface-container-lowest/40 to-transparent"></div>
+<!-- TOP BAR (3 zones, quiet & balanced) -->
+<header class="hud-chrome relative z-20 flex items-center justify-between w-full px-margin-lg pt-6 pb-4">
+<!-- Left: Back chevron + small brand -->
+<div class="flex items-center gap-3">
+<button aria-label="返回" class="flex items-center justify-center w-9 h-9 rounded-full bg-surface/60 backdrop-blur-md border hairline-border text-on-surface hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px]">chevron_left</span>
+</button>
+<span class="font-headline-sm text-headline-sm font-bold tracking-tight text-on-surface">红果 · STUDIO</span>
+</div>
+<!-- Center: Pill tabs -->
+<nav aria-label="推荐流频道" class="flex items-center gap-1 p-1 rounded-full bg-surface/65 backdrop-blur-xl border hairline-border" id="channel-tabs">
+<button class="channel-tab px-4 py-1.5 rounded-full font-label-md text-label-md text-tertiary hover:text-on-surface transition-colors" type="button">关注</button>
+<button class="channel-tab px-4 py-1.5 rounded-full font-label-md text-label-md text-tertiary hover:text-on-surface transition-colors" type="button">漫剧</button>
+<button class="channel-tab px-4 py-1.5 rounded-full font-label-md text-label-md text-tertiary hover:text-on-surface transition-colors" type="button">真人剧</button>
+<button class="channel-tab px-4 py-1.5 rounded-full font-label-md text-label-md bg-primary-container text-on-primary-container shadow-sm transition-colors" type="button">推荐</button>
+<button class="channel-tab px-4 py-1.5 rounded-full font-label-md text-label-md text-tertiary hover:text-on-surface transition-colors" type="button">猜你喜欢</button>
+</nav>
+<!-- Right: Compact tabular index, autoplay toggle & close button -->
+<div class="flex items-center gap-3">
+<span class="font-label-md text-label-md tabular-nums text-on-surface/90 tracking-wider">01 / 18</span>
+<button aria-checked="true" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface/60 backdrop-blur-md border hairline-border text-on-surface transition-colors" id="autoplay-toggle" role="switch" type="button">
+<span class="font-label-sm text-label-sm text-tertiary">连播</span>
+<span class="relative inline-flex items-center w-7 h-4 rounded-full bg-primary-container transition-colors" id="autoplay-track">
+<span class="inline-block w-3 h-3 rounded-full bg-on-primary-container translate-x-3.5 transition-transform" id="autoplay-thumb"></span>
+</span>
+</button>
+<button aria-label="关闭播放" class="flex items-center justify-center w-9 h-9 rounded-full bg-surface/60 backdrop-blur-md border hairline-border text-on-surface hover:text-[#E50914] hover:bg-[#E50914]/15 hover:border-[#E50914]/50 transition-all active:scale-95" id="btn-player-close" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+</header>
+<!-- RIGHT RAIL (Slim vertical stack: 点赞, 收藏, 评论, 不感兴趣) -->
+<aside aria-label="互动操作" class="hud-chrome absolute right-margin-lg bottom-32 z-20 flex flex-col items-center gap-5 animate-fade-rise">
+<!-- 1. 点赞 -->
+<button class="group flex flex-col items-center gap-1.5" id="like-btn" type="button">
+<span class="flex items-center justify-center w-11 h-11 rounded-full bg-surface/65 backdrop-blur-xl border hairline-border text-on-surface group-hover:border-white/25 transition-colors" id="like-circle">
+<span class="material-symbols-outlined text-[22px] transition-colors" id="like-icon">favorite</span>
+</span>
+<span class="font-label-sm text-label-sm tabular-nums text-on-surface/90" id="like-count">141万</span>
+</button>
+<!-- 2. 收藏 -->
+<button class="group flex flex-col items-center gap-1.5" id="fav-btn" type="button">
+<span class="flex items-center justify-center w-11 h-11 rounded-full bg-surface/65 backdrop-blur-xl border hairline-border text-on-surface group-hover:border-white/25 transition-colors" id="fav-circle">
+<span class="material-symbols-outlined text-[22px] transition-colors" id="fav-icon">bookmark</span>
+</span>
+<span class="font-label-sm text-label-sm tabular-nums text-on-surface/90" id="fav-count">6.8万</span>
+</button>
+<!-- 3. 评论 -->
+<button class="group flex flex-col items-center gap-1.5" id="comment-btn" type="button">
+<span class="flex items-center justify-center w-11 h-11 rounded-full bg-surface/65 backdrop-blur-xl border hairline-border text-on-surface group-hover:border-white/25 transition-colors">
+<span class="material-symbols-outlined text-[22px]">comment</span>
+</span>
+<span class="font-label-sm text-label-sm tabular-nums text-on-surface/90" id="comment-count">1600</span>
+</button>
+<!-- 4. 不感兴趣 -->
+<button class="group flex flex-col items-center gap-1.5" id="dislike-btn" type="button">
+<span class="flex items-center justify-center w-11 h-11 rounded-full bg-surface/65 backdrop-blur-xl border hairline-border text-tertiary group-hover:text-on-surface group-hover:border-white/25 transition-colors" id="dislike-circle">
+<span class="material-symbols-outlined text-[22px]" id="dislike-icon">heart_broken</span>
+</span>
+<span class="font-label-sm text-label-sm text-tertiary" id="dislike-label">不感兴趣</span>
+</button>
+</aside>
+<!-- BOTTOM-LEFT TITLE BLOCK (over the still, above the console) -->
+<section aria-label="剧集信息" class="hud-chrome absolute left-margin-lg bottom-32 z-20 max-w-2xl animate-fade-rise">
+<!-- Small metadata row -->
+<p class="font-label-md text-label-md text-tertiary mb-2.5 tracking-wide tabular-nums">
+        9.4分 · 第01集 / 共24集 · 心理悬疑 · 烧脑反转
+      </p>
+<!-- Large title in Space Grotesk + ghost link 查看详情 › -->
+<div class="flex items-baseline gap-4 mb-3">
+<h1 class="detail-trigger font-display-hero text-display-hero text-on-surface tracking-tight cursor-pointer hover:underline underline-offset-4">
+          《镜渊迷局》
+        </h1>
+<button class="detail-trigger inline-flex items-center text-label-md font-label-md text-tertiary hover:text-on-surface transition-colors cursor-pointer shrink-0" type="button">
+          查看详情 ›
+        </button>
+</div>
+<!-- Collapsible synopsis (1-line preview + inline 展开/收起 toggle) -->
+<div class="flex items-end gap-2 mb-6 max-w-xl">
+<p class="font-body-lg text-body-lg text-on-surface/85 line-clamp-1 flex-1" id="synopsis-text">
+          修复师林微在整理百年古宅遗物时，意外发现一面能映出“未来五分钟”的雕花铜镜。当镜中倒影开始脱离现实轨迹，她必须在午夜钟声敲响前揭开家族尘封二十年的秘密。
+        </p>
+<button class="font-label-md text-label-md text-tertiary hover:text-on-surface transition-colors shrink-0 cursor-pointer" id="synopsis-toggle" type="button">
+          展开
+        </button>
+</div>
+<!-- Primary action ONLY: 观看正片全集 -->
+<div class="flex items-center">
+<button class="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md text-label-md transition-colors" id="watch-full-btn" type="button">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+<span>观看正片全集</span>
+</button>
+</div>
+</section>
+<!-- Brief Toast Notification -->
+<div class="pointer-events-none opacity-0 transition-opacity duration-300 absolute top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-surface/90 backdrop-blur-xl border hairline-border text-on-surface font-label-md text-label-md shadow-2xl" id="detail-toast">
+      进入剧集详情
+    </div>
+<!-- BOTTOM CONTROL BAR (FULL-WIDTH "projectionist console" dock) -->
+<footer class="hud-chrome absolute inset-x-0 bottom-0 z-30 bg-surface/75 backdrop-blur-xl border-t hairline-border animate-console-up px-margin-lg pt-3 pb-3.5">
+<!-- 1. Full-width film-strip scrubber -->
+<div class="w-full mb-3 flex items-center">
+<div aria-label="播放进度" aria-valuemax="100" aria-valuemin="0" aria-valuenow="33" class="relative w-full h-1.5 bg-white/15 rounded-full cursor-pointer group select-none" id="scrubber-track" role="slider" tabindex="0">
+<!-- Chapter ticks -->
+<span class="absolute top-0 bottom-0 left-[22%] w-px bg-white/25 pointer-events-none"></span>
+<span class="absolute top-0 bottom-0 left-[54%] w-px bg-white/25 pointer-events-none"></span>
+<span class="absolute top-0 bottom-0 left-[78%] w-px bg-white/25 pointer-events-none"></span>
+<!-- Played portion -->
+<div class="absolute inset-y-0 left-0 bg-primary-container rounded-full pointer-events-none" id="scrubber-fill" style="width: 33%;"></div>
+<!-- Glowing knob -->
+<div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-primary-container crimson-knob-glow pointer-events-none transition-transform group-hover:scale-125" id="scrubber-knob" style="left: 33%;"></div>
+</div>
+</div>
+<!-- 2. Controls Row -->
+<div class="flex items-center justify-between w-full gap-6">
+<!-- Left transport cluster -->
+<div class="flex items-center gap-4 shrink-0">
+<button aria-label="播放或暂停" class="flex items-center justify-center w-9 h-9 rounded-full bg-on-surface text-surface-container-lowest hover:bg-tertiary-fixed transition-colors" id="play-pause-btn" type="button">
+<span class="material-symbols-outlined text-[22px]" id="play-pause-icon" style="font-variation-settings: &#39;FILL&#39; 1;">pause</span>
+</button>
+<div class="font-label-md text-label-md tabular-nums text-on-surface tracking-wide">
+<span id="current-time">01:14</span>
+<span class="text-tertiary mx-1">/</span>
+<span class="text-tertiary">03:45</span>
+</div>
+<div class="hidden sm:flex items-center gap-2 pl-1 group/vol">
+<button aria-label="静音" class="w-8 h-8 rounded-full flex items-center justify-center text-on-surface hover:bg-white/10 transition-colors active:scale-95" id="mute-toggle" type="button">
+<span class="material-symbols-outlined text-[19px]" id="vol-icon">volume_up</span>
+</button>
+<div aria-label="音量调节" class="w-16 h-1 rounded-full bg-white/15 relative cursor-pointer overflow-hidden" id="volume-track" role="slider" tabindex="0">
+<div class="h-full w-[75%] bg-on-surface rounded-full group-hover/vol:bg-primary-container transition-colors" id="volume-fill"></div>
+</div>
+</div>
+</div>
+<!-- Right tool cluster -->
+<div class="flex items-center gap-4 shrink-0 relative">
+<!-- 1) 弹幕 control + 2) Gear/tune button -->
+<div class="flex items-center gap-1.5">
+<button aria-label="弹幕开关" class="flex items-center gap-1.5 px-1.5 py-1 rounded-full text-on-surface hover:text-primary transition-colors" id="danmaku-btn" type="button">
+<span class="material-symbols-outlined text-[19px]">subtitles</span>
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container transition-colors" id="danmaku-dot"></span>
+</button>
+<button aria-label="弹幕设置" class="flex items-center justify-center w-7 h-7 rounded-full text-tertiary hover:text-on-surface hover:bg-white/10 transition-colors" id="danmaku-settings-btn" type="button">
+<span class="material-symbols-outlined text-[17px]">tune</span>
+</button>
+</div>
+<!-- 3) 倍速 button -->
+<button class="font-label-md text-label-md tabular-nums text-on-surface hover:text-primary transition-colors" id="speed-btn" type="button">
+            倍速 1.0x
+          </button>
+<!-- 4) 全屏 button -->
+<button aria-label="全屏" class="flex items-center justify-center w-8 h-8 rounded-full text-on-surface hover:bg-white/10 transition-colors" id="fullscreen-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">fullscreen</span>
+</button>
+<!-- 5) 更多 button -->
+<button aria-label="更多快捷键" class="flex items-center justify-center w-8 h-8 rounded-full text-on-surface hover:bg-white/10 transition-colors" id="more-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">more_horiz</span>
+</button>
+<!-- POPOVER: 弹幕设置 -->
+<div class="hidden absolute bottom-12 right-28 w-72 p-4 rounded-xl bg-surface/95 backdrop-blur-xl border hairline-border shadow-2xl z-40" id="danmaku-popover">
+<div class="flex items-center justify-between mb-3 pb-2 border-b hairline-border">
+<span class="font-label-md text-label-md text-on-surface">弹幕设置</span>
+<button class="font-label-sm text-label-sm text-tertiary hover:text-on-surface transition-colors" id="dm-reset-btn" type="button">恢复默认</button>
+</div>
+<div class="space-y-3 text-body-md">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="text-on-surface/90">不透明度</span>
+<span class="tabular-nums text-tertiary text-label-sm" id="dm-opacity-val">85%</span>
+</div>
+<input class="w-full accent-[#E50914] h-1 bg-white/15 rounded-lg cursor-pointer" id="dm-opacity-slider" max="100" min="10" type="range" value="85">
+</div>
+<div class="flex items-center justify-between">
+<span class="text-on-surface/90">字号</span>
+<div class="flex items-center gap-1 bg-white/5 p-0.5 rounded-lg" data-dm-group="size">
+<button class="dm-seg-btn px-2 py-0.5 rounded text-label-sm text-tertiary hover:text-on-surface" type="button">小</button>
+<button class="dm-seg-btn px-2 py-0.5 rounded text-label-sm bg-primary-container text-on-primary-container" type="button">标准</button>
+<button class="dm-seg-btn px-2 py-0.5 rounded text-label-sm text-tertiary hover:text-on-surface" type="button">大</button>
+</div>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-on-surface/90">滚动速度</span>
+<div class="flex items-center gap-1 bg-white/5 p-0.5 rounded-lg" data-dm-group="speed">
+<button class="dm-seg-btn px-2 py-0.5 rounded text-label-sm text-tertiary hover:text-on-surface" type="button">慢</button>
+<button class="dm-seg-btn px-2 py-0.5 rounded text-label-sm bg-primary-container text-on-primary-container" type="button">适中</button>
+<button class="dm-seg-btn px-2 py-0.5 rounded text-label-sm text-tertiary hover:text-on-surface" type="button">快</button>
+</div>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-on-surface/90">显示区域</span>
+<div class="flex items-center gap-1 bg-white/5 p-0.5 rounded-lg" data-dm-group="area">
+<button class="dm-seg-btn px-2 py-0.5 rounded text-label-sm text-tertiary hover:text-on-surface" type="button">1/4屏</button>
+<button class="dm-seg-btn px-2 py-0.5 rounded text-label-sm bg-primary-container text-on-primary-container" type="button">半屏</button>
+<button class="dm-seg-btn px-2 py-0.5 rounded text-label-sm text-tertiary hover:text-on-surface" type="button">全屏</button>
+</div>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-on-surface/90">智能防挡</span>
+<button aria-checked="true" class="dm-toggle relative inline-flex items-center w-8 h-4.5 rounded-full bg-primary-container transition-colors p-0.5" role="switch" type="button">
+<span class="inline-block w-3.5 h-3.5 rounded-full bg-on-primary-container translate-x-3.5 transition-transform"></span>
+</button>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-on-surface/90">屏蔽词过滤</span>
+<button aria-checked="true" class="dm-toggle relative inline-flex items-center w-8 h-4.5 rounded-full bg-primary-container transition-colors p-0.5" role="switch" type="button">
+<span class="inline-block w-3.5 h-3.5 rounded-full bg-on-primary-container translate-x-3.5 transition-transform"></span>
+</button>
+</div>
+</div>
+</div>
+<!-- POPOVER: 倍速 -->
+<div class="hidden absolute bottom-12 right-16 w-28 p-1.5 rounded-xl bg-surface/95 backdrop-blur-xl border hairline-border shadow-2xl z-40" id="speed-popover">
+<button class="speed-opt w-full px-3 py-1.5 rounded-lg text-left font-label-md text-label-md tabular-nums text-tertiary hover:bg-white/10 hover:text-on-surface transition-colors" data-speed="0.5x" type="button">0.5x</button>
+<button class="speed-opt w-full px-3 py-1.5 rounded-lg text-left font-label-md text-label-md tabular-nums text-tertiary hover:bg-white/10 hover:text-on-surface transition-colors" data-speed="0.75x" type="button">0.75x</button>
+<button class="speed-opt w-full px-3 py-1.5 rounded-lg text-left font-label-md text-label-md tabular-nums bg-primary-container text-on-primary-container transition-colors" data-speed="1.0x" type="button">1.0x</button>
+<button class="speed-opt w-full px-3 py-1.5 rounded-lg text-left font-label-md text-label-md tabular-nums text-tertiary hover:bg-white/10 hover:text-on-surface transition-colors" data-speed="1.25x" type="button">1.25x</button>
+<button class="speed-opt w-full px-3 py-1.5 rounded-lg text-left font-label-md text-label-md tabular-nums text-tertiary hover:bg-white/10 hover:text-on-surface transition-colors" data-speed="1.5x" type="button">1.5x</button>
+<button class="speed-opt w-full px-3 py-1.5 rounded-lg text-left font-label-md text-label-md tabular-nums text-tertiary hover:bg-white/10 hover:text-on-surface transition-colors" data-speed="2.0x" type="button">2.0x</button>
+</div>
+<!-- POPOVER: 快捷键说明 -->
+<div class="hidden absolute bottom-12 right-0 w-56 p-3.5 rounded-xl bg-surface/95 backdrop-blur-xl border hairline-border shadow-2xl z-40" id="more-popover">
+<p class="font-label-md text-label-md text-on-surface mb-2.5 pb-1.5 border-b hairline-border">快捷键说明</p>
+<div class="space-y-2 text-label-sm">
+<div class="flex items-center justify-between">
+<span class="text-tertiary">播放 / 暂停</span>
+<kbd class="px-1.5 py-0.5 rounded bg-white/10 text-on-surface font-mono">Space</kbd>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-tertiary">切换剧集</span>
+<kbd class="px-1.5 py-0.5 rounded bg-white/10 text-on-surface font-mono">↑ / ↓</kbd>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-tertiary">全屏切换</span>
+<kbd class="px-1.5 py-0.5 rounded bg-white/10 text-on-surface font-mono">F</kbd>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-tertiary">静音切换</span>
+<kbd class="px-1.5 py-0.5 rounded bg-white/10 text-on-surface font-mono">M</kbd>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-tertiary">弹幕开关</span>
+<kbd class="px-1.5 py-0.5 rounded bg-white/10 text-on-surface font-mono">D</kbd>
+</div>
+</div>
+</div>
+</div>
+</div>
+</footer>
+<!-- RIGHT-SIDE FROSTED COMMENT DRAWER (Hidden by default) -->
+<aside aria-label="评论抽屉" class="hidden absolute top-0 right-0 bottom-0 w-96 bg-surface/90 backdrop-blur-2xl border-l hairline-border z-50 flex flex-col shadow-2xl" id="comment-drawer">
+<!-- Drawer Header -->
+<div class="flex items-center justify-between px-5 py-4 border-b hairline-border">
+<div class="flex items-center gap-4" id="drawer-tabs">
+<button class="drawer-tab font-label-md text-label-md text-tertiary hover:text-on-surface pb-1 border-b-2 border-transparent transition-colors" data-tab="review" type="button">剧评</button>
+<button class="drawer-tab font-label-md text-label-md text-on-surface pb-1 border-b-2 border-primary-container transition-colors" data-tab="episode" type="button">本集评论</button>
+<button class="drawer-tab font-label-md text-label-md text-tertiary hover:text-on-surface pb-1 border-b-2 border-transparent transition-colors" data-tab="danmaku" type="button">弹幕</button>
+</div>
+<button aria-label="关闭评论" class="flex items-center justify-center w-8 h-8 rounded-full text-tertiary hover:text-on-surface hover:bg-white/10 transition-colors" id="close-drawer-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<!-- Drawer Body -->
+<div class="flex-1 overflow-y-auto drawer-scroll p-5" id="drawer-body">
+<!-- Tab 1: 剧评 -->
+<div class="hidden space-y-5" id="tab-list-review">
+<div class="flex items-start gap-3">
+<div class="w-8 h-8 rounded-full bg-[#2b1a1c] border hairline-border flex items-center justify-center shrink-0 font-label-md text-label-md text-on-surface">清</div>
+<div class="flex-1 min-w-0 space-y-1.5">
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface truncate">清风挽我梦</span>
+<div class="flex items-center gap-2 shrink-0">
+<span class="font-label-sm text-label-sm text-tertiary tabular-nums">12/4 10:51</span>
+<span class="px-1.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-[10px] leading-none">评分 10</span>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface/85 leading-relaxed">目前对应小说386章，小说现在更新到546章……[望][爱心]</p>
+<div class="flex items-center gap-4 pt-1 text-tertiary">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">thumb_up</span>258</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">comment</span>59</span>
+</div>
+</div>
+</div>
+<div class="flex items-start gap-3">
+<div class="w-8 h-8 rounded-full bg-surface-container-high border hairline-border flex items-center justify-center shrink-0 font-label-md text-label-md text-on-surface">星</div>
+<div class="flex-1 min-w-0 space-y-1.5">
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface truncate">星梦剧场</span>
+<div class="flex items-center gap-2 shrink-0">
+<span class="font-label-sm text-label-sm text-tertiary tabular-nums">12/4 12:04</span>
+<span class="px-1.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-[10px] leading-none">评分 10</span>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface/85 leading-relaxed">美术和光影质感完全是电影级别的，冷暖色调在古宅走廊里的切换极有压迫感，细节控一本满足。[爱心]</p>
+<div class="flex items-center gap-4 pt-1 text-tertiary">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">thumb_up</span>215</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">comment</span>31</span>
+</div>
+</div>
+</div>
+<div class="flex items-start gap-3">
+<div class="w-8 h-8 rounded-full bg-[#2b1a1c] border hairline-border flex items-center justify-center shrink-0 font-label-md text-label-md text-on-surface">鱼</div>
+<div class="flex-1 min-w-0 space-y-1.5">
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-on-surface truncate">鱼片片大王</span>
+<div class="flex items-center gap-2 shrink-0">
+<span class="font-label-sm text-label-sm text-tertiary tabular-nums">12/4 21:33</span>
+<span class="px-1.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-[10px] leading-none">评分 10</span>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface/85 leading-relaxed">注意看01:14秒镜子边缘的裂纹，和片头家族合照上的折痕完全重合，前面伏笔埋得很深。[望]</p>
+<div class="flex items-center gap-4 pt-1 text-tertiary">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">thumb_up</span>142</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">comment</span>18</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Tab 2: 本集评论 (default active) -->
+<div class="space-y-4" id="tab-list-episode">
+<div class="flex items-start gap-3">
+<div class="w-8 h-8 rounded-full bg-[#2b1a1c] border hairline-border flex items-center justify-center shrink-0 font-label-md text-label-md text-on-surface">天</div>
+<div class="flex-1 min-w-0 space-y-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface">天使用户</span>
+<span class="font-label-sm text-label-sm text-tertiary tabular-nums">12/4 10:33</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface/85">片头一分钟直接高能，根本不敢眨眼！[望]</p>
+<div class="flex items-center gap-4 pt-1 text-tertiary">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">thumb_up</span>7</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">comment</span>1</span>
+</div>
+</div>
+</div>
+<div class="flex items-start gap-3">
+<div class="w-8 h-8 rounded-full bg-surface-container-high border hairline-border flex items-center justify-center shrink-0 font-label-md text-label-md text-on-surface">天</div>
+<div class="flex-1 min-w-0 space-y-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface">天使用户</span>
+<span class="font-label-sm text-label-sm text-tertiary tabular-nums">12/4 10:32</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface/85">女主台词好稳，推门那段配乐绝了。[爱心]</p>
+<div class="flex items-center gap-4 pt-1 text-tertiary">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">thumb_up</span>8</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">comment</span>2</span>
+</div>
+</div>
+</div>
+<div class="flex items-start gap-3">
+<div class="w-8 h-8 rounded-full bg-[#2b1a1c] border hairline-border flex items-center justify-center shrink-0 font-label-md text-label-md text-on-surface">好</div>
+<div class="flex-1 min-w-0 space-y-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface">好美</span>
+<span class="font-label-sm text-label-sm text-tertiary tabular-nums">12/4 12:42</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface/85">这集结尾断得太会吊胃口了，快更下一集！</p>
+<div class="flex items-center gap-4 pt-1 text-tertiary">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">thumb_up</span>6</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">comment</span>0</span>
+</div>
+</div>
+</div>
+<div class="flex items-start gap-3">
+<div class="w-8 h-8 rounded-full bg-surface-container-high border hairline-border flex items-center justify-center shrink-0 font-label-md text-label-md text-on-surface">柚</div>
+<div class="flex-1 min-w-0 space-y-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface">柚一</span>
+<span class="font-label-sm text-label-sm text-tertiary tabular-nums">12/4 10:54</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface/85">镜面时间差的设计太妙了，二刷还是觉得细思极恐。</p>
+<div class="flex items-center gap-4 pt-1 text-tertiary">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">thumb_up</span>12</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">comment</span>3</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Tab 3: 弹幕 -->
+<div class="hidden space-y-3" id="tab-list-danmaku">
+<div class="flex items-baseline gap-3">
+<span class="font-label-sm text-label-sm tabular-nums text-primary-container shrink-0">00:42</span>
+<p class="font-body-md text-body-md text-on-surface/90">前方高能，注意看镜子里的手！</p>
+</div>
+<div class="flex items-baseline gap-3">
+<span class="font-label-sm text-label-sm tabular-nums text-primary-container shrink-0">01:14</span>
+<p class="font-body-md text-body-md text-on-surface/90">倒影比现实快了整整五分钟！！</p>
+</div>
+<div class="flex items-baseline gap-3">
+<span class="font-label-sm text-label-sm tabular-nums text-primary-container shrink-0">02:03</span>
+<p class="font-body-md text-body-md text-on-surface/90">这个构图和运镜太电影感了</p>
+</div>
+</div>
+</div>
+<!-- Drawer Footer Post Box -->
+<form class="p-4 border-t hairline-border bg-surface-container-lowest/60 flex items-center gap-2" id="comment-form">
+<input class="flex-1 bg-white/5 border hairline-border rounded-lg px-3 py-2 text-body-md text-on-surface placeholder:text-tertiary focus:outline-none focus:border-primary-container" id="comment-input" placeholder="发一条评论..." type="text">
+<button class="px-4 py-2 rounded-lg bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md text-label-md transition-colors shrink-0" type="submit">发送</button>
+</form>
+</aside>
+</main>
+
+

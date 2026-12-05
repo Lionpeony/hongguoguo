@@ -1,6 +1,12 @@
 /** @type {import('tailwindcss').Config} */
+// 用正斜杠绝对路径，避免 Windows path.join 反斜杠破坏 glob、且不受进程 cwd 影响。
+const root = __dirname.replace(/\\/g, '/');
 module.exports = {
-  content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
+  content: [
+    `${root}/index.html`,
+    `${root}/src/**/*.{js,jsx,ts,tsx}`,
+    `${root}/src/components/design/**/*.html`,
+  ],
   corePlugins: { preflight: false },
   theme: {
     extend: {
@@ -35,6 +41,11 @@ module.exports = {
         'body-md': ['DM Sans', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
         'label-md': ['DM Sans', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
         'label-sm': ['DM Sans', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+        'display-lg': ['Space Grotesk', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+        'display-lg-mobile': ['Space Grotesk', 'PingFang SC', 'sans-serif'],
+        'body-sm': ['DM Sans', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+        'label-lg': ['DM Sans', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+        'title-lg': ['DM Sans', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
       },
       fontSize: {
         'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.02em', fontWeight: '700' }],
@@ -48,6 +59,11 @@ module.exports = {
         'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.01em', fontWeight: '400' }],
         'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.02em', fontWeight: '600' }],
         'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.06em', fontWeight: '700' }],
+        'display-lg': ['48px', { lineHeight: '52px', letterSpacing: '-0.03em', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.01em', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '16px', letterSpacing: '0.02em', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0em', fontWeight: '600' }],
       },
     },
   },

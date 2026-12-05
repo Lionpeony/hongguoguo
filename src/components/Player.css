@@ -2054,3 +2054,72 @@
     max-height: none;
   }
 }
+
+/* ===== 独立播放页：对齐设计稿（全宽圆角控制条 / 右轨方块 / 顶栏胶囊） ===== */
+.layout-landscape.player-focused .player-stage:not(:fullscreen) .player-controls-bar {
+  left: 40px;
+  right: 40px;
+  bottom: 22px;
+  border-radius: 16px;
+  padding: 14px 20px;
+  background: linear-gradient(180deg, rgba(14, 14, 14, .82), rgba(8, 8, 8, .9));
+  border: 1px solid rgba(255, 255, 255, .08);
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .92);
+  backdrop-filter: blur(22px) saturate(1.2);
+}
+
+/* 右轨：圆角方块，与推荐流统一 */
+.layout-landscape.player-focused .player-stage > .player-action-rail {
+  right: 28px;
+  bottom: 120px;
+  gap: 14px;
+}
+.player-rail-circle {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: rgba(12, 12, 12, .66);
+  border-color: rgba(255, 255, 255, .08);
+}
+.player-rail-circle:hover:not(:disabled) { transform: none; }
+.player-rail-circle.is-active { background: rgba(229, 9, 20, .18); }
+.player-rail-label { font-weight: 500; }
+
+/* 顶栏返回钮更贴设计 */
+.player-back-btn { border-radius: 12px; }
+
+/* 窗口化播放页顶栏去深色渐变底，和全屏/推荐页一致（保留返回/设置/窗口按钮） */
+.layout-landscape.player-focused .player-stage > .player-top-bar { background: transparent; }
+
+@media (max-width: 900px) {
+  .layout-landscape.player-focused .player-stage:not(:fullscreen) .player-controls-bar { left: 20px; right: 20px; }
+  .layout-landscape.player-focused .player-stage > .player-action-rail { right: 16px; bottom: 116px; }
+}
+
+/* ===== 全屏：干净顶栏 + 圆角控制坞（与设计稿一致） ===== */
+.player-stage:fullscreen .player-top-win-controls { display: none !important; }
+.player-stage:fullscreen .player-meta-dossier { display: none !important; }
+.player-stage:fullscreen .player-top-actions { display: none !important; }
+.player-stage:fullscreen .player-now-playing { display: none !important; }
+.player-stage:fullscreen .comment-danmaku-status { display: none !important; }
+.player-stage:fullscreen .player-top-bar {
+  background: transparent;
+  padding: 14px 24px 44px;
+}
+.player-stage:fullscreen .player-controls-bar {
+  left: 40px;
+  right: 40px;
+  bottom: 24px;
+  border-radius: 16px;
+  padding: 14px 20px;
+  background: linear-gradient(180deg, rgba(14, 14, 14, .82), rgba(8, 8, 8, .9));
+  border: 1px solid rgba(255, 255, 255, .08);
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .92);
+  backdrop-filter: blur(22px) saturate(1.2);
+}
+.player-stage:fullscreen .player-action-rail { right: 40px; bottom: 130px; }
+
+@media (max-width: 900px) {
+  .player-stage:fullscreen .player-controls-bar { left: 16px; right: 16px; }
+  .player-stage:fullscreen .player-action-rail { right: 16px; }
+}
