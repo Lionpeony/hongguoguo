@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Settings as SettingsIcon, PictureInPicture, Heart, Bookmark, MessageSquare } from './icons';
+import { Settings as SettingsIcon, PictureInPicture, Heart, Bookmark, MessageSquare } from './icons';
 import './PlayerControls.css';
 import { DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS, formatShortcut, ignoresPlaybackShortcut, shortcutKey } from '../shortcuts';
 import { VideoEnhancementControls } from './VideoEnhancement';
@@ -377,11 +377,11 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
           style={{ '--seek-progress': `${progressPct}%` }} />
       </div>
       <div className="player-controls-row">
-        <button type="button" data-player-control className="player-play-circle" aria-label={t(media.paused ? '播放' : '暂停')} title={t(`播放/暂停（${formatShortcut(shortcuts.play, t)}）`)} disabled={!available} onClick={togglePlay}>{media.paused ? <Play size={20} /> : <Pause size={20} />}</button>
+        <button type="button" data-player-control className="player-play-circle" aria-label={t(media.paused ? '播放' : '暂停')} title={t(`播放/暂停（${formatShortcut(shortcuts.play, t)}）`)} disabled={!available} onClick={togglePlay}><span className="material-symbols-outlined is-filled text-[21px]" aria-hidden="true">{media.paused ? 'play_arrow' : 'pause'}</span></button>
         <button type="button" data-player-control className="player-next-btn" aria-label={t('下一集')} title={t('下一集')}
           disabled={!available || !episodes.length || currentIndex >= episodes.length}
           onClick={() => onEpisodeChange?.(Math.min(episodes.length, currentIndex + 1))}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4" /><line x1="19" y1="5" x2="19" y2="19" /></svg>
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">skip_next</span>
         </button>
         <span className="player-controls-time">
           <span>{t(formatTime(media.time))}</span>
