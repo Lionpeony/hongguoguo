@@ -377,11 +377,11 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
           style={{ '--seek-progress': `${progressPct}%` }} />
       </div>
       <div className="player-controls-row">
-        <button type="button" data-player-control className="player-play-circle" aria-label={t(media.paused ? '播放' : '暂停')} title={t(`播放/暂停（${formatShortcut(shortcuts.play, t)}）`)} disabled={!available} onClick={togglePlay}>{media.paused ? <Play size={16} /> : <Pause size={16} />}</button>
+        <button type="button" data-player-control className="player-play-circle" aria-label={t(media.paused ? '播放' : '暂停')} title={t(`播放/暂停（${formatShortcut(shortcuts.play, t)}）`)} disabled={!available} onClick={togglePlay}>{media.paused ? <Play size={20} /> : <Pause size={20} />}</button>
         <button type="button" data-player-control className="player-next-btn" aria-label={t('下一集')} title={t('下一集')}
           disabled={!available || !episodes.length || currentIndex >= episodes.length}
           onClick={() => onEpisodeChange?.(Math.min(episodes.length, currentIndex + 1))}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4" /><line x1="19" y1="5" x2="19" y2="19" /></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4" /><line x1="19" y1="5" x2="19" y2="19" /></svg>
         </button>
         <span className="player-controls-time">
           <span>{t(formatTime(media.time))}</span>
@@ -419,8 +419,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
             <button type="button" data-player-menu className={`player-pill-control player-danmaku-pill ${danmakuOpen ? 'is-active' : ''}`} ref={danmakuButtonRef} aria-label={t("弹幕设置")} title={t("弹幕来源与显示设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
               onClick={() => { setMenuOpen(false); setSelectionPanel(null); setDanmakuOpen(open => !open); }}>
               <span className={`player-danmaku-dot ${danmaku.enabled ? 'is-on' : ''}`} aria-hidden="true" />
-              <span>{t("弹幕")}</span>
-              <span className="player-pill-sub">{t(danmaku.enabled ? '开' : '关')}</span>
+              <span>{t("弹幕")} {t(danmaku.enabled ? '开' : '关')}</span>
             </button>
             {danmakuOpen && <DanmakuSettings danmaku={danmaku} onClose={closeDanmaku} panelRef={danmakuPanelRef} maxHeight={danmakuHeight} />}
           </div>

@@ -175,6 +175,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [playbackError, setPlaybackError] = useState('');
   const [playbackVersion, setPlaybackVersion] = useState(0);
   const [ambientFrame, setAmbientFrame] = useState('');
+  const [videoAspect, setVideoAspect] = useState(0);
   const [localLibrary, setLocalLibrary] = useState(() => {
     try { return typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [], error: '' }; }
     catch { return { items: [], error: '' }; }
@@ -879,6 +880,20 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     () => episodes.find((e) => e.vid_index === currentIndex) || null,
     [episodes, currentIndex]
   );
+
+  // 底栏评论数：预取本集公开评论总数，打开侧栏前也显示真实数字。
+  useEffect(() => {
+    if (!activeSeriesId || !current?.vid || typeof window.electronAPI?.getPcComments !== 'function') return undefined;
+    let cancelled = false;
+    window.electronAPI.getPcComments({ seriesId: activeSeriesId, groupId: current.vid, scope: 'episode', offset: 0, count: 1, episodeIndex: currentIndex })
+      .then(res => {
+        if (cancelled || !res?.success) return;
+        const total = Number(res.total);
+        if (Number.isFinite(total) && total >= 0) setCommentCount(total);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeSeriesId, current?.vid, currentIndex]);
 
   const compatUrl = current ? compatMap[current.vid_index] : null;
   const isOnlinePlaying = onlineVid && current && current.vid === onlineVid && onlineUrl;
@@ -1639,6 +1654,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
 
   const handleMetadata = (event) => {
     const v = event.currentTarget;
+    if (v.videoWidth && v.videoHeight) setVideoAspect(v.videoWidth / v.videoHeight);
     if (!canPlay || playbackVersion !== mediaVersion.current || v !== videoRef.current || !current || current.locked) return;
     if (v.currentSrc && v.currentSrc !== videoSrc) return;
     // Software decoding emits only loadedmetadata while paused (no MediaStream is attached
@@ -2192,7 +2208,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         </div>}
       </div>
       {createPortal(
-      <div className={`player-stage ${windowFill ? 'player-window-fill' : ''} ${actionsHidden ? 'is-clean-mode' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
+      <div className={`player-stage ${windowFill ? 'player-window-fill' : ''} ${actionsHidden ? 'is-clean-mode' : ''} ${videoAspect >= 1.2 ? 'is-landscape-video' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
         onWheel={handleStageWheel}
         onPointerEnter={() => prefetchEpisode(current, { hover: true })}
         onDoubleClick={(event) => {
@@ -2849,6 +2865,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
               <FeedComments
                 docked
                 hideHeader
+                variant="studio"
                 open={theaterTab === 'comments'}
                 initialTab="episode"
                 onClose={closeTheater}

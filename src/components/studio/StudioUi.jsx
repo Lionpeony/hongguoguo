@@ -9,7 +9,7 @@ export function StudioWindowControls() {
   const control = action => window.electronAPI?.windowControl?.(action);
   const base = 'w-[28px] h-[28px] rounded-[9999px] flex items-center justify-center text-white/60 hover:text-white transition-colors cursor-pointer';
   return (
-    <div className="flex items-center gap-[2px] studio-no-drag" data-purpose="studio-window-controls">
+    <div className="flex items-center gap-2 studio-no-drag" data-purpose="studio-window-controls">
       <button type="button" aria-label="最小化" title="最小化" className={`${base} hover:bg-white/[0.12]`} onClick={() => control('minimize')}>
         <span className="material-symbols-outlined text-[16px]">remove</span>
       </button>

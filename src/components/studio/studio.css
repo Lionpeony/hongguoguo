@@ -174,3 +174,13 @@
 /* 侧栏评论内部页签：344px 宽度下保持单行。 */
 .studio-theater-dock .feed-comments-tabs { gap: 4px; }
 .studio-theater-dock .feed-comments-tabs button { white-space: nowrap; padding-inline: 10px; font-size: 11px; }
+
+/* 影院侧栏内的评论滚动条。 */
+.studio-dock-scroll { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .14) transparent; }
+.studio-dock-scroll::-webkit-scrollbar { width: 4px; }
+.studio-dock-scroll::-webkit-scrollbar-track { background: transparent; }
+.studio-dock-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .14); border-radius: 9999px; }
+
+/* 横屏片源在挤压侧栏时铺满舞台（对齐全屏影院原型），竖屏片源仍完整显示。 */
+.layout-landscape.player-focused .player-stage.is-landscape-video[data-picture-mode="fit"] .player-video,
+.layout-landscape.player-focused .player-stage.is-landscape-video[data-picture-mode="fit"] .player-transition-frame { object-fit: cover; }

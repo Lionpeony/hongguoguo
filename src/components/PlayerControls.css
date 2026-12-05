@@ -427,7 +427,8 @@
   letter-spacing: .02em;
 }
 .layout-landscape.player-focused .player-controls .player-pill-control {
-  height: 32px;
+  height: 28px;
+  min-height: 28px;
   padding: 0 12px;
   border: 0;
   background: transparent;
@@ -454,8 +455,11 @@
   background: transparent;
 }
 .layout-landscape.player-focused .player-controls .player-circle-control:hover { background: rgba(255, 255, 255, .12); }
-.layout-landscape.player-focused .player-social-btn { height: 32px; padding: 0 10px; }
+.layout-landscape.player-focused .player-social-btn { height: 28px; min-height: 28px; padding: 0 10px; }
+.layout-landscape.player-focused .player-controls .player-next-btn { width: 32px; min-width: 32px; padding: 0; }
+.layout-landscape.player-focused .player-controls .player-controls-rate { padding: 0 10px; }
 .layout-landscape.player-focused .player-controls-volume input[type="range"] { width: 64px; }
+.layout-landscape.player-focused .player-controls-volume { margin-left: 8px; }
 
 /* 沉浸影院：底栏贴边，不自动隐藏（与 Stitch 原型一致）。 */
 .layout-landscape.player-focused .player-stage:not(:fullscreen) .player-controls-bar {
@@ -473,7 +477,8 @@
 /* 沉浸影院：右侧工具组、音量与时间与 Stitch 原型对齐。 */
 .layout-landscape.player-focused .player-controls-row { min-height: 36px; }
 .layout-landscape.player-focused .player-controls .player-controls-res {
-  height: 32px;
+  height: 28px;
+  min-height: 28px;
   padding: 0 10px;
   border: 0;
   background: transparent;

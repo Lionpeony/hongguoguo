@@ -37,10 +37,22 @@ const formatDate = value => {
     return new Date(value).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   } catch { return ''; }
 };
+const formatRelative = value => {
+  if (!value) return '';
+  const ts = Number(value) || Date.parse(value);
+  if (!Number.isFinite(ts) || ts <= 0) return '';
+  const diff = Date.now() - ts;
+  if (diff < 0) return formatDate(value);
+  if (diff < 60e3) return '刚刚';
+  if (diff < 3600e3) return `${Math.floor(diff / 60e3)} 分钟前`;
+  if (diff < 86400e3) return `${Math.floor(diff / 3600e3)} 小时前`;
+  if (diff < 7 * 86400e3) return `${Math.floor(diff / 86400e3)} 天前`;
+  return formatDate(value);
+};
 
 export default function FeedComments({
   open, docked = false, initialTab = 'reviews', onClose, seriesId, videoId, episodeIndex = 1, title,
-  duration = 0, currentTime = 0, danmaku, onSeek, onNotice, hideHeader = false, onCounts,
+  duration = 0, currentTime = 0, danmaku, onSeek, onNotice, hideHeader = false, onCounts, variant = 'default',
 }) {
   const [panel, setPanel] = useState(initialTab);
   const [account, setAccount] = useState(null);
@@ -255,6 +267,7 @@ export default function FeedComments({
   const trimmed = text.trim();
   const canSend = trimmed.length > 0 && [...trimmed].length <= limit
     && (target !== 'danmaku' || duration > 0) && !sending;
+  const studio = variant === 'studio';
 
   const publishGuestNote = () => {
     const id = `local-${randomId()}`;
@@ -403,6 +416,76 @@ export default function FeedComments({
         </header>
       )}
 
+        {studio ? (
+          <div className="flex-1 flex flex-col min-h-0 p-4 gap-3">
+            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 pr-1 studio-dock-scroll">
+              {loading && !items.length && <p className="py-6 text-center text-xs text-white/50">{t('正在加载评论…')}</p>}
+              {error && !items.length && (
+                <p className="py-6 text-center text-xs text-white/60" role="alert">
+                  {error}
+                  <button type="button" className="ml-1 text-white/85 underline" onClick={() => (panel === 'reviews' ? loadReviews(0, false) : loadEpisode())}>{t('重试')}</button>
+                </p>
+              )}
+              {!loading && !error && !items.length && <p className="py-6 text-center text-xs text-white/45">{t(panel === 'reviews' ? '暂无剧评' : '本集暂无公开评论')}</p>}
+              {items.map(item => (
+                <article key={item.id} className="p-3 rounded-[14px] bg-white/[0.035] border border-white/[0.06]">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="truncate text-xs font-semibold text-white/90">{item.author || t('红果用户')}</span>
+                    {item.createdAt && <span className="shrink-0 text-[11px] font-display text-white/40">{formatRelative(item.createdAt)}</span>}
+                  </div>
+                  <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-white/70">{item.content}</p>
+                  <div className="mt-2 flex items-center gap-3 text-[11px] font-display text-white/45">
+                    <span className="inline-flex items-center gap-1"><span className="material-symbols-outlined text-[13px]">thumb_up</span>{formatCount(item.likes) || 0}</span>
+                    <span>{t('回复 {0}', [String(formatCount(item.replies) || 0)])}</span>
+                    {item.mine && (
+                      <button type="button" className="ml-auto transition-colors hover:text-white/80" onClick={() => askDelete(panel === 'reviews' ? 'reviews' : 'comments', item)}>{t('删除')}</button>
+                    )}
+                  </div>
+                </article>
+              ))}
+              {activePage.hasMore && !activePage.sourceLimited && (
+                <button type="button" className="py-2 text-xs text-white/55 transition-colors hover:text-white" disabled={loading}
+                  onClick={() => (panel === 'reviews' ? loadReviews(activePage.next, true) : loadEpisode(activePage.next, true))}>
+                  {t(loading ? '加载中…' : '加载更多')}
+                </button>
+              )}
+            </div>
+            <div className="shrink-0 border-t border-white/[0.07] pt-2.5 flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <input type="text" value={text} maxLength={limit}
+                  placeholder={t(target === 'reviews' ? '留下你的精彩剧评…' : '留下你的精彩评论…')}
+                  className="min-w-0 flex-1 rounded-[9999px] border border-white/[0.1] bg-white/[0.05] px-3.5 py-1.5 text-xs text-white placeholder:text-white/40 focus:border-[#E50914]/60 focus:outline-none"
+                  onChange={event => { setText(event.target.value); setFormError(''); setConfirming(false); }}
+                  onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent?.isComposing) { event.preventDefault(); submit(); } }} />
+                <button type="button" disabled={!canSend || confirming} onClick={submit}
+                  className="shrink-0 rounded-[9999px] bg-[#E50914] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#f0131e] disabled:opacity-45">
+                  {t('发送')}
+                </button>
+              </div>
+              {confirming && (
+                <div className="feed-composer-confirm" role="alertdialog" aria-label={t('确认发布')}>
+                  <span>{t('将公开发布到红果，确认发送？')}</span>
+                  <div>
+                    <button type="button" className="btn btn-outline btn-sm" disabled={sending} onClick={() => setConfirming(false)}>{t('取消')}</button>
+                    <button type="button" className="btn btn-primary btn-sm" disabled={sending} onClick={confirmSend}>{t(sending ? '发送中…' : '确认发送')}</button>
+                  </div>
+                </div>
+              )}
+              {deleteTarget && (
+                <div className="feed-composer-confirm" role="alertdialog" aria-label={t('确认删除')}>
+                  <span>{t('删除这条公开内容？')}</span>
+                  <div>
+                    <button type="button" className="btn btn-outline btn-sm" disabled={deleting} onClick={() => setDeleteTarget(null)}>{t('取消')}</button>
+                    <button type="button" className="btn btn-primary btn-sm" disabled={deleting} onClick={confirmDelete}>{t(deleting ? '删除中…' : '确认删除')}</button>
+                  </div>
+                </div>
+              )}
+              {formError && <p className="text-[11px] text-[#ff9aa2]" role="alert">{formError}</p>}
+            </div>
+            <div hidden aria-hidden="true"><FeedAccount compact onStatus={setAccount} /></div>
+          </div>
+        ) : (
+          <>
         <div className="feed-comments-tabs" role="tablist" aria-label={t('评论分类')}>
           <button type="button" role="tab" aria-selected={panel === 'reviews'} className={panel === 'reviews' ? 'is-active' : ''} onClick={() => changePanel('reviews')}>
             {t('剧评')}{reviews.loaded ? ` ${formatCount(reviews.total)}` : ''}
@@ -529,6 +612,8 @@ export default function FeedComments({
           )}
           {formError && <p className="feed-composer-error" role="alert">{formError}</p>}
         </footer>
+          </>
+        )}
       </section>
   );
 

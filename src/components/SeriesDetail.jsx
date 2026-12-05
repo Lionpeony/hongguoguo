@@ -12,6 +12,17 @@ const PAGE_SIZE = 50;
 const pad = (n) => (n < 10 ? '0' + n : String(n));
 const playableEp = (ep) => ep && ep.vid && Number.isSafeInteger(ep.vid_index) && ep.vid_index > 0 && !ep.locked;
 
+// 把各来源的封面统一规整到可用的 p3 640px 版本，避免 p6 / HEIC 直链加载失败。
+const normalizeCover = (url) => {
+  if (!url || typeof url !== 'string') return '';
+  try {
+    const parsed = new URL(url);
+    if (!/(^|\.)(byteimg\.com|fqnovelpic\.com)$/i.test(parsed.hostname)) return url;
+    const base = parsed.pathname.split('~', 1)[0];
+    return `https://p3-novel.byteimg.com${base}~tplv-shrink:640:0.image`;
+  } catch { return url; }
+};
+
 const readFollowing = () => {
   try {
     const arr = JSON.parse(window.localStorage.getItem(FOLLOW_KEY) || '[]');
@@ -29,7 +40,7 @@ export default function SeriesDetail({ onNavigate, target }) {
   const [publicInfo, setPublicInfo] = useState(null);
   const [episodes, setEpisodes] = useState([]);
   const [title, setTitle] = useState(() => target?.title || '');
-  const [cover, setCover] = useState(() => target?.cover || '');
+  const [cover, setCover] = useState(() => normalizeCover(target?.cover));
   const [coverBroken, setCoverBroken] = useState(false);
   const [currentEpisode, setCurrentEpisode] = useState(1);
   const [page, setPage] = useState(0);
@@ -78,7 +89,7 @@ export default function SeriesDetail({ onNavigate, target }) {
     if (!sid) return;
     setSeriesId((prev) => (prev === sid ? prev : sid));
     if (target?.title) setTitle(target.title);
-    if (target?.cover) { setCover(target.cover); setCoverBroken(false); }
+    if (target?.cover) { setCover(normalizeCover(target.cover)); setCoverBroken(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.seriesId]);
 
@@ -109,7 +120,7 @@ export default function SeriesDetail({ onNavigate, target }) {
         const histItem = histList.find((x) => String(x?.series_id || x?.seriesId) === seriesId);
         const nextTitle = histItem?.series_title || histItem?.title
           || resolvedRes?.data?.series_title || pub?.series_title || pub?.title || '';
-        const nextCover = histItem?.cover || pub?.cover || pub?.series_cover || resolvedRes?.data?.cover || '';
+        const nextCover = normalizeCover(histItem?.cover || pub?.cover || pub?.series_cover || resolvedRes?.data?.cover || '');
         if (nextTitle) setTitle(nextTitle);
         if (nextCover) { setCover(nextCover); setCoverBroken(false); }
 

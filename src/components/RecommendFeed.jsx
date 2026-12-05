@@ -157,11 +157,13 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const [rate, setRate] = useState(prefs.rate);
   const [quality, setQuality] = useState(readQuality);
   const [fit, setFit] = useState(readFit);
+  const [videoAspect, setVideoAspect] = useState(0);
   const [liked, setLiked] = useState(() => new Set(readJson(LIKE_KEY, [])));
   const [notice, setNotice] = useState(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
-  const [commentsTab, setCommentsTab] = useState('reviews');
+  const [commentsTab, setCommentsTab] = useState('episode');
+  const [dockCommentCount, setDockCommentCount] = useState(0);
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [episodeRange, setEpisodeRange] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -231,8 +233,6 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const preparedFromRef = useRef('');
   const noticeTimer = useRef(null);
   const hideTimer = useRef(null);
-  const pointerInside = useRef(false);
-  const hudHoveredRef = useRef(false);
   const publicVersion = useRef(0);
   const mounted = useRef(true);
   const activeRef = useRef(active);
@@ -247,7 +247,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const localFavorite = (library.items || []).some(item => item.id === currentId && item.favorite);
   const favorite = cloudFav.signedIn ? cloudFav.ids.has(currentId) : localFavorite;
   const likedNow = liked.has(currentId);
-  const commentCount = publicInfo?.reviews?.total || 0;
+  const commentCount = dockCommentCount || publicInfo?.reviews?.total || 0;
   const likeCount = (publicInfo?.like_count || 0) + (likedNow ? 1 : 0);
   const favoriteCount = (publicInfo?.favorite_count || 0) + (favorite ? 1 : 0);
   const description = detail?.description || publicInfo?.description || current?.intro || '';
@@ -286,25 +286,15 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     clearHideTimer();
     setChromeVisible(false);
   }, [anyOverlayOpen, clearHideTimer]);
-  const hideChromeSoon = useCallback((ms = 2500) => {
+  const hideChromeSoon = useCallback(() => {
     clearHideTimer();
-    if (anyOverlayOpen || hudHoveredRef.current) return;
-    hideTimer.current = setTimeout(() => {
-      if (!hudHoveredRef.current && !anyOverlayOpen) setChromeVisible(false);
-    }, ms);
-  }, [anyOverlayOpen, clearHideTimer]);
+  }, [clearHideTimer]);
 
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
   useEffect(() => {
-    if (anyOverlayOpen || loading || activeState.status !== 'ready' || !playing) {
-      clearHideTimer();
-      setChromeVisible(true);
-    } else if (!pointerInside.current) {
-      setChromeVisible(false);
-    } else if (!hudHoveredRef.current) {
-      hideChromeSoon(2500);
-    }
-  }, [anyOverlayOpen, loading, activeState.status, playing, clearHideTimer, hideChromeSoon]);
+    clearHideTimer();
+    setChromeVisible(true);
+  }, [anyOverlayOpen, loading, activeState.status, playing, clearHideTimer]);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   // 离开推荐流时暂停播放（不清空片源/进度），返回时恢复原播放状态，避免重建刷新。
@@ -367,8 +357,9 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   }, [quality]);
   useEffect(() => {
     try { window.localStorage.setItem(FIT_KEY, fit); } catch {}
-    if (videoRef.current) videoRef.current.style.objectFit = fit;
-  }, [fit]);
+    const cinematic = commentsOpen && videoAspect >= 1.2 && fit === 'contain';
+    if (videoRef.current) videoRef.current.style.objectFit = cinematic ? 'cover' : fit;
+  }, [fit, commentsOpen, videoAspect]);
   useEffect(() => { writeJson(DISMISS_KEY, [...dismissed]); }, [dismissed]);
   useEffect(() => { writeJson(LIKE_KEY, [...liked]); }, [liked]);
 
@@ -1076,7 +1067,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   };
 
   const openComments = nextTab => {
-    const resolved = nextTab || 'reviews';
+    const resolved = nextTab || 'episode';
     if (commentsOpen && commentsTab === resolved) {
       setCommentsOpen(false);
       return;
@@ -1188,7 +1179,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
             ref={videoRef}
             crossOrigin="anonymous"
             className={`feed-video${videoEnhance ? ' is-enhanced' : ''}`}
-            style={{ objectFit: fit }}
+            style={{ objectFit: commentsOpen && videoAspect >= 1.2 && fit === 'contain' ? 'cover' : fit }}
             playsInline
             muted={muted}
             onPlay={() => setPlaying(true)}
@@ -1210,10 +1201,12 @@ export default function RecommendFeed({ active = true, onNavigate }) {
             onLoadedMetadata={event => {
               const video = event.currentTarget;
               setDuration(Number.isFinite(video.duration) ? video.duration : 0);
+              const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 0;
+              setVideoAspect(aspect);
               video.volume = volumeRef.current;
               video.muted = mutedRef.current || volumeRef.current === 0;
               video.playbackRate = rateRef.current;
-              video.style.objectFit = fit;
+              video.style.objectFit = commentsOpen && aspect >= 1.2 && fit === 'contain' ? 'cover' : fit;
             }}
             onEnded={() => {
               if (autoNext && index < items.length - 1) {
@@ -1381,7 +1374,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
           </button>
 
           <button type="button" className="group flex flex-col items-center gap-1 cursor-pointer" aria-pressed={commentsOpen}
-            aria-label={t('评论')} onClick={() => openComments('reviews')}>
+            aria-label={t('评论')} onClick={() => openComments('episode')}>
             <span className={`flex items-center justify-center w-10 h-10 rounded-[9999px] backdrop-blur-xl border transition-all group-hover:scale-105 ${commentsOpen ? 'bg-[#E50914] border-[#E50914] text-white' : 'bg-white/[0.1] border-white/[0.1] text-white group-hover:bg-white/[0.18]'}`}>
               <span className="material-symbols-outlined text-[20px]">comment</span>
             </span>
@@ -1426,8 +1419,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
             }}
           >
             <span className="absolute top-0 bottom-0 left-[22%] w-px bg-white/30 pointer-events-none" />
-            <span className="absolute top-0 bottom-0 left-[54%] w-px bg-white/30 pointer-events-none" />
-            <span className="absolute top-0 bottom-0 left-[78%] w-px bg-white/30 pointer-events-none" />
+            <span className="absolute top-0 bottom-0 left-[67%] w-px bg-white/30 pointer-events-none" />
             <div className="absolute inset-y-0 left-0 bg-[#E50914] rounded-[9999px] pointer-events-none transition-all duration-100" style={{ width: `${seekPercent}%` }} />
             <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-[9999px] bg-[#E50914] ring-2 ring-white/80 shadow-[0_0_12px_rgba(229,9,20,0.85)] pointer-events-none transition-transform group-hover:scale-125" style={{ left: `${seekPercent}%` }} />
           </div>
@@ -1550,6 +1542,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
           <FeedComments
             docked
             hideHeader
+            variant="studio"
             open={commentsOpen}
             initialTab={commentsTab}
             onClose={() => setCommentsOpen(false)}
@@ -1562,6 +1555,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
             danmaku={danmaku}
             onSeek={value => { const video = videoRef.current; if (video) { video.currentTime = value; video.play().catch(() => {}); } }}
             onNotice={showNotice}
+            onCounts={counts => setDockCommentCount(counts.episode || 0)}
           />
         </div>
       </TheaterDock>
