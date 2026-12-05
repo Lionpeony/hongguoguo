@@ -226,6 +226,7 @@
 .player-episode-grid button:disabled { opacity: .35; color: rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .03); }
 .player-episode-grid small { font-size: 10px; }
 .player-quality-popover { width: min(320px, calc(100% - 28px)); }
+.player-rate-popover { right: 104px; width: 148px; }
 .player-quality-current, .player-quality-hint { margin: 0 0 12px; color: rgba(255, 255, 255, .55); font-size: 11.5px; line-height: 1.6; }
 .player-quality-hint { margin: 12px 0 0; }
 .player-quality-popover button { display: flex; justify-content: space-between; width: 100%; padding-inline: 12px; border-radius: 8px; font-size: 12.5px; color: rgba(255, 255, 255, .75); }

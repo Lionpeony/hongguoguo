@@ -27,6 +27,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
   const selectionRef = useRef(null);
   const episodeButtonRef = useRef(null);
   const qualityButtonRef = useRef(null);
+  const rateButtonRef = useRef(null);
   const [selectionHeight, setSelectionHeight] = useState(360);
   const danmakuPanelRef = useRef(null);
   const danmakuButtonRef = useRef(null);
@@ -269,7 +270,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
       if (event.key !== 'Escape') return;
       event.preventDefault(); event.stopPropagation();
       setSelectionPanel(null);
-      (selectionPanel === 'episodes' ? episodeButtonRef : qualityButtonRef).current?.focus();
+      (selectionPanel === 'episodes' ? episodeButtonRef : selectionPanel === 'rate' ? rateButtonRef : qualityButtonRef).current?.focus();
     };
     measure();
     const Observer = stageWindow.ResizeObserver;
@@ -432,17 +433,30 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
             }}>{!mobile && <span className="material-symbols-outlined text-[16px]" aria-hidden="true">video_library</span>}<span>{t("选集")}</span></button>}
           {selectionPanel === 'quality' && (
             <div className="player-controls-popover player-quality-popover" role="dialog" aria-label={t("清晰度")} style={{ maxHeight: selectionHeight }}>
-              <div className="player-popover-heading"><strong>{t("清晰度")}</strong><span>{t(supportsOnlineQuality ? '自动优先 1080P' : '由片源决定')}</span></div>
+              <div className="player-popover-heading"><strong>{t("清晰度")}</strong></div>
               <div className="player-quality-list">
-                {(supportsOnlineQuality ? ['auto', 'compat', '720p', '1080p'] : ['auto']).map(quality => (
+                {(supportsOnlineQuality ? ['auto', '720p', '1080p'] : ['auto']).map(quality => (
                   <button type="button" key={quality} className="player-quality-option" aria-pressed={onlineQuality === quality}
                     onClick={() => { setSelectionPanel(null); qualityButtonRef.current?.focus(); onQualityChange(quality); }}>
-                    <span>{t(quality === 'compat' ? '老电脑（H.264 优先）' : quality === 'auto' ? '自动（1080P 优先）' : quality.toUpperCase())}</span>
+                    <span>{t(quality === 'auto' ? '自动' : quality.toUpperCase())}</span>
                     {onlineQuality === quality && <CheckIcon />}
                   </button>
                 ))}
               </div>
-              <p className="player-quality-hint">{t(supportsOnlineQuality ? '自动优先 1080P；老电脑优先 H.264 片源，必要时提前转码；手动指定画质保持固定。' : '当前片源未提供多档清晰度，由来源决定。')}</p>
+            </div>
+          )}
+          {selectionPanel === 'rate' && (
+            <div className="player-controls-popover player-quality-popover player-rate-popover" role="dialog" aria-label={t("播放速度")} style={{ maxHeight: selectionHeight }}>
+              <div className="player-popover-heading"><strong>{t("播放速度")}</strong></div>
+              <div className="player-quality-list">
+                {Array.from({ length: 11 }, (_, index) => 0.5 + index * 0.25).map(value => (
+                  <button type="button" key={value} className="player-quality-option" aria-pressed={Number(rate) === value}
+                    onClick={() => { setSelectionPanel(null); rateButtonRef.current?.focus(); onRateChange(value); }}>
+                    <span>{Number(value).toFixed(2).replace(/0$/, '')}x</span>
+                    {Number(rate) === value && <CheckIcon />}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {selectionPanel === 'episodes' && <div className="player-controls-popover player-episode-popover" role="dialog" aria-label={t("选集面板")} style={{ maxHeight: selectionHeight }}>
@@ -458,7 +472,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
         </div>
         {mobile ? <select data-player-menu className="player-pill-control player-controls-rate" aria-label={t("播放速度")} value={rate} onChange={event => { idleDeadlineRef.current = Date.now() + controlsIdleMs; event.currentTarget.blur(); onRateChange(Number(event.target.value)); }}>
           {Array.from({ length: 16 }, (_, index) => (index + 1) / 4).map(value => <option key={value} value={value}>{t(value)}×</option>)}
-        </select> : <button type="button" data-player-control className={`player-pill-control player-controls-rate ${rate !== 1 ? 'is-active' : ''}`} aria-label={t("增加播放速度")} title={t(`播放速度 ${rate}×，点击增加 0.25 倍，4 倍后回到 1 倍`)} onClick={() => onRateChange(rate >= 4 ? 1 : Math.min(4, rate + 0.25))}><span className="player-rate-sub">{Number(rate).toFixed(rate % 1 === 0 ? 1 : 2)}x</span></button>}
+        </select> : <button type="button" data-player-control ref={rateButtonRef} className={`player-pill-control player-controls-rate ${rate !== 1 ? 'is-active' : ''}`} aria-label={t("播放速度")} aria-haspopup="dialog" aria-expanded={selectionPanel === 'rate'} title={t("选择播放速度")} onClick={() => { setDanmakuOpen(false); setMenuOpen(false); toggleSelection('rate'); }}><span className="player-rate-sub">{Number(rate).toFixed(2).replace(/0$/, '')}x</span></button>}
         {!mobile && onQualityChange && (
           <button type="button" data-player-control className={`player-pill-control player-controls-res ${selectionPanel === 'quality' ? 'is-active' : ''}`}
             aria-label={t('清晰度')} aria-haspopup="dialog" aria-expanded={selectionPanel === 'quality'}

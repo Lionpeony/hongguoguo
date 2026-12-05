@@ -677,12 +677,12 @@
 }
 .recommend-feed .feed-icon-circle { width: 30px; height: 30px; background: transparent; border-color: rgba(255, 255, 255, .12); }
 
-/* 6) 弹幕区域避开右轨 */
-.recommend-feed .feed-danmaku { inset: 70px 130px 300px 120px; }
+/* 6) 弹幕与播放页一致：从舞台最右侧进入、最左侧离开。 */
+.recommend-feed .feed-danmaku { inset: 70px 0 300px 0; }
 
 @media (max-width: 800px) {
   .recommend-feed .feed-rail { bottom: 150px; right: 14px; }
-  .recommend-feed .feed-danmaku { inset: 64px 72px 260px 24px; }
+  .recommend-feed .feed-danmaku { inset: 64px 0 260px 0; }
 }
 
 /* ===== 推荐流：设计稿视图层（重建）===== */
@@ -763,3 +763,41 @@
 }
 .recommend-feed .feed-rail { position: absolute; }
 .recommend-feed .feed-controls { position: absolute; }
+
+/* 底栏渐变留白不拦截点击，只有实际控件接收指针；修复「观看正片全集」下半截点不到。 */
+.recommend-feed .feed-footer { pointer-events: none; }
+.recommend-feed .feed-footer > * { pointer-events: auto; }
+
+/* 清晰度 / 倍速弹层：与播放页保持同样的玻璃卡片与选中态。 */
+.feed-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 14px);
+  z-index: 40;
+  min-width: 132px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, .10);
+  border-radius: 12px;
+  background: rgba(20, 20, 25, .96);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .95);
+}
+.feed-popover-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, .75);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.feed-popover-option:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.feed-popover-option.is-active { background: rgba(229, 9, 20, .15); color: #e50914; font-weight: 600; }

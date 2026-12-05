@@ -62,7 +62,11 @@ const QUALITY_OPTIONS = [
   { id: '720p', label: '720P' },
   { id: 'compat', label: '兼容' },
 ];
-const RATE_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
+const RATE_OPTIONS = Array.from({ length: 11 }, (_, index) => 0.5 + index * 0.25);
+const formatRateLabel = value => `${Number(value).toFixed(2).replace(/0$/, '')}x`;
+const QUALITY_MENU = ['auto', '720p', '1080p']
+  .map(id => QUALITY_OPTIONS.find(option => option.id === id))
+  .filter(Boolean);
 const FIT_OPTIONS = [
   { id: 'contain', label: '适应' },
   { id: 'cover', label: '填充' },
@@ -83,7 +87,7 @@ const readPrefs = () => {
   return {
     volume: Number.isFinite(saved?.volume) && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 0.5,
     muted: saved?.muted === true,
-    rate: Number.isFinite(saved?.rate) && saved.rate >= 0.5 && saved.rate <= 2 ? saved.rate : 1,
+    rate: Number.isFinite(saved?.rate) && saved.rate >= 0.5 && saved.rate <= 3 ? saved.rate : 1,
   };
 };
 const readQuality = () => {
@@ -1390,7 +1394,11 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         </aside>
 
         {/* 底部无边框渐变压暗播控栏 */}
-        <footer aria-label={t('播控栏')} className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent pt-16 pb-3.5 px-6 flex flex-col gap-3">
+        <footer aria-label={t('播控栏')} className="feed-footer absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent pt-16 pb-3.5 px-6 flex flex-col gap-3">
+          {(qualityOpen || rateOpen) && (
+            <div className="fixed inset-0 z-30" aria-hidden="true"
+              onPointerDown={() => { setQualityOpen(false); setRateOpen(false); }} />
+          )}
           <div
             className="relative w-full h-1.5 bg-white/20 rounded-[9999px] cursor-pointer group select-none"
             role="slider" tabIndex={0} aria-label={t('播放进度')} aria-valuemin={0} aria-valuemax={Math.round(duration) || 0} aria-valuenow={Math.round(displayTime) || 0}
@@ -1465,14 +1473,44 @@ export default function RecommendFeed({ active = true, onNavigate }) {
                 <span className={`w-1.5 h-1.5 rounded-[9999px] ${danmaku?.enabled ? 'bg-[#E50914]' : 'bg-white/35'}`} />
                 <span>{danmaku?.enabled ? t('弹幕 开') : t('弹幕 关')}</span>
               </button>
-              <button type="button"
-                className="px-2.5 py-1.5 rounded-[9999px] hover:bg-white/12 text-xs font-medium text-white/90 hover:text-white transition-all cursor-pointer"
-                onClick={() => {
-                  const at = QUALITY_OPTIONS.findIndex(option => option.id === quality);
-                  changeQuality(QUALITY_OPTIONS[(at + 1) % QUALITY_OPTIONS.length].id);
-                }}>
-                {QUALITY_OPTIONS.find(option => option.id === quality)?.label || t('自动')}
-              </button>
+              <div className="relative">
+                <button type="button" aria-haspopup="menu" aria-expanded={rateOpen} title={t('播放速度')}
+                  className="px-2.5 py-1.5 rounded-[9999px] hover:bg-white/12 text-xs font-medium text-white/90 hover:text-white transition-all cursor-pointer"
+                  onClick={() => { setRateOpen(open => !open); setQualityOpen(false); }}>
+                  {formatRateLabel(rate)}
+                </button>
+                {rateOpen && (
+                  <div className="feed-popover" role="menu" aria-label={t('播放速度')}>
+                    {RATE_OPTIONS.map(value => (
+                      <button key={value} type="button" role="menuitemradio" aria-checked={rate === value}
+                        className={`feed-popover-option${rate === value ? ' is-active' : ''}`}
+                        onClick={() => changeRate(value)}>
+                        <span>{formatRateLabel(value)}</span>
+                        {rate === value && <span className="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="relative">
+                <button type="button" aria-haspopup="menu" aria-expanded={qualityOpen} title={t('清晰度')}
+                  className="px-2.5 py-1.5 rounded-[9999px] hover:bg-white/12 text-xs font-medium text-white/90 hover:text-white transition-all cursor-pointer"
+                  onClick={() => { setQualityOpen(open => !open); setRateOpen(false); }}>
+                  {QUALITY_OPTIONS.find(option => option.id === quality)?.label || t('自动')}
+                </button>
+                {qualityOpen && (
+                  <div className="feed-popover" role="menu" aria-label={t('清晰度')}>
+                    {QUALITY_MENU.map(option => (
+                      <button key={option.id} type="button" role="menuitemradio" aria-checked={quality === option.id}
+                        className={`feed-popover-option${quality === option.id ? ' is-active' : ''}`}
+                        onClick={() => changeQuality(option.id)}>
+                        <span>{t(option.label)}</span>
+                        {quality === option.id && <span className="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <button type="button" aria-label={t(fullscreen ? '退出全屏' : '全屏')} title={t(fullscreen ? '退出全屏' : '全屏')}
                 className="w-8 h-8 rounded-[9999px] hover:bg-white/12 text-white/85 hover:text-white flex items-center justify-center transition-all cursor-pointer"
                 onClick={toggleFullscreen}>
