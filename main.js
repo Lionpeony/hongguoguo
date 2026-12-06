@@ -3237,6 +3237,7 @@ function navigateToPlayer(payload) {
       seriesId: payload?.seriesId ? String(payload.seriesId) : '',
       vidIndex: Number(payload?.vidIndex) || 0,
       resume: payload?.resume === true,
+      startTime: Math.max(0, Number(payload?.startTime) || 0),
     },
   });
   return { success: true };
@@ -3255,7 +3256,7 @@ ipcMain.handle('play-series', async (event, payload) => {
     try { entry.dismissed = false; entry.forgotten = false; saveSeriesRegistry(); }
     catch (error) { entry.dismissed = true; entry.forgotten = wasForgotten; return { success: false, error: error.message }; }
   }
-  return navigateToPlayer({ seriesId, vidIndex, resume: payload?.resume === true });
+  return navigateToPlayer({ seriesId, vidIndex, resume: payload?.resume === true, startTime: payload?.startTime });
 });
 
 // ===== 在线播放 =====

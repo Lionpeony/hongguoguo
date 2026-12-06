@@ -218,6 +218,13 @@
 }
 .recommend-feed.is-chrome-hidden .feed-copy,
 .recommend-feed.is-chrome-hidden .feed-actions { opacity: .3; }
+/* 全屏是纯沉浸观看：静止后标题/互动栏一并完全退场，不留半透明残影。 */
+.recommend-feed.is-fullscreen.is-chrome-hidden .feed-copy,
+.recommend-feed.is-fullscreen.is-chrome-hidden .feed-actions {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 .feed-controls { padding: 12px 20px; }
 .feed-controls-row { gap: 8px; }

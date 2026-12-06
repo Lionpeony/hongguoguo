@@ -12,6 +12,7 @@ import { rememberCatalogTitles } from '../searchHistory';
 import RandomDrama from './RandomDrama';
 import useSeriesSeasons, { extractSeasonBadge } from './useSeriesSeasons';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
+import { readWatchAnchor, subscribeWatchAnchor, isFreshWatchAnchor } from './watchAnchor.mjs';
 
 const PAGE_CACHE_TTL_MS = 60_000;
 const LIST_TIMEOUT_MS = 25_000;
@@ -156,6 +157,9 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
   });
   const [continueList, setContinueList] = useState([]);
   const [continueTotal, setContinueTotal] = useState(0);
+  const [feedAnchor, setFeedAnchor] = useState(() => { try { return readWatchAnchor(); } catch { return null; } });
+  useEffect(() => subscribeWatchAnchor(setFeedAnchor), []);
+  useEffect(() => { if (active) setFeedAnchor(readWatchAnchor()); }, [active]);
   useEffect(() => {
     try { return subscribeLocalLibrary(setLocalLibrary); } catch { return undefined; }
   }, []);
@@ -1018,6 +1022,15 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
       setLocalLibrary(next);
       showToast(spotlightInLibrary ? '已取消追剧' : '已加入追剧片单');
     };
+    const feedAnchorRow = isFreshWatchAnchor(feedAnchor) ? feedAnchor : null;
+    const feedAnchorPct = feedAnchorRow
+      ? (feedAnchorRow.duration > 0
+        ? Math.min(100, Math.max(8, Math.round((feedAnchorRow.position / feedAnchorRow.duration) * 100)))
+        : (feedAnchorRow.total > 0 ? Math.min(100, Math.max(8, Math.round((feedAnchorRow.vidIndex / feedAnchorRow.total) * 100))) : 45))
+      : 0;
+    const continueRows = continueList
+      .filter((row) => !feedAnchorRow || String(row.series_id) !== String(feedAnchorRow.seriesId))
+      .slice(0, feedAnchorRow ? 1 : 2);
 
     return (
       <div className="hg-discover h-full overflow-y-auto">
@@ -1136,7 +1149,38 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
                   </button>
                 </div>
                 <div className="hg-continue-list">
-                  {continueList.slice(0, 2).map((row) => {
+                  {feedAnchorRow && (
+                    <button
+                      type="button"
+                      className="hg-continue-row is-feed-anchor"
+                      title={t('继续观看《{0}》', [feedAnchorRow.title || feedAnchorRow.seriesId])}
+                      onClick={() => window.electronAPI?.playSeries?.({
+                        seriesId: feedAnchorRow.seriesId,
+                        vidIndex: feedAnchorRow.vidIndex,
+                        resume: true,
+                        startTime: feedAnchorRow.position > 5 ? feedAnchorRow.position : 0,
+                      })}
+                    >
+                      <span className="hg-continue-thumb">
+                        <CoverImage
+                          src={watchCover(feedAnchorRow.cover)}
+                          alt={feedAnchorRow.title || ''}
+                          className="hg-continue-img"
+                          fallback={<span className="hg-img-fallback"><Film size={12} /></span>}
+                        />
+                      </span>
+                      <span className="hg-continue-copy">
+                        <span className="hg-continue-top">
+                          <span className="hg-continue-title">{feedAnchorRow.title || t('刚刚在推荐流')}</span>
+                          <span className="hg-continue-tag">{t('推荐流')}</span>
+                          <span className="hg-continue-ep">EP.{String(feedAnchorRow.vidIndex).padStart(2, '0')}</span>
+                        </span>
+                        <span className="hg-continue-bar"><span style={{ width: `${feedAnchorPct}%` }} /></span>
+                      </span>
+                      <span className="material-symbols-outlined is-filled hg-continue-play">play_arrow</span>
+                    </button>
+                  )}
+                  {continueRows.map((row) => {
                     const epNum = row.vid_index || row.episodeIndex || 1;
                     const totalEp = row.total || row.episode_count || 0;
                     const pct = totalEp > 0 ? Math.min(100, Math.max(8, Math.round((epNum / totalEp) * 100))) : 45;
@@ -1166,7 +1210,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
                       </button>
                     );
                   })}
-                  {continueList.length === 0 && (
+                  {continueList.length === 0 && !feedAnchorRow && (
                     <p className="hg-continue-empty">{t('暂无最近观看记录')}</p>
                   )}
                 </div>

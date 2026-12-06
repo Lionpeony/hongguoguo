@@ -57,9 +57,10 @@ const prefetchKey = (seriesId, vid, quality) => JSON.stringify([String(seriesId 
  *  - 「边下边看」：下一集若还在下载，显示等待态并轮询，下完自动接上
  *  - 断点续播：按 series_id 记住看到第几集、第几秒
  */
-function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active = true, portrait = false, actionsHidden = false, episodesOpen = false, setEpisodesOpen }) {
+function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active = true, portrait = false, actionsHidden = false, episodesOpen = false, setEpisodesOpen, backTo = 'browse' }) {
   useLanguage();
   const mobile = window.electronAPI.platform === 'android';
+  const backLabel = backTo === 'recommend' ? '返回推荐流' : backTo === 'detail' ? '返回剧集详情' : '返回发现短剧';
   const enhancement = useVideoEnhancement();
   const [shortcuts, setShortcuts] = useState(readShortcuts);
   const [showDanmakuControls, setShowDanmakuControls] = useState(false);
@@ -1866,7 +1867,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     }
   }, [active, floatingPlayer.floating, confirmAsk, mergeAsk, pickerOpen, findNext, findPrev, goToEpisode, showToast]);
 
-  const switchSeries = useCallback(async (sid, requestedIndex = 0, resume = false, autoplay = true) => {
+  const switchSeries = useCallback(async (sid, requestedIndex = 0, resume = false, autoplay = true, startTime = 0) => {
     setSeasonsOpen(false);
     persistPosition(true);
     const version = ++selectionVersion.current;
@@ -1898,7 +1899,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       const wantedIndex = requestedIndex || saved?.vid_index;
       const selected = d.episodes.find(e => e.vid_index === wantedIndex && !e.locked) || d.episodes.find(e => !e.locked);
       setCurrentIndex(selected?.vid_index || 1);
-      pendingSeekRef.current = selected?.vid_index === saved?.vid_index ? saved.currentTime || 0 : 0;
+      pendingSeekRef.current = Number(startTime) > 0 && selected?.vid_index === requestedIndex
+        ? Number(startTime)
+        : (selected?.vid_index === saved?.vid_index ? saved.currentTime || 0 : 0);
       if (autoplay && selected && !usableLocal(selected, String(sid))) {
         pendingTargetRef.current = { seriesId: String(sid), vidIndex: selected.vid_index, seekTo: pendingSeekRef.current, autoplay: pendingAutoplayRef.current };
       }
@@ -1920,7 +1923,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         if (cancelled) return;
         const wanted = target?.seriesId && list.find(s => String(s.series_id) === String(target.seriesId));
         const selected = wanted || [...list].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-        if (selected) await switchSeries(selected.series_id, wanted ? target.vidIndex : 0, !!(wanted && target.resume), !!wanted && target.autoplay !== false && navigation === navigationVersion.current);
+        if (selected) await switchSeries(selected.series_id, wanted ? target.vidIndex : 0, !!(wanted && target.resume), !!wanted && target.autoplay !== false && navigation === navigationVersion.current, wanted ? Number(target.startTime) || 0 : 0);
         else setLoading(false);
       } catch (e) {
         if (!cancelled) { setLoading(false); showToast('加载剧库失败: ' + e.message); }
@@ -2219,7 +2222,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       <header className="studio-drag-region absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/80 via-black/35 to-transparent pt-4 pb-12 px-6 flex items-center justify-between gap-4" hidden={actionsHidden || (mobile && controlsHidden)}>
         <div className="flex items-center gap-3 min-w-0">
           <button type="button" className="group studio-no-drag inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md text-xs font-medium text-white/90 transition-all active:scale-95 shrink-0 cursor-pointer"
-            aria-label={t("返回发现短剧")} title={t("返回发现短剧")} onClick={() => onNavigate?.('browse')}>
+            aria-label={t(backLabel)} title={t(backLabel)} onClick={() => onNavigate?.(backTo || 'browse')}>
             <span className="material-symbols-outlined text-[16px] transition-transform group-hover:-translate-x-0.5">arrow_back</span>
             <span>{t('返回')}</span>
           </button>

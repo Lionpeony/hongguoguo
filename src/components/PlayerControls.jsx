@@ -6,6 +6,7 @@ import { DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS, formatShortcut, ignoresPlaybackSho
 import { VideoEnhancementControls } from './VideoEnhancement';
 import { DanmakuSettings } from './CommentDanmaku';
 import { formatClock, formatQualityMeta } from '../playerDisplay.mjs';
+import { CONTROLS_IDLE_MS } from './controlsIdle.mjs';
 
 const formatTime = seconds => {
   const value = Math.max(0, Math.floor(seconds || 0));
@@ -17,7 +18,7 @@ const CheckIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="no
 export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAULT_SHORTCUTS, onToggleFullscreen, videoRef, stageRef, source, available, floating = false, onToggleFloating, continuing = false, autoContinue = false, rate, onRateChange, onError, pictureMode = 'fit', onPictureModeChange, portrait = false, windowFill = false, onWindowFill, seriesTitle = '', episodes = [], currentIndex, onEpisodeChange, onlineQuality = 'auto', supportsOnlineQuality = false, onQualityChange, onOpenSettings, episodesOpen = false, onOpenEpisodes, onOpenDownloads, onOpenInfo, cacheNext = false, autoNext = false, autoDelete = false, playbackSettingsBusy = false, onToggleCacheNext, onToggleAutoNext, onToggleAutoDelete, onControlsHiddenChange, decoderMode = 'auto', onDecoderChange, decoderBusy = false, liked = false, likeLabel = '', onToggleLike, favorite = false, favoriteLabel = '', onToggleFavorite, commentsOpen = false, commentCount = 0, onToggleComments, onOpenTheaterEpisodes }) {
   useLanguage();
   const mobile = window.electronAPI?.platform === 'android';
-  const controlsIdleMs = 2000;
+  const controlsIdleMs = CONTROLS_IDLE_MS;
   const [media, setMedia] = useState({ paused: true, ended: false, time: 0, duration: 0, muted: false, volume: 1 });
   const [fullscreen, setFullscreen] = useState(false);
   const [clock, setClock] = useState(() => formatClock());
@@ -79,7 +80,12 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
     let timer;
     let pauseTimer;
     let dragging = false;
+    const hoveringChrome = () => Boolean(stageDocument.querySelector(
+      '.player-controls-bar:hover, .player-top-bar:hover, .player-action-rail:hover, .player-meta-dossier:hover, .player-tools[open]:hover',
+    ));
     const hide = () => {
+      // 指针停在控制条/顶栏/右轨上时不算静止，保持可见。
+      if (hoveringChrome()) return;
       if (available && !media.paused && !menuOpen && !danmakuOpen && !selectionPanel && !episodesOpen && !dragging && !controlsRef.current?.querySelector(':focus-visible')) {
         // Clear pointer focus so the next playback key cannot highlight a hidden button.
         if (controlsRef.current?.contains(stageDocument.activeElement)) stageDocument.activeElement.blur();
@@ -88,7 +94,8 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
     };
     const scheduleHide = () => {
       clearTimeout(timer);
-      // 指针停在界面上不动，2 秒后也进入沉浸（隐藏顶栏/右轨/控制条），移动即恢复。
+      // 只有全屏才做静止隐藏；窗口态只按指针是否在窗口内决定显隐。
+      if (!fullscreen) return;
       if (available && !media.paused && !menuOpen && !danmakuOpen && !selectionPanel && !episodesOpen && !dragging) {
         // Fullscreen and source changes keep the deadline set by actual user activity.
         if (!idleDeadlineRef.current) idleDeadlineRef.current = Date.now() + controlsIdleMs;
@@ -161,7 +168,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
       stageWindow.removeEventListener('pointercancel', stopDrag);
       stageWindow.removeEventListener('blur', onBlur);
     };
-  }, [portrait, expanded, available, media.paused, media.ended, continuing, autoContinue, menuOpen, danmakuOpen, selectionPanel, source, floating, stageRef, shortcuts, controlsIdleMs, episodesOpen]);
+  }, [portrait, expanded, fullscreen, available, media.paused, media.ended, continuing, autoContinue, menuOpen, danmakuOpen, selectionPanel, source, floating, stageRef, shortcuts, controlsIdleMs, episodesOpen]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -197,11 +204,18 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
 
   useEffect(() => {
     const stageDocument = stageRef.current?.ownerDocument || document;
-    const sync = () => setFullscreen(stageDocument.fullscreenElement === stageRef.current);
+    const sync = () => {
+      // 播放页未激活时 stageRef 为空，不能把 null === null 当成全屏。
+      const on = Boolean(stageRef.current) && stageDocument.fullscreenElement === stageRef.current;
+      // 进出全屏都先完整亮起界面，并从这一刻重新计时，避免沿用旧的静止截止时间。
+      setControlsHidden(false);
+      if (on) idleDeadlineRef.current = Date.now() + controlsIdleMs;
+      setFullscreen(on);
+    };
     stageDocument.addEventListener('fullscreenchange', sync);
     sync();
     return () => stageDocument.removeEventListener('fullscreenchange', sync);
-  }, [floating, stageRef]);
+  }, [floating, stageRef, controlsIdleMs]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -349,7 +363,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
       : onlineQuality === 'compat' ? t('老电脑') : String(onlineQuality).toUpperCase();
 
   return (
-    <div className={`player-controls ${controlsHidden ? 'controls-hidden' : ''}`} role="group" aria-label={t("视频播放控制")}>
+    <div className={`player-controls ${fullscreen ? 'is-fullscreen' : ''} ${controlsHidden ? 'controls-hidden' : ''}`} role="group" aria-label={t("视频播放控制")}>
       <div className="player-mini-progress" aria-hidden="true">
         <div className="player-mini-progress-fill" style={{ width: `${progressPct}%` }} />
       </div>

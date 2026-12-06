@@ -563,6 +563,33 @@
   color: rgba(255, 255, 255, 0.4);
 }
 
+/* 刚在推荐流里看的这一集：从推荐流返回时置顶，红调克制地标出来源。 */
+.hg-continue-row.is-feed-anchor {
+  background: rgba(229, 9, 20, 0.10);
+  border-color: rgba(229, 9, 20, 0.24);
+}
+.hg-continue-row.is-feed-anchor:hover {
+  background: rgba(229, 9, 20, 0.16);
+  border-color: rgba(229, 9, 20, 0.38);
+}
+.hg-continue-row.is-feed-anchor .hg-continue-top {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.hg-continue-row.is-feed-anchor .hg-continue-title { flex: 1 1 auto; }
+.hg-continue-row.is-feed-anchor .hg-continue-ep { margin-left: auto; }
+.hg-continue-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #ff9aa2;
+  background: rgba(229, 9, 20, 0.16);
+  border: 1px solid rgba(229, 9, 20, 0.28);
+}
+
 /* ---------- 筛选 ---------- */
 
 .hg-filters {

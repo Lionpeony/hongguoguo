@@ -87,6 +87,11 @@ export default function App({ platformPages = {} }) {
   const floatingPlayer = useRef(false);
   const setFloatingPlayer = useCallback(value => { floatingPlayer.current = value; }, []);
   const [playerTarget, setPlayerTarget] = useState(null); // 浏览页点播 -> 播放页选中
+  const [playerBackTo, setPlayerBackTo] = useState('browse'); // 播放页返回来源：recommend / detail / browse
+  const [dissolveFrame, setDissolveFrame] = useState(null); // 推荐流 → 发现页：离场定格画面
+  const [feedReturn, setFeedReturn] = useState(false); // 从推荐流返回：左侧导航晚一步淡入
+  const [pageEntering, setPageEntering] = useState(''); // 进入推荐流：画面淡入而不是硬切
+  const transitionTimers = useRef({ dissolve: null, feedReturn: null, enter: null });
   const [detailTarget, setDetailTarget] = useState(null); // 推荐流/卡片 -> 剧集详情选中
   const rememberPlayerSeries = useCallback((seriesId) => {
     // 保留命令时间戳避免重复初始化；重新挂载时只按当前系列的最新断点恢复。
@@ -178,11 +183,58 @@ export default function App({ platformPages = {} }) {
     });
   }, []);
 
+  // 推荐流离场时抓一帧当前画面：先在原地定格，再溶解到发现页，避免整页硬切。
+  const captureRecommendFrame = () => {
+    try {
+      const video = document.querySelector('.main-content[data-page="recommend"] video');
+      if (video && video.videoWidth && video.readyState >= 2) {
+        const scale = Math.min(1, 1280 / video.videoWidth);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL('image/jpeg', 0.82);
+        if (data && data.length > 2048) return data;
+      }
+    } catch { /* 抓帧失败时退回封面 */ }
+    const poster = document.querySelector('.main-content[data-page="recommend"] .feed-poster');
+    const background = poster ? window.getComputedStyle(poster).backgroundImage : '';
+    const match = background && background.match(/url\(["']?(.*?)["']?\)/);
+    return match ? match[1] : '';
+  };
+
+  const playPageTransition = (from, nextPage) => {
+    const timers = transitionTimers.current;
+    if (from === 'recommend' && nextPage === 'browse') {
+      const frame = captureRecommendFrame();
+      if (frame) {
+        clearTimeout(timers.dissolve);
+        setDissolveFrame({ src: frame, id: Date.now() });
+        timers.dissolve = setTimeout(() => setDissolveFrame(null), 460);
+      }
+      clearTimeout(timers.feedReturn);
+      setFeedReturn(true);
+      timers.feedReturn = setTimeout(() => setFeedReturn(false), 520);
+    } else if (from === 'browse' && nextPage === 'recommend') {
+      clearTimeout(timers.enter);
+      setPageEntering('recommend');
+      timers.enter = setTimeout(() => setPageEntering(''), 320);
+    }
+  };
+
+  useEffect(() => () => {
+    Object.values(transitionTimers.current).forEach(timer => clearTimeout(timer));
+  }, []);
+
   const navigate = (nextPage, payload) => {
     if (nextPage === 'detail') {
       setDetailTarget(payload && (payload.seriesId || payload.id) ? payload : null);
     }
+    if (nextPage === 'player' && pageRef.current && pageRef.current !== 'player') {
+      setPlayerBackTo(pageRef.current);
+    }
     setMoreOpen(false);
+    if (nextPage !== pageRef.current) playPageTransition(pageRef.current, nextPage);
     if (mobile && nextPage !== pageRef.current) {
       if (!backNavigation.current) navigationHistory.current.push(nextPage);
       backNavigation.current = false;
@@ -233,7 +285,7 @@ export default function App({ platformPages = {} }) {
       case 'detail':
         return page === id ? <SeriesDetail onNavigate={navigate} target={detailTarget} /> : null;
       case 'player':
-        return playerMounted ? <Player portrait={false} episodesOpen={episodesOpen} setEpisodesOpen={setEpisodesOpen} actionsHidden={actionsHidden} active={page === id} target={playerTarget} onSeriesSelected={rememberPlayerSeries} onFloatingChange={setFloatingPlayer} onNavigate={navigate} /> : null;
+        return playerMounted ? <Player portrait={false} episodesOpen={episodesOpen} setEpisodesOpen={setEpisodesOpen} actionsHidden={actionsHidden} active={page === id} target={playerTarget} backTo={playerBackTo} onSeriesSelected={rememberPlayerSeries} onFloatingChange={setFloatingPlayer} onNavigate={navigate} /> : null;
       case 'feed':
         return page === 'feed' ? <DramaFeed onNavigate={navigate} /> : null;
       case 'calendar':
@@ -320,7 +372,7 @@ export default function App({ platformPages = {} }) {
   };
 
   return (
-    <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-landscape ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${glassDiscover ? 'glass-discover-mode' : ''}`}>
+    <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-landscape ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${feedReturn ? 'enter-from-feed' : ''} ${glassDiscover ? 'glass-discover-mode' : ''}`}>
       <div className="main-wrapper">
         {glassDiscover && (
           <>
@@ -673,7 +725,7 @@ export default function App({ platformPages = {} }) {
         </div></div>}
         {stealthError && <div className="app-storage-error" role="alert">{t(stealthError)}</div>}
         {storageError && <div className="app-storage-error" role="alert"><span>{t(storageError)}</span><button className="btn btn-outline btn-sm" onClick={() => setStorageError('')}>{t("关闭提示")}</button></div>}
-        {visited.map((id) => <main className="main-content" data-page={id} hidden={page !== id} key={id}>{renderPage(id)}</main>)}
+        {visited.map((id) => <main className={`main-content ${pageEntering === id ? 'page-enter' : ''}`} data-page={id} hidden={page !== id} key={id}>{renderPage(id)}</main>)}
         {mobile && <nav className="mobile-navigation" aria-label={t("手机主导航")}>
           {MENU.filter(item => ['browse','download','player','history'].includes(item.id)).map(item => {
             const Icon = item.icon;
@@ -720,6 +772,15 @@ export default function App({ platformPages = {} }) {
             </div>
           </div>
         </div>
+      )}
+      {dissolveFrame && (
+        <div
+          key={dissolveFrame.id}
+          className="page-dissolve"
+          aria-hidden="true"
+          style={{ backgroundImage: `url("${dissolveFrame.src}")` }}
+          onAnimationEnd={() => setDissolveFrame(null)}
+        />
       )}
     </div>
   );

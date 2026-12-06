@@ -26,6 +26,8 @@
   transition: opacity .26s ease;
 }
 .player-controls.controls-hidden .player-mini-progress { opacity: 1; }
+/* 全屏静止后彻底沉浸：连底部细进度线也收掉。 */
+.player-controls.is-fullscreen.controls-hidden .player-mini-progress { opacity: 0; }
 .player-mini-progress-fill {
   height: 100%;
   background: #e50914;
@@ -471,9 +473,6 @@
   border-radius: 0;
   background: linear-gradient(to top, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .70) 46%, transparent 100%);
 }
-.layout-landscape.player-focused .player-controls.controls-hidden { opacity: 1; pointer-events: auto; cursor: auto; }
-.layout-landscape.player-focused .player-controls.controls-hidden .player-controls-bar { opacity: 1; pointer-events: auto; transform: none; }
-.layout-landscape.player-focused .player-controls.controls-hidden .player-mini-progress { opacity: 0; }
 
 /* 沉浸影院：右侧工具组、音量与时间与 Stitch 原型对齐。 */
 .layout-landscape.player-focused .player-controls-row { min-height: 36px; }

@@ -13,6 +13,8 @@ import { RefreshCw } from './icons';
 import CommentDanmaku, { useCommentDanmaku, DanmakuSettings } from './CommentDanmaku';
 import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
 import { normalizeCover } from './coverUrl.mjs';
+import { CONTROLS_IDLE_MS } from './controlsIdle.mjs';
+import { writeWatchAnchor } from './watchAnchor.mjs';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import VideoEnhancement from './VideoEnhancement';
 import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
@@ -284,6 +286,12 @@ export default function RecommendFeed({ active = true, onNavigate }) {
 
   const anyPop = qualityOpen || rateOpen || fitOpen || settingsOpen || danmakuSettingsOpen || episodesOpen || moreOpen;
   const anyOverlayOpen = anyPop;
+  const overlayOpenRef = useRef(false);
+  overlayOpenRef.current = anyOverlayOpen;
+  const playingRef = useRef(false);
+  playingRef.current = playing;
+  const fullscreenRef = useRef(false);
+  fullscreenRef.current = fullscreen;
   const clearHideTimer = useCallback(() => { clearTimeout(hideTimer.current); hideTimer.current = null; }, []);
   const showChrome = useCallback(() => {
     clearHideTimer();
@@ -294,15 +302,23 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     clearHideTimer();
     setChromeVisible(false);
   }, [anyOverlayOpen, clearHideTimer]);
-  const hideChromeSoon = useCallback(() => {
+  // 仅全屏使用静止隐藏：窗口态只看鼠标是否在窗口内。
+  const hideChromeSoon = useCallback((ms = CONTROLS_IDLE_MS) => {
     clearHideTimer();
+    if (!fullscreenRef.current) return;
+    hideTimer.current = setTimeout(() => {
+      hideTimer.current = null;
+      if (overlayOpenRef.current || !playingRef.current) return;
+      setChromeVisible(false);
+    }, ms);
   }, [clearHideTimer]);
 
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
   useEffect(() => {
     clearHideTimer();
     setChromeVisible(true);
-  }, [anyOverlayOpen, loading, activeState.status, playing, clearHideTimer]);
+    if (fullscreen && playing && !anyOverlayOpen) hideChromeSoon();
+  }, [anyOverlayOpen, loading, activeState.status, playing, fullscreen, clearHideTimer, hideChromeSoon]);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   // 离开推荐流时暂停播放（不清空片源/进度），返回时恢复原播放状态，避免重建刷新。
@@ -315,6 +331,20 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     } else if (wasPlayingRef.current) {
       video.play().catch(() => {});
     }
+  }, [active]);
+  // 记住离开推荐流时正在看的那一集，发现页据此在「继续观看」置顶。
+  useEffect(() => {
+    if (active || !currentId) return;
+    const video = videoRef.current;
+    writeWatchAnchor({
+      seriesId: currentId,
+      title: current?.series_title || '',
+      cover: currentCover || '',
+      vidIndex: episode?.vid_index || 1,
+      total,
+      position: Number(video?.currentTime) || 0,
+      duration: Number(video?.duration) || 0,
+    });
   }, [active]);
   useEffect(() => () => { clearTimeout(noticeTimer.current); }, []);
 
@@ -347,10 +377,16 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   }, [active]);
 
   useEffect(() => {
-    const onChange = () => { setFullscreen(Boolean(document.fullscreenElement)); setChromeVisible(true); };
+    const onChange = () => {
+      const on = Boolean(document.fullscreenElement);
+      fullscreenRef.current = on;
+      setFullscreen(on);
+      setChromeVisible(true);
+      if (on) hideChromeSoon();
+    };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
+  }, [hideChromeSoon]);
 
   useEffect(() => {
     volumeRef.current = volume;
@@ -946,13 +982,13 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         event.preventDefault();
         setChromeVisible(v => {
           if (v) { clearHideTimer(); return false; }
-          if (playing && !anyOverlayOpen) hideChromeSoon(2500);
+          if (playing && !anyOverlayOpen) hideChromeSoon();
           return true;
         });
         return;
       }
       showChrome();
-      if (playing && !anyOverlayOpen) hideChromeSoon(2500);
+      if (playing && !anyOverlayOpen) hideChromeSoon();
       if (episodesOpen || settingsOpen || danmakuSettingsOpen) return;
       const key = shortcutKey(event);
       const action = key ? SHORTCUT_ACTIONS.find(item => shortcuts[item.id] === key) : null;
@@ -1086,11 +1122,13 @@ export default function RecommendFeed({ active = true, onNavigate }) {
 
   const openInLibrary = useCallback(async () => {
     if (!current) return;
+    const watched = Number(videoRef.current?.currentTime) || 0;
     try {
       const result = await window.electronAPI.playSeries({
         seriesId: currentId,
         vidIndex: episode?.vid_index || 1,
         resume: false,
+        startTime: watched >= 5 ? watched : 0,
       });
       if (!result?.success) throw new Error(result?.error || '打开剧库失败');
     } catch (cause) { showNotice(cause.message || '打开剧库失败'); }
@@ -1150,8 +1188,8 @@ export default function RecommendFeed({ active = true, onNavigate }) {
       ref={feedRef}
       className={`recommend-feed studio-feed ${fullscreen ? 'is-fullscreen' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`}
       aria-label={t('推荐视频')}
-      onPointerEnter={showChrome}
-      onPointerMove={event => { if (event.pointerType !== 'touch') showChrome(); }}
+      onPointerEnter={event => { showChrome(); if (event.pointerType !== 'touch') hideChromeSoon(); }}
+      onPointerMove={event => { if (event.pointerType !== 'touch') { showChrome(); hideChromeSoon(); } }}
       onPointerLeave={hideChrome}
       onWheel={event => {
         if (anyOverlayOpen) return;
@@ -1452,7 +1490,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
               <button type="button" aria-label={t('下一条推荐')} title={t('下一条推荐')}
                 className="w-8 h-8 rounded-[9999px] hover:bg-white/[0.12] text-white/85 hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
                 onClick={() => goTo(index + 1)}>
-                <span className="material-symbols-outlined text-[20px]">skip_next</span>
+                <span className="material-symbols-outlined text-[20px]">keyboard_arrow_down</span>
               </button>
               <div className="text-xs font-display font-medium tabular-nums text-white/90 select-none">
                 <span>{formatTime(displayTime)}</span>
