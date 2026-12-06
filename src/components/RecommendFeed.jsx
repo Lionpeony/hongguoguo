@@ -347,7 +347,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   }, [active]);
 
   useEffect(() => {
-    const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
+    const onChange = () => { setFullscreen(Boolean(document.fullscreenElement)); setChromeVisible(true); };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
@@ -1148,8 +1148,11 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   return (
     <div
       ref={feedRef}
-      className={`recommend-feed studio-feed ${fullscreen ? 'is-fullscreen' : ''}`}
+      className={`recommend-feed studio-feed ${fullscreen ? 'is-fullscreen' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'}`}
       aria-label={t('推荐视频')}
+      onPointerEnter={showChrome}
+      onPointerMove={event => { if (event.pointerType !== 'touch') showChrome(); }}
+      onPointerLeave={hideChrome}
       onWheel={event => {
         if (anyOverlayOpen) return;
         if (event.target.closest?.('input, textarea, [role="dialog"], .feed-pop, .feed-comments')) return;
@@ -1307,7 +1310,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         </button>
 
         {/* 左下剧集信息 */}
-        <section aria-label={t('剧集信息')} className="absolute left-6 bottom-28 z-20 max-w-lg">
+        <section aria-label={t('剧集信息')} className="feed-copy absolute left-6 bottom-28 z-20 max-w-lg">
           <div className="flex items-center gap-2 mb-2 text-xs font-display tracking-wide tabular-nums">
             {publicInfo?.rating ? (
               <span className="px-2 py-0.5 rounded-[4px] bg-amber-400/15 text-amber-300 font-semibold border border-amber-400/20">{publicInfo.rating} 分</span>
@@ -1354,7 +1357,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         </section>
 
         {/* 右侧互动栏 */}
-        <aside aria-label={t('推荐操作')} className="absolute right-6 bottom-28 z-20 flex flex-col items-center gap-3.5">
+        <aside aria-label={t('推荐操作')} className="feed-actions absolute right-6 bottom-28 z-20 flex flex-col items-center gap-3.5">
           <div className="flex flex-col items-center p-1 rounded-[9999px] bg-white/[0.07] backdrop-blur-xl border border-white/[0.08] gap-0.5 mb-1">
             <button type="button" aria-label={t('上一条推荐')} title={t('上一条推荐')}
               className="w-8 h-8 rounded-[9999px] hover:bg-white/[0.14] text-white/75 hover:text-white flex items-center justify-center transition-colors cursor-pointer"

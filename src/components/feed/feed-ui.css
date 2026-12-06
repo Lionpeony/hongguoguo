@@ -201,6 +201,24 @@
   visibility: visible;
 }
 
+/* 当前 STUDIO 标记：只在鼠标离开窗口时收起顶/底栏，信息与右轨保留半透明。
+   全屏下鼠标不会离开窗口，因此不存在“静止 2 秒变半透明”的状态。 */
+.recommend-feed header.studio-drag-region,
+.recommend-feed .feed-footer,
+.recommend-feed .feed-copy,
+.recommend-feed .feed-actions {
+  transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+.recommend-feed.is-chrome-hidden header.studio-drag-region,
+.recommend-feed.is-chrome-hidden .feed-footer {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
+}
+.recommend-feed.is-chrome-hidden .feed-copy,
+.recommend-feed.is-chrome-hidden .feed-actions { opacity: .3; }
+
 .feed-controls { padding: 12px 20px; }
 .feed-controls-row { gap: 8px; }
 .feed-volume { display: flex; align-items: center; gap: 6px; margin-left: 2px; }
