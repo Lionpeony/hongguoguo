@@ -28,3 +28,29 @@
 .danmaku-filter-toggle input { width: 16px; height: 16px; accent-color: #e50914; }
 
 .comment-danmaku-status { position: absolute; top: 12px; left: 12px; max-width: calc(100% - 24px); padding: 4px 8px; border-radius: 6px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 12px; line-height: 1.5; }
+
+/* 统一两页设置弹层内按钮尺寸，避免受播放器底栏按钮样式影响而高度不同。 */
+.danmaku-settings .danmaku-settings-heading button {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(255, 255, 255, .65);
+}
+.danmaku-settings .danmaku-settings-heading button:hover { background: rgba(255, 255, 255, .10); color: #fff; }
+.danmaku-settings .danmaku-settings-actions button {
+  min-width: 0;
+  min-height: 24px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 9999px;
+  color: rgba(255, 255, 255, .75);
+  font-size: 11.5px;
+  line-height: 1;
+}
+.danmaku-settings .danmaku-settings-actions button:hover { background: rgba(255, 255, 255, .10); color: #fff; }

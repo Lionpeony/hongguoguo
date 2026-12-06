@@ -10,7 +10,8 @@ import {
 } from './feed/feedModel.mjs';
 import FeedComments from './feed/FeedComments';
 import { RefreshCw } from './icons';
-import { useCommentDanmaku, DanmakuSettings } from './CommentDanmaku';
+import CommentDanmaku, { useCommentDanmaku, DanmakuSettings } from './CommentDanmaku';
+import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import VideoEnhancement from './VideoEnhancement';
 import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
@@ -1100,25 +1101,26 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     setRetryTick(value => value + 1);
   };
 
+  const danmakuSource = useDanmakuSource();
   const episodeDanmaku = useCommentDanmaku({
     seriesId: currentId,
     episodeId: episode?.vid || '',
-    active: active && Boolean(episode?.vid) && playing,
+    active: active && Boolean(episode?.vid) && playing && danmakuSource === 'comments',
   });
   const officialDanmaku = useOfficialDanmaku({
     seriesId: currentId,
     vid: episode?.vid || '',
-    active: active && Boolean(episode?.vid) && playing,
+    active: active && Boolean(episode?.vid) && playing && danmakuSource === 'official',
     preferences: episodeDanmaku,
   });
-  const danmaku = officialDanmaku;
+  const danmaku = danmakuSource === 'official' ? officialDanmaku : episodeDanmaku;
   const settingsDanmaku = {
     ...episodeDanmaku,
-    sourceKind: 'official',
-    setSource: () => {},
-    status: officialDanmaku.status,
-    error: officialDanmaku.error,
-    retry: officialDanmaku.retry,
+    sourceKind: danmakuSource,
+    setSource: writeDanmakuSource,
+    status: danmaku.status,
+    error: danmaku.error,
+    retry: danmaku.retry,
   };
 
   const tabKeyboard = event => {
@@ -1234,7 +1236,9 @@ export default function RecommendFeed({ active = true, onNavigate }) {
             enhancement={feedEnhancement}
           />
           <div className="feed-danmaku">
-            <OfficialDanmaku videoRef={videoRef} source="hongguo" available={Boolean(episode?.vid)} danmaku={danmaku} />
+            {danmakuSource === 'official'
+              ? <OfficialDanmaku videoRef={videoRef} source={`official:${currentId}:${episode?.vid || ''}`} available={Boolean(episode?.vid)} danmaku={danmaku} />
+              : <CommentDanmaku videoRef={videoRef} source={`comments:${currentId}:${episode?.vid || ''}`} available={Boolean(episode?.vid)} danmaku={danmaku} />}
           </div>
         </div>
 
@@ -1481,7 +1485,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
                 </button>
                 {danmakuSettingsOpen && (
-                  <DanmakuSettings danmaku={settingsDanmaku} onClose={() => setDanmakuSettingsOpen(false)} maxHeight="min(70vh, 560px)" showSource={false} />
+                  <DanmakuSettings danmaku={settingsDanmaku} onClose={() => setDanmakuSettingsOpen(false)} maxHeight="min(70vh, 560px)" />
                 )}
               </div>
               <div className="relative">
