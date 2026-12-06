@@ -28,7 +28,7 @@ export default function DiscoverTopBar({
           </div>
         </div>
 
-        <form className="flex-1 max-w-lg mx-auto" onSubmit={onSearchSubmit} role="search">
+        <form className="hg-header-search flex-1 max-w-lg mx-auto" onSubmit={onSearchSubmit} role="search">
           <div className="relative flex items-center group">
             <span className="material-symbols-outlined absolute left-4 text-white/40 group-focus-within:text-white/80 transition-colors text-[20px]" aria-hidden="true">search</span>
             <input
@@ -43,7 +43,7 @@ export default function DiscoverTopBar({
             {query ? (
               <button
                 type="button"
-                className="absolute right-2.5 w-5 h-5 rounded-[9999px] bg-white/10 hover:bg-white/20 text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                className="absolute right-2.5 w-5 h-5 rounded-[12px] bg-white/10 hover:bg-white/20 text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                 aria-label={t('清空搜索')}
                 onClick={onClearQuery}
               >
@@ -58,7 +58,7 @@ export default function DiscoverTopBar({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            className="p-2 rounded-[9999px] text-white/55 hover:text-white hover:bg-white/[0.07] transition-all duration-200 relative cursor-pointer"
+            className="p-2 rounded-[12px] text-white/55 hover:text-white hover:bg-white/[0.07] transition-all duration-200 relative cursor-pointer"
             aria-label={t('通知')}
             title={t('通知')}
             onClick={() => onNavigate?.('calendar')}
@@ -68,7 +68,7 @@ export default function DiscoverTopBar({
           </button>
           <button
             type="button"
-            className="p-2 rounded-[9999px] text-white/55 hover:text-white hover:bg-white/[0.07] transition-all duration-200 cursor-pointer"
+            className="p-2 rounded-[12px] text-white/55 hover:text-white hover:bg-white/[0.07] transition-all duration-200 cursor-pointer"
             aria-label={t('设置')}
             title={t('设置')}
             onClick={() => onNavigate?.('settings')}

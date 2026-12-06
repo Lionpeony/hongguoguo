@@ -119,7 +119,11 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   const appCatalog = source === 'hongguo' && catalogChannel === 'app';
   const { sources: mediaSources, revision: sourceRevision, loading: sourcesLoading, error: sourcesError } = useMediaSources();
   const [categories, setCategories] = useState([]);
-  const [category, setCategory] = useState('comic-drama');
+  const [category, setCategory] = useState(() => {
+    if (window.electronAPI?.platform === 'android') return 'comic-drama';
+    try { return localStorage.getItem(CATALOG_CHANNEL_KEY) === 'web' ? 'comic-drama' : 'all'; }
+    catch (_) { return 'all'; }
+  });
   const [genre, setGenre] = useState('');
   const [genresExpanded, setGenresExpanded] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -520,6 +524,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     refreshFirstPage.current = false;
     refreshToFirstPage.current = false;
     setCatalogChannel(next);
+    if (next === 'web' && category === 'all') setCategory('comic-drama');
     setGenre(''); setPage(1); setCompletion('all');
     setResults([]); setMeta({ total: 0, totalPages: 0, genres: [] });
     setSourceUrl(''); setError(''); setRefreshNotice(''); setUnsupported(false);
@@ -973,13 +978,17 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     : `${source.startsWith('custom:') ? activeSourceLabel : t(activeSourceLabel)}${completion !== 'all' ? ` · ${t(completion === 'completed' ? '已完结' : '更新中')}` : ''}`;
 
   const CATEGORY_ORDER = { 'real-drama': 0, 'comic-drama': 1, 'ai-drama': 2 };
-  const orderedCategories = (categories.length ? categories : [
-    { slug: 'comic-drama', label: '漫剧' },
-    { slug: 'ai-drama', label: 'AI剧' },
-    { slug: 'real-drama', label: '真人剧' },
-  ])
-    .filter(c => c.slug !== 'comic' && !c.slug.startsWith('hot-'))
-    .sort((a, b) => (CATEGORY_ORDER[a.slug] ?? 99) - (CATEGORY_ORDER[b.slug] ?? 99));
+  const orderedCategories = [
+    // 定稿稿的「全部」只在真实 App 片库可用：三分类合并，官网/自建源仍用各自分类。
+    ...(appCatalog ? [{ slug: 'all', label: '全部' }] : []),
+    ...(categories.length ? categories : [
+      { slug: 'comic-drama', label: '漫剧' },
+      { slug: 'ai-drama', label: 'AI剧' },
+      { slug: 'real-drama', label: '真人剧' },
+    ])
+      .filter(c => c.slug !== 'comic' && !c.slug.startsWith('hot-')),
+  ].filter((c, index, list) => list.findIndex(item => item.slug === c.slug) === index)
+    .sort((a, b) => (a.slug === 'all' ? -1 : b.slug === 'all' ? 1 : (CATEGORY_ORDER[a.slug] ?? 99) - (CATEGORY_ORDER[b.slug] ?? 99)));
 
   const inspectedId = inspectedItem?.series_id ? String(inspectedItem.series_id) : '';
   const inspectorEpisodes = inspectorData?.episodes || [];

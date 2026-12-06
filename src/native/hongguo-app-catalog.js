@@ -85,8 +85,59 @@ function parsePage(payload, category, genre, page, cursor, state, sourceUrl) {
     next: more && page < 50 ? { offset, sessionId } : null };
 }
 
+const ALL_FORMATS = ['real-drama', 'comic-drama', 'ai-drama'];
+
+// 「全部」不是上游分类：并发取三个真实分类后轮转合并，才能既跨体裁又保留真实分页游标。
+async function browseAllFormats(options = {}) {
+  const { genre = '', page = 1, catalogScope = 'default' } = options || {};
+  const pg = parseSearchInteger(page);
+  if (!['default', 'browse'].includes(catalogScope) || typeof genre !== 'string'
+    || (genre && !/^cate_\d{1,8}$/.test(genre)) || pg === null || pg < 1 || pg > 50) {
+    return fail(appError('App 分类、题材或页码无效', 'APP_INPUT'), '');
+  }
+  const responses = await Promise.all(ALL_FORMATS.map(category => browseList({ ...options, category })));
+  const usable = responses.filter(item => item && item.success === true);
+  if (!usable.length) {
+    const cursor = responses.find(item => item && item.code === 'APP_CURSOR');
+    return cursor || fail(appError('App 目录服务暂不可用', 'APP_NETWORK'), '');
+  }
+  const seen = new Set(), results = [];
+  const lists = usable.map(item => (Array.isArray(item.results) ? item.results : []));
+  const longest = lists.reduce((max, list) => Math.max(max, list.length), 0);
+  for (let index = 0; index < longest; index += 1) {
+    for (const list of lists) {
+      const item = list[index];
+      if (!item) continue;
+      const id = String(item.series_id || '');
+      if (id && seen.has(id)) continue;
+      if (id) seen.add(id);
+      results.push(item);
+    }
+  }
+  const genres = [], genreSeen = new Set();
+  for (const item of usable) {
+    for (const entry of Array.isArray(item.genres) ? item.genres : []) {
+      const slug = String(entry?.slug || '');
+      if (!slug || genreSeen.has(slug)) continue;
+      genreSeen.add(slug);
+      genres.push(entry);
+    }
+  }
+  return {
+    success: true,
+    results,
+    page: pg,
+    total: usable.reduce((sum, item) => sum + (Number(item.total) || 0), 0),
+    totalPages: usable.reduce((max, item) => Math.max(max, Number(item.totalPages) || 0), 0),
+    hasMore: usable.some(item => item.hasMore === true),
+    genres,
+    sourceUrl: '',
+  };
+}
+
 async function browseList(options = {}) {
   const { category = 'real-drama', genre = '', page = 1, forceRefresh = false, catalogScope = 'default' } = options || {};
+  if (category === 'all') return browseAllFormats({ ...options, category });
   const pg = parseSearchInteger(page), ranking = RANKS[category];
   const sourceUrl = `${SITE}/${ranking ? 'rank' : 'category'}/${encodeURIComponent(category)}${pg > 1 ? `?page=${pg}` : ''}`;
   if ((!Object.hasOwn(CATEGORIES, category) && !Object.hasOwn(RANKS, category) && category !== 'comic') ||
