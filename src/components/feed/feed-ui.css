@@ -801,3 +801,23 @@
 }
 .feed-popover-option:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .feed-popover-option.is-active { background: rgba(229, 9, 20, .15); color: #e50914; font-weight: 600; }
+
+/* 弹幕：独立开关与设置按钮，和播放页一致。 */
+.feed-danmaku-state {
+  position: absolute;
+  right: 6px;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, .35);
+  pointer-events: none;
+}
+.feed-danmaku-state.is-on { background: #e50914; box-shadow: 0 0 6px #e50914; }
+.feed-danmaku-settings .danmaku-settings {
+  left: auto;
+  right: 0;
+  bottom: calc(100% + 12px);
+  z-index: 40;
+  width: min(320px, calc(100vw - 32px));
+}

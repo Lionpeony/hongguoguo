@@ -504,3 +504,28 @@
 @media (min-width: 981px) {
   .layout-landscape.player-focused .player-controls-options { display: none; }
 }
+
+/* 弹幕：独立开关按钮 + 独立设置按钮（与推荐流一致）。 */
+.player-danmaku-toggle { position: relative; }
+.player-danmaku-toggle .material-symbols-outlined { color: rgba(255, 255, 255, .55); transition: color .15s ease; }
+.player-danmaku-toggle.is-on .material-symbols-outlined { color: #e50914; }
+.player-danmaku-state {
+  position: absolute;
+  right: 7px;
+  bottom: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, .35);
+  pointer-events: none;
+}
+.player-danmaku-state.is-on { background: #e50914; box-shadow: 0 0 6px #e50914; }
+
+/* 弹幕设置弹层锚定在开关/设置按钮上方，而不是舞台左侧。 */
+.player-controls-danmaku { position: relative; }
+.player-controls-danmaku .danmaku-settings {
+  left: auto;
+  right: 0;
+  bottom: calc(100% + 20px);
+}
+.player-controls-danmaku .danmaku-settings { width: min(320px, calc(100vw - 32px)); }

@@ -10,7 +10,7 @@ import {
 } from './feed/feedModel.mjs';
 import FeedComments from './feed/FeedComments';
 import { RefreshCw } from './icons';
-import { useCommentDanmaku } from './CommentDanmaku';
+import { useCommentDanmaku, DanmakuSettings } from './CommentDanmaku';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import VideoEnhancement from './VideoEnhancement';
 import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
@@ -171,6 +171,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [episodeRange, setEpisodeRange] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [danmakuSettingsOpen, setDanmakuSettingsOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
   const [fitOpen, setFitOpen] = useState(false);
@@ -278,7 +279,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     });
   }, [showNotice]);
 
-  const anyPop = qualityOpen || rateOpen || fitOpen || settingsOpen || episodesOpen || moreOpen;
+  const anyPop = qualityOpen || rateOpen || fitOpen || settingsOpen || danmakuSettingsOpen || episodesOpen || moreOpen;
   const anyOverlayOpen = anyPop;
   const clearHideTimer = useCallback(() => { clearTimeout(hideTimer.current); hideTimer.current = null; }, []);
   const showChrome = useCallback(() => {
@@ -949,7 +950,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
       }
       showChrome();
       if (playing && !anyOverlayOpen) hideChromeSoon(2500);
-      if (episodesOpen || settingsOpen) return;
+      if (episodesOpen || settingsOpen || danmakuSettingsOpen) return;
       const key = shortcutKey(event);
       const action = key ? SHORTCUT_ACTIONS.find(item => shortcuts[item.id] === key) : null;
       if (action) {
@@ -1128,7 +1129,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
     setTab(FEED_TABS[next].id);
   };
 
-  const closePops = () => { setQualityOpen(false); setRateOpen(false); setFitOpen(false); setSettingsOpen(false); setEpisodesOpen(false); setMoreOpen(false); };
+  const closePops = () => { setQualityOpen(false); setRateOpen(false); setFitOpen(false); setSettingsOpen(false); setDanmakuSettingsOpen(false); setEpisodesOpen(false); setMoreOpen(false); };
 
   const stopHoldSpeed = () => {
     clearTimeout(holdTimerRef.current);
@@ -1395,9 +1396,9 @@ export default function RecommendFeed({ active = true, onNavigate }) {
 
         {/* 底部无边框渐变压暗播控栏 */}
         <footer aria-label={t('播控栏')} className="feed-footer absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent pt-16 pb-3.5 px-6 flex flex-col gap-3">
-          {(qualityOpen || rateOpen) && (
+          {(qualityOpen || rateOpen || danmakuSettingsOpen) && (
             <div className="fixed inset-0 z-30" aria-hidden="true"
-              onPointerDown={() => { setQualityOpen(false); setRateOpen(false); }} />
+              onPointerDown={() => { setQualityOpen(false); setRateOpen(false); setDanmakuSettingsOpen(false); }} />
           )}
           <div
             className="relative w-full h-1.5 bg-white/20 rounded-[9999px] cursor-pointer group select-none"
@@ -1467,12 +1468,22 @@ export default function RecommendFeed({ active = true, onNavigate }) {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button type="button" aria-pressed={Boolean(danmaku?.enabled)} title={t('弹幕开关')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9999px] bg-white/[0.1] hover:bg-white/[0.16] text-xs font-medium text-white transition-all cursor-pointer"
+              <button type="button" aria-pressed={Boolean(danmaku?.enabled)} aria-label={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')} title={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')}
+                className={`relative w-8 h-8 rounded-[9999px] hover:bg-white/12 flex items-center justify-center transition-colors cursor-pointer ${danmaku?.enabled ? 'text-[#E50914]' : 'text-white/60 hover:text-white'}`}
                 onClick={() => { if (danmaku?.toggle) danmaku.toggle(); else danmaku?.setEnabled?.(!danmaku?.enabled); }}>
-                <span className={`w-1.5 h-1.5 rounded-[9999px] ${danmaku?.enabled ? 'bg-[#E50914]' : 'bg-white/35'}`} />
-                <span>{danmaku?.enabled ? t('弹幕 开') : t('弹幕 关')}</span>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">subtitles</span>
+                <span className={`feed-danmaku-state ${danmaku?.enabled ? 'is-on' : ''}`} aria-hidden="true" />
               </button>
+              <div className="relative feed-danmaku-settings">
+                <button type="button" aria-label={t('弹幕设置')} title={t('弹幕设置')} aria-haspopup="dialog" aria-expanded={danmakuSettingsOpen}
+                  className="w-8 h-8 rounded-[9999px] hover:bg-white/12 text-white/85 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  onClick={() => { setDanmakuSettingsOpen(open => !open); setQualityOpen(false); setRateOpen(false); }}>
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+                </button>
+                {danmakuSettingsOpen && (
+                  <DanmakuSettings danmaku={settingsDanmaku} onClose={() => setDanmakuSettingsOpen(false)} maxHeight="min(70vh, 560px)" showSource={false} />
+                )}
+              </div>
               <div className="relative">
                 <button type="button" aria-haspopup="menu" aria-expanded={rateOpen} title={t('播放速度')}
                   className="px-2.5 py-1.5 rounded-[9999px] hover:bg-white/12 text-xs font-medium text-white/90 hover:text-white transition-all cursor-pointer"

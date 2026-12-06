@@ -416,11 +416,17 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
         )}
         <div className="player-controls-divider" aria-hidden="true" />
         {danmaku && (
-          <div className="player-controls-danmaku">
-            <button type="button" data-player-menu className={`player-pill-control player-danmaku-pill ${danmakuOpen ? 'is-active' : ''}`} ref={danmakuButtonRef} aria-label={t("弹幕设置")} title={t("弹幕来源与显示设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
+          <div className="player-controls-danmaku flex items-center gap-2">
+            <button type="button" data-player-control className={`player-circle-control player-danmaku-toggle ${danmaku.enabled ? 'is-on' : ''}`}
+              aria-label={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} aria-pressed={danmaku.enabled}
+              title={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} onClick={() => danmaku.toggle()}>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">subtitles</span>
+              <span className={`player-danmaku-state ${danmaku.enabled ? 'is-on' : ''}`} aria-hidden="true" />
+            </button>
+            <button type="button" data-player-menu ref={danmakuButtonRef} className={`player-circle-control ${danmakuOpen ? 'is-active' : ''}`}
+              aria-label={t("弹幕设置")} title={t("弹幕设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
               onClick={() => { setMenuOpen(false); setSelectionPanel(null); setDanmakuOpen(open => !open); }}>
-              <span className={`player-danmaku-dot ${danmaku.enabled ? 'is-on' : ''}`} aria-hidden="true" />
-              <span>{t("弹幕")} {t(danmaku.enabled ? '开' : '关')}</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
             </button>
             {danmakuOpen && <DanmakuSettings danmaku={danmaku} onClose={closeDanmaku} panelRef={danmakuPanelRef} maxHeight={danmakuHeight} />}
           </div>
