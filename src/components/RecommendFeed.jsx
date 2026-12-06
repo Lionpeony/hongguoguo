@@ -12,6 +12,7 @@ import FeedComments from './feed/FeedComments';
 import { RefreshCw } from './icons';
 import CommentDanmaku, { useCommentDanmaku, DanmakuSettings } from './CommentDanmaku';
 import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
+import { normalizeCover } from './coverUrl.mjs';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import VideoEnhancement from './VideoEnhancement';
 import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
@@ -249,6 +250,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   activeRef.current = active;
 
   const current = items[index] || null;
+  const currentCover = normalizeCover(current?.cover || (publicInfo && String(publicInfo.series_id) === String(current?.series_id) ? publicInfo.cover : ''));
   const currentId = current ? String(current.series_id) : '';
   const localFavorite = (library.items || []).some(item => item.id === currentId && item.favorite);
   const favorite = cloudFav.signedIn ? cloudFav.ids.has(currentId) : localFavorite;
@@ -752,7 +754,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         recordSeenId(current.series_id);
         const v = videoRef.current;
         if (v) {
-          v.poster = current.cover || '';
+          v.poster = normalizeCover(current.cover || '');
           v.src = prepared.entry.url;
           v.muted = mutedRef.current || volumeRef.current === 0;
           v.volume = volumeRef.current;
@@ -1179,8 +1181,8 @@ export default function RecommendFeed({ active = true, onNavigate }) {
         onPointerUp={stopHoldSpeed}
         onPointerCancel={stopHoldSpeed}
       >
-        <div className="feed-media">
-          {current?.cover && <div className="feed-poster" style={{ backgroundImage: `url("${current.cover}")` }} aria-hidden="true" />}
+        <div className={`feed-media${currentCover ? ' has-poster' : ''}`}>
+          {currentCover && <div className="feed-poster" style={{ backgroundImage: `url("${currentCover}")` }} aria-hidden="true" />}
           <div className="feed-side-scrim" aria-hidden="true" />
           <video
             ref={videoRef}
@@ -1440,12 +1442,12 @@ export default function RecommendFeed({ active = true, onNavigate }) {
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 shrink-0">
               <button type="button" aria-label={t(playing ? '暂停' : '播放')}
-                className="w-9 h-9 rounded-[9999px] bg-white/14 hover:bg-white/24 backdrop-blur-md text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                className="w-9 h-9 rounded-[9999px] bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-md text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
                 onClick={togglePlay}>
                 <span className="material-symbols-outlined text-[21px]" style={{ fontVariationSettings: "'FILL' 1" }}>{playing ? 'pause' : 'play_arrow'}</span>
               </button>
               <button type="button" aria-label={t('下一条推荐')} title={t('下一条推荐')}
-                className="w-8 h-8 rounded-[9999px] hover:bg-white/12 text-white/85 hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                className="w-8 h-8 rounded-[9999px] hover:bg-white/[0.12] text-white/85 hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
                 onClick={() => goTo(index + 1)}>
                 <span className="material-symbols-outlined text-[20px]">skip_next</span>
               </button>
@@ -1456,7 +1458,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
               </div>
               <div className="hidden sm:flex items-center gap-2 pl-2 group/vol">
                 <button type="button" aria-label={t(muted ? '取消静音' : '静音')}
-                  className="w-7 h-7 rounded-[9999px] hover:bg-white/12 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-[9999px] hover:bg-white/[0.12] text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                   onClick={toggleMuted}>
                   <span className="material-symbols-outlined text-[18px]">{muted || volume === 0 ? 'volume_off' : 'volume_up'}</span>
                 </button>
@@ -1473,14 +1475,14 @@ export default function RecommendFeed({ active = true, onNavigate }) {
 
             <div className="flex items-center gap-2 shrink-0">
               <button type="button" aria-pressed={Boolean(danmaku?.enabled)} aria-label={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')} title={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')}
-                className={`relative w-8 h-8 rounded-[9999px] hover:bg-white/12 flex items-center justify-center transition-colors cursor-pointer ${danmaku?.enabled ? 'text-[#E50914]' : 'text-white/60 hover:text-white'}`}
+                className={`relative w-8 h-8 rounded-[9999px] hover:bg-white/[0.12] flex items-center justify-center transition-colors cursor-pointer ${danmaku?.enabled ? 'text-[#E50914]' : 'text-white/60 hover:text-white'}`}
                 onClick={() => { if (danmaku?.toggle) danmaku.toggle(); else danmaku?.setEnabled?.(!danmaku?.enabled); }}>
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">subtitles</span>
                 <span className={`feed-danmaku-state ${danmaku?.enabled ? 'is-on' : ''}`} aria-hidden="true" />
               </button>
               <div className="relative feed-danmaku-settings">
                 <button type="button" aria-label={t('弹幕设置')} title={t('弹幕设置')} aria-haspopup="dialog" aria-expanded={danmakuSettingsOpen}
-                  className="w-8 h-8 rounded-[9999px] hover:bg-white/12 text-white/85 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-[9999px] hover:bg-white/[0.12] text-white/85 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                   onClick={() => { setDanmakuSettingsOpen(open => !open); setQualityOpen(false); setRateOpen(false); }}>
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
                 </button>
@@ -1490,7 +1492,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
               </div>
               <div className="relative">
                 <button type="button" aria-haspopup="menu" aria-expanded={rateOpen} title={t('播放速度')}
-                  className="px-2.5 py-1.5 rounded-[9999px] hover:bg-white/12 text-xs font-medium text-white/90 hover:text-white transition-all cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-[9999px] hover:bg-white/[0.12] text-xs font-medium text-white/90 hover:text-white transition-all cursor-pointer"
                   onClick={() => { setRateOpen(open => !open); setQualityOpen(false); }}>
                   {formatRateLabel(rate)}
                 </button>
@@ -1509,7 +1511,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
               </div>
               <div className="relative">
                 <button type="button" aria-haspopup="menu" aria-expanded={qualityOpen} title={t('清晰度')}
-                  className="px-2.5 py-1.5 rounded-[9999px] hover:bg-white/12 text-xs font-medium text-white/90 hover:text-white transition-all cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-[9999px] hover:bg-white/[0.12] text-xs font-medium text-white/90 hover:text-white transition-all cursor-pointer"
                   onClick={() => { setQualityOpen(open => !open); setRateOpen(false); }}>
                   {QUALITY_OPTIONS.find(option => option.id === quality)?.label || t('自动')}
                 </button>
@@ -1527,7 +1529,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
                 )}
               </div>
               <button type="button" aria-label={t(fullscreen ? '退出全屏' : '全屏')} title={t(fullscreen ? '退出全屏' : '全屏')}
-                className="w-8 h-8 rounded-[9999px] hover:bg-white/12 text-white/85 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                className="w-8 h-8 rounded-[9999px] hover:bg-white/[0.12] text-white/85 hover:text-white flex items-center justify-center transition-all cursor-pointer"
                 onClick={toggleFullscreen}>
                 <span className="material-symbols-outlined text-[19px]">{fullscreen ? 'fullscreen_exit' : 'fullscreen'}</span>
               </button>

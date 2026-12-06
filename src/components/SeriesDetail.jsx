@@ -3,6 +3,7 @@ import pageCss from './design/detail.css?raw';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import useSeriesSeasons, { extractSeasonBadge, extractSeasonNumber } from './useSeriesSeasons';
 import { StudioWindowControls, StudioToast } from './studio/StudioUi';
+import { normalizeCover } from './coverUrl.mjs';
 import './studio/studio.css';
 
 // 剧集详情：Stitch「影院一致性优化版」外观 + 真实数据（watchHistory / getPublicDetails / searchResolve / browseList / playSeries）。
@@ -11,17 +12,6 @@ const PAGE_SIZE = 50;
 
 const pad = (n) => (n < 10 ? '0' + n : String(n));
 const playableEp = (ep) => ep && ep.vid && Number.isSafeInteger(ep.vid_index) && ep.vid_index > 0 && !ep.locked;
-
-// 把各来源的封面统一规整到可用的 p3 640px 版本，避免 p6 / HEIC 直链加载失败。
-const normalizeCover = (url) => {
-  if (!url || typeof url !== 'string') return '';
-  try {
-    const parsed = new URL(url);
-    if (!/(^|\.)(byteimg\.com|fqnovelpic\.com)$/i.test(parsed.hostname)) return url;
-    const base = parsed.pathname.split('~', 1)[0];
-    return `https://p3-novel.byteimg.com${base}~tplv-shrink:640:0.image`;
-  } catch { return url; }
-};
 
 const readFollowing = () => {
   try {

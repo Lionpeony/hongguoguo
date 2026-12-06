@@ -2,7 +2,12 @@
 .recommend-feed { display: flex; position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 0; border: 0; background: #131313; color: #fff; }
 .recommend-stage { position: relative; flex: 1; min-width: 0; height: 100%; overflow: hidden; }
 
-.feed-media { position: absolute; inset: 0; z-index: 0; background: #050507; }
+.feed-media {
+  position: absolute; inset: 0; z-index: 0;
+  /* 封面缺失或加载失败时的兜底：极暗但有层次的画布，避免竖屏片源两侧变成死黑。 */
+  background: radial-gradient(130% 110% at 50% 20%, #1d191e 0%, #0e0d11 55%, #060608 100%);
+}
+.feed-media:not(.has-poster) .feed-side-scrim { opacity: .55; }
 .feed-poster {
   position: absolute;
   inset: -12%;

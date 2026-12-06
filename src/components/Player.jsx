@@ -2825,7 +2825,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                   const active = dockRange === i;
                   return (
                     <button key={start} type="button" onClick={() => setDockRange(i)}
-                      className={`px-2.5 py-1 rounded-[9999px] transition-colors cursor-pointer shrink-0 ${active ? 'bg-white/14 text-white font-semibold' : 'text-white/50 hover:text-white hover:bg-white/[0.06]'}`}>
+                      className={`px-2.5 py-1 rounded-[9999px] transition-colors cursor-pointer shrink-0 ${active ? 'bg-white/[0.14] text-white font-semibold' : 'text-white/50 hover:text-white hover:bg-white/[0.06]'}`}>
                       {start}-{end}
                     </button>
                   );
