@@ -10,6 +10,7 @@ import CoverImage from './CoverImage';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { rememberCatalogTitles } from '../searchHistory';
 import RandomDrama from './RandomDrama';
+import DiscoverFilterPopover from './discover/DiscoverFilterPopover';
 import useSeriesSeasons, { extractSeasonBadge } from './useSeriesSeasons';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import { readWatchAnchor, subscribeWatchAnchor, isFreshWatchAnchor } from './watchAnchor.mjs';
@@ -105,7 +106,7 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
   );
 }
 
-function Browse({ onNavigate, onSearchKeyword, active = true }) {
+function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', onClearLiveQuery }) {
   useLanguage();
   const mobile = window.electronAPI.platform === 'android';
   const FilterContainer = mobile ? 'details' : 'div';
@@ -121,10 +122,13 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
   const [category, setCategory] = useState('comic-drama');
   const [genre, setGenre] = useState('');
   const [genresExpanded, setGenresExpanded] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [randomOpen, setRandomOpen] = useState(false);
   const [allLibraryOpen, setAllLibraryOpen] = useState(false);
+  const [allLibraryClosing, setAllLibraryClosing] = useState(false);
   const [modalQuery, setModalQuery] = useState('');
   const [modalSort, setModalSort] = useState('default');
+  const [modalGenresExpanded, setModalGenresExpanded] = useState(false);
   const [page, setPage] = useState(1);
   const [completion, setCompletion] = useState('all');
 
@@ -239,12 +243,28 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
     setOpeningId('');
   }, []);
 
+  const allLibraryTimer = useRef(null);
+  const closeAllLibrary = useCallback(() => {
+    setAllLibraryClosing(true);
+    clearTimeout(allLibraryTimer.current);
+    allLibraryTimer.current = setTimeout(() => {
+      setAllLibraryOpen(false);
+      setAllLibraryClosing(false);
+    }, 240);
+  }, []);
+  const openAllLibrary = useCallback(() => {
+    clearTimeout(allLibraryTimer.current);
+    setAllLibraryClosing(false);
+    setAllLibraryOpen(true);
+  }, []);
+
   useEffect(() => { if (!active) { closeDetail(); setRandomOpen(false); } }, [active, closeDetail]);
 
   useEffect(() => () => {
     detailRequest.current++;
     invalidateList();
     clearTimeout(toastTimer.current);
+    clearTimeout(allLibraryTimer.current);
   }, [invalidateList]);
 
   // 已下载统计（按 series_id -> 已下载集数）
@@ -254,7 +274,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
   const showToast = useCallback((text, type = 'success') => {
     setToast({ text, type });
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 3000);
+    toastTimer.current = setTimeout(() => setToast(null), 2500);
   }, []);
 
   const progressRequest = useRef(0);
@@ -854,6 +874,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
   };
 
   useDialogKeyboard(active && (!!detail || detailLoading), closeDetail, '.browse-drawer');
+  useDialogKeyboard(active && allLibraryOpen, closeAllLibrary, '.hg-modal-panel');
 
   useEffect(() => {
     setExtraResults([]);
@@ -960,8 +981,6 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
     .filter(c => c.slug !== 'comic' && !c.slug.startsWith('hot-'))
     .sort((a, b) => (CATEGORY_ORDER[a.slug] ?? 99) - (CATEGORY_ORDER[b.slug] ?? 99));
 
-  const activeCategoryLabel = orderedCategories.find((item) => item.slug === category)?.label || '短剧';
-  const activeGenreLabel = genre ? (meta.genres.find((item) => item.slug === genre)?.label || '') : '全部题材';
   const inspectedId = inspectedItem?.series_id ? String(inspectedItem.series_id) : '';
   const inspectorEpisodes = inspectorData?.episodes || [];
   const spotlightDrama = inspectedItem || visibleResults[0] || results[0] || null;
@@ -973,6 +992,8 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
     let list = visibleResults.filter((it) => !q || String(it.series_title || '').toLowerCase().includes(q) || (it.tags || []).some((tg) => String(tg).toLowerCase().includes(q)));
     if (modalSort === 'episodes') {
       list = [...list].sort((a, b) => (Number(b.episode_count) || 0) - (Number(a.episode_count) || 0));
+    } else if (modalSort === 'title') {
+      list = [...list].sort((a, b) => String(a.series_title || '').localeCompare(String(b.series_title || ''), 'zh-Hans-CN'));
     } else if (modalSort === 'heat') {
       list = [...list].sort((a, b) => parseFloat(String(b.heat || '0')) - parseFloat(String(a.heat || '0')));
     }
@@ -983,7 +1004,12 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
   const heroId = spotlightDrama ? String(spotlightDrama.series_id) : '';
   const gridCandidates = heroId ? visibleResults.filter(item => String(item.series_id) !== heroId) : visibleResults;
   const sideItems = gridCandidates.slice(0, 2);
-  const gridResults = gridCandidates.slice(2);
+  // 顶栏搜索实时过滤海报墙（主推台保持不动，与原稿一致）；支持剧名与标签。
+  const liveKeyword = String(liveQuery || '').trim().toLowerCase();
+  const gridResults = liveKeyword
+    ? gridCandidates.slice(2).filter((item) => [item.series_title, ...(Array.isArray(item.tags) ? item.tags : [])]
+      .join(' ').toLowerCase().includes(liveKeyword))
+    : gridCandidates.slice(2);
   const libraryTotal = Math.max(extraMeta?.total || 0, meta.total || 0, allResults.length);
   const shownTotal = allResults.length;
   const hasMoreThanShown = libraryTotal <= 0 || shownTotal < libraryTotal;
@@ -1000,6 +1026,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
       || t('雨夜、霓虹与秘密交织，一段被尘封的故事正在重新开始。');
     const genrePills = (meta.genres || []).filter((item) => item && item.slug);
     const genrePillsVisible = genresExpanded ? genrePills : genrePills.slice(0, 6);
+    const modalGenrePillsVisible = modalGenresExpanded ? genrePills : genrePills.slice(0, 6);
     const loadingSkeleton = loading && results.length === 0;
     const sideTag = (item) => {
       const tags = Array.isArray(item?.tags) ? item.tags : [];
@@ -1030,7 +1057,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
       : 0;
     const continueRows = continueList
       .filter((row) => !feedAnchorRow || String(row.series_id) !== String(feedAnchorRow.seriesId))
-      .slice(0, feedAnchorRow ? 1 : 2);
+      .slice(0, feedAnchorRow ? 2 : 3);
 
     return (
       <div className="hg-discover h-full overflow-y-auto">
@@ -1218,9 +1245,9 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
             </aside>
           </section>
 
-          {/* 2. 体裁 / 题材筛选 */}
+          {/* 2. 体裁 / 题材筛选（行尾「筛选」浮层收纳片源、线路、完结状态等） */}
           <section className="hg-filters" aria-label={t('多维筛选')}>
-            <div className="hg-filter-group" role="group" aria-label={t('短剧分类')}>
+            <div className="hg-filter-row" role="group" aria-label={t('短剧分类')}>
               <span className="hg-filter-label">{t('体裁')}</span>
               {orderedCategories.map((c) => (
                 <button
@@ -1234,7 +1261,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
                 </button>
               ))}
             </div>
-            <div className="hg-filter-group hg-filter-genres" role="group" aria-label={t('题材刻度')}>
+            <div className="hg-filter-row" role="group" aria-label={t('题材刻度')}>
               <span className="hg-filter-label">{t('题材')}</span>
               <button
                 type="button"
@@ -1260,43 +1287,25 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
               >
                 {t(genresExpanded ? '收起 ▴' : '更多 ▾')}
               </button>
+              <DiscoverFilterPopover
+                open={filterOpen}
+                onToggle={() => setFilterOpen((value) => !value)}
+                onClose={() => setFilterOpen(false)}
+                completion={completion}
+                onCompletion={setCompletion}
+                mediaSources={mediaSources}
+                source={source}
+                onSource={switchSource}
+                catalogChannel={catalogChannel}
+                onChannel={switchCatalogChannel}
+                showChannel={source === 'hongguo'}
+                showSourcePage={source === 'hongguo' && catalogChannel === 'web' && !!sourceUrl}
+                onRandom={() => { setFilterOpen(false); setRandomOpen(true); }}
+                onRefresh={() => { setFilterOpen(false); refreshList(); }}
+                onShowSource={() => { setFilterOpen(false); showBrowser(); }}
+                busy={loading || sourcesLoading}
+              />
             </div>
-            {genresExpanded && (
-              <div className="hg-advanced">
-                <div className="hg-advanced-group">
-                  <span className="hg-filter-label">{t('状态')}</span>
-                  {[['all', '全部'], ['completed', '已完结'], ['ongoing', '连载中']].map(([val, label]) => (
-                    <button key={val} type="button" className={`hg-adv-pill ${completion === val ? 'is-active' : ''}`} onClick={() => setCompletion(val)}>
-                      {t(label)}
-                    </button>
-                  ))}
-                </div>
-                {mediaSources.length > 1 && (
-                  <div className="hg-advanced-group">
-                    <span className="hg-filter-label">{t('片源')}</span>
-                    {mediaSources.map(({ id, label }) => (
-                      <button key={id} type="button" className={`hg-adv-pill ${source === id ? 'is-active' : ''}`} onClick={() => switchSource(id)}>
-                        {id.startsWith('custom:') ? label : t(label)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {source === 'hongguo' && (
-                  <div className="hg-advanced-group">
-                    <span className="hg-filter-label">{t('线路')}</span>
-                    <button type="button" className={`hg-adv-pill ${catalogChannel === 'app' ? 'is-active' : ''}`} onClick={() => switchCatalogChannel('app')}>{t('App 快速')}</button>
-                    <button type="button" className={`hg-adv-pill ${catalogChannel === 'web' ? 'is-active' : ''}`} onClick={() => switchCatalogChannel('web')}>{t('官网')}</button>
-                  </div>
-                )}
-                <div className="hg-advanced-group hg-advanced-actions">
-                  <button type="button" className="hg-adv-pill" onClick={() => setRandomOpen(true)}>{t('摇一摇')}</button>
-                  <button type="button" className="hg-adv-pill" onClick={refreshList} disabled={loading || sourcesLoading}>{t('刷新片单')}</button>
-                  {source === 'hongguo' && catalogChannel === 'web' && sourceUrl && (
-                    <button type="button" className="hg-adv-pill" onClick={showBrowser}>{t('来源页')}</button>
-                  )}
-                </div>
-              </div>
-            )}
           </section>
 
           {/* 3. 片库精选海报墙 */}
@@ -1304,9 +1313,9 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
             <div className="hg-library-head">
               <div className="hg-library-title">
                 <h2>{t('片库精选')}</h2>
-                <span id="poster-count">{t(`共 ${libraryTotal} 部`)}</span>
+                <span id="poster-count">{liveKeyword ? t(`已筛选 ${gridResults.length} 部`) : t(`共 ${libraryTotal} 部`)}</span>
               </div>
-              <button type="button" id="view-all-btn" className="hg-link" onClick={() => setAllLibraryOpen(true)}>
+              <button type="button" id="view-all-btn" className="hg-link" onClick={openAllLibrary}>
                 {t('查看全部')}
                 <span className="material-symbols-outlined">chevron_right</span>
               </button>
@@ -1318,6 +1327,12 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
               <div className="hg-empty" role="status">
                 <p>{t('本页没有明确标记为')}{t(completion === 'completed' ? '已完结' : '更新中')}{t('的剧集。')}</p>
                 <button type="button" className="hg-adv-pill" onClick={() => setCompletion('all')}>{t('显示本页全部')}</button>
+              </div>
+            )}
+            {!loading && !error && results.length > 0 && liveKeyword && gridResults.length === 0 && (
+              <div className="hg-empty" role="status">
+                <p>{t('没有找到与')}「{liveQuery.trim()}」{t('匹配的剧集。')}</p>
+                <button type="button" className="hg-adv-pill" onClick={() => onClearLiveQuery?.()}>{t('清除搜索')}</button>
               </div>
             )}
             {error && results.length > 0 && (
@@ -1345,11 +1360,12 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
               </div>
             ) : (
               <div id="poster-grid" className={`hg-poster-grid ${loading ? 'is-loading' : ''}`}>
-                {gridResults.map((item) => (
+                {gridResults.map((item, index) => (
                   <article
                     key={item.series_id}
-                    className="hg-poster-card"
-                    onClick={() => openSeries(item, true)}
+                    className="hg-poster-card hg-poster-enter"
+                    style={{ animationDelay: `${(index % 10) * 30}ms` }}
+                    onClick={() => openSeries(item, false)}
                     title={item.series_title}
                   >
                     <CoverImage
@@ -1363,18 +1379,10 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
                       type="button"
                       className="hg-poster-play"
                       aria-label={t(`播放 ${item.series_title}`)}
+                      title={t('立即播放')}
                       onClick={(event) => { event.stopPropagation(); openSeries(item, true); }}
                     >
                       <span className="material-symbols-outlined is-filled">play_arrow</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="hg-poster-detail"
-                      aria-label={t(`选集与下载 ${item.series_title}`)}
-                      title={t('选集与下载')}
-                      onClick={(event) => { event.stopPropagation(); openSeries(item, false); }}
-                    >
-                      <Download size={14} />
                     </button>
                     <div className="hg-poster-info">
                       <h3>{item.series_title}</h3>
@@ -1667,64 +1675,170 @@ function Browse({ onNavigate, onSearchKeyword, active = true }) {
           </div>
         )}
         {allLibraryOpen && (
-          <div className="browse-drawer-mask" id="all-library-modal" onClick={() => setAllLibraryOpen(false)}>
-            <div className="stitch-all-library-panel" role="dialog" aria-modal="true" aria-label={t('全部片库')} onClick={(e) => e.stopPropagation()}>
-              <div className="stitch-modal-head">
-                <div>
-                  <h2>{t(`全部片库 · 共 ${modalFilteredResults.length} 部`)}</h2>
-                  <p>{t(`${activeCategoryLabel} · ${activeGenreLabel}`)}</p>
-                </div>
-                <div className="stitch-modal-controls">
-                  <div className="stitch-modal-search">
-                    <Search size={14} />
-                    <input
-                      type="text"
-                      value={modalQuery}
-                      onChange={(e) => setModalQuery(e.target.value)}
-                      placeholder={t('筛选当前片库剧名或标签...')}
-                    />
-                  </div>
-                  <div className="stitch-modal-sorts" role="group" aria-label={t('排序')}>
-                    {[
-                      ['default', '默认'],
-                      ['heat', '热度'],
-                      ['episodes', '集数'],
-                    ].map(([val, label]) => (
+          <div
+            className={`hg-modal ${allLibraryClosing ? 'is-closing' : ''}`}
+            id="all-library-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('全部片库')}
+            onClick={closeAllLibrary}
+          >
+            <div className="hg-modal-backdrop" aria-hidden="true" />
+            <div className="hg-modal-panel" role="document" onClick={(e) => e.stopPropagation()}>
+              <div className="hg-modal-scroll">
+                <div className="hg-modal-head">
+                  <div className="hg-modal-head-row">
+                    <div className="hg-modal-title">
+                      <h2>{t('全部片库')}</h2>
+                      <p>{t(`共 ${modalFilteredResults.length} 部精选`)}</p>
+                    </div>
+                    <div className="hg-modal-controls">
+                      <div className="hg-modal-sorts" role="group" aria-label={t('排序')}>
+                        {[
+                          ['default', '综合热度'],
+                          ['episodes', '集数最多'],
+                          ['title', '片名 A–Z'],
+                        ].map(([val, label]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            className={`hg-modal-pill ${modalSort === val ? 'is-active' : ''}`}
+                            aria-pressed={modalSort === val}
+                            onClick={() => setModalSort(val)}
+                          >
+                            {t(label)}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="hg-modal-search">
+                        <span className="material-symbols-outlined" aria-hidden="true">search</span>
+                        <input
+                          type="text"
+                          value={modalQuery}
+                          onChange={(e) => setModalQuery(e.target.value)}
+                          placeholder={t('搜索剧名、体裁或题材...')}
+                          aria-label={t('搜索剧名、体裁或题材...')}
+                        />
+                        {modalQuery && (
+                          <button
+                            type="button"
+                            className="hg-modal-clear"
+                            aria-label={t('清空搜索')}
+                            onClick={() => setModalQuery('')}
+                          >
+                            <span className="material-symbols-outlined" aria-hidden="true">close</span>
+                          </button>
+                        )}
+                      </div>
                       <button
-                        key={val}
                         type="button"
-                        className={modalSort === val ? 'active' : ''}
-                        onClick={() => setModalSort(val)}
+                        className="hg-modal-close"
+                        aria-label={t('关闭全部片库')}
+                        title={t('关闭')}
+                        onClick={closeAllLibrary}
                       >
-                        {t(label)}
+                        <span className="material-symbols-outlined" aria-hidden="true">close</span>
                       </button>
-                    ))}
+                    </div>
                   </div>
-                  <button type="button" className="icon-btn" onClick={() => setAllLibraryOpen(false)} aria-label={t('关闭')}>
-                    <X size={16} />
-                  </button>
-                </div>
-              </div>
-              <div className="stitch-modal-grid">
-                {modalFilteredResults.map((item) => (
-                  <button
-                    key={item.series_id}
-                    type="button"
-                    className="browse-card glass-poster-card"
-                    onClick={() => { setAllLibraryOpen(false); openSeries(item, true); }}
-                  >
-                    <div className="browse-cover">
-                      <CoverImage src={item.cover} alt={item.series_title} fallback={<div className="cover-placeholder"><Film size={22} /></div>} />
-                      {(item.episode_label || item.episode_count > 0) && (
-                        <span className="poster-ep-badge">{item.episode_count > 0 ? `EP.${item.episode_count}` : t(item.episode_label)}</span>
+                  <div className="hg-modal-filters">
+                    <div className="hg-modal-filter-group" role="group" aria-label={t('体裁')}>
+                      <span className="hg-filter-label">{t('体裁')}</span>
+                      {orderedCategories.map((c) => (
+                        <button
+                          key={c.slug}
+                          type="button"
+                          className={`hg-modal-pill ${category === c.slug ? 'is-active' : ''}`}
+                          aria-pressed={category === c.slug}
+                          onClick={() => switchCategory(c.slug)}
+                        >
+                          {t(c.label)}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="hg-modal-sep" aria-hidden="true" />
+                    <div className="hg-modal-filter-group" role="group" aria-label={t('题材')}>
+                      <span className="hg-filter-label">{t('题材')}</span>
+                      <button
+                        type="button"
+                        className={`hg-modal-pill ${genre === '' ? 'is-active' : ''}`}
+                        aria-pressed={genre === ''}
+                        onClick={() => switchGenre('')}
+                      >
+                        {t('全部')}
+                      </button>
+                      {modalGenrePillsVisible.map((g) => (
+                        <button
+                          key={g.slug}
+                          type="button"
+                          className={`hg-modal-pill ${genre === g.slug ? 'is-active' : ''}`}
+                          aria-pressed={genre === g.slug}
+                          onClick={() => switchGenre(g.slug)}
+                        >
+                          {t(g.label)}
+                        </button>
+                      ))}
+                      {genrePills.length > 6 && (
+                        <button
+                          type="button"
+                          className="hg-filter-more hg-modal-more"
+                          onClick={() => setModalGenresExpanded((value) => !value)}
+                        >
+                          {t(modalGenresExpanded ? '收起 ▴' : '更多 ▾')}
+                        </button>
                       )}
                     </div>
-                    <div className="poster-bottom-info">
-                      <div className="browse-card-title">{item.series_title}</div>
-                      {item.heat && <div className="browse-card-meta"><span className="poster-heat">★ {item.heat}</span></div>}
+                  </div>
+                </div>
+                <div className="hg-modal-body">
+                  {modalFilteredResults.length === 0 ? (
+                    <div className="hg-modal-empty">
+                      <span className="material-symbols-outlined" aria-hidden="true">movie_off</span>
+                      <p>{t('未找到匹配的短剧')}</p>
+                      <p className="hg-modal-empty-hint">{t('尝试更换搜索关键词或筛选条件')}</p>
+                      <button
+                        type="button"
+                        className="hg-modal-clear-filters"
+                        onClick={() => { setModalQuery(''); setModalSort('default'); switchGenre(''); }}
+                      >
+                        {t('清除筛选')}
+                      </button>
                     </div>
-                  </button>
-                ))}
+                  ) : (
+                    <div className="hg-modal-grid">
+                      {modalFilteredResults.map((item, index) => (
+                        <article
+                          key={item.series_id}
+                          className="hg-poster-card hg-poster-enter"
+                          style={{ animationDelay: `${(index % 10) * 30}ms` }}
+                          onClick={() => { closeAllLibrary(); openSeries(item, false); }}
+                          title={item.series_title}
+                        >
+                          <CoverImage
+                            src={item.cover}
+                            alt={item.series_title}
+                            className="hg-poster-img"
+                            fallback={<span className="hg-img-fallback"><Film size={24} /></span>}
+                          />
+                          <div className="hg-poster-vignette" aria-hidden="true" />
+                          <button
+                            type="button"
+                            className="hg-poster-play"
+                            aria-label={t(`播放 ${item.series_title}`)}
+                            title={t('立即播放')}
+                            onClick={(event) => { event.stopPropagation(); closeAllLibrary(); openSeries(item, true); }}
+                          >
+                            <span className="material-symbols-outlined is-filled" aria-hidden="true">play_arrow</span>
+                          </button>
+                          <div className="hg-poster-info">
+                            <h3>{item.series_title}</h3>
+                            <span>{detailText(item)}</span>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>

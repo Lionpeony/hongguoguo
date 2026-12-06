@@ -1,7 +1,7 @@
 import { t, useLanguage } from './i18n';
 // 红果短剧：版本及发行状态见 package.json 和 docs/release-6.4.md。
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { Film, Download, Settings, Play, Home, LayoutGrid, Flame, Heart, Bell, Search, Clock, User, BarChart3, X, NavExplore, NavRecommend, NavHistory, NavBookmark } from './components/icons';
+import { Film, Download, Settings, Play, Home, LayoutGrid, Flame, Heart, Search, Clock, User, BarChart3, X } from './components/icons';
 import HongguoDownload from './components/HongguoDownload';
 import DownloadManager from './components/DownloadManager';
 import SettingsPage from './components/Settings';
@@ -16,6 +16,8 @@ import useStealthWindow from './components/useStealthWindow';
 import './components/StealthWindow.css';
 import AppUpdateNotice from './components/AppUpdateNotice';
 import AnnouncementNotice from './components/AnnouncementNotice';
+import DiscoverRail from './components/discover/DiscoverRail';
+import DiscoverTopBar from './components/discover/DiscoverTopBar';
 import DramaFeed from './components/DramaFeed';
 import ReleaseCalendar from './components/ReleaseCalendar';
 import AccountManagement from './components/AccountManagement';
@@ -271,7 +273,7 @@ export default function App({ platformPages = {} }) {
   const renderPage = (id) => {
     switch (id) {
       case 'browse':
-        return <Browse active={page === id} onNavigate={navigate} onSearchKeyword={(keyword) => {
+        return <Browse active={page === id} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} onNavigate={navigate} onSearchKeyword={(keyword) => {
           const q = String(keyword || '').trim();
           if (!q) return;
           setToolbarQuery(q);
@@ -331,15 +333,6 @@ export default function App({ platformPages = {} }) {
   const currentPage = MENU.find((item) => item.id === page);
   const PRIMARY_TABS = MENU.filter((item) => ['recommend', 'browse', 'rankings', 'history', 'calendar'].includes(item.id));
   const UTILITY_TABS = MENU.filter((item) => ['settings'].includes(item.id));
-  const DISCOVER_SIDEBAR = [
-    { id: 'recommend', label: '推荐流', icon: NavRecommend },
-    { id: 'browse', label: '发现片库', icon: NavExplore },
-    { id: 'rankings', label: '热播刻度', icon: Flame },
-    { id: 'history', label: '追剧与历史', icon: NavHistory },
-    { id: 'calendar', label: '收藏与上新', icon: NavBookmark },
-    { id: 'account', label: '账号中心', icon: User },
-    { id: 'settings', label: '设置', icon: Settings },
-  ];
   const PAGE_SUBTITLES = {
     browse: '发现片库 / 精选剧场',
     rankings: '热播刻度 / 聚光灯榜单台',
@@ -527,185 +520,31 @@ export default function App({ platformPages = {} }) {
         )}
         <div className={glassDiscover ? 'glass-app-shell' : 'standard-app-shell'}>
           {glassDiscover && (
-            <aside className="floating-sidebar-pill glass-panel" aria-label={t('主导航栏')}>
-              <div className="sidebar-top-stack">
-                <div className="sidebar-logo-wrap">
-                  <span className="sidebar-logo-glow" aria-hidden="true" />
-                  <button
-                    type="button"
-                    className="sidebar-logo-btn"
-                    aria-label="红果 · STUDIO"
-                    onClick={() => navigate('browse')}
-                  >
-                    <Film size={20} />
-                  </button>
-                  <span className="sidebar-tooltip">红果 · STUDIO</span>
-                </div>
-                <span className="sidebar-divider" aria-hidden="true" />
-                <nav className="sidebar-group" aria-label={t('主导航')}>
-                  {DISCOVER_SIDEBAR.slice(0, 6).map((item) => {
-                    const Icon = item.icon;
-                    const isActive = page === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`floating-sidebar-btn ${isActive ? 'active' : ''}`}
-                        aria-label={t(item.label)}
-                        aria-current={isActive ? 'page' : undefined}
-                        onMouseEnter={() => prefetchPage(item.id)}
-                        onMouseLeave={cancelPagePrefetch}
-                        onFocus={() => prefetchPage(item.id)}
-                        onClick={() => navigate(item.id)}
-                      >
-                        <Icon size={20} strokeWidth={2} filled={isActive} />
-                        <span className="sidebar-tooltip">{t(item.label)}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
-              </div>
-              <div className="sidebar-bottom-stack">
-                {(latestResume?.series_id || latestResume?.seriesId) && (
-                  <button
-                    type="button"
-                    id="mini-continue-btn"
-                    className="sidebar-mini-continue"
-                    aria-label={t('继续观看')}
-                    onClick={() => window.electronAPI?.playSeries?.({ seriesId: latestResume.series_id || latestResume.seriesId, resume: true })}
-                  >
-                    <span className="sidebar-mini-continue-thumb">
-                      <CoverImage
-                        src={latestResume.cover}
-                        alt={latestResume.series_title || latestResume.title || ''}
-                        className="sidebar-mini-continue-img"
-                        fallback={<span className="w-full h-full flex items-center justify-center bg-[#201f1f] text-white/40"><Film size={16} /></span>}
-                        onExhausted={() => {
-                          const sid = String(latestResume.series_id || latestResume.seriesId || '');
-                          if (!sid || !window.electronAPI?.getPublicDetails) return;
-                          window.electronAPI.getPublicDetails(sid).then((d) => {
-                            const fresh = d?.cover || d?.series_cover || d?.data?.cover || '';
-                            if (fresh) setLatestResume((prev) => prev ? { ...prev, cover: fresh } : prev);
-                          }).catch(() => {});
-                        }}
-                      />
-                      <span className="sidebar-mini-continue-play" aria-hidden="true">
-                        <span className="sidebar-mini-continue-play-ring">
-                          <Play size={13} fill="currentColor" strokeWidth={0} />
-                        </span>
-                      </span>
-                    </span>
-                    <span className="sidebar-mini-continue-info">
-                      <span className="sidebar-mini-continue-title">{latestResume.series_title || latestResume.title || ''}</span>
-                      <span className="sidebar-mini-continue-ep">EP.{String((latestResume.vid_index || latestResume.episodeIndex) || 1).padStart(2, '0')}</span>
-                      <span className="sidebar-mini-continue-bar"><span style={{ width: `${resumePercent}%` }} /></span>
-                    </span>
-                    <span className="sidebar-tooltip">{t('继续观看')}《{latestResume.series_title || latestResume.title || latestResume.series_id || latestResume.seriesId}》</span>
-                  </button>
-                )}
-              </div>
-            </aside>
+            <DiscoverRail
+              page={page}
+              onNavigate={navigate}
+              latestResume={latestResume}
+              resumePercent={resumePercent}
+              onPrefetch={prefetchPage}
+              onCancelPrefetch={cancelPagePrefetch}
+              onResumeCover={(cover) => setLatestResume((prev) => (prev ? { ...prev, cover } : prev))}
+            />
           )}
-          <div className={glassDiscover ? 'glass-main-window glass-panel' : 'standard-main-window'}>
+          <div className={glassDiscover ? 'glass-main-window' : 'standard-main-window'}>
             {glassDiscover && (
-              <header className="glass-top-bar">
-                <div className="glass-top-left">
-                  {(() => {
-                    const subtitle = t(PAGE_SUBTITLES[page] || currentPage?.label || '发现片库 / 精选剧场');
-                    const [section, ...rest] = String(subtitle).split(' / ');
-                    return (
-                      <span className="glass-top-crumb">
-                        <span className="glass-top-crumb-section">{section}</span>
-                        {rest.length > 0 && (
-                          <>
-                            <span className="glass-top-crumb-sep">/</span>
-                            <span className="glass-top-crumb-sub">{rest.join(' / ')}</span>
-                          </>
-                        )}
-                      </span>
-                    );
-                  })()}
-                </div>
-                <form className="glass-search-pill" onSubmit={handleToolbarSearchSubmit}>
-                  <Search size={15} className="glass-search-icon" />
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    className="glass-search-input"
-                    aria-label={t(page === 'calendar' ? '搜索我的收藏或今日上新...' : '搜索短剧、导演、演员或题材...')}
-                    placeholder={t(page === 'calendar' ? '搜索我的收藏或今日上新...' : '搜索短剧、导演、演员或题材...')}
-                    value={toolbarQuery}
-                    onChange={(e) => setToolbarQuery(e.target.value)}
-                  />
-                  {toolbarQuery ? (
-                    <button
-                      type="button"
-                      className="toolbar-search-clear"
-                      aria-label={t('清空搜索')}
-                      onClick={() => setToolbarQuery('')}
-                    >
-                      <X size={12} />
-                    </button>
-                  ) : (
-                    <kbd className="glass-search-kbd">{isMac ? '⌘K' : 'Ctrl+K'}</kbd>
-                  )}
-                </form>
-                <div className="glass-top-right">
-                  <button
-                    type="button"
-                    className="glass-circle-btn-standalone has-dot"
-                    title={t('通知')}
-                    aria-label={t('通知')}
-                    onClick={() => navigate('calendar')}
-                  >
-                    <Bell size={17} />
-                    <span className="glass-bell-dot" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className={`glass-circle-btn-standalone ${page === 'settings' ? 'active' : ''}`}
-                    title={t('设置')}
-                    aria-label={t('设置')}
-                    onClick={() => navigate('settings')}
-                  >
-                    <Settings size={17} />
-                  </button>
-                  {isWin && (
-                    <>
-                      <span className="glass-top-divider" aria-hidden="true" />
-                      <div className="glass-win-controls is-minimal" data-purpose="window-controls">
-                        <button
-                          type="button"
-                          className="glass-win-btn"
-                          aria-label={t('最小化')}
-                          title={t('最小化')}
-                          onClick={() => handleWindowControl('minimize')}
-                        >
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>
-                        </button>
-                        <button
-                          type="button"
-                          className="glass-win-btn"
-                          aria-label={t('最大化')}
-                          title={t('最大化')}
-                          onClick={() => handleWindowControl('maximize')}
-                        >
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5" /></svg>
-                        </button>
-                        <button
-                          type="button"
-                          className="glass-win-btn is-close"
-                          aria-label={t('关闭')}
-                          title={t('关闭')}
-                          onClick={() => handleWindowControl('close')}
-                        >
-                          <X size={13} />
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </header>
+              <DiscoverTopBar
+                subtitle={PAGE_SUBTITLES[page] || currentPage?.label || '发现片库 / 精选剧场'}
+                searchInputRef={searchInputRef}
+                query={toolbarQuery}
+                onQueryChange={setToolbarQuery}
+                onSearchSubmit={handleToolbarSearchSubmit}
+                onClearQuery={() => setToolbarQuery('')}
+                onNavigate={navigate}
+                placeholder={page === 'calendar' ? '搜索我的收藏或今日上新...' : '搜索短剧、导演、演员或题材...'}
+                isMac={isMac}
+                isWin={isWin}
+                onWindowControl={handleWindowControl}
+              />
             )}
         {!mobile && !appInfo?.preview && <AppUpdateNotice />}
         {!mobile && !appInfo?.preview && <AnnouncementNotice />}

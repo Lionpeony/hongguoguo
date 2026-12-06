@@ -30,6 +30,8 @@ module.exports = {
         'space-md': '1rem', 'gutter-lg': '2rem', 'space-lg': '1.5rem',
       },
       fontFamily: {
+        sans: ['DM Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+        display: ['Space Grotesk', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
         'headline-lg': ['Space Grotesk', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
         'headline-md': ['Space Grotesk', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
         'headline-sm': ['Space Grotesk', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
