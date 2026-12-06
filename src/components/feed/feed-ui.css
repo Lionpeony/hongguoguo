@@ -429,6 +429,9 @@
 .feed-episode.is-locked, .feed-episode:disabled { opacity: .35; }
 .feed-pop-backdrop { position: absolute; inset: 0; z-index: 6; background: transparent; }
 
+/* 整屏点击切换播放的按钮不能用全局 button{no-drag}：
+   它铺满舞台，会把顶部 header 的拖动区域整块挖空，窗口就拖不动了。 */
+.recommend-feed .feed-stage-toggle { -webkit-app-region: initial; }
 .feed-danmaku { position: absolute; inset: 64px 0 300px 0; z-index: 3; pointer-events: none; }
 .feed-danmaku .comment-danmaku { z-index: 3; }
 .feed-control-pill:focus-visible,

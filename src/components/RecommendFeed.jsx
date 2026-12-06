@@ -1105,12 +1105,12 @@ export default function RecommendFeed({ active = true, onNavigate }) {
   const episodeDanmaku = useCommentDanmaku({
     seriesId: currentId,
     episodeId: episode?.vid || '',
-    active: active && Boolean(episode?.vid) && playing && danmakuSource === 'comments',
+    active: active && Boolean(episode?.vid) && danmakuSource === 'comments',
   });
   const officialDanmaku = useOfficialDanmaku({
     seriesId: currentId,
     vid: episode?.vid || '',
-    active: active && Boolean(episode?.vid) && playing && danmakuSource === 'official',
+    active: active && Boolean(episode?.vid) && danmakuSource === 'official',
     preferences: episodeDanmaku,
   });
   const danmaku = danmakuSource === 'official' ? officialDanmaku : episodeDanmaku;
@@ -1297,7 +1297,7 @@ export default function RecommendFeed({ active = true, onNavigate }) {
 
         {/* 中央暂停徽标 */}
         <button type="button" aria-label={t(playing ? '暂停' : '播放')}
-          className="absolute inset-0 z-10 flex items-center justify-center cursor-pointer"
+          className="feed-stage-toggle absolute inset-0 z-10 flex items-center justify-center cursor-pointer"
           onClick={togglePlay}>
           <span className={`w-16 h-16 rounded-[9999px] bg-black/55 backdrop-blur-md border border-white/15 flex items-center justify-center text-white transition-all duration-200 shadow-2xl ${playing ? 'opacity-0 scale-90' : 'opacity-100 scale-100'}`}>
             <span className="material-symbols-outlined text-[34px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</span>
