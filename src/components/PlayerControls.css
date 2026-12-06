@@ -526,6 +526,6 @@
 .player-controls-danmaku .danmaku-settings {
   left: auto;
   right: 0;
-  bottom: calc(100% + 20px);
+  bottom: calc(100% + 32px);
 }
 .player-controls-danmaku .danmaku-settings { width: min(320px, calc(100vw - 32px)); }

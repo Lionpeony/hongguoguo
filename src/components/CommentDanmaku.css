@@ -7,22 +7,24 @@
 .danmaku-state-mark { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 5px; border-radius: 4px; background: currentColor; opacity: .5; }
 .danmaku-enabled .danmaku-state-mark { background: var(--accent); opacity: 1; }
 .danmaku-settings-mark { position: absolute; right: -3px; bottom: -2px; display: flex; padding: 1px; border-radius: 50%; background: #242424; }
-.danmaku-settings { position: absolute; bottom: calc(100% + 12px); left: clamp(8px, 120px, calc(100% - 336px)); width: min(320px, calc(100% - 16px)); overflow-y: auto; overscroll-behavior: contain; padding: 16px; border: 1px solid rgba(255, 255, 255, .10); border-radius: 16px; background: rgba(19, 19, 19, .95); backdrop-filter: blur(24px); color: #ececf2; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .95); pointer-events: auto; }
-.danmaku-settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, .10); font-size: 13px; font-weight: 700; color: #fff; }
-.danmaku-settings p { margin: 8px 0 12px; color: rgba(255, 255, 255, .48); font-size: 11px; line-height: 1.6; }
-.danmaku-settings label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 10px; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .85); }
-.danmaku-settings output { font-variant-numeric: tabular-nums; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: rgba(255, 255, 255, .60); }
-.danmaku-settings input[type="range"] { width: 100%; height: 18px; margin: 0; accent-color: #e50914; }
-.danmaku-settings select { min-height: 32px; max-width: 150px; padding: 3px 8px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; background: rgba(255, 255, 255, .06); color: #fff; font: inherit; }
+.danmaku-settings { position: absolute; bottom: calc(100% + 12px); left: clamp(8px, 120px, calc(100% - 336px)); width: min(320px, calc(100% - 16px)); overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, .10); border-radius: 14px; background: rgba(19, 19, 19, .95); backdrop-filter: blur(24px); color: #ececf2; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .95); pointer-events: auto; }
+.danmaku-settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, .10); font-size: 12.5px; font-weight: 700; color: #fff; }
+.danmaku-settings p { margin: 5px 0 7px; color: rgba(255, 255, 255, .48); font-size: 10.5px; line-height: 1.55; }
+.danmaku-settings label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-top: 8px; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .85); }
+.danmaku-settings label:has(input[type="range"]) { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; }
+.danmaku-settings label:has(input[type="range"]) input[type="range"] { grid-column: 1 / -1; }
+.danmaku-settings output { font-variant-numeric: tabular-nums; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10.5px; color: rgba(255, 255, 255, .60); }
+.danmaku-settings input[type="range"] { width: 100%; height: 14px; margin: 0; accent-color: #e50914; }
+.danmaku-settings select { min-height: 28px; max-width: 150px; padding: 3px 8px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; background: rgba(255, 255, 255, .06); color: #fff; font: inherit; }
 .danmaku-settings select option { background: #141419; color: #fff; }
-.danmaku-settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.danmaku-settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .player-controls .danmaku-settings button { border: 1px solid rgba(255, 255, 255, .14); border-radius: 9999px; color: rgba(255, 255, 255, .75); font-size: 11.5px; }
 .player-controls .danmaku-settings button:hover { background: rgba(255, 255, 255, .10); color: #fff; }
 .player-controls .danmaku-settings :is(button, input, select, textarea):focus-visible { outline: 2px solid #e50914; outline-offset: 2px; }
 @media (max-width: 620px) { .player-controls-row { flex-wrap: wrap; gap: 3px; } .player-controls-volume input { width: 42px; } }
 @media (prefers-reduced-motion: reduce) { .player-controls { transition: none; } }
 
-.danmaku-settings textarea { width: 100%; min-height: 58px; resize: vertical; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, .10); border-radius: 12px; background: rgba(255, 255, 255, .05); color: #fff; font: inherit; font-size: 12px; line-height: 1.5; }
+.danmaku-settings textarea { width: 100%; min-height: 44px; resize: vertical; padding: 6px 8px; border: 1px solid rgba(255, 255, 255, .10); border-radius: 10px; background: rgba(255, 255, 255, .05); color: #fff; font: inherit; font-size: 12px; line-height: 1.5; }
 .danmaku-filter-toggle input { width: 16px; height: 16px; accent-color: #e50914; }
 
 .comment-danmaku-status { position: absolute; top: 12px; left: 12px; max-width: calc(100% - 24px); padding: 4px 8px; border-radius: 6px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 12px; line-height: 1.5; }
