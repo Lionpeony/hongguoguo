@@ -377,6 +377,13 @@ function getPlayback() {
   return structuredClone(loadPlaybackCache());
 }
 
+/** 只读访问：调用方不得修改返回对象；用于列表渲染等高频读取，避免整表深拷贝。 */
+function peekPlayback() {
+  loadCache();
+  if (readError) throw readError;
+  return loadPlaybackCache();
+}
+
 function savePlayback(map) {
   loadCache();
   if (readError) throw readError;
@@ -442,6 +449,7 @@ module.exports = {
   getSeries,
   saveSeries,
   getPlayback,
+  peekPlayback,
   savePlayback,
   updatePlayback,
   getMergeTasks,

@@ -26,7 +26,7 @@
       animation: consoleSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
     }
     .crimson-knob-glow {
-      box-shadow: 0 0 12px 2px rgba(229, 9, 20, 0.75);
+      box-shadow: 0 0 12px 2px color-mix(in srgb, var(--cinema-accent) 75%, transparent);
     }
     .hairline-border {
       border-color: rgba(255, 255, 255, 0.10);
@@ -48,5 +48,5 @@
       background: rgba(255, 255, 255, 0.15);
       border-radius: 9999px;
     }
-    #btn-player-close:hover{color:#E50914;border-color:rgba(229,9,20,.55);background:rgba(229,9,20,.18);}
+    #btn-player-close:hover{color:var(--cinema-accent);border-color:color-mix(in srgb, var(--cinema-accent) 55%, transparent);background:color-mix(in srgb, var(--cinema-accent) 18%, transparent);}
   

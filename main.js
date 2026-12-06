@@ -68,7 +68,7 @@ const watchHistory = require('./src/native/watch-history');
 const { createAccountService, safeMessage: accountSafeMessage } = require('./src/native/account-session');
 const seriesSearch = require('./src/native/series-search');
 const { searchHongguo } = require('./src/native/hongguo-search');
-const { fitWindowBounds, getWindowScale, saveWindowZoom, restoreMainWindowBounds, rememberMainWindowBounds } = require('./src/native/window-layout');
+const { fitWindowBounds, getWindowScale, getDesignScale, saveWindowZoom, restoreMainWindowBounds, rememberMainWindowBounds } = require('./src/native/window-layout');
 const { createEpisodePanelController } = require('./src/native/episode-panel');
 const { availableRelease } = require('./src/native/app-update');
 const { createAnnouncementService } = require('./src/native/app-announcements');
@@ -1590,6 +1590,18 @@ ipcMain.handle('test-custom-source', async (_event,draft) => {
 });
 
 
+ipcMain.handle('recommend-feed', async (_event, options = {}) => {
+  if (proxyStartupFallback) return { success: false, items: [], error: '网络代理配置无效，请先在设置中修复或明确关闭代理。' };
+  try {
+    const module = require('./src/native/hongguo-recommend');
+    if (options?.reset === true) module.resetRecommend();
+    const count = Math.max(1, Math.min(30, Number(options?.count) || 12));
+    return await module.nextRecommendations(count);
+  } catch (error) {
+    return { success: false, items: [], error: error.message };
+  }
+});
+
 ipcMain.handle('browse-list', async (_event, options) => {
   if ((['xifan', 'hema'].includes(options?.source) && getCurrentSettings().builtin_sources?.[options.source] === false)
     || (['reelshort', 'dramabox'].includes(options?.source) && getCurrentSettings().builtin_sources?.[options.source] !== true)) return { success: false, results: [], error: '此来源已关闭，可在设置中重新开启' };
@@ -1955,7 +1967,10 @@ ipcMain.handle('find-series-sequels', async (_event, seriesId, options = {}) => 
 ipcMain.handle('search-resolve', async (event, seriesId, options = {}) => {
   try {
     if (!seriesId) return { success: false, error: '缺少 series_id' };
-    const data = await hongguo.fetchEpisodeList(String(seriesId), options);
+    // 分集解析会依次尝试 openhongguo/App/官网；给整体一个预算，避免慢源把界面拖到 20 秒以上。
+    const data = await hongguo.fetchEpisodeList(String(seriesId), {
+      ...options, deadline: Number(options?.deadline) || Date.now() + 18000,
+    });
     upsertSeriesRegistry(data);
     return { success: true, data };
   } catch (error) {
@@ -3226,7 +3241,13 @@ ipcMain.handle('get-playback-position', async (event, seriesId) => {
   const sid = String(seriesId);
   const accountResume = accountController.takeResumePosition(sid);
   if (accountResume) return accountResume;
-  const map = store.getPlayback() || {};
+  // 单条读取即可，不必为一次续播查询深拷贝整张播放进度表（IPC 返回时本来就会结构化克隆）。
+  let map = {};
+  try {
+    map = (store.peekPlayback ? store.peekPlayback() : store.getPlayback()) || {};
+  } catch {
+    map = {};
+  }
   return map[sid] || null;
 });
 
@@ -3964,12 +3985,21 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
   if (!vid) return { success: false, error: '缺少 vid' };
   let quality;
   try { quality = playbackQuality(payload.quality, vid); } catch (error) { return { success: false, error: error.message }; }
+  // SDK 批量取源：把后续几集的 vid 一起带给冷启动较慢的 SDK，切集时直接命中其缓存。
+  const sdkBatchVids = Array.isArray(payload.sdkBatchVids)
+    ? [...new Set(payload.sdkBatchVids.map(item => String(item || '')).filter(item => /^\d{1,30}$/.test(item)))].slice(0, 8)
+    : undefined;
   const sourceVid = String(vid), key = onlineCacheKey(sourceVid, quality), streamId = randomUUID();
   const session = { vid: sourceVid, seriesId: String(seriesId || ''), vidIndex: Number(vidIndex), cacheKey: key, requestId, prefetch, requests: new Set(), entry: null };
   onlineSessions.set(streamId, session);
   try {
     checkCustomAccess(sourceVid);
-    const checkedPlayInfo = /^(xifan|hema|reelshort|dramabox|custom):/.test(sourceVid) ? await hongguo.fetchPlayUrlSingle(sourceVid, seriesId, { force, quality }) : null;
+    const prefixedSource = /^(xifan|hema|reelshort|dramabox|custom):/.test(sourceVid);
+    // 已有完整缓存（预取缓冲、解密结果或 HLS 文件）时无需再解析一次片源地址；
+    // 只有流式条目需要刷新地址，避免预取命中又被一次多余的取源请求拖慢。
+    const cachedBefore = force ? null : onlineCache.get(key);
+    const checkedPlayInfo = prefixedSource && cachedBefore?.complete !== true
+      ? await hongguo.fetchPlayUrlSingle(sourceVid, seriesId, { force, quality }) : null;
     if (!onlineSessions.has(streamId)) throw new Error('已取消播放');
     if (checkedPlayInfo && !checkedPlayInfo.url) throw new Error(checkedPlayInfo.error || '来源未开放该集');
     if (force) deleteOnlineCacheEntry(key);
@@ -3987,7 +4017,7 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
             }
           };
           const prepared = await withMediaRecovery(sourceVid,seriesId,{playInfo:checkedPlayInfo,quality,allowLowerQuality,
-            content_type:contentType,sdkPriority:true,force,signal:controller.signal},async playInfo => {
+            content_type:contentType,sdkPriority:true,sdkBatchVids,force,signal:controller.signal},async playInfo => {
             const entry = {quality,codec:playInfo.codec === 'bytevc2' ? 'h264' : playInfo.codec || '',size:0,lastUsed:Date.now(),seriesId:String(seriesId||''),vidIndex:Number(vidIndex)||0};
             if (playInfo.format === 'hls') await prepareHlsEntry(playInfo,entry,controller.signal,received => progress(received,0));
             else if (!prefetch && !playInfo.spadeA && !playInfo.contentKey && playInfo.codec !== 'bytevc2') return {...entry,playInfo};
@@ -5888,8 +5918,35 @@ ipcMain.handle('set-boss-key', (_event, value) => {
 app.on('will-quit', () => bossKey.dispose());
 function syncMainWindowScale() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const scale = getWindowScale(getCurrentSettings().ui_zoom);
-  mainWindow.webContents.setZoomFactor(scale);
+  let width = 0;
+  try {
+    const bounds = typeof mainWindow.getContentBounds === 'function'
+      ? mainWindow.getContentBounds() : mainWindow.getBounds();
+    width = bounds && bounds.width ? bounds.width : 0;
+  } catch (_) { width = 0; }
+  // 发现页设计稿是 1280×720 画布：整个界面按同一比例缩放，版式不随窗口尺寸重排。
+  // 隐身小窗保持用户字号，避免浮动播放器被压成缩略图。
+  const designScale = stealth.enabled ? 1 : getDesignScale(width);
+  const scale = designScale * getWindowScale(getCurrentSettings().ui_zoom);
+  mainWindow.webContents.setZoomFactor(Math.min(5, Math.max(0.25, scale)));
+}
+// 拖拽缩放窗口时 resize 每帧触发；把缩放因子写入限流到约 10 次/秒，
+// 避免每一帧都触发整页重排造成卡顿，松手后仍会补一次最终比例。
+let scaleSyncAt = 0;
+let scaleSyncTimer = null;
+function scheduleSyncMainWindowScale() {
+  const wait = 100 - (Date.now() - scaleSyncAt);
+  if (wait <= 0) {
+    scaleSyncAt = Date.now();
+    syncMainWindowScale();
+    return;
+  }
+  if (scaleSyncTimer) return;
+  scaleSyncTimer = setTimeout(() => {
+    scaleSyncTimer = null;
+    scaleSyncAt = Date.now();
+    syncMainWindowScale();
+  }, wait);
 }
 function changeMainWindowZoom(direction) {
   if (!mainWindow || mainWindow.isDestroyed()) return { success: false, error: '主窗口不可用' };
@@ -5993,7 +6050,7 @@ function createWindow() {
   const contents = mainWindow.webContents;
 
   mainWindow.setMenuBarVisibility(false);
-  mainWindow.on('resize', syncMainWindowScale);
+  mainWindow.on('resize', scheduleSyncMainWindowScale);
   mainWindow.on('enter-full-screen', syncMainWindowScale);
   mainWindow.on('leave-full-screen', syncMainWindowScale);
   mainWindow.webContents.on('did-finish-load', syncMainWindowScale);

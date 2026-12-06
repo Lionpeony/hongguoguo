@@ -1,0 +1,34 @@
+/* 红果 · STUDIO 工作站页（热播刻度 / 追剧与历史 / 收藏与上新 / 账号中心）
+   设计稿用的是默认 Tailwind 圆角；应用全局把 rounded-lg/xl/full 收紧成了设计 token，
+   这里在页面作用域内还原导出稿的半径，保证与 1280×720 画布 1:1。 */
+.stitch-page { color: #e5e2e1; }
+.stitch-page .rounded-full { border-radius: 9999px; }
+.stitch-page .rounded-xl { border-radius: 0.75rem; }
+.stitch-page .rounded-lg { border-radius: 0.5rem; }
+
+.stitch-page .glass-panel {
+  background: rgba(24, 24, 28, 0.65);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.75rem;
+}
+
+.stitch-page .icon-filled { font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24; }
+
+.stitch-page .no-scrollbar::-webkit-scrollbar { display: none; }
+.stitch-page .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+.stitch-page .sleek-scrollbar::-webkit-scrollbar { width: 5px; }
+.stitch-page .sleek-scrollbar::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.02); border-radius: 9999px; }
+.stitch-page .sleek-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 9999px; }
+.stitch-page .sleek-scrollbar::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--cinema-accent) 60%, transparent); }
+
+@keyframes studioPodiumFadeIn {
+  from { transform: translateY(4px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.stitch-page .podium-enter { animation: studioPodiumFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .stitch-page .podium-enter { animation: none; }
+}

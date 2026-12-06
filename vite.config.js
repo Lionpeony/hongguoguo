@@ -24,6 +24,9 @@ export default defineConfig({
           if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/')) {
             return 'vendor-react';
           }
+          if (id.includes('node_modules/@libmedia/')) return 'vendor-avplayer';
+          if (id.includes('node_modules/anime4k-webgpu/')) return 'vendor-anime4k';
+          if (id.includes('node_modules/lucide-react/')) return 'vendor-icons';
           if (id.includes('/src/i18n/')) return 'i18n';
           return undefined;
         },

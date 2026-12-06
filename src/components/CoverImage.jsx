@@ -45,6 +45,7 @@ export default function CoverImage({
       alt={alt}
       className={className}
       loading={loading}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
         const next = attempt + 1;

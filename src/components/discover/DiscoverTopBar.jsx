@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '../../i18n';
 
-// 红果 · STUDIO 发现页顶栏（定稿版）：面包屑 + 居中搜索 + 通知/设置 + Windows 窗口控制。
+// 红果 · STUDIO 发现页顶栏：居中搜索 + 通知 + Windows 窗口控制（设置统一收口在左侧悬浮栏）。
 export default function DiscoverTopBar({
   subtitle = '发现片库 / 精选剧场',
   searchInputRef,
@@ -15,18 +15,11 @@ export default function DiscoverTopBar({
   isWin = false,
   onWindowControl,
 }) {
-  const [section, ...rest] = String(subtitle).split(' / ');
   const shortcut = isMac ? '⌘K' : 'Ctrl+K';
   return (
     <header className="bg-[#0e0e0e]/60 backdrop-blur-md sticky top-0 z-30 w-full border-b border-white/[0.05] shrink-0">
       <div className="flex justify-between items-center w-full px-6 md:px-7 py-3 max-w-[1760px] mx-auto gap-6">
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="hidden md:flex items-center gap-2 text-sm">
-            <span className="text-white font-semibold">{t(section)}</span>
-            <span className="text-white/25">/</span>
-            <span className="text-white/50">{t(rest.join(' / '))}</span>
-          </div>
-        </div>
+        <div className="hidden md:block w-28 shrink-0" aria-hidden="true" />
 
         <form className="hg-header-search flex-1 max-w-lg mx-auto" onSubmit={onSearchSubmit} role="search">
           <div className="relative flex items-center group">
@@ -64,16 +57,7 @@ export default function DiscoverTopBar({
             onClick={() => onNavigate?.('calendar')}
           >
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
-            <span className="w-1.5 h-1.5 rounded-[9999px] bg-[#E50914] absolute top-2 right-2" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="p-2 rounded-[12px] text-white/55 hover:text-white hover:bg-white/[0.07] transition-all duration-200 cursor-pointer"
-            aria-label={t('设置')}
-            title={t('设置')}
-            onClick={() => onNavigate?.('settings')}
-          >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+            <span className="w-1.5 h-1.5 rounded-[9999px] bg-[var(--cinema-accent)] absolute top-2 right-2" aria-hidden="true" />
           </button>
           {isWin && (
             <>

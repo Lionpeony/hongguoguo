@@ -1,6 +1,6 @@
 /* ============================================================
    发现片库 · Stitch 最终版 1:1 复刻
-   画布 #0e0e0e / 玻璃面板 #141418A0 / 主色 #E50914
+   画布 #0e0e0e / 玻璃面板 #141418A0 / 主色 var(--cinema-accent)
    ============================================================ */
 
 .hg-discover {
@@ -54,6 +54,36 @@
   }
 }
 
+/* 定稿稿底部固定有一张续播卡；没有观看记录时也保留同高的底槽，
+   避免左栏导航胶囊因为 space-between 下移 51px。 */
+.hg-rail-bottom {
+  min-height: 102px;
+}
+
+@keyframes hgResumeDockPulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--cinema-accent) 70%, transparent), 0 12px 28px rgba(0, 0, 0, 0.5);
+    border-color: color-mix(in srgb, var(--cinema-accent) 85%, transparent);
+    transform: scale(1.03);
+  }
+  70% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--cinema-accent) 0%, transparent), 0 12px 28px rgba(0, 0, 0, 0.5);
+    border-color: color-mix(in srgb, var(--cinema-accent) 45%, transparent);
+    transform: scale(1);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--cinema-accent) 0%, transparent), 0 12px 28px rgba(0, 0, 0, 0.5);
+  }
+}
+
+#mini-continue-btn.is-resume-pulse {
+  animation: hgResumeDockPulse 1.15s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mini-continue-btn.is-resume-pulse { animation: none; }
+}
+
 /* ---------- 主推台 ---------- */
 
 .hg-bento {
@@ -89,7 +119,7 @@
 
 .hg-side-card:hover {
   border-color: rgba(255, 255, 255, 0.25);
-  box-shadow: 0 12px 30px -8px rgba(229, 9, 20, 0.22);
+  box-shadow: 0 12px 30px -8px color-mix(in srgb, var(--cinema-accent) 22%, transparent);
 }
 
 .hg-side-img {
@@ -140,8 +170,8 @@
 }
 
 .hg-side-play:hover {
-  background: #e50914;
-  border-color: #e50914;
+  background: var(--cinema-accent);
+  border-color: var(--cinema-accent);
 }
 
 .hg-side-play .material-symbols-outlined {
@@ -257,8 +287,8 @@
   display: inline-block;
   padding: 2px 10px;
   border-radius: 12px;
-  background: rgba(229, 9, 20, 0.20);
-  border: 1px solid rgba(229, 9, 20, 0.40);
+  background: color-mix(in srgb, var(--cinema-accent) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cinema-accent) 40%, transparent);
   color: #ffb4aa;
   font-size: 11px;
   line-height: 1.5;
@@ -316,9 +346,9 @@
 .hg-btn-primary {
   padding: 8px 20px;
   border: 0;
-  background: #e50914;
+  background: var(--cinema-accent);
   color: #ffffff;
-  box-shadow: 0 10px 15px -3px rgba(229, 9, 20, 0.30), 0 4px 6px -4px rgba(229, 9, 20, 0.30);
+  box-shadow: 0 10px 15px -3px color-mix(in srgb, var(--cinema-accent) 30%, transparent), 0 4px 6px -4px color-mix(in srgb, var(--cinema-accent) 30%, transparent);
 }
 
 .hg-btn-primary:hover:not(:disabled) {
@@ -435,8 +465,8 @@
 
 .hg-hot-tag:hover,
 .hg-hot-tag.is-active {
-  background: rgba(229, 9, 20, 0.20);
-  border-color: rgba(229, 9, 20, 0.40);
+  background: color-mix(in srgb, var(--cinema-accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--cinema-accent) 40%, transparent);
   color: #ffffff;
 }
 
@@ -562,7 +592,7 @@
   display: block;
   height: 100%;
   border-radius: 9999px;
-  background: #e50914;
+  background: var(--cinema-accent);
 }
 
 .hg-continue-play {
@@ -584,14 +614,15 @@
   color: rgba(255, 255, 255, 0.4);
 }
 
-/* 刚在推荐流里看的这一集：从推荐流返回时置顶，红调克制地标出来源。 */
+/* 刚在推荐流里看的这一集：从推荐流返回时置顶，仅用小标签标出来源，
+   行底色保持定稿稿的中性玻璃，避免整行红底偏离设计。 */
 .hg-continue-row.is-feed-anchor {
-  background: rgba(229, 9, 20, 0.10);
-  border-color: rgba(229, 9, 20, 0.24);
+  background: rgba(255, 255, 255, 0.03);
+  border-color: transparent;
 }
 .hg-continue-row.is-feed-anchor:hover {
-  background: rgba(229, 9, 20, 0.16);
-  border-color: rgba(229, 9, 20, 0.38);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.10);
 }
 .hg-continue-row.is-feed-anchor .hg-continue-top {
   justify-content: flex-start;
@@ -607,8 +638,8 @@
   font-weight: 600;
   letter-spacing: 0.02em;
   color: #ff9aa2;
-  background: rgba(229, 9, 20, 0.16);
-  border: 1px solid rgba(229, 9, 20, 0.28);
+  background: color-mix(in srgb, var(--cinema-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cinema-accent) 28%, transparent);
 }
 
 /* ---------- 筛选 ---------- */
@@ -656,8 +687,8 @@
 }
 
 .hg-pill.is-active {
-  background: rgba(229, 9, 20, 0.20);
-  border-color: rgba(229, 9, 20, 0.40);
+  background: color-mix(in srgb, var(--cinema-accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--cinema-accent) 40%, transparent);
   color: #ffffff;
 }
 
@@ -718,8 +749,8 @@
   width: 5px;
   height: 5px;
   border-radius: 9999px;
-  background: #e50914;
-  box-shadow: 0 0 6px rgba(229, 9, 20, 0.6);
+  background: var(--cinema-accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--cinema-accent) 60%, transparent);
 }
 
 .hg-filter-pop {
@@ -784,8 +815,8 @@
 }
 
 .hg-pop-pill.is-active {
-  background: rgba(229, 9, 20, 0.20);
-  border-color: rgba(229, 9, 20, 0.40);
+  background: color-mix(in srgb, var(--cinema-accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--cinema-accent) 40%, transparent);
   color: #ffffff;
 }
 
@@ -933,7 +964,7 @@
 .hg-poster-card:hover {
   transform: translateY(-4px) scale(1.02);
   border-color: rgba(255, 255, 255, 0.22);
-  box-shadow: 0 12px 26px rgba(229, 9, 20, 0.18), 0 0 14px rgba(229, 9, 20, 0.12);
+  box-shadow: 0 12px 26px color-mix(in srgb, var(--cinema-accent) 18%, transparent), 0 0 14px color-mix(in srgb, var(--cinema-accent) 12%, transparent);
 }
 
 .hg-poster-img {
@@ -984,8 +1015,8 @@
 }
 
 .hg-poster-play:hover {
-  background: #e50914;
-  border-color: #e50914;
+  background: var(--cinema-accent);
+  border-color: var(--cinema-accent);
   transform: translate(-50%, -50%) scale(1.05);
 }
 

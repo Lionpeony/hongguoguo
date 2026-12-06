@@ -149,6 +149,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   browseCategories: () => ipcRenderer.invoke('browse-categories'),
   browseList: (options) => ipcRenderer.invoke('browse-list', options),
+  getRecommendFeed: (options) => ipcRenderer.invoke('recommend-feed', options),
   getNewReleases: (options) => ipcRenderer.invoke('get-new-releases', options),
   playSeries: (payload) => ipcRenderer.invoke('play-series', payload),
   onNavigate: (cb) => {

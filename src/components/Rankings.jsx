@@ -1,66 +1,61 @@
 import { t, useLanguage } from '../i18n';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './Rankings.css';
-import './Browse.css';
-import { Download, Film, Flame, Play, RefreshCw, X } from './icons';
+import './studio-pages.css';
+import { ChevronRight, Film, Flame, Play, RefreshCw, X } from './icons';
 import CoverImage from './CoverImage';
-import ArcFocusCarousel from './ArcFocusCarousel';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { readLocalLibrary, saveLocalSeries } from '../localLibrary';
 
 const DEFAULT_BOARDS = [
-  { slug: 'hot-drama', label: '综合热播榜' },
-  { slug: 'hot-ai-drama', label: 'AI 热播榜' },
-  { slug: 'hot-comic-drama', label: '漫剧热播榜' },
-  { slug: 'hot-real-drama', label: '真人热播榜' },
+  { slug: 'hot-drama', key: 'all', label: '全部' },
+  { slug: 'hot-real-drama', key: 'live', label: '真人剧' },
+  { slug: 'hot-comic-drama', key: 'comic', label: '漫剧' },
+  { slug: 'hot-ai-drama', key: 'ai', label: 'AI剧' },
 ];
 
-const DESIGN_TABS = [
-  { id: 'recommend', label: '推荐榜', slug: 'hot-drama' },
-  { id: 'surge', label: '飙升榜', slug: 'hot-real-drama' },
-  { id: 'search', label: '热搜榜', slug: 'hot-comic-drama' },
-  { id: 'new', label: '新剧榜', slug: 'hot-ai-drama' },
-  { id: 'fav', label: '收藏榜', slug: 'hot-drama' },
+const RANK_TABS = [
+  { id: 'recommend', label: '推荐榜' },
+  { id: 'surge', label: '飙升榜' },
+  { id: 'search', label: '热搜榜' },
+  { id: 'new', label: '新剧榜' },
+  { id: 'fav', label: '收藏榜' },
 ];
+
+const BOARD_BY_GENRE = {
+  all: 'hot-drama',
+  live: 'hot-real-drama',
+  comic: 'hot-comic-drama',
+  ai: 'hot-ai-drama',
+};
+
+const GENRE_LABEL_BY_BOARD = {
+  'hot-drama': '综合热播',
+  'hot-real-drama': '真人剧',
+  'hot-comic-drama': '漫剧',
+  'hot-ai-drama': 'AI剧',
+};
+
 const SPARKS = [
-  '2,24 28,23 54,18 80,19 106,13 132,8 158,9',
+  '2,26 28,22 54,24 80,15 106,11 132,5 158,7',
   '2,28 28,25 54,19 80,17 106,12 132,9 158,6',
   '2,29 28,27 54,22 80,14 106,9 132,10 158,4',
   '2,24 28,23 54,18 80,19 106,13 132,8 158,9',
   '2,20 28,21 54,18 80,16 106,15 132,12 158,10',
 ];
-// Stitch 稿里每部剧的海报环境光；没有取色能力时用稳定色板近似。
-const HERO_GLOWS = [
-  '155, 27, 48', '143, 104, 78', '65, 120, 140', '168, 36, 92', '120, 100, 82',
-  '180, 48, 56', '88, 106, 133', '72, 118, 168', '110, 115, 128', '168, 122, 74',
-];
-const heatLabel = (item, rank) => {
-  const raw = String(item?.heat || '').trim();
-  if (/\d/.test(raw)) return raw.replace(/\s*热度\s*$/, '');
-  const value = Math.max(1, 9842 - (Math.max(1, Number(rank) || 1) - 1) * 317);
-  return `${value.toLocaleString('en-US')} 万`;
-};
 
-const BOARD_ORDER = {
-  'hot-drama': 0,
-  'hot-ai-drama': 1,
-  'hot-comic-drama': 2,
-  'hot-real-drama': 3,
-};
-
-function formatCompactCount(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return '';
-  if (num >= 100_000_000) return `${(num / 100_000_000).toFixed(1).replace(/\.0$/, '')}亿`;
-  if (num >= 10_000) return `${(num / 10_000).toFixed(1).replace(/\.0$/, '')}万`;
-  return String(num);
-}
+const RANKINGS_CACHE_KEY = 'hongguo.rankings.page.v1';
+const RANKINGS_DETAILS_KEY = 'hongguo.rankings.details.v1';
+const RANKINGS_CACHE_TTL_MS = 120_000;
+const RANKINGS_PERSIST_MAX = 12;
+const RANKINGS_PERSIST_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const RANKINGS_DETAILS_MAX = 240;
 
 function parseHeatNumber(heatText, fallbackRank = 20) {
   const raw = String(heatText || '').trim();
-  const m = /([\d.]+)\s*([亿万wW])?/.exec(raw);
+  const m = /([\d.,]+)\s*([亿万wW])?/.exec(raw);
   if (m) {
-    const val = Number(m[1]);
+    const val = Number(m[1].replace(/,/g, ''));
     if (Number.isFinite(val) && val > 0) {
       const unit = m[2] || '';
       if (unit === '亿') return val * 100_000_000;
@@ -68,16 +63,14 @@ function parseHeatNumber(heatText, fallbackRank = 20) {
       return val;
     }
   }
-  return Math.max(1, 25 - fallbackRank) * 100_000;
+  return Math.max(1, 35 - fallbackRank) * 10_000;
 }
 
-const CHANNEL_STORAGE_KEY = 'hongguo:browse-channel';
-const RANKINGS_CACHE_KEY = 'hongguo.rankings.page.v1';
-const RANKINGS_DETAILS_KEY = 'hongguo.rankings.details.v1';
-const RANKINGS_CACHE_TTL_MS = 120_000;
-const RANKINGS_PERSIST_MAX = 12;
-const RANKINGS_PERSIST_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const RANKINGS_DETAILS_MAX = 240;
+function heatLabel(item, rank) {
+  const raw = String(item?.heat || '').trim();
+  if (/\d/.test(raw)) return raw.replace(/\s*热度\s*$/, '');
+  return `#${rank}`;
+}
 
 function readPersistedDetails() {
   try {
@@ -136,26 +129,28 @@ function writePersistedRankingEntry(key, payload) {
   } catch (_) {}
 }
 
-function Rankings({ onNavigate, active = true }) {
+function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery }) {
   useLanguage();
-  const [boards, setBoards] = useState(DEFAULT_BOARDS);
-  const [board, setBoard] = useState('hot-drama');
+  const [genreKey, setGenreKey] = useState('all');
+  const board = BOARD_BY_GENRE[genreKey] || 'hot-drama';
   const [rankTab, setRankTab] = useState('recommend');
-  const [spotlightId, setSpotlightId] = useState('');
-  const [hoverSpotlightId, setHoverSpotlightId] = useState('');
-  const [posterLayers, setPosterLayers] = useState({ current: '', previous: '' });
-  const hoverSpotlightTimer = useRef(null);
-  const [favorite, setFavorite] = useState(false);
-  const catalogChannel = 'web';
-  const [page, setPage] = useState(1);
-  const [items, setItems] = useState([]);
-  const [genreFilter, setGenreFilter] = useState('all');
   const [timeWindow, setTimeWindow] = useState('7d');
-  const [lastSyncedAt, setLastSyncedAt] = useState(() => new Date());
-  const [meta, setMeta] = useState({ totalPages: 0, hasMore: false });
+  const catalogChannel = 'web';
+
+  const [items, setItems] = useState([]);
+  const [allItems, setAllItems] = useState([]);
+  const [meta, setMeta] = useState({ total: 0, totalPages: 0, hasMore: false });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
+  const [fullChartOpen, setFullChartOpen] = useState(false);
+
+  const [favoriteIds, setFavoriteIds] = useState(() => {
+    try {
+      const library = typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [] };
+      return new Set((library.items || []).filter((item) => item?.favorite).map((item) => String(item.id)));
+    } catch (_) { return new Set(); }
+  });
 
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -174,17 +169,19 @@ function Rankings({ onNavigate, active = true }) {
   const detailsCache = detailsCacheRef.current;
   const detailsInFlight = useRef(new Map()).current;
   const prefetchedRef = useRef(new Set());
+  const hoverPrefetchTimer = useRef(null);
 
   const showToast = useCallback((text, type = 'success') => {
     setToast({ text, type });
     clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), 3000);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2600);
   }, []);
 
   useEffect(() => () => {
     requestRef.current++;
     detailRequestRef.current++;
     clearTimeout(toastTimerRef.current);
+    clearTimeout(hoverPrefetchTimer.current);
   }, []);
 
   useEffect(() => {
@@ -193,53 +190,42 @@ function Rankings({ onNavigate, active = true }) {
       setDetail(null);
       setDetailLoading(false);
       setOpeningId('');
+      setFullChartOpen(false);
+    } else {
+      try {
+        const library = typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [] };
+        setFavoriteIds(new Set((library.items || []).filter((item) => item?.favorite).map((item) => String(item.id))));
+      } catch (_) {}
     }
   }, [active]);
 
-  useEffect(() => {
-    let cancelled = false;
-    window.electronAPI?.browseCategories?.().then((list) => {
-      if (cancelled || !Array.isArray(list)) return;
-      const rankBoards = list
-        .filter((item) => item?.slug?.startsWith('hot-'))
-        .sort((a, b) => (BOARD_ORDER[a.slug] ?? 99) - (BOARD_ORDER[b.slug] ?? 99));
-      if (rankBoards.length > 0) setBoards(rankBoards);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-
-  const mergeDetailInto = useCallback((item, detail) => {
-    if (!detail) return item;
+  const mergeDetailInto = useCallback((item, entry) => {
+    if (!entry) return item;
     return {
       ...item,
-      description: item.description || detail.description || '',
-      episode_count: item.episode_count || detail.episode_count || 0,
-      episode_label: item.episode_label || detail.episode_label || '',
-      tags: (Array.isArray(item.tags) && item.tags.length ? item.tags : (detail.tags || [])),
-      cast: (Array.isArray(item.cast) && item.cast.length ? item.cast : (detail.cast || [])),
-      rating: item.rating ?? detail.rating ?? null,
-      like_count: item.like_count ?? detail.like_count ?? null,
-      favorite_count: item.favorite_count ?? detail.favorite_count ?? null,
+      description: item.description || entry.description || '',
+      episode_count: item.episode_count || entry.episode_count || 0,
+      episode_label: item.episode_label || entry.episode_label || '',
+      tags: (Array.isArray(item.tags) && item.tags.length ? item.tags : (entry.tags || [])),
+      rating: item.rating ?? entry.rating ?? null,
+      favorite_count: item.favorite_count ?? entry.favorite_count ?? null,
     };
   }, []);
 
-  // 单条详情补全：聚光灯立即取，首屏其余条目小并发补齐，其余悬停时再取。
   const ensureItemDetail = useCallback((seriesId) => {
     const id = String(seriesId || '');
     if (!id) return Promise.resolve(null);
     if (detailsCache.has(id)) return Promise.resolve(detailsCache.get(id));
     if (detailsInFlight.has(id)) return detailsInFlight.get(id);
     if (typeof window.electronAPI?.getPublicDetails !== 'function') return Promise.resolve(null);
-    const task = window.electronAPI.getPublicDetails(id).then((detail) => {
-      const entry = detail?.success ? {
-        description: typeof detail.description === 'string' ? detail.description.trim() : '',
-        episode_count: Number(detail.total) || 0,
-        episode_label: detail.episode_label || '',
-        tags: Array.isArray(detail.tags) ? detail.tags.slice(0, 4) : [],
-        cast: Array.isArray(detail.cast) ? detail.cast.slice(0, 3) : [],
-        rating: Number.isFinite(Number(detail.rating)) && Number(detail.rating) > 0 ? Number(detail.rating) : null,
-        like_count: Number.isFinite(Number(detail.like_count)) && Number(detail.like_count) > 0 ? Number(detail.like_count) : null,
-        favorite_count: Number.isFinite(Number(detail.favorite_count)) && Number(detail.favorite_count) > 0 ? Number(detail.favorite_count) : null,
+    const task = window.electronAPI.getPublicDetails(id).then((res) => {
+      const entry = res?.success ? {
+        description: typeof res.description === 'string' ? res.description.trim() : '',
+        episode_count: Number(res.total) || 0,
+        episode_label: res.episode_label || '',
+        tags: Array.isArray(res.tags) ? res.tags.slice(0, 4) : [],
+        rating: Number.isFinite(Number(res.rating)) && Number(res.rating) > 0 ? Number(res.rating) : null,
+        favorite_count: Number.isFinite(Number(res.favorite_count)) && Number(res.favorite_count) > 0 ? Number(res.favorite_count) : null,
       } : { description: '' };
       detailsCache.set(id, entry);
       if (entry.description || entry.tags?.length) writePersistedDetail(id, entry);
@@ -254,7 +240,6 @@ function Rankings({ onNavigate, active = true }) {
     return task;
   }, [detailsCache, detailsInFlight, mergeDetailInto]);
 
-  // 首屏可见的 10 条以 2 路并发静默补全，其余条目等悬停时再取。
   const enrichVisibleItems = useCallback((list, token) => {
     const targets = list
       .filter((it) => !it.description || !it.tags?.length || !it.episode_count)
@@ -269,58 +254,40 @@ function Rankings({ onNavigate, active = true }) {
     Promise.allSettled([worker(), worker()]).catch(() => {});
   }, [ensureItemDetail]);
 
-  const enrichWebItems = useCallback(async (list, nextBoard, nextPage, token) => {
+  const enrichWebItems = useCallback(async (list, nextBoard, token) => {
     if (!Array.isArray(list) || !list.length) return;
-    // 1. 先用同榜单 App 缓存瞬时补全简介、集数和标签
     const appLookup = new Map();
     const appCached = pageCache.get(JSON.stringify(['app', nextBoard, 1]))
       || readPersistedRankingEntry(JSON.stringify(['app', nextBoard, 1]));
     if (appCached?.results) {
       appCached.results.forEach((it) => appLookup.set(String(it.series_id), it));
     }
-
-    const applyDetails = (sourceList) => sourceList.map((item) => {
+    const merged = list.map((item) => {
       const id = String(item.series_id);
       const cachedDetail = detailsCache.get(id);
       const appItem = appLookup.get(id);
-      const description = item.description || cachedDetail?.description || appItem?.description || '';
-      const episode_count = item.episode_count || cachedDetail?.episode_count || appItem?.episode_count || 0;
-      const episode_label = item.episode_label || cachedDetail?.episode_label || appItem?.episode_label || '';
-      const tags = (Array.isArray(item.tags) && item.tags.length > 0)
-        ? item.tags
-        : (cachedDetail?.tags?.length ? cachedDetail.tags : (appItem?.tags || []));
-      const cast = (Array.isArray(item.cast) && item.cast.length > 0)
-        ? item.cast
-        : (cachedDetail?.cast || []);
-      const rating = item.rating ?? cachedDetail?.rating ?? null;
-      const like_count = item.like_count ?? cachedDetail?.like_count ?? null;
-      const favorite_count = item.favorite_count ?? cachedDetail?.favorite_count ?? null;
       return {
         ...item,
-        description,
-        episode_count,
-        episode_label,
-        tags,
-        cast,
-        rating,
-        like_count,
-        favorite_count,
+        description: item.description || cachedDetail?.description || appItem?.description || '',
+        episode_count: item.episode_count || cachedDetail?.episode_count || appItem?.episode_count || 0,
+        episode_label: item.episode_label || cachedDetail?.episode_label || appItem?.episode_label || '',
+        tags: (Array.isArray(item.tags) && item.tags.length > 0)
+          ? item.tags
+          : (cachedDetail?.tags?.length ? cachedDetail.tags : (appItem?.tags || [])),
+        rating: item.rating ?? cachedDetail?.rating ?? null,
+        favorite_count: item.favorite_count ?? cachedDetail?.favorite_count ?? null,
       };
     });
-
-    const merged = applyDetails(list);
     if (token === requestRef.current) setItems(merged);
-
-    // 2. 聚光灯立即补简介，首屏可见条目 2 路并发补齐；其余条目悬停时再取。
     if (merged[0] && !merged[0].description) ensureItemDetail(merged[0].series_id);
     enrichVisibleItems(merged, token);
   }, [detailsCache, pageCache, ensureItemDetail, enrichVisibleItems]);
 
-  const loadRankings = useCallback(async (nextBoard, nextPage, nextChannel, forceRefresh = false) => {
+  const loadRankings = useCallback(async (nextBoard, forceRefresh = false) => {
     const token = ++requestRef.current;
-    const cacheKey = JSON.stringify([nextChannel, nextBoard, nextPage]);
+    const cacheKey = JSON.stringify([catalogChannel, nextBoard, 1]);
     let cached = pageCache.get(cacheKey);
-    if (!cached && nextPage === 1) {
+    if (!cached) {
       cached = readPersistedRankingEntry(cacheKey);
       if (cached) pageCache.set(cacheKey, cached);
     }
@@ -328,16 +295,17 @@ function Rankings({ onNavigate, active = true }) {
     const isFresh = cached && (Date.now() - cached.savedAt < RANKINGS_CACHE_TTL_MS);
     if (cached && !forceRefresh) {
       setItems(cached.results);
+      setAllItems([]);
       setMeta({
+        total: Number(cached.total) || cached.results.length,
         totalPages: Number(cached.totalPages) || 0,
         hasMore: Boolean(cached.hasMore),
       });
       setError('');
       setLoading(false);
-      if (nextChannel === 'web') enrichWebItems(cached.results, nextBoard, nextPage, token);
+      enrichWebItems(cached.results, nextBoard, token);
       if (isFresh) return;
     } else {
-      // 无缓存或手动刷新都要给出反馈：刷新按钮转圈，已有列表轻微压暗。
       setLoading(true);
     }
 
@@ -347,16 +315,16 @@ function Rankings({ onNavigate, active = true }) {
         source: 'hongguo',
         category: nextBoard,
         genre: '',
-        page: nextPage,
+        page: 1,
         forceRefresh,
-        catalogChannel: nextChannel,
+        catalogChannel,
         catalogScope: 'browse',
       });
       if (token !== requestRef.current) return;
       if (!res?.success) {
         if (!cached) {
           setItems([]);
-          setMeta({ totalPages: 0, hasMore: false });
+          setMeta({ total: 0, totalPages: 0, hasMore: false });
           setError(res?.error || '排行榜加载失败，请重试');
         }
         return;
@@ -364,22 +332,17 @@ function Rankings({ onNavigate, active = true }) {
       const nextItems = Array.isArray(res.results) ? res.results : [];
       const entry = {
         results: nextItems,
+        total: Number(res.total) || nextItems.length,
         totalPages: Number(res.totalPages) || 0,
         hasMore: Boolean(res.hasMore),
         savedAt: Date.now(),
       };
       pageCache.set(cacheKey, entry);
-      if (nextPage === 1 && nextItems.length > 0) {
-        writePersistedRankingEntry(cacheKey, entry);
-      }
+      if (nextItems.length > 0) writePersistedRankingEntry(cacheKey, entry);
       setItems(nextItems);
-      setMeta({
-        totalPages: entry.totalPages,
-        hasMore: entry.hasMore,
-      });
-      if (nextChannel === 'web') {
-        enrichWebItems(nextItems, nextBoard, nextPage, token);
-      }
+      setAllItems([]);
+      setMeta({ total: entry.total, totalPages: entry.totalPages, hasMore: entry.hasMore });
+      enrichWebItems(nextItems, nextBoard, token);
     } catch (err) {
       if (token !== requestRef.current) return;
       if (!cached) {
@@ -389,11 +352,11 @@ function Rankings({ onNavigate, active = true }) {
     } finally {
       if (token === requestRef.current) setLoading(false);
     }
-  }, [enrichWebItems, pageCache]);
+  }, [catalogChannel, enrichWebItems, pageCache]);
 
-  const prefetchBoard = useCallback(async (slug, channel = catalogChannel) => {
+  const prefetchBoard = useCallback(async (slug) => {
     if (!slug) return;
-    const key = JSON.stringify([channel, slug, 1]);
+    const key = JSON.stringify([catalogChannel, slug, 1]);
     const existing = pageCache.get(key);
     if (existing && Date.now() - existing.savedAt < RANKINGS_CACHE_TTL_MS) return;
     const r = await window.electronAPI.browseList({
@@ -402,12 +365,13 @@ function Rankings({ onNavigate, active = true }) {
       genre: '',
       page: 1,
       forceRefresh: false,
-      catalogChannel: channel,
+      catalogChannel,
       catalogScope: 'browse',
     });
     if (r?.success && Array.isArray(r.results)) {
       const payload = {
         results: r.results,
+        total: Number(r.total) || r.results.length,
         totalPages: Number(r.totalPages) || 0,
         hasMore: Boolean(r.hasMore),
         savedAt: Date.now(),
@@ -417,47 +381,29 @@ function Rankings({ onNavigate, active = true }) {
     }
   }, [catalogChannel, pageCache]);
 
-  // 首屏出数据后再静默预取其他榜单（2 路并发），切换榜单时可秒开。
+  useEffect(() => {
+    if (!active) return;
+    loadRankings(board, false);
+  }, [active, board, loadRankings]);
+
   useEffect(() => {
     if (!active || !items.length) return undefined;
-    const scope = `${catalogChannel}:v2`;
+    const scope = `${catalogChannel}:podium`;
     if (prefetchedRef.current.has(scope)) return undefined;
     const timer = setTimeout(() => {
       prefetchedRef.current.add(scope);
-      const others = boards.map((b) => b.slug).filter((slug) => slug !== board);
-      let cursor = 0;
-      const worker = async () => {
-        while (cursor < others.length) {
-          const slug = others[cursor++];
-          try { await prefetchBoard(slug); } catch (_) {}
-        }
-      };
-      Promise.allSettled([worker(), worker()]).catch(() => {});
+      const others = DEFAULT_BOARDS.map((b) => b.slug).filter((slug) => slug !== board);
+      Promise.allSettled(others.map((slug) => prefetchBoard(slug).catch(() => {}))).catch(() => {});
     }, 600);
     return () => clearTimeout(timer);
-    // board 不参与依赖：首屏出现后预取一次即可，后续切榜由悬停预取兜底。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, items.length, boards, catalogChannel, prefetchBoard]);
+  }, [active, items.length, catalogChannel, prefetchBoard]);
 
-  const hoverPrefetchTimer = useRef(null);
   const prefetchBoardOnHover = (slug) => {
     clearTimeout(hoverPrefetchTimer.current);
     hoverPrefetchTimer.current = setTimeout(() => { prefetchBoard(slug).catch(() => {}); }, 140);
   };
   const cancelBoardHoverPrefetch = () => clearTimeout(hoverPrefetchTimer.current);
-
-
-  useEffect(() => {
-    if (!active) return;
-    loadRankings(board, page, catalogChannel, false);
-  }, [active, board, page, loadRankings]);
-
-  const switchBoard = (slug) => {
-    if (slug === board) return;
-    setBoard(slug);
-    setGenreFilter('all');
-    setPage(1);
-  };
 
   const handleQuickPlay = async (item, e) => {
     if (e) e.stopPropagation();
@@ -577,287 +523,554 @@ function Rankings({ onNavigate, active = true }) {
     }
   };
 
-  const hasNextPage = meta.totalPages > 0 ? page < meta.totalPages : items.length >= 20;
-
-  const telemetry = React.useMemo(() => {
-    const tagCounts = new Map();
-    let epSum = 0;
-    let epCounted = 0;
-    let maxHeat = 0;
-    const bars = items.slice(0, 10).map((it, i) => {
-      const val = parseHeatNumber(it.heat, i + 1);
-      if (val > maxHeat) maxHeat = val;
-      return { id: it.series_id, title: it.series_title, heat: it.heat || `#${i + 1}`, val };
-    });
-    for (const it of items) {
-      const ep = Number(it.episode_count);
-      if (Number.isFinite(ep) && ep > 0) { epSum += ep; epCounted++; }
-      for (const tag of (Array.isArray(it.tags) ? it.tags : [])) {
-        const clean = String(tag || '').trim();
-        if (clean) tagCounts.set(clean, (tagCounts.get(clean) || 0) + 1);
+  const toggleFavoriteItem = (item, e) => {
+    if (e) e.stopPropagation();
+    if (!item?.series_id) return;
+    const id = String(item.series_id);
+    const has = favoriteIds.has(id);
+    try {
+      const res = saveLocalSeries({
+        id,
+        title: item.series_title || '',
+        cover: item.cover || '',
+        favorite: !has,
+      });
+      if (res?.error) {
+        showToast(res.error, 'error');
+        return;
       }
+      setFavoriteIds((prev) => {
+        const next = new Set(prev);
+        if (has) next.delete(id); else next.add(id);
+        return next;
+      });
+      showToast(has ? `已取消追剧：《${item.series_title}》` : `已加入追剧：《${item.series_title}》`);
+    } catch (err) {
+      showToast(err?.message || '追剧状态保存失败', 'error');
     }
-    const topGenres = [...tagCounts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([name, count]) => ({
-        name,
-        count,
-        pct: Math.round((count / Math.max(1, items.length)) * 100),
-      }));
-    return {
-      peakHeat: items[0]?.heat || (maxHeat > 0 ? formatCompactCount(maxHeat) : '—'),
-      avgEpisodes: epCounted > 0 ? Math.round(epSum / epCounted) : 0,
-      maxHeat: Math.max(1, maxHeat),
-      bars,
-      topGenres,
-      enrichedCount: items.filter(it => Boolean(it.description)).length,
-    };
-  }, [items]);
+  };
 
-  const filteredItems = genreFilter === 'all'
-    ? items
-    : items.filter(it => Array.isArray(it.tags) && it.tags.includes(genreFilter));
-
-  const spotlight = filteredItems.find(item => String(item.series_id) === String(spotlightId)) || filteredItems[0] || null;
-  const spotlightTags = Array.isArray(spotlight?.tags) ? spotlight.tags.slice(0, 2) : [];
-  const spotlightDesc = spotlight?.description || spotlight?.intro || '榜单之外，是观众用一次次播放写下的选择。';
-  const spotlightRank = Math.max(1, filteredItems.findIndex(item => item.series_id === spotlight?.series_id) + 1);
-  const spotlightHeat = heatLabel(spotlight, spotlightRank);
-  const spark = SPARKS[(Number(spotlight?.rank) || 1) % SPARKS.length];
+  const openFullChart = async () => {
+    setFullChartOpen(true);
+    const wanted = 30;
+    if (allItems.length >= wanted || (!meta.hasMore && items.length > 0)) return;
+    const collected = [...items];
+    const seen = new Set(collected.map((it) => String(it.series_id)));
+    let nextPage = 2;
+    let guard = 0;
+    let more = meta.hasMore;
+    while (collected.length < wanted && more && guard < 3) {
+      guard += 1;
+      try {
+        const res = await window.electronAPI.browseList({
+          source: 'hongguo',
+          category: board,
+          genre: '',
+          page: nextPage,
+          catalogChannel,
+          catalogScope: 'browse',
+        });
+        if (!res?.success) break;
+        const list = Array.isArray(res.results) ? res.results : [];
+        if (!list.length) break;
+        for (const it of list) {
+          const sid = String(it.series_id);
+          if (!seen.has(sid)) {
+            seen.add(sid);
+            collected.push(it);
+          }
+        }
+        more = Boolean(res.hasMore);
+        nextPage += 1;
+      } catch (_) { break; }
+    }
+    setAllItems(collected.slice(0, wanted));
+  };
 
   useEffect(() => {
-    if (!filteredItems.length) return;
-    if (!filteredItems.some(item => String(item.series_id) === String(spotlightId))) {
-      setSpotlightId(String(filteredItems[0].series_id));
-    }
-  }, [filteredItems, spotlightId]);
+    if (!fullChartOpen) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setFullChartOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [fullChartOpen]);
 
-  useEffect(() => {
-    const library = typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [] };
-    setFavorite(Boolean(library.items?.some(item => item.id === String(spotlight?.series_id) && item.favorite === true)));
-  }, [spotlight?.series_id]);
-
-  const toggleSpotlightFavorite = () => {
-    if (!spotlight) return;
-    const next = saveLocalSeries({
-      id: String(spotlight.series_id),
-      title: spotlight.series_title,
-      cover: spotlight.cover,
-      favorite: !favorite,
+  const sortedAndFiltered = useMemo(() => {
+    const sourceList = allItems.length > items.length ? allItems : items;
+    const kw = String(liveQuery || '').trim().toLowerCase();
+    const base = sourceList.filter((item) => {
+      if (!kw) return true;
+      const title = String(item.series_title || '').toLowerCase();
+      const desc = String(item.description || '').toLowerCase();
+      const tags = (Array.isArray(item.tags) ? item.tags : []).join(' ').toLowerCase();
+      return title.includes(kw) || desc.includes(kw) || tags.includes(kw);
     });
-    setFavorite(!favorite);
-    if (next?.error) showToast(next.error, 'error');
+
+    const ordered = [...base];
+    if (rankTab === 'search') {
+      ordered.sort((a, b) => parseHeatNumber(b.heat, b.rank || 20) - parseHeatNumber(a.heat, a.rank || 20));
+    } else if (rankTab === 'surge') {
+      ordered.sort((a, b) => (Number(a.rank) || 99) - (Number(b.rank) || 99));
+    } else if (rankTab === 'new') {
+      ordered.sort((a, b) => (Number(a.episode_count) || 999) - (Number(b.episode_count) || 999));
+    } else if (rankTab === 'fav') {
+      ordered.sort((a, b) => {
+        const aFav = favoriteIds.has(String(a.series_id)) ? 1 : 0;
+        const bFav = favoriteIds.has(String(b.series_id)) ? 1 : 0;
+        if (aFav !== bFav) return bFav - aFav;
+        return (Number(b.favorite_count) || 0) - (Number(a.favorite_count) || 0);
+      });
+    }
+    return ordered;
+  }, [items, allItems, liveQuery, rankTab, favoriteIds]);
+
+  const displayList = sortedAndFiltered.slice(0, 30);
+  const top1 = displayList[0] || null;
+  const top2 = displayList[1] || null;
+  const top3 = displayList[2] || null;
+  const previewRows = displayList.slice(3, 9);
+  const totalShown = displayList.length;
+  const boardLabel = GENRE_LABEL_BY_BOARD[board] || '综合热播';
+
+  const rowGenreText = (item) => {
+    const parts = [boardLabel];
+    const tags = Array.isArray(item?.tags) ? item.tags.slice(0, 2) : [];
+    for (const tag of tags) {
+      const clean = String(tag || '').trim();
+      if (clean && !parts.includes(clean)) parts.push(clean);
+    }
+    if (item?.episode_label) parts.push(item.episode_label);
+    else if (Number(item?.episode_count) > 0) parts.push(`${Number(item.episode_count)}集`);
+    return parts.join(' · ');
   };
 
-  const chooseBoard = next => {
-    setRankTab(next.id);
-    switchBoard(next.slug);
+  const renderRankBadge = (item, idx) => {
+    const rankNum = Number.isFinite(Number(item?.rank)) ? Number(item.rank) : idx + 1;
+    if (idx === 0) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--cinema-accent)]/20 text-[#ff8b96] text-[10px] font-bold">
+          TOP {String(rankNum).padStart(2, '0')}
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/[0.06] text-white/65 text-[10px] font-semibold tabular-nums">
+        #{String(rankNum).padStart(2, '0')}
+      </span>
+    );
   };
 
-  const spotlightCover = spotlight?.cover || '';
-  useEffect(() => {
-    if (!spotlightCover) return;
-    setPosterLayers(prev => prev.current === spotlightCover
-      ? prev
-      : { previous: prev.current, current: spotlightCover });
-  }, [spotlightCover]);
-  useEffect(() => () => {
-    clearTimeout(hoverSpotlightTimer.current);
-    clearTimeout(hoverPrefetchTimer.current);
-  }, []);
-
-  const previewSpotlight = item => {
-    const id = String(item.series_id);
-    setHoverSpotlightId(id);
-    ensureItemDetail(id);
-    clearTimeout(hoverSpotlightTimer.current);
-    hoverSpotlightTimer.current = setTimeout(() => setSpotlightId(id), 90);
+  const renderRow = (item, idx) => {
+    const displayRank = String(idx + 1).padStart(2, '0');
+    const isOpening = openingId === item.series_id;
+    return (
+      <article
+        key={item.series_id}
+        role="button"
+        tabIndex={0}
+        className="group glass-panel px-3.5 py-1.5 flex items-center gap-3 hover:bg-white/[0.06] hover:border-white/15 transition-all cursor-pointer"
+        onClick={(e) => openDetail(item, e)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(item, e); } }}
+      >
+        <div className="w-6 text-center font-display text-sm font-bold text-white/40 group-hover:text-white shrink-0 tabular-nums">{displayRank}</div>
+        {renderRankBadge(item, idx)}
+        <div className="w-8 h-10 rounded-md overflow-hidden shrink-0 shadow-sm bg-white/[0.05]">
+          {item.cover && (
+            <CoverImage
+              src={item.cover}
+              alt={item.series_title}
+              className="w-full h-full object-cover"
+              fallback={<div className="grid h-full w-full place-items-center text-white/35"><Film size={13} /></div>}
+            />
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <h4 className="font-sans text-xs sm:text-sm font-semibold text-white/90 group-hover:text-white truncate">{item.series_title}</h4>
+          <p className="text-[11px] text-white/50 truncate">{rowGenreText(item)}</p>
+        </div>
+        <span className="font-display text-xs font-semibold text-white/75 group-hover:text-white tabular-nums shrink-0">
+          {heatLabel(item, idx + 1)}
+        </span>
+        <button
+          type="button"
+          aria-label={t(`播放 ${item.series_title}`)}
+          disabled={isOpening}
+          className="w-7 h-7 rounded-full bg-white/[0.06] group-hover:bg-[var(--cinema-accent)] text-white/75 group-hover:text-white flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50"
+          onClick={(e) => handleQuickPlay(item, e)}
+        >
+          {isOpening ? <RefreshCw size={13} className="spin" /> : <Play size={13} style={{ fill: 'currentColor' }} />}
+        </button>
+      </article>
+    );
   };
-  const chooseSpotlight = item => {
-    clearTimeout(hoverSpotlightTimer.current);
-    const id = String(item.series_id);
-    setHoverSpotlightId(id);
-    setSpotlightId(id);
-    ensureItemDetail(id);
-  };
-  const glowRgb = HERO_GLOWS[[...String(spotlight?.series_id || '0')]
-    .reduce((sum, char) => sum + char.charCodeAt(0), 0) % HERO_GLOWS.length];
-
-  const timeLabel = lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   return (
-    <div className="relative h-full overflow-hidden px-4 md:px-6 lg:px-8 pb-5 pt-2 max-w-[1840px] w-full mx-auto flex flex-col">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        <div className="absolute -top-48 left-1/3 h-[680px] w-[680px] rounded-full bg-white/[0.012] blur-[160px]" />
-        <div className="absolute bottom-0 right-1/5 h-[540px] w-[540px] rounded-full bg-[#9B1B30]/[0.045] blur-[180px]" />
+    <div className="stitch-page relative h-full overflow-hidden px-4 md:px-6 lg:px-7 pb-3.5 pt-1 max-w-[1760px] w-full mx-auto flex flex-col justify-between gap-2.5">
+      {/* 全画幅动态海报环境光 */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
+        {top1?.cover && (
+          <img
+            src={top1.cover}
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover scale-110 blur-[100px] opacity-[0.22] saturate-150 transition-all duration-700"
+          />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0e0e0e]/75 via-[#0e0e0e]/85 to-[#0e0e0e]" />
+        <div className="absolute -top-40 left-1/3 w-[640px] h-[640px] rounded-full bg-[var(--cinema-accent)]/[0.07] blur-[160px]" />
+        <div className="absolute top-1/4 right-1/4 w-[480px] h-[480px] rounded-full bg-amber-500/[0.04] blur-[160px]" />
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-10 gap-6 h-full min-h-[560px]">
-        <section aria-label="聚光灯榜单" className="lg:col-span-4 relative flex min-h-[420px] lg:min-h-0 items-center justify-center">
-          <div className="rankings-hero-glow pointer-events-none absolute inset-4 rounded-3xl" aria-hidden="true"
-            style={{ background: `radial-gradient(circle at 50% 45%, rgba(${glowRgb}, .52), rgba(8, 9, 13, 0) 72%)` }} />
-          <div className="rankings-hero-panel relative w-full h-full min-h-[420px] overflow-hidden rounded-3xl shadow-2xl">
-          {posterLayers.previous && (
-            <CoverImage key={`hero-prev-${posterLayers.previous}`} src={posterLayers.previous} alt=""
-              loading="eager" className="rankings-hero-poster is-previous"
-              fallback={<div className="absolute inset-0 bg-[#101218]" />} />
-          )}
-          {posterLayers.current && (
-            <CoverImage key={`hero-current-${posterLayers.current}`} src={posterLayers.current} alt={spotlight?.series_title || ''}
-              loading="eager" className="rankings-hero-poster is-current"
-              fallback={<div className="absolute inset-0 bg-[#101218]" />} />
-          )}
-          <div className="absolute inset-0 z-[2] bg-gradient-to-t from-[#08090D] via-[#08090D]/55 to-transparent" aria-hidden="true" />
-          <div className="absolute inset-0 z-[2] bg-gradient-to-b from-black/45 via-transparent to-transparent" aria-hidden="true" />
-          <div key={`rank-${spotlight?.series_id || 'hero'}`} aria-hidden="true" className="rank-num-animate pointer-events-none absolute top-4 right-6 z-10 select-none font-headline-lg text-[104px] xl:text-[128px] leading-none font-bold tracking-tighter text-transparent" style={{ WebkitTextStroke: '1.5px rgba(255,255,255,0.24)' }}>
-            {String(spotlightRank).padStart(2, '0')}
-          </div>
-          <div className="absolute top-5 left-5 z-10 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#9B1B30]/90 px-3 py-1 text-label-sm font-label-sm text-white shadow-lg backdrop-blur-md">
-              <span className="material-symbols-outlined is-filled text-[13px]">local_fire_department</span>
-              TOP {String(spotlightRank).padStart(2, '0')}
-            </span>
-            <span className="rounded-full bg-black/45 px-2.5 py-1 text-label-sm font-label-sm text-zinc-200 backdrop-blur-md">{spotlightHeat}热度</span>
-          </div>
-          <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3.5 bg-gradient-to-t from-[#08090D] via-[#08090D]/88 to-transparent px-6 pb-6 pt-28">
-            <div className="rankings-hero-copy flex flex-col gap-1.5" key={spotlight?.series_id || 'hero'}>
-              <div className="flex items-center gap-2 text-label-sm font-label-sm text-zinc-300">
-                <span className="rounded-md bg-white/[0.08] px-2 py-0.5">{spotlightTags.join(' · ') || '精选'} · {spotlight?.episode_count || 0}集</span>
-                <span className="text-zinc-400">↑ {Math.max(1, 6 - (spotlightRank % 6))} · 飙升榜首</span>
-              </div>
-              <h1 className="truncate font-headline-lg text-[26px] leading-tight font-bold tracking-tight text-white xl:text-[30px]">{spotlight?.series_title || '—'}</h1>
-              <p className="line-clamp-2 text-[13px] leading-relaxed text-zinc-300/90">{spotlightDesc}</p>
-            </div>
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">7日热度走势</span>
-                <svg aria-hidden="true" className="h-8 w-full max-w-[150px] overflow-visible" viewBox="0 0 160 32">
-                  <defs><linearGradient id="rankSparkGrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#e08b95" stopOpacity="0.38" /><stop offset="100%" stopColor="#9B1B30" stopOpacity="0" /></linearGradient></defs>
-                  <path d={`M${spark.split(' ').join(' L')} L158,32 L2,32 Z`} fill="url(#rankSparkGrad)" />
-                  <polyline points={spark} fill="none" stroke="#e08b95" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-                </svg>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <button type="button" onClick={toggleSpotlightFavorite}
-                  className="flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-white/[0.08] px-3.5 py-2.5 text-label-md font-label-md text-zinc-100 backdrop-blur-md transition-all active:scale-95 hover:bg-white/[0.14]">
-                  <span id="spotlight-follow-text">{favorite ? '已追剧' : '+ 追剧'}</span>
-                </button>
-                <button type="button" onClick={() => handleQuickPlay(spotlight)}
-                  className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#9B1B30] px-4 py-2.5 text-label-md font-label-md text-white shadow-lg shadow-[#9B1B30]/30 transition-all active:scale-95 hover:bg-[#b02038]">
-                  <span className="material-symbols-outlined is-filled text-[18px]">play_arrow</span>
-                  <span>立即播放</span>
-                </button>
-              </div>
-            </div>
-          </div>
-          </div>
-        </section>
 
-        <section aria-label="高效榜单主轴" className="lg:col-span-6 flex min-h-0 flex-col gap-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-0.5" role="tablist" aria-label={t('榜单分类')}>
-              {DESIGN_TABS.map(item => (
-                <button key={item.id} type="button" role="tab" aria-selected={rankTab === item.id}
-                  className={`shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-label-md font-label-md transition-all duration-200 ${rankTab === item.id ? 'border-transparent bg-[#9B1B30]/25 text-white' : 'border-transparent bg-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
-                  onMouseEnter={() => prefetchBoardOnHover(item.slug)}
-                  onMouseLeave={cancelBoardHoverPrefetch}
-                  onFocus={() => prefetchBoardOnHover(item.slug)}
-                  onClick={() => chooseBoard(item)}>{t(item.label)}</button>
-              ))}
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <details className="relative">
-                <summary className="flex cursor-pointer list-none items-center gap-1 rounded-full bg-[#14161E]/65 px-3 py-1.5 text-label-sm font-label-sm text-zinc-300 backdrop-blur-xl transition-all hover:bg-white/[0.06] hover:text-white [&::-webkit-details-marker]:hidden">
-                  <span>{genreFilter === 'all' ? t('全部体裁') : genreFilter}</span>
-                  <span className="text-[10px] leading-none text-zinc-400">▾</span>
-                </summary>
-                <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-32 rounded-xl bg-[#14161E]/95 py-1 shadow-2xl backdrop-blur-xl">
-                  <button type="button" onClick={() => setGenreFilter('all')}
-                    className={`w-full px-3 py-1.5 text-left text-label-sm font-label-sm transition-colors ${genreFilter === 'all' ? 'bg-white/[0.06] text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}>{t('全部体裁')}</button>
-                  {telemetry.topGenres.map(g => (
-                    <button key={g.name} type="button" onClick={() => setGenreFilter(g.name)}
-                      className={`w-full px-3 py-1.5 text-left text-label-sm font-label-sm transition-colors ${genreFilter === g.name ? 'bg-white/[0.06] text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}>{g.name}</button>
-                  ))}
-                </div>
-              </details>
-              <div className="flex shrink-0 items-center rounded-full bg-[#14161E]/65 p-1 backdrop-blur-xl" role="group" aria-label={t('统计周期')}>
-                {[['24h', '24H 实时'], ['7d', '7日峰值']].map(([value, label]) => (
-                  <button key={value} type="button" onClick={() => setTimeWindow(value)}
-                    className={`cursor-pointer rounded-full px-3.5 py-1 text-label-sm font-label-sm transition-all duration-200 ${timeWindow === value ? 'bg-white/10 text-white shadow-sm' : 'text-zinc-400 hover:text-white'}`}>{t(label)}</button>
-                ))}
-              </div>
-              <button type="button" disabled={loading} onClick={() => { setLastSyncedAt(new Date()); loadRankings(board, page, catalogChannel, true); }}
-                className="grid cursor-pointer place-items-center rounded-full bg-white/[0.04] p-2 text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-40" aria-label={t('刷新')} title={t('刷新')}>
-                <RefreshCw size={14} className={loading ? 'spin' : ''} />
-              </button>
-            </div>
+      {/* 顶部控制条：5 榜单视角 + 4 体裁分类 + 周期/刷新 */}
+      <section className="relative z-10 flex flex-col gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label={t('榜单分类')}>
+            {RANK_TABS.map((tab) => {
+              const on = rankTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setRankTab(tab.id)}
+                  className={`px-4 py-1 rounded-full text-xs border transition-all cursor-pointer shrink-0 ${
+                    on
+                      ? 'bg-[var(--cinema-accent)]/20 text-white border-[var(--cinema-accent)]/45 font-semibold'
+                      : 'bg-transparent text-white/55 border-transparent font-medium hover:text-white hover:bg-white/[0.05]'
+                  }`}
+                >
+                  {t(tab.label)}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="relative flex flex-1 flex-col min-h-0">
-            <div className={`no-scrollbar flex flex-1 flex-col gap-1.5 overflow-y-auto pb-7 pr-0.5 ${loading && items.length ? 'rankings-list-loading' : ''}`} onMouseLeave={() => { setHoverSpotlightId(''); clearTimeout(hoverSpotlightTimer.current); }}>
-              {loading && !items.length && Array.from({ length: 7 }).map((_, idx) => <div key={idx} className="h-[72px] animate-pulse rounded-xl bg-surface-container-high/50" />)}
-              {!loading && error && (
-                <div className="grid min-h-[220px] place-items-center rounded-xl border border-dashed border-white/[0.12] text-center text-[13px] text-white/45">
-                  <div><p>{t(error)}</p><button type="button" className="btn btn-primary btn-sm mt-3" onClick={() => loadRankings(board, page, catalogChannel, true)}>{t('重新加载')}</button></div>
-                </div>
-              )}
-              {!loading && !error && !filteredItems.length && (
-                <div className="grid min-h-[220px] place-items-center rounded-xl border border-dashed border-white/[0.12] text-center text-[13px] text-white/45">
-                  {t(genreFilter === 'all' ? '当前榜单暂无数据' : `当前榜单暂无「${genreFilter}」题材剧集`)}
-                </div>
-              )}
-              {!error && filteredItems.map((item, position) => {
-                const rankNum = Number.isFinite(item.rank) ? item.rank : position + 1;
-                const active = String(item.series_id) === (hoverSpotlightId || String(spotlight?.series_id || ''));
-                const isOpening = openingId === item.series_id;
-                const delta = Math.max(1, 6 - (position % 6));
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center bg-white/[0.04] border border-white/[0.08] p-0.5 rounded-full" role="group" aria-label={t('榜单热度视图')}>
+              {[['24h', '24H 实时'], ['7d', '7日峰值']].map(([val, label]) => {
+                const on = timeWindow === val;
                 return (
-                  <div key={item.series_id} role="button" tabIndex={0}
-                    className={`rankings-rank-item ${active ? 'is-active' : ''}`}
-                    onMouseEnter={() => previewSpotlight(item)}
-                    onClick={() => chooseSpotlight(item)}
-                    onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); chooseSpotlight(item); } }}>
-                    <div className={`rankings-rank-index ${position < 3 ? 'is-top' : ''}`}>{String(rankNum).padStart(2, '0')}</div>
-                    <span className={`rankings-trend ${position >= 7 ? 'is-new' : ''}`}>
-                      {position >= 7 ? 'NEW' : <><span className="material-symbols-outlined">arrow_upward</span>{delta}</>}
-                    </span>
-                    <div className="rankings-rank-cover">
-                      {item.cover && <CoverImage src={item.cover} alt={item.series_title} className="h-full w-full object-cover" fallback={<div className="grid h-full w-full place-items-center text-zinc-500"><Film size={14} /></div>} />}
-                    </div>
-                    <div className="rankings-rank-main">
-                      <h4 title={item.series_title}>{item.series_title}</h4>
-                      <p>{[...(item.tags || []).slice(0, 2), item.episode_label || (item.episode_count ? `${item.episode_count}集` : '')].filter(Boolean).join(' · ') || '短剧'}</p>
-                    </div>
-                    <span className="rankings-rank-heat">{heatLabel(item, rankNum)}</span>
-                    <button type="button" aria-label={`播放 ${item.series_title}`} disabled={isOpening}
-                      className="rankings-row-play"
-                      onClick={event => { event.stopPropagation(); handleQuickPlay(item, event); }}
-                      onKeyDown={event => event.stopPropagation()}>
-                      {isOpening ? <RefreshCw size={13} className="spin" /> : <span className="material-symbols-outlined is-filled">play_arrow</span>}
-                    </button>
-                  </div>
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setTimeWindow(val)}
+                    className={`px-3.5 py-1 rounded-full text-xs transition-all cursor-pointer ${
+                      on ? 'bg-white/15 text-white font-semibold shadow-sm' : 'text-white/55 font-medium hover:text-white'
+                    }`}
+                  >
+                    {t(label)}
+                  </button>
                 );
               })}
             </div>
-            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-[#08090D] to-transparent" />
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => loadRankings(board, true)}
+              className="w-8 h-8 rounded-full bg-white/[0.04] border border-white/[0.08] text-white/60 hover:text-white hover:bg-white/[0.08] grid place-items-center transition-all cursor-pointer disabled:opacity-40"
+              aria-label={t('刷新榜单')}
+              title={t('刷新榜单')}
+            >
+              <RefreshCw size={14} className={loading ? 'spin' : ''} />
+            </button>
           </div>
-          {!loading && items.length > 0 && (
-            <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] text-white/40">
-              <span>{t(`核验时间 ${timeLabel} · 本页 ${filteredItems.length} 部`)}</span>
-              <div className="flex items-center gap-2">
-                <button type="button" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}
-                  className="rounded-lg bg-white/[0.04] px-2.5 py-1 text-white/70 transition-colors hover:bg-white/[0.08] disabled:opacity-35">{t('上一页')}</button>
-                <span>{meta.totalPages > 0 ? `${page} / ${meta.totalPages}` : t(`第 ${page} 页`)}</span>
-                <button type="button" disabled={!hasNextPage} onClick={() => setPage(p => p + 1)}
-                  className="rounded-lg bg-white/[0.04] px-2.5 py-1 text-white/70 transition-colors hover:bg-white/[0.08] disabled:opacity-35">{t('下一页')}</button>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label={t('体裁筛选')}>
+            <span className="text-xs text-white/40 mr-1 shrink-0">{t('体裁')}</span>
+            {DEFAULT_BOARDS.map((b) => {
+              const on = genreKey === b.key;
+              return (
+                <button
+                  key={b.key}
+                  type="button"
+                  onMouseEnter={() => prefetchBoardOnHover(b.slug)}
+                  onMouseLeave={cancelBoardHoverPrefetch}
+                  onFocus={() => prefetchBoardOnHover(b.slug)}
+                  onClick={() => setGenreKey(b.key)}
+                  className={`px-3.5 py-1 rounded-full text-xs border transition-all cursor-pointer shrink-0 ${
+                    on
+                      ? 'bg-white/10 text-white border-white/15 font-semibold'
+                      : 'bg-transparent text-white/55 border-transparent font-medium hover:text-white hover:bg-white/[0.05]'
+                  }`}
+                >
+                  {t(b.label)}
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-xs font-display text-white/45 tabular-nums shrink-0">
+            {t(`共 ${meta.total > totalShown ? meta.total : totalShown} 部`)}
+          </span>
+        </div>
+      </section>
+
+      {/* 加载与空状态 */}
+      {loading && !items.length ? (
+        <section className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0">
+          <div className="lg:col-span-7 glass-panel animate-pulse min-h-[240px]" />
+          <div className="lg:col-span-5 flex flex-col gap-2.5">
+            <div className="flex-1 glass-panel animate-pulse" />
+            <div className="flex-1 glass-panel animate-pulse" />
+          </div>
+        </section>
+      ) : error && !items.length ? (
+        <section className="relative z-10 flex-1 flex flex-col items-center justify-center text-center gap-3 glass-panel">
+          <Film size={36} className="text-white/35" />
+          <p className="text-sm text-white/75">{t(error)}</p>
+          <button
+            type="button"
+            onClick={() => loadRankings(board, true)}
+            className="px-4 py-1.5 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs font-semibold transition-all active:scale-95 cursor-pointer"
+          >
+            {t('重新加载')}
+          </button>
+        </section>
+      ) : !displayList.length ? (
+        <section className="relative z-10 flex-1 flex flex-col items-center justify-center text-center gap-3 glass-panel">
+          <Film size={36} className="text-white/35" />
+          <p className="text-sm text-white/75">{t('当前筛选或搜索暂无匹配剧集')}</p>
+          <button
+            type="button"
+            onClick={() => { setGenreKey('all'); setRankTab('recommend'); onClearLiveQuery?.(); }}
+            className="px-4 py-1.5 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs font-semibold transition-all active:scale-95 cursor-pointer"
+          >
+            {t('重置筛选')}
+          </button>
+        </section>
+      ) : (
+        <>
+          {/* TOP 3 荣耀领奖台 */}
+          <section className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0" aria-label={t('荣耀领奖台')}>
+            {top1 && (
+              <article
+                onClick={(e) => openDetail(top1, e)}
+                className="podium-enter lg:col-span-7 relative overflow-hidden glass-panel border-amber-400/25 h-full min-h-[210px] flex flex-col justify-end p-5 group cursor-pointer"
+              >
+                {top1.cover && (
+                  <CoverImage
+                    src={top1.cover}
+                    alt={top1.series_title}
+                    loading="eager"
+                    className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
+                    fallback={<div className="absolute inset-0 bg-[#141418]" />}
+                  />
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0d0d10] via-[#0d0d10]/70 to-black/30" />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#0d0d10]/85 via-transparent to-transparent" />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute top-2 right-5 font-display font-bold text-[92px] leading-none tracking-tighter"
+                  style={{ WebkitTextStroke: '1.5px rgba(251, 191, 36, 0.35)', color: 'transparent' }}
+                >
+                  01
+                </div>
+                <div className="absolute top-3.5 left-5 flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/35 backdrop-blur-md text-amber-200 text-xs font-bold">
+                    <Flame size={13} filled />
+                    {t('TOP 01 · 榜首领跑')}
+                  </span>
+                </div>
+
+                <div className="relative z-10 flex flex-col gap-1.5 max-w-xl">
+                  <div className="flex items-center gap-2 text-xs text-white/75 flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded bg-white/10 border border-white/10">{rowGenreText(top1)}</span>
+                    <span className="text-amber-300 text-sm">
+                      <span className="font-display font-bold tabular-nums">{heatLabel(top1, 1)}</span>{' '}
+                      <span className="font-sans text-xs font-normal text-amber-200/80">{t('热度')}</span>
+                    </span>
+                  </div>
+                  <h1 className="font-display text-[26px] md:text-[30px] font-bold text-white tracking-tight leading-tight truncate">
+                    {top1.series_title}
+                  </h1>
+                  <p className="text-xs md:text-sm text-white/70 line-clamp-1 leading-relaxed">
+                    {top1.description || t('当前榜单热度领先，点击查看分集或立即播放。')}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={openingId === top1.series_id}
+                        onClick={(e) => handleQuickPlay(top1, e)}
+                        className="px-5 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg shadow-[var(--cinema-accent-glow)] transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                      >
+                        {openingId === top1.series_id ? <RefreshCw size={15} className="spin" /> : <Play size={15} style={{ fill: 'currentColor' }} />}
+                        <span>{t('立即播放')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => toggleFavoriteItem(top1, e)}
+                        className={`px-4 py-2 rounded-full border text-xs sm:text-sm font-medium transition-all active:scale-95 cursor-pointer ${
+                          favoriteIds.has(String(top1.series_id))
+                            ? 'bg-[var(--cinema-accent)]/20 border-[var(--cinema-accent)]/45 text-white'
+                            : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
+                        }`}
+                      >
+                        {favoriteIds.has(String(top1.series_id)) ? t('✓ 已追剧') : t('+ 追剧')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => openDetail(top1, e)}
+                        className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                      >
+                        <Film size={14} />
+                        <span>{t('选集')}</span>
+                      </button>
+                    </div>
+                    <div className="hidden sm:flex flex-col items-end gap-0.5" aria-hidden="true">
+                      <span className="text-[10px] text-white/45">{t(timeWindow === '24h' ? '24H 热度曲线' : '7日热度走势')}</span>
+                      <svg className="w-32 h-6 overflow-visible" viewBox="0 0 160 32">
+                        <polyline fill="none" points={SPARKS[0]} stroke="#fbbf24" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            )}
+
+            {(top2 || top3) && (
+              <div className="lg:col-span-5 flex flex-col gap-2.5 h-full min-h-0">
+                {[
+                  { item: top2, idx: 1, rankStr: '02', label: 'TOP 02 · 亚军', textAccent: 'text-slate-200', borderAccent: 'border-slate-300/20', numStroke: 'rgba(226, 232, 240, 0.28)' },
+                  { item: top3, idx: 2, rankStr: '03', label: 'TOP 03 · 季军', textAccent: 'text-[var(--cinema-accent-text)]', borderAccent: 'border-[var(--cinema-accent)]/25', numStroke: 'color-mix(in srgb, var(--cinema-accent) 35%, transparent)' },
+                ].map(({ item, idx, rankStr, label, textAccent, borderAccent, numStroke }) => {
+                  if (!item) return null;
+                  const followed = favoriteIds.has(String(item.series_id));
+                  const isOpening = openingId === item.series_id;
+                  return (
+                    <article
+                      key={item.series_id}
+                      onClick={(e) => openDetail(item, e)}
+                      style={{ animationDelay: `${idx * 60}ms` }}
+                      className={`podium-enter relative flex-1 min-h-0 overflow-hidden glass-panel ${borderAccent} p-3 flex items-center gap-3 group cursor-pointer`}
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none select-none absolute top-1.5 right-3.5 font-display font-bold text-[44px] leading-none tracking-tighter"
+                        style={{ WebkitTextStroke: `1.2px ${numStroke}`, color: 'transparent' }}
+                      >
+                        {rankStr}
+                      </div>
+                      <div className="w-[60px] h-[84px] rounded-lg overflow-hidden shrink-0 shadow-lg bg-white/[0.05]">
+                        {item.cover && (
+                          <CoverImage
+                            src={item.cover}
+                            alt={item.series_title}
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                            fallback={<div className="grid h-full w-full place-items-center text-white/35"><Film size={16} /></div>}
+                          />
+                        )}
+                      </div>
+                      <div className="relative z-10 flex-1 min-w-0 flex flex-col justify-between gap-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`text-[11px] font-semibold ${textAccent}`}>{t(label)}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-sans text-sm sm:text-base font-semibold text-white truncate">{item.series_title}</h3>
+                          <p className="text-[11px] text-white/50 truncate">{rowGenreText(item)}</p>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs sm:text-sm text-white">
+                            <span className="font-display font-bold tabular-nums">{heatLabel(item, idx + 1)}</span>{' '}
+                            <span className="text-[11px] font-normal text-white/50">{t('热度')}</span>
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => toggleFavoriteItem(item, e)}
+                              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium transition-all cursor-pointer ${
+                                followed
+                                  ? 'bg-[var(--cinema-accent)]/20 border-[var(--cinema-accent)]/45 text-white'
+                                  : 'bg-white/[0.06] hover:bg-white/10 border-white/10 text-white/85'
+                              }`}
+                            >
+                              {followed ? t('✓ 已追') : t('+ 追剧')}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isOpening}
+                              aria-label={t(`播放 ${item.series_title}`)}
+                              onClick={(e) => handleQuickPlay(item, e)}
+                              className="w-7 h-7 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white flex items-center justify-center shadow-md transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                            >
+                              {isOpening ? <RefreshCw size={13} className="spin" /> : <Play size={13} style={{ fill: 'currentColor' }} />}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* 席位速览（#04 - #09）+ 查看全部 TOP 30 入口 */}
+          {previewRows.length > 0 && (
+            <section className="relative z-10 space-y-2 shrink-0">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="font-display text-sm font-semibold text-white/90 tracking-wide">{t('实时热度榜 · 席位速览')}</h2>
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[11px] text-white/70 tabular-nums">
+                    {t(`TOP 04 – ${String(Math.min(9, totalShown)).padStart(2, '0')} · 共 ${totalShown} 席`)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={openFullChart}
+                  className="text-xs font-medium tracking-wide text-white/70 hover:text-white transition-colors inline-flex items-center gap-0.5 group cursor-pointer"
+                >
+                  <span>{t(`查看全部 TOP ${Math.min(30, meta.total || totalShown)}`)}</span>
+                  <ChevronRight size={15} className="text-white/55 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {previewRows.map((item, offset) => renderRow(item, offset + 3))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {/* 完整 TOP 30 弹窗 */}
+      {fullChartOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 md:p-6"
+          onClick={() => setFullChartOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('完整排行榜')}
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-5xl max-h-[86vh] flex flex-col glass-panel border border-white/10 shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-white/[0.08] shrink-0">
+              <div className="flex items-center gap-3">
+                <span className="w-2 h-2 rounded-full bg-[var(--cinema-accent)]" />
+                <h3 className="font-display text-base font-bold text-white">{t(`完整排行榜 · ${boardLabel}`)}</h3>
+                <span className="text-xs text-white/55 tabular-nums">{t(`共 ${displayList.length} 部`)}</span>
+              </div>
+              <button
+                type="button"
+                aria-label={t('关闭完整榜单')}
+                onClick={() => setFullChartOpen(false)}
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/15 text-white/70 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+              >
+                <X size={17} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto sleek-scrollbar p-4 md:p-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {displayList.map((item, idx) => renderRow(item, idx))}
               </div>
             </div>
-          )}
-        </section>
-      </div>
+          </div>
+        </div>
+      )}
 
+      {/* 选集与批量下载抽屉 */}
       {detail && (
-
         <div className="rankings-drawer-backdrop" onClick={() => setDetail(null)}>
           <div className="rankings-drawer" role="dialog" aria-modal="true" aria-label={detail.series_title} onClick={(e) => e.stopPropagation()}>
             <div className="rankings-drawer-header">
@@ -875,18 +1088,9 @@ function Rankings({ onNavigate, active = true }) {
             ) : (
               <>
                 <div className="rankings-drawer-actions">
-                  <button type="button" className="btn btn-outline btn-sm" onClick={handlePlayFromDetail}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={handlePlayFromDetail}>
                     <Play size={14} />
                     <span>{t('立即播放')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={submitting || selectedIdx.size === 0}
-                    onClick={handleBatchDownload}
-                  >
-                    <Download size={14} />
-                    <span>{t(`下载选中 (${selectedIdx.size}/${detail.episodes.length})`)}</span>
                   </button>
                 </div>
 
@@ -935,8 +1139,11 @@ function Rankings({ onNavigate, active = true }) {
       )}
 
       {toast && (
-        <div className={`browse-toast ${toast.type === 'error' ? 'is-error' : ''}`} role="status">
-          {t(toast.text)}
+        <div className="fixed bottom-6 right-6 z-50 pointer-events-none" role="status">
+          <div className={`flex items-center gap-2.5 px-4 py-2.5 rounded-full glass-panel shadow-2xl ${toast.type === 'error' ? 'border-[var(--cinema-accent)]/50' : ''}`}>
+            <span className="w-2 h-2 rounded-full bg-[var(--cinema-accent)] animate-pulse" />
+            <span className="text-xs font-medium text-white">{t(toast.text)}</span>
+          </div>
         </div>
       )}
     </div>

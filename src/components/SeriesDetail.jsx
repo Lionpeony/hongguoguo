@@ -256,7 +256,7 @@ export default function SeriesDetail({ onNavigate, target }) {
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden">
             {cover && !coverBroken && <img alt="" className="w-full h-full object-cover object-center opacity-25 blur-2xl scale-110" src={cover} />}
             <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-[#0c0c0f]/80 to-[#0c0c0f]" />
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_50%_at_25%_15%,rgba(229,9,20,0.12),transparent_70%)]" />
+            <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse 70% 50% at 25% 15%, var(--cinema-accent-soft), transparent 70%)' }} />
           </div>
 
           <div className="studio-artboard-scroll" ref={scrollRef}>
@@ -276,13 +276,13 @@ export default function SeriesDetail({ onNavigate, target }) {
                 <button type="button" aria-pressed={isFollowed}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 transition-all active:scale-95 cursor-pointer"
                   onClick={toggleFollow}>
-                  <span className={`material-symbols-outlined text-[16px] ${isFollowed ? 'text-[#E50914]' : ''}`} style={{ fontVariationSettings: isFollowed ? "'FILL' 1" : undefined }}>notifications</span>
+                  <span className={`material-symbols-outlined text-[16px] ${isFollowed ? 'text-[var(--cinema-accent)]' : ''}`} style={{ fontVariationSettings: isFollowed ? "'FILL' 1" : undefined }}>notifications</span>
                   <span>{isFollowed ? '已追更' : '追更'}</span>
                 </button>
                 <button type="button" aria-pressed={favorite}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 transition-all active:scale-95 cursor-pointer"
                   onClick={toggleFavorite}>
-                  <span className={`material-symbols-outlined text-[16px] ${favorite ? 'text-[#ff9aa2]' : ''}`} style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</span>
+                  <span className={`material-symbols-outlined text-[16px] ${favorite ? 'text-[var(--cinema-accent-text)]' : ''}`} style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</span>
                   <span>{favorite ? '已收藏' : '收藏'}</span>
                 </button>
                 <div className="w-px h-4 bg-white/15 mx-0.5" />
@@ -292,7 +292,7 @@ export default function SeriesDetail({ onNavigate, target }) {
 
             {loading ? (
               <div className="flex flex-col items-center justify-center gap-3" style={{ height: 'calc(100% - 70px)' }}>
-                <div className="w-10 h-10 rounded-[9999px] border-2 border-white/15 border-t-[#E50914] animate-spin" />
+                <div className="w-10 h-10 rounded-[9999px] border-2 border-white/15 border-t-[var(--cinema-accent)] animate-spin" />
                 <span className="text-sm text-white/60">正在加载剧集…</span>
               </div>
             ) : error ? (
@@ -300,7 +300,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                 <span className="material-symbols-outlined text-[40px] text-white/35">movie</span>
                 <p className="text-sm text-white/70">{error}</p>
                 <button type="button" onClick={() => onNavigate?.('recommend')}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[#E50914] hover:bg-[#f0131e] text-xs font-semibold text-white transition-all active:scale-95">
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white transition-all active:scale-95">
                   <span className="material-symbols-outlined text-[18px]">arrow_back</span>
                   <span>返回推荐流</span>
                 </button>
@@ -348,7 +348,7 @@ export default function SeriesDetail({ onNavigate, target }) {
 
                     <div className="mt-5 flex flex-wrap items-center gap-3">
                       <button type="button" onClick={() => playEpisode(currentEpisode, true)}
-                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[#E50914] hover:bg-[#f0131e] text-xs font-semibold text-white shadow-[0_8px_24px_rgba(229,9,20,0.4)] transition-all active:scale-95 cursor-pointer">
+                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] transition-all active:scale-95 cursor-pointer">
                         <span className="material-symbols-outlined text-[19px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</span>
                         <span>继续播放 第{pad(currentEpisode)}集</span>
                       </button>
@@ -375,7 +375,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                             <button key={s.series_id} type="button"
                               onClick={() => { const sid = String(s.series_id); if (sid && sid !== seriesId) setSeriesId(sid); }}
                               className={`px-3.5 py-1 rounded-[9999px] text-xs transition-all cursor-pointer ${active
-                                ? 'font-semibold bg-[#E50914] text-white shadow-sm'
+                                ? 'font-semibold bg-[var(--cinema-accent)] text-white shadow-sm'
                                 : 'font-medium text-white/60 hover:text-white'}`}>
                               {extractSeasonBadge(s.series_title, idx)}
                             </button>
@@ -401,7 +401,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                       <div className="flex items-center gap-1.5">
                         <input value={jump} onChange={(e) => setJump(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') handleJump(); }}
-                          className="w-24 px-3 py-1.5 rounded-[9999px] bg-white/[0.05] border border-white/[0.1] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#E50914]/60"
+                          className="w-24 px-3 py-1.5 rounded-[9999px] bg-white/[0.05] border border-white/[0.1] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[var(--cinema-accent)]/60"
                           max={total || undefined} min="1" placeholder="跳转集数" type="number" />
                         <button type="button" onClick={handleJump}
                           className="px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.08] text-xs font-medium text-white/85 transition-colors cursor-pointer">定位</button>
@@ -436,7 +436,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                         <button key={ep.vid || ep.vid_index} type="button" onClick={() => selectEpisode(ep)}
                           disabled={!canPlay}
                           className={`relative h-10 rounded-[10px] text-xs font-display flex items-center justify-center transition-colors ${isCurrent
-                            ? 'bg-[#E50914] font-bold text-white shadow-[0_4px_14px_rgba(229,9,20,0.45)] cursor-pointer'
+                            ? 'bg-[var(--cinema-accent)] font-bold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer'
                             : `bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.06] ${isWatched ? 'text-white/45' : 'text-white/85'} ${canPlay ? 'cursor-pointer' : 'opacity-40'}`}`}>
                           {pad(ep.vid_index)}
                         </button>
@@ -452,12 +452,12 @@ export default function SeriesDetail({ onNavigate, target }) {
                       return (
                         <button key={ep.vid || ep.vid_index} type="button" onClick={() => selectEpisode(ep)}
                           disabled={!canPlay}
-                          className={`w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors ${isCurrent ? 'bg-[#E50914]/15' : 'hover:bg-white/[0.04]'} ${canPlay ? '' : 'opacity-40'}`}>
+                          className={`w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors ${isCurrent ? 'bg-[var(--cinema-accent)]/15' : 'hover:bg-white/[0.04]'} ${canPlay ? '' : 'opacity-40'}`}>
                           <div className={`flex items-center gap-4 text-xs font-display tabular-nums ${isCurrent ? 'text-white font-semibold' : isWatched ? 'text-white/45' : 'text-white/80'}`}>
                             <span>第 {pad(ep.vid_index)} 集</span>
                           </div>
                           {isCurrent
-                            ? <span className="w-2 h-2 rounded-[9999px] bg-[#E50914]" />
+                            ? <span className="w-2 h-2 rounded-[9999px] bg-[var(--cinema-accent)]" />
                             : isWatched ? <span className="material-symbols-outlined text-[15px] text-white/40">check</span> : null}
                         </button>
                       );

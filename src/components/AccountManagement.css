@@ -19,8 +19,8 @@
 }
 
 .account-check:checked {
-  background: #e50914;
-  border-color: #e50914;
+  background: var(--cinema-accent);
+  border-color: var(--cinema-accent);
 }
 
 .account-check:checked::after {
@@ -33,7 +33,7 @@
 }
 
 .account-check:focus-visible {
-  outline: 2px solid rgba(229, 9, 20, 0.6);
+  outline: 2px solid color-mix(in srgb, var(--cinema-accent) 60%, transparent);
   outline-offset: 2px;
 }
 
@@ -64,8 +64,8 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #e50914, transparent);
-  box-shadow: 0 0 12px rgba(229, 9, 20, 0.8);
+  background: linear-gradient(90deg, transparent, var(--cinema-accent), transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cinema-accent) 80%, transparent);
   animation: accountScanBeam 2.6s ease-in-out infinite;
   pointer-events: none;
   z-index: 10;

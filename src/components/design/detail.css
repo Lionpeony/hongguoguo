@@ -12,7 +12,7 @@
     .cinema-canvas {
       background-color: #0c0c0c;
       background-image:
-        radial-gradient(ellipse 80% 50% at 25% 15%, rgba(229, 9, 20, 0.06) 0%, transparent 65%),
+        radial-gradient(ellipse 80% 50% at 25% 15%, color-mix(in srgb, var(--cinema-accent) 6%, transparent) 0%, transparent 65%),
         radial-gradient(ellipse 60% 60% at 85% 80%, rgba(255, 255, 255, 0.02) 0%, transparent 70%),
         linear-gradient(180deg, #111111 0%, #0c0c0c 45%, #090909 100%);
     }
@@ -66,11 +66,11 @@
     /* Episode tile hover glow */
     .ep-tile:hover {
       transform: translateY(-2px);
-      box-shadow: 0 6px 18px rgba(229, 9, 20, 0.18);
-      border-color: rgba(229, 9, 20, 0.45);
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--cinema-accent) 18%, transparent);
+      border-color: color-mix(in srgb, var(--cinema-accent) 45%, transparent);
     }
 
     .ep-tile-current {
-      box-shadow: 0 0 14px rgba(229, 9, 20, 0.22);
+      box-shadow: 0 0 14px color-mix(in srgb, var(--cinema-accent) 22%, transparent);
     }
   

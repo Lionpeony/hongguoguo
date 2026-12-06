@@ -32,7 +32,9 @@ function createHistoryService({
   const sequelCache = new Map();
 
   function rows() {
-    return watchHistory.listHistory(getSeriesRegistry(), store.getPlayback(), getSettings().watch_sequels_enabled !== false);
+    // 列表只读：避免每次页面切换都对整张播放进度表做深拷贝。
+    const playback = store.peekPlayback ? store.peekPlayback() : store.getPlayback();
+    return watchHistory.listHistory(getSeriesRegistry(), playback, getSettings().watch_sequels_enabled !== false);
   }
 
   function options(value) {

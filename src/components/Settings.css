@@ -1,12 +1,29 @@
 .settings-container {
   color: var(--text-primary);
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.settings-header,
+.settings-container > .settings-hint {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .settings-container {
+    grid-template-columns: 1fr;
+  }
 }
 
 .settings-header {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 24px;
+  margin-bottom: 4px;
 }
 
 .settings-header h2 {
@@ -15,10 +32,11 @@
 
 .settings-card {
   min-width: 0;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  padding: 8px 28px;
+  background: rgba(24, 24, 28, 0.72);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 16px;
+  padding: 16px 22px;
   display: flex;
   flex-direction: column;
   gap: 0;

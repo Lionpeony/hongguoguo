@@ -52,6 +52,18 @@
   --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.85);
   --shadow-accent: 0 4px 16px rgba(229, 9, 20, 0.42);
 }
+:root {
+  --cinema-accent: #e50914;
+  --cinema-accent-hover: #f0131e;
+  --cinema-accent-deep: #9b0b13;
+  --cinema-accent-soft: rgba(229, 9, 20, 0.14);
+  --cinema-accent-text: #ff9aa2;
+  --cinema-accent-glow: rgba(229, 9, 20, 0.28);
+  --cinema-cta-text: #ffffff;
+  --cinema-stage-bg: #0a0a0c;
+  --cinema-btn-bg: #e50914;
+  --cinema-ambient: none;
+}
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body, #root { height: 100%; }
@@ -127,7 +139,7 @@ input::placeholder { color: var(--text-tertiary); }
 .main-content[data-page="player"] .player-container { max-width: 1720px; margin: 0 auto; }
 .main-content[hidden], [hidden] { display: none !important; }
 
-/* 推荐流 ↔ 发现页转场：离场定格溶解、入场淡入，左侧导航晚一步出现。 */
+/* 推荐流 / 正片播放器 → 工作台收拢退场与柔和显影 */
 .page-dissolve {
   position: fixed;
   inset: 0;
@@ -137,16 +149,17 @@ input::placeholder { color: var(--text-tertiary); }
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
-  animation: page-dissolve-out 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: 48px calc(100% - 56px);
+  animation: page-dissolve-out 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes page-dissolve-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
+  from { opacity: 1; transform: scale(1); border-radius: 0; }
+  to { opacity: 0; transform: scale(0.94); border-radius: 18px; }
 }
-.main-content.page-enter { animation: page-enter-in 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.main-content.page-enter { animation: page-enter-in 240ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes page-enter-in {
-  from { opacity: 0.15; }
-  to { opacity: 1; }
+  from { opacity: 0.15; transform: scale(1.01); }
+  to { opacity: 1; transform: none; }
 }
 .app-layout.enter-from-feed .floating-sidebar-pill {
   animation: sidebar-after-feed 200ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
@@ -258,6 +271,9 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
   padding: 0;
   height: calc(100vh - 52px);
   overflow: hidden;
+}
+.layout-landscape.recommend-focused .glass-app-shell .main-content[data-page="recommend"] {
+  height: 100%;
 }
 .layout-landscape.recommend-focused .recommend-feed { height: 100%; }
 

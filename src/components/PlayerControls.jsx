@@ -379,8 +379,6 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
             {formatTime(hoverSeek.time)}
           </span>
         )}
-        <span className="player-seek-tick" style={{ left: '25%' }} aria-hidden="true" />
-        <span className="player-seek-tick" style={{ left: '62%' }} aria-hidden="true" />
         <input className="player-controls-seek" type="range" aria-label={t("播放进度")} aria-valuetext={`${formatTime(media.time)} / ${formatTime(media.duration)}`} min="0" max={media.duration || 0} step="0.1" value={Math.min(media.time, media.duration)} disabled={!available || !media.duration} onChange={seek}
           onPointerMove={event => {
             if (!media.duration) return;
@@ -392,6 +390,11 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
           style={{ '--seek-progress': `${progressPct}%` }} />
       </div>
       <div className="player-controls-row">
+        <button type="button" data-player-control className="player-next-btn" aria-label={t('上一集')} title={t('上一集')}
+          disabled={!available || currentIndex <= 1}
+          onClick={() => onEpisodeChange?.(Math.max(1, currentIndex - 1))}>
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">skip_previous</span>
+        </button>
         <button type="button" data-player-control className="player-play-circle" aria-label={t(media.paused ? '播放' : '暂停')} title={t(`播放/暂停（${formatShortcut(shortcuts.play, t)}）`)} disabled={!available} onClick={togglePlay}><span className="material-symbols-outlined is-filled text-[21px]" aria-hidden="true">{media.paused ? 'play_arrow' : 'pause'}</span></button>
         <button type="button" data-player-control className="player-next-btn" aria-label={t('下一集')} title={t('下一集')}
           disabled={!available || !episodes.length || currentIndex >= episodes.length}
@@ -428,7 +431,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
             <span className="player-social-label">{commentCount > 0 ? (commentCount >= 10000 ? `${(commentCount / 10000).toFixed(1).replace(/\.0$/, '')}万` : commentCount) : t('评论')}</span>
           </button>
         )}
-        <div className="player-controls-divider" aria-hidden="true" />
+        {(onToggleLike || onToggleFavorite || onToggleComments) && <div className="player-controls-divider" aria-hidden="true" />}
         {danmaku && (
           <div className="player-controls-danmaku flex items-center gap-2">
             <button type="button" data-player-control className={`player-circle-control player-danmaku-toggle ${danmaku.enabled ? 'is-on' : ''}`}
@@ -440,7 +443,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
             <button type="button" data-player-menu ref={danmakuButtonRef} className={`player-circle-control ${danmakuOpen ? 'is-active' : ''}`}
               aria-label={t("弹幕设置")} title={t("弹幕设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
               onClick={() => { setMenuOpen(false); setSelectionPanel(null); setDanmakuOpen(open => !open); }}>
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
             </button>
             {danmakuOpen && <DanmakuSettings danmaku={danmaku} onClose={closeDanmaku} panelRef={danmakuPanelRef} maxHeight={danmakuHeight} />}
           </div>

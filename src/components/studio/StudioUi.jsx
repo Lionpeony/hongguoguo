@@ -16,7 +16,7 @@ export function StudioWindowControls() {
       <button type="button" aria-label="全屏窗口" title="全屏窗口" className={`${base} hover:bg-white/[0.12]`} onClick={() => control('maximize')}>
         <span className="material-symbols-outlined text-[15px]">crop_square</span>
       </button>
-      <button type="button" aria-label="关闭" title="关闭" className={`${base} hover:bg-[#E50914]/80`} onClick={() => control('close')}>
+      <button type="button" aria-label="关闭" title="关闭" className={`${base} hover:bg-[var(--cinema-accent)]/80`} onClick={() => control('close')}>
         <span className="material-symbols-outlined text-[16px]">close</span>
       </button>
     </div>

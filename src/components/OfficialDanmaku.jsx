@@ -215,6 +215,5 @@ export default function OfficialDanmaku({ videoRef, source, available, danmaku }
       {((list.length ? items : [])).map(item => <span className="comment-danmaku-item" key={item.id} ref={node => { if (node) nodes.current.set(item.id, node); else nodes.current.delete(item.id); }}
         style={{ transform: `translate(${item.x}px, ${item.y}px)`, color: item.color || '#FFFFFF' }}>{item.text}</span>)}
     </div>
-    {((loading && !items.length) || error || !list.length) && <span className="comment-danmaku-status" role="status">{t(status)}</span>}
   </div>;
 }

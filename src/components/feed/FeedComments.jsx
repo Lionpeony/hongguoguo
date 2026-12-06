@@ -454,11 +454,11 @@ export default function FeedComments({
               <div className="flex items-center gap-2">
                 <input type="text" value={text} maxLength={limit}
                   placeholder={t(target === 'reviews' ? '留下你的精彩剧评…' : '留下你的精彩评论…')}
-                  className="min-w-0 flex-1 rounded-[9999px] border border-white/[0.1] bg-white/[0.05] px-3.5 py-1.5 text-xs text-white placeholder:text-white/40 focus:border-[#E50914]/60 focus:outline-none"
+                  className="min-w-0 flex-1 rounded-[9999px] border border-white/[0.1] bg-white/[0.05] px-3.5 py-1.5 text-xs text-white placeholder:text-white/40 focus:border-[var(--cinema-accent)]/60 focus:outline-none"
                   onChange={event => { setText(event.target.value); setFormError(''); setConfirming(false); }}
                   onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent?.isComposing) { event.preventDefault(); submit(); } }} />
                 <button type="button" disabled={!canSend || confirming} onClick={submit}
-                  className="shrink-0 rounded-[9999px] bg-[#E50914] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#f0131e] disabled:opacity-45">
+                  className="shrink-0 rounded-[9999px] bg-[var(--cinema-accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--cinema-accent-hover)] disabled:opacity-45">
                   {t('发送')}
                 </button>
               </div>
@@ -480,7 +480,7 @@ export default function FeedComments({
                   </div>
                 </div>
               )}
-              {formError && <p className="text-[11px] text-[#ff9aa2]" role="alert">{formError}</p>}
+              {formError && <p className="text-[11px] text-[var(--cinema-accent-text)]" role="alert">{formError}</p>}
             </div>
             <div hidden aria-hidden="true"><FeedAccount compact onStatus={setAccount} /></div>
           </div>

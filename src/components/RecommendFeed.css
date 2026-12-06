@@ -81,8 +81,8 @@
   width: 7px;
   height: 7px;
   border-radius: 9999px;
-  background: #e50914;
-  box-shadow: 0 0 8px #e50914;
+  background: var(--cinema-accent);
+  box-shadow: 0 0 8px var(--cinema-accent);
 }
 .feed-title-row {
   display: flex;
@@ -94,8 +94,8 @@
 .feed-score {
   font-size: 19px;
   font-weight: 700;
-  color: #e50914;
-  text-shadow: 0 0 12px rgba(229, 9, 20, .55);
+  color: var(--cinema-accent);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--cinema-accent) 55%, transparent);
   font-variant-numeric: tabular-nums;
 }
 .feed-meta { margin: 0; font-size: 12.5px; color: rgba(255, 255, 255, .62); font-variant-numeric: tabular-nums; }
@@ -136,7 +136,7 @@
   transition: background-color .15s ease, border-color .15s ease, transform .15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .feed-cta-secondary:hover:not(:disabled) { background: rgba(38, 37, 37, .95); border-color: rgba(255, 255, 255, .22); transform: scale(1.03); }
-.feed-cta-secondary.is-active { border-color: rgba(229, 9, 20, .5); color: #ffb4aa; background: rgba(229, 9, 20, .18); }
+.feed-cta-secondary.is-active { border-color: color-mix(in srgb, var(--cinema-accent) 50%, transparent); color: #ffb4aa; background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); }
 .feed-cta-secondary:active:not(:disabled) { transform: scale(0.97); }
 .feed-inline-btn {
   display: inline-flex;
@@ -262,10 +262,10 @@
   opacity: .35;
 }
 .feed-rail-circle.is-active {
-  color: #e50914;
-  border-color: rgba(229, 9, 20, .45);
-  background: rgba(229, 9, 20, .18);
-  box-shadow: 0 4px 16px rgba(229, 9, 20, .35);
+  color: var(--cinema-accent);
+  border-color: color-mix(in srgb, var(--cinema-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--cinema-accent) 18%, transparent);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--cinema-accent) 35%, transparent);
 }
 .feed-rail-label {
   font-size: 11px;
@@ -304,7 +304,7 @@
 .feed-progress::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, #e50914 0 var(--feed-progress, 0%), rgba(255, 255, 255, .20) var(--feed-progress, 0%) 100%);
+  background: linear-gradient(90deg, var(--cinema-accent) 0 var(--feed-progress, 0%), rgba(255, 255, 255, .20) var(--feed-progress, 0%) 100%);
 }
 .feed-progress::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -312,8 +312,8 @@
   height: 12px;
   margin-top: -4.5px;
   border-radius: 9999px;
-  background: #e50914;
-  box-shadow: 0 0 10px #e50914;
+  background: var(--cinema-accent);
+  box-shadow: 0 0 10px var(--cinema-accent);
   transform: scale(0.85);
   transition: transform .15s ease;
 }
@@ -321,8 +321,8 @@
   transform: scale(1.15);
 }
 .feed-progress::-moz-range-track { height: 3px; border-radius: 9999px; background: rgba(255, 255, 255, .20); }
-.feed-progress::-moz-range-progress { height: 3px; border-radius: 9999px; background: #e50914; }
-.feed-progress::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 9999px; background: #e50914; box-shadow: 0 0 10px #e50914; }
+.feed-progress::-moz-range-progress { height: 3px; border-radius: 9999px; background: var(--cinema-accent); }
+.feed-progress::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 9999px; background: var(--cinema-accent); box-shadow: 0 0 10px var(--cinema-accent); }
 .feed-controls-row { display: flex; align-items: center; gap: 10px; }
 .feed-play {
   display: grid;
@@ -337,7 +337,7 @@
   cursor: pointer;
   transition: background-color .15s ease, transform .15s ease;
 }
-.feed-play:hover { background: #e50914; color: #ffffff; }
+.feed-play:hover { background: var(--cinema-accent); color: #ffffff; }
 .feed-play:active { transform: scale(0.95); }
 .feed-time {
   font-family: "JetBrains Mono", Consolas, monospace;
@@ -404,7 +404,7 @@
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background: #e50914;
+  background: var(--cinema-accent);
 }
 .feed-mini-progress {
   position: absolute;
@@ -421,8 +421,8 @@
 }
 .feed-mini-progress-fill {
   height: 100%;
-  background: #e50914;
-  box-shadow: 0 0 8px #e50914;
+  background: var(--cinema-accent);
+  box-shadow: 0 0 8px var(--cinema-accent);
 }
 .feed-nav button {
   display: grid;
@@ -490,7 +490,7 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, rgba(229, 9, 20, 0), rgba(229, 9, 20, .2) 110deg, var(--accent) 300deg, #fff 352deg, rgba(229, 9, 20, 0) 360deg);
+  background: conic-gradient(from 0deg, color-mix(in srgb, var(--cinema-accent) 0%, transparent), color-mix(in srgb, var(--cinema-accent) 20%, transparent) 110deg, var(--accent) 300deg, #fff 352deg, color-mix(in srgb, var(--cinema-accent) 0%, transparent) 360deg);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   animation: feed-spin 1.4s linear infinite;
@@ -546,14 +546,14 @@
   z-index: 7;
   padding: 5px 14px;
   border-radius: 999px;
-  background: rgba(229, 9, 20, 0.94);
+  background: color-mix(in srgb, var(--cinema-accent) 94%, transparent);
   color: #ffffff;
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
   pointer-events: none;
-  box-shadow: 0 4px 18px rgba(229, 9, 20, 0.35);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--cinema-accent) 35%, transparent);
 }
 
 .feed-progress-wrap {
@@ -662,15 +662,15 @@
 }
 
 .feed-tab.is-active {
-  background: #e50914 !important;
+  background: var(--cinema-accent) !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 16px rgba(229, 9, 20, 0.42);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--cinema-accent) 42%, transparent);
 }
 
 .feed-cta-primary {
-  background: #e50914 !important;
+  background: var(--cinema-accent) !important;
   color: #ffffff !important;
-  box-shadow: 0 8px 24px rgba(229, 9, 20, 0.4) !important;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--cinema-accent) 40%, transparent) !important;
 }
 
 .feed-cta-primary:hover {
@@ -688,7 +688,7 @@
 }
 
 .feed-control-pill.is-dm.is-active {
-  background: #e50914;
+  background: var(--cinema-accent);
   color: #ffffff;
   border-color: transparent;
 }
@@ -706,6 +706,6 @@
 
 .feed-mini-progress-fill {
   height: 100%;
-  background: #e50914;
-  box-shadow: 0 0 10px rgba(229, 9, 20, 0.85);
+  background: var(--cinema-accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--cinema-accent) 85%, transparent);
 }

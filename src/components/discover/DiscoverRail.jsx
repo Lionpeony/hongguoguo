@@ -2,30 +2,32 @@ import React from 'react';
 import { t } from '../../i18n';
 import CoverImage from '../CoverImage';
 
-// 红果 · STUDIO 发现页左栏（定稿版）：品牌牌 + 悬浮胶囊导航 + 底部续播卡，三段独立玻璃体。
+// 红果 · STUDIO 原版悬浮窄胶囊左栏：品牌牌 + 悬浮毛玻璃胶囊导航 + 底部方形续播卡，保留全站 94% 视野给内容。
 const RAIL_ITEMS = [
+  { id: 'recommend', label: '推荐流', icon: 'recommend' },
   { id: 'browse', label: '发现片库', icon: 'explore' },
   { id: 'rankings', label: '热播刻度', icon: 'local_fire_department' },
-  { id: 'recommend', label: '推荐流', icon: 'recommend' },
   { divider: true },
   { id: 'history', label: '追剧与历史', icon: 'history' },
   { id: 'calendar', label: '收藏与上新', icon: 'bookmark' },
   { id: 'account', label: '账号中心', icon: 'person' },
+  { id: 'settings', label: '设置', icon: 'settings' },
 ];
 
-const tooltipClass = 'pointer-events-none opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 absolute left-[calc(100%+14px)] px-3 py-1.5 rounded-[12px] bg-[#18181c]/95 backdrop-blur-xl border border-white/[0.08] text-xs font-medium text-white whitespace-nowrap shadow-2xl z-50';
+const tooltipClass = 'pointer-events-none opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-150 delay-150 absolute left-[calc(100%+12px)] px-2.5 py-1 rounded-[10px] bg-[#18181c]/90 backdrop-blur-xl border border-white/[0.08] text-[11px] font-medium text-white/95 whitespace-nowrap shadow-xl z-50';
 
-export default function DiscoverRail({ page, onNavigate, latestResume, resumePercent = 45, onPrefetch, onCancelPrefetch, onResumeCover }) {
+export default function DiscoverRail({ page, onNavigate, latestResume, resumePercent = 45, resumePulse = false, onPrefetch, onCancelPrefetch, onResumeCover }) {
   const resumeId = latestResume?.series_id || latestResume?.seriesId;
   const resumeTitle = latestResume?.series_title || latestResume?.title || '';
   const resumeEp = `EP.${String((latestResume?.vid_index || latestResume?.episodeIndex) || 1).padStart(2, '0')}`;
+  const resumeStart = Number(latestResume?.position || latestResume?.start_time || 0);
   return (
     <aside className="flex flex-col items-center justify-between shrink-0 z-40 w-[82px] py-3 pl-3 pr-1 h-full relative" aria-label={t('主导航栏')}>
       <button
         type="button"
         aria-label="红果 · STUDIO"
         title="红果 · STUDIO"
-        onClick={() => onNavigate?.('browse')}
+        onClick={() => onNavigate?.('recommend')}
         className="group relative w-11 h-11 rounded-[16px] bg-gradient-to-br from-[#E50914] to-[#8f060d] flex items-center justify-center shadow-[0_10px_24px_rgba(229,9,20,0.35)] border border-white/20 hover:scale-105 transition-transform cursor-pointer shrink-0"
       >
         <span className="font-display font-bold text-base tracking-tighter text-white">H<span className="text-white/75 text-xs">S</span></span>
@@ -61,14 +63,14 @@ export default function DiscoverRail({ page, onNavigate, latestResume, resumePer
         })}
       </nav>
 
-      <div className="w-full">
+      <div className="hg-rail-bottom w-full">
         {resumeId ? (
           <button
             type="button"
             id="mini-continue-btn"
             aria-label={t(`续播 ${resumeTitle} ${resumeEp}`)}
-            onClick={() => window.electronAPI?.playSeries?.({ seriesId: resumeId, resume: true })}
-            className="group relative w-full rounded-[16px] bg-gradient-to-b from-white/[0.08] to-[#E50914]/[0.14] hover:to-[#E50914]/[0.24] backdrop-blur-2xl border border-white/[0.12] hover:border-white/25 p-1.5 flex flex-col items-center gap-1 shadow-[0_12px_28px_rgba(0,0,0,0.5)] transition-all duration-200 active:scale-95 cursor-pointer"
+            onClick={() => window.electronAPI?.playSeries?.({ seriesId: resumeId, resume: true, ...(resumeStart > 5 ? { startTime: resumeStart } : {}) })}
+            className={`group relative w-full rounded-[16px] bg-gradient-to-b from-white/[0.08] to-[#E50914]/[0.14] hover:to-[#E50914]/[0.24] backdrop-blur-2xl border border-white/[0.12] hover:border-white/25 p-1.5 flex flex-col items-center gap-1 shadow-[0_12px_28px_rgba(0,0,0,0.5)] transition-all duration-200 active:scale-95 cursor-pointer ${resumePulse ? 'is-resume-pulse' : ''}`}
           >
             <span className="relative block w-full aspect-square rounded-[12px] overflow-hidden bg-black">
               <CoverImage

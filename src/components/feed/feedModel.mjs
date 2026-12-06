@@ -2,10 +2,10 @@
 // 组件只负责取数与播放，形状兼容逻辑集中在这里，便于单测。
 
 export const FEED_TABS = [
-  { id: 'following', label: '关注' },
-  { id: 'comic', label: '漫剧' },
-  { id: 'real', label: '真人剧' },
   { id: 'recommended', label: '推荐' },
+  { id: 'real', label: '真人剧' },
+  { id: 'comic', label: '漫剧' },
+  { id: 'ai', label: 'AI剧' },
   { id: 'guess', label: '猜你喜欢' },
 ];
 

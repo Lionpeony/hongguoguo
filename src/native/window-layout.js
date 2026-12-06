@@ -17,6 +17,14 @@ function fitWindowBounds(mode, current, workArea, previous) {
 function getWindowScale(value = 1) {
   return typeof value === 'number' && Number.isFinite(value) ? Math.min(2, Math.max(0.5, value)) : 1;
 }
+// The discover design is drawn on a 1280×720 canvas. The window shows that canvas at a
+// fixed scale (width / 1280) so proportions stay identical as the window resizes.
+const DESIGN_CANVAS_WIDTH = 1280;
+function getDesignScale(width, designWidth = DESIGN_CANVAS_WIDTH) {
+  if (!Number.isFinite(width) || width <= 0) return 1;
+  if (!Number.isFinite(designWidth) || designWidth <= 0) return 1;
+  return Math.min(3, Math.max(0.5, width / designWidth));
+}
 function saveWindowZoom(store, direction) {
   if (!['in', 'out', 'reset'].includes(direction)) throw new Error('Invalid zoom direction');
   const settings = store.getSettings() || {};
@@ -77,4 +85,4 @@ function rememberMainWindowBounds(win, { store, screen, isNormal }) {
   });
 }
 
-module.exports = { fitWindowBounds, getWindowScale, saveWindowZoom, restoreMainWindowBounds, rememberMainWindowBounds };
+module.exports = { fitWindowBounds, getWindowScale, getDesignScale, DESIGN_CANVAS_WIDTH, saveWindowZoom, restoreMainWindowBounds, rememberMainWindowBounds };

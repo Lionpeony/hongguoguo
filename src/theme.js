@@ -44,7 +44,10 @@ export function setThemePreference(preference) {
 
 export function initializeTheme() {
   const media = window.matchMedia('(prefers-color-scheme: dark)');
-  const refresh = () => applyTheme(getThemePreference());
+  const refresh = () => {
+    applyTheme(getThemePreference());
+    delete document.documentElement.dataset.palette;
+  };
   refresh();
   media.addEventListener('change', refresh);
   return () => media.removeEventListener('change', refresh);

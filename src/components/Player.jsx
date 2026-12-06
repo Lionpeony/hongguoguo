@@ -60,7 +60,14 @@ const prefetchKey = (seriesId, vid, quality) => JSON.stringify([String(seriesId 
 function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active = true, portrait = false, actionsHidden = false, episodesOpen = false, setEpisodesOpen, backTo = 'browse' }) {
   useLanguage();
   const mobile = window.electronAPI.platform === 'android';
-  const backLabel = backTo === 'recommend' ? '返回推荐流' : backTo === 'detail' ? '返回剧集详情' : '返回发现短剧';
+  const backLabel = ({
+    recommend: '返回推荐流',
+    detail: '返回剧集详情',
+    rankings: '返回榜单',
+    history: '返回历史',
+    calendar: '返回收藏',
+    account: '返回账号',
+  })[backTo] || '返回发现';
   const enhancement = useVideoEnhancement();
   const [shortcuts, setShortcuts] = useState(readShortcuts);
   const [showDanmakuControls, setShowDanmakuControls] = useState(false);
@@ -1222,6 +1229,18 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       }
       const quality = stateRef.current.onlineQuality;
       const qualities = playbackQualities(quality, activeSeriesId);
+      // 顺带把后面几集交给 SDK 批量取源，切集时少一次冷启动（仅对数字 vid 生效）。
+      const sdkBatchVids = (() => {
+        const start = episodes.findIndex(item => item.vid_index === vidIndex);
+        if (start < 0) return undefined;
+        const vids = [];
+        for (let index = start + 1; index < episodes.length && vids.length < 3; index += 1) {
+          const next = episodes[index];
+          if (!next || next.locked || !next.vid || usableLocal(next, String(activeSeriesId))) continue;
+          vids.push(String(next.vid));
+        }
+        return vids.length ? vids : undefined;
+      })();
       onlineSourceRef.current = `${activeSeriesId}:${vidIndex}`;
       const seekTo = resumeAt ?? (vidIndex === stateRef.current.currentIndex ? currentPosition() : 0);
       const prefetched = force === false
@@ -1263,6 +1282,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
               requestId: request.requestId, vid: ep.vid, seriesId: activeSeriesId, vidIndex,
               contentType: request.contentType || ep.content_type || '',
               quality: qualities[index], allowLowerQuality: stateRef.current.onlineQuality === 'auto', force,
+              sdkBatchVids,
             });
           } catch (error) { res = { success: false, error: error?.message || String(error), code: error?.code }; }
           if (onlineRequestRef.current !== request) break;
@@ -1468,6 +1488,18 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         hoverCount--;
       }
     }
+    // 预取时把目标集之后的几集一起交给 SDK 批量取源，后续切集直接命中缓存。
+    const sdkBatchVids = (() => {
+      const start = episodes.findIndex(item => item.vid_index === episode.vid_index);
+      if (start < 0) return undefined;
+      const vids = [];
+      for (let index = start + 1; index < episodes.length && vids.length < 3; index += 1) {
+        const next = episodes[index];
+        if (!next || next.locked || !next.vid || usableLocal(next, String(activeSeriesId))) continue;
+        vids.push(String(next.vid));
+      }
+      return vids.length ? vids : undefined;
+    })();
     const request = { requestId: crypto.randomUUID(), vid: episode.vid, seriesId: activeSeriesId,
       vidIndex: episode.vid_index, contentType: episode.content_type || '', quality: onlineQuality, ready: false, hover };
     prefetchRef.current = [...prefetchRef.current, request];
@@ -1484,6 +1516,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             vidIndex: request.vidIndex, contentType: request.contentType || '',
             quality: qualities[index], allowLowerQuality: onlineQuality === 'auto',
             prefetch: onlineRequestRef.current !== request,
+            sdkBatchVids,
           });
         } catch (error) { result = { success: false, error: error?.message || String(error), code: error?.code }; }
         if (rejectsPlaybackSource(result) && (prefetchRef.current.includes(request) || onlineRequestRef.current === request)) {
@@ -1515,7 +1548,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         return result;
       });
     return request;
-  }, [cacheNext, activeSeriesId, onlineQuality, onlineVid, usableLocal, refreshOnlineCacheInfo, releasePrefetchRequest]);
+  }, [cacheNext, episodes, activeSeriesId, onlineQuality, onlineVid, usableLocal, refreshOnlineCacheInfo, releasePrefetchRequest]);
 
   const prepareNextEpisode = (event) => {
     const video = event.currentTarget;
@@ -2211,7 +2244,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         </div>}
       </div>
       {createPortal(
-      <div className={`player-stage ${windowFill ? 'player-window-fill' : ''} ${actionsHidden ? 'is-clean-mode' : ''} ${videoAspect >= 1.2 ? 'is-landscape-video' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
+      <div className={`player-stage bg-[var(--cinema-stage-bg)] ${windowFill ? 'player-window-fill' : ''} ${actionsHidden ? 'is-clean-mode' : ''} ${videoAspect >= 1.2 ? 'is-landscape-video' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
         onWheel={handleStageWheel}
         onPointerEnter={() => prefetchEpisode(current, { hover: true })}
         onDoubleClick={(event) => {
@@ -2219,25 +2252,33 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           clearTimeout(videoClickTimer.current);
           if (canPlay) return toggleFullscreen();
         }}>
-      <header className="studio-drag-region absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/80 via-black/35 to-transparent pt-4 pb-12 px-6 flex items-center justify-between gap-4" hidden={actionsHidden || (mobile && controlsHidden)}>
-        <div className="flex items-center gap-3 min-w-0">
-          <button type="button" className="group studio-no-drag inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md text-xs font-medium text-white/90 transition-all active:scale-95 shrink-0 cursor-pointer"
+      <div className="pointer-events-none absolute inset-0" style={{ background: 'var(--cinema-ambient)' }} aria-hidden="true" />
+      {detail?.cover && videoAspect > 0 && videoAspect < 1.15 && (
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07] blur-3xl scale-105 saturate-50 bg-center bg-cover transition-opacity duration-500"
+          style={{ backgroundImage: `url("${detail.cover}")` }}
+          aria-hidden="true"
+        />
+      )}
+      <header className="studio-drag-region absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent pt-3.5 pb-8 px-6 flex items-center justify-between gap-4" hidden={actionsHidden || (mobile && controlsHidden)}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button type="button" className="group studio-no-drag w-8 h-8 rounded-[9999px] bg-white/[0.1] hover:bg-white/[0.2] backdrop-blur-md text-white flex items-center justify-center transition-all active:scale-95 shrink-0 cursor-pointer"
             aria-label={t(backLabel)} title={t(backLabel)} onClick={() => onNavigate?.(backTo || 'browse')}>
-            <span className="material-symbols-outlined text-[16px] transition-transform group-hover:-translate-x-0.5">arrow_back</span>
-            <span>{t('返回')}</span>
+            <span className="material-symbols-outlined text-[18px] transition-transform group-hover:-translate-x-0.5">arrow_back</span>
           </button>
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-sm font-semibold text-white tracking-tight truncate drop-shadow">{t('《{0}》', [detail?.series_title || '—'])}</h1>
-            <span className="text-xs text-white/60 shrink-0 font-display">{t('第 {0} 集', [String(currentIndex).padStart(2, '0')])}</span>
-            <span className="px-2 py-0.5 rounded-[9999px] bg-white/[0.1] text-[11px] font-medium text-white/80 shrink-0">
-              {onlineQuality === 'auto' ? t('自动') : onlineQuality === 'compat' ? t('兼容') : String(onlineQuality).toUpperCase()}
-            </span>
-          </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0 studio-no-drag">
-            <details className="player-settings-menu">
-              <summary className="player-pill-btn is-icon" aria-label={t("播放设置")} title={t("播放设置")}>
-                <Settings size={17} />
+        <div className="flex items-center gap-2.5 shrink-0 studio-no-drag">
+            <button type="button" role="switch" aria-checked={autoNext} aria-label={t('自动连播')}
+              className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[9999px] bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.06] text-xs text-white/80 transition-colors cursor-pointer"
+              onClick={() => setAutoNext(!autoNext)}>
+              <span className="text-[11px] text-white/65">{t('连播')}</span>
+              <span className={`relative inline-flex items-center w-7 h-4 rounded-[9999px] transition-colors ${autoNext ? 'bg-white/90' : 'bg-white/20'}`}>
+                <span className={`inline-block w-3 h-3 rounded-[9999px] transition-transform ${autoNext ? 'bg-[#111113] translate-x-3.5' : 'bg-white translate-x-0.5'}`} />
+              </span>
+            </button>
+            <details className="player-settings-menu" onPointerDown={e => e.stopPropagation()} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+              <summary className="w-8 h-8 rounded-[9999px] bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.06] text-white/85 hover:text-white flex items-center justify-center transition-colors cursor-pointer list-none" aria-label={t("播放设置")} title={t("播放设置")}>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
               </summary>
               <div className="player-settings-popover">
                 <div className="ps-section">
@@ -2295,31 +2336,6 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                     <Zap size={14} /><span className="ps-toggle-title">{t("兼容模式")}</span>
                     <span className="ps-switch">{t(autoCompat ? '开' : '关')}</span>
                   </button>
-
-                  <button type="button" aria-pressed={autoDelete} className={`ps-toggle-row ${autoDelete ? 'is-on is-danger' : ''}`}
-                    disabled={qualityLoading || playbackSettingSaving}
-                    title={t("看完一集后删除该集的下载文件与播放缓存；开启前需确认")}
-                    onClick={() => autoDelete ? savePlaybackSetting('auto_delete_watched', false, setAutoDelete) : setConfirmAsk({
-                      title: '开启看完自动删除',
-                      message: '看完一集后，将永久删除该集已下载的视频、在线播放缓存和转码缓存。需要时可重新下载。',
-                      okText: '开启自动删除', danger: true,
-                      onOk: () => savePlaybackSetting('auto_delete_watched', true, setAutoDelete),
-                    })}>
-                    <Trash2 size={14} /><span className="ps-toggle-title">{t("看完自动删")}</span>
-                    <span className="ps-switch">{t(autoDelete ? '开' : '关')}</span>
-                  </button>
-                </div>
-
-                <div className="ps-foot">
-                  <button type="button" className="btn btn-outline btn-sm ps-ext-btn" disabled={current?.status !== 'completed'}
-                    title={t("用系统为 MP4 设置的默认播放器打开已下载本集；可在系统中设为 VLC、IINA 等播放器")}
-                    onClick={async () => {
-                      videoRef.current?.pause();
-                      try {
-                        const result = await window.electronAPI.openEpisodeExternal(activeSeriesId, currentIndex);
-                        if (!result?.success) showToast(result?.error || '无法打开系统播放器');
-                      } catch { showToast('无法打开系统播放器，请稍后重试'); }
-                    }}>{t("用系统播放器打开本集")}</button>
                 </div>
               </div>
             </details>
@@ -2367,6 +2383,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           <VideoElement
             {...(softwareDecode ? { videoRef, onBeforeDestroy: () => persistPosition(true) } : { ref: videoRef })}
             crossOrigin="anonymous"
+            preload="auto"
             src={videoSrc || undefined}
             className="player-video"
             aria-busy={!canPlay || mediaBuffering}
@@ -2501,10 +2518,37 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           decoderMode={fastConversion ? 'hardware' : softwareDecode ? 'software' : 'auto'} onDecoderChange={changeDecoder} decoderBusy={qualityLoading || playbackSettingSaving}
           onlineQuality={onlineQuality} supportsOnlineQuality={supportsOnlineQuality} onQualityChange={changeOnlineQuality}
           pictureMode={pictureMode} onPictureModeChange={changePictureMode} rate={playbackRate} onRateChange={changePlaybackRate} onError={showToast}
-          liked={liked} likeLabel={t(likeText)} onToggleLike={toggleLike}
-          favorite={favorite} favoriteLabel={t(favorite ? '已收藏' : '收藏')} onToggleFavorite={toggleFavorite}
-          commentsOpen={commentsOpen} commentCount={commentCount} onToggleComments={() => toggleTheater('comments')}
+          liked={liked} likeLabel={t(likeText)} onToggleLike={mobile ? toggleLike : undefined}
+          favorite={favorite} favoriteLabel={t(favorite ? '已收藏' : '收藏')} onToggleFavorite={mobile ? toggleFavorite : undefined}
+          commentsOpen={commentsOpen} commentCount={commentCount} onToggleComments={mobile ? () => toggleTheater('comments') : undefined}
           onOpenTheaterEpisodes={() => openTheater('episodes')} />
+        {!mobile && !floatingPlayer.floating && !episodesOpen && !commentsOpen && (
+          <aside aria-label={t('剧集互动')} className={`absolute right-6 bottom-24 z-20 flex flex-col items-center gap-3 transition-all duration-300 ${controlsHidden ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
+            <button type="button" className="group flex flex-col items-center gap-0.5 cursor-pointer" aria-pressed={liked}
+              aria-label={t('点赞')} title={t(liked ? '取消点赞' : '点赞')} onClick={toggleLike}>
+              <span className={`flex items-center justify-center w-9 h-9 rounded-[9999px] backdrop-blur-md transition-colors ${liked ? 'bg-white text-[#e50914]' : 'bg-black/35 text-white/90 group-hover:bg-black/55'}`}>
+                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: liked ? "'FILL' 1" : undefined }}>favorite</span>
+              </span>
+              <span className="text-[11px] font-display font-medium tabular-nums text-white/85 drop-shadow">{t(likeText)}</span>
+            </button>
+
+            <button type="button" className="group flex flex-col items-center gap-0.5 cursor-pointer" aria-pressed={commentsOpen}
+              aria-label={t('评论')} title={t('评论')} onClick={() => toggleTheater('comments')}>
+              <span className={`flex items-center justify-center w-9 h-9 rounded-[9999px] backdrop-blur-md transition-colors ${commentsOpen ? 'bg-white text-[#111113]' : 'bg-black/35 text-white/90 group-hover:bg-black/55'}`}>
+                <span className="material-symbols-outlined text-[20px]">comment</span>
+              </span>
+              {commentCount > 0 && <span className="text-[11px] font-display font-medium tabular-nums text-white/85 drop-shadow">{commentCount >= 10000 ? `${(commentCount / 10000).toFixed(1).replace(/\.0$/, '')}万` : commentCount}</span>}
+            </button>
+
+            <button type="button" className="group flex flex-col items-center gap-0.5 cursor-pointer" aria-pressed={favorite}
+              aria-label={t('收藏')} title={t(favorite ? '取消收藏' : '收藏')} onClick={toggleFavorite}>
+              <span className={`flex items-center justify-center w-9 h-9 rounded-[9999px] backdrop-blur-md transition-colors ${favorite ? 'bg-amber-400/25 text-amber-300' : 'bg-black/35 text-white/90 group-hover:bg-black/55'}`}>
+                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</span>
+              </span>
+              <span className="text-[11px] font-display font-medium tabular-nums text-white/85 drop-shadow">{t(favorite ? '已收藏' : '收藏')}</span>
+            </button>
+          </aside>
+        )}
         {!canPlay && (
           <div className={`player-placeholder${holdingFrame && !playbackError ? ' player-placeholder-over-frame' : ''}${bufferingPoster ? ' player-placeholder-has-poster' : ''}`} style={{ position: 'absolute', inset: 0, zIndex: 3 }}>
             {t(playbackError ? (
@@ -2563,22 +2607,13 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             ) : current ? (
               <>
                 <Film size={34} />
-                <p>{t("第 {0} 集 · {1}", [current.vid_index, t(current.status === 'downloading' ? '正在下载' : current.status === 'pending' ? '排队中' : '尚未下载')])}
-                </p>
-                {current.status === 'downloading' && (
-                  <div className="player-wait-bar">
-                    <div className="player-wait-fill" style={{ width: `${current.progress || 0}%` }} />
-                  </div>
-                )}
+                <p>{t("第 {0} 集 · 准备播放", [current.vid_index])}</p>
                 <div className="player-placeholder-actions">
                   <button className="btn btn-primary" onPointerEnter={() => prefetchEpisode(current, { hover: true })}
                     onFocus={() => prefetchEpisode(current, { hover: true })}
                     onClick={() => startOnlinePlay(current.vid_index)}>
-                    <Play size={15} />{t("在线播放（不下载）")}</button>
-                  <button className="btn btn-outline" disabled={qualityLoading} onClick={() => downloadEpisode(current.vid_index)}>
-                    <Download size={15} />{t("下载本集")}</button>
+                    <Play size={15} />{t("立即播放")}</button>
                 </div>
-                <span className="player-placeholder-sub">{t("在线播放不保存到下载目录，准备产生的临时文件会自动清理")}</span>
               </>
             ) : (
               <>
@@ -2786,13 +2821,13 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       {!mobile && (
         <TheaterDock open={episodesRailOpen} label={t('选集与评论侧栏')}>
           <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] flex items-center justify-between gap-3 shrink-0">
-            <div className="inline-flex items-center p-1 rounded-[9999px] bg-white/[0.05] border border-white/[0.06]">
+            <div className="inline-flex items-center p-1 rounded-[9999px] bg-white/[0.06]">
               <button type="button" onClick={() => openTheater('episodes')}
-                className={`px-3.5 py-1 rounded-[9999px] text-xs transition-all cursor-pointer ${theaterTab === 'episodes' ? 'bg-[#E50914] text-white font-semibold shadow-sm' : 'text-white/60 hover:text-white font-medium'}`}>
+                className={`px-3.5 py-1 rounded-[9999px] text-xs transition-colors cursor-pointer ${theaterTab === 'episodes' ? 'bg-white text-[#111113] font-semibold' : 'text-white/60 hover:text-white font-medium'}`}>
                 {t('选集')} <span className="font-display opacity-80 ml-0.5">{episodes.length}</span>
               </button>
               <button type="button" onClick={() => openTheater('comments')}
-                className={`px-3.5 py-1 rounded-[9999px] text-xs transition-all cursor-pointer ${theaterTab === 'comments' ? 'bg-[#E50914] text-white font-semibold shadow-sm' : 'text-white/60 hover:text-white font-medium'}`}>
+                className={`px-3.5 py-1 rounded-[9999px] text-xs transition-colors cursor-pointer ${theaterTab === 'comments' ? 'bg-white text-[#111113] font-semibold' : 'text-white/60 hover:text-white font-medium'}`}>
                 {t('评论')}
                 {commentCount > 0 && <span className="font-display opacity-75 ml-0.5">{commentCount >= 10000 ? `${(commentCount / 10000).toFixed(1).replace(/\.0$/, '')}万` : commentCount}</span>}
               </button>
@@ -2814,7 +2849,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
               {seriesSeasons.length > 1 && (
                 <select value={activeSeriesId} aria-label={t('切换季集')}
                   onChange={event => switchSeries(event.target.value, 1, false, true)}
-                  className="w-full px-3 py-1.5 rounded-[9999px] bg-white/[0.05] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[#E50914]/60">
+                  className="w-full px-3 py-1.5 rounded-[9999px] bg-white/[0.05] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[var(--cinema-accent)]/60">
                   {seriesSeasons.map((season, idx) => (
                     <option key={season.series_id} value={season.series_id} className="bg-[#18181c]">{extractSeasonBadge(season.series_title, idx)}</option>
                   ))}
@@ -2845,10 +2880,11 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                       onPointerEnter={() => prefetchEpisode(ep, { hover: true })}
                       onFocus={() => prefetchEpisode(ep, { hover: true })}
                       onClick={() => goToEpisode(ep.vid_index)}
-                      className={`py-2.5 rounded-[10px] text-xs font-display transition-colors ${isCurrent
-                        ? 'bg-[#E50914] font-bold text-white shadow-[0_4px_14px_rgba(229,9,20,0.45)] cursor-pointer'
+                      className={`relative py-2.5 rounded-[10px] text-xs font-display transition-colors ${isCurrent
+                        ? 'bg-[var(--cinema-accent)] font-bold text-[var(--cinema-cta-text)] cursor-pointer'
                         : `bg-white/[0.06] hover:bg-white/[0.12] text-white/80 ${ep.locked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}`}>
                       {String(ep.vid_index).padStart(2, '0')}
+                      {isCurrent && <span className="absolute top-1.5 right-1.5 w-1 h-1 rounded-full bg-white/90" aria-hidden="true" />}
                     </button>
                   );
                 })}
@@ -2858,8 +2894,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                 <span className="text-white/70">{t('自动连播下一集')}</span>
                 <button type="button" role="switch" aria-checked={autoNext} aria-label={t('自动连播下一集')}
                   onClick={() => setAutoNext(!autoNext)}
-                  className={`relative w-9 h-5 rounded-[9999px] transition-colors cursor-pointer ${autoNext ? 'bg-[#E50914]' : 'bg-white/20'}`}>
-                  <span className={`block w-3.5 h-3.5 rounded-[9999px] bg-white shadow transition-transform ${autoNext ? 'translate-x-[18px]' : 'translate-x-[2px]'}`} />
+                  className={`relative w-9 h-5 rounded-[9999px] transition-colors cursor-pointer ${autoNext ? 'bg-white/90' : 'bg-white/20'}`}>
+                  <span className={`block w-3.5 h-3.5 rounded-[9999px] transition-transform ${autoNext ? 'bg-[#111113] translate-x-[18px]' : 'bg-white translate-x-[2px]'}`} />
                 </button>
               </div>
             </div>

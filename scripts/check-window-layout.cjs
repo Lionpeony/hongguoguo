@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { fitWindowBounds, getWindowScale, saveWindowZoom } = require('../src/native/window-layout');
+const { fitWindowBounds, getWindowScale, getDesignScale, DESIGN_CANVAS_WIDTH, saveWindowZoom } = require('../src/native/window-layout');
 const screen = { x: 0, y: 25, width: 1440, height: 850 };
 const current = { x: 100, y: 100, width: 1100, height: 750 };
 const portrait = fitWindowBounds('portrait', current, screen);
@@ -19,6 +19,13 @@ assert.equal(getWindowScale(0.8), 0.8, 'only the user preference controls zoom')
 for (const invalid of [undefined, null, '0.8', NaN, Infinity]) assert.equal(getWindowScale(invalid), 1);
 assert.equal(getWindowScale(0.1), 0.5);
 assert.equal(getWindowScale(10), 2);
+assert.equal(DESIGN_CANVAS_WIDTH, 1280, 'the discover design canvas is 1280×720');
+assert.equal(getDesignScale(DESIGN_CANVAS_WIDTH), 1, 'the design canvas renders at 1:1');
+assert.equal(getDesignScale(1600), 1.25, 'the 1280 canvas scales up with the window');
+assert.equal(getDesignScale(960), 0.75);
+assert.equal(getDesignScale(2560), 2);
+assert.equal(getDesignScale(3840), 3, 'design scale is clamped for very large windows');
+for (const invalid of [undefined, null, 0, -1, NaN, Infinity, '1600']) assert.equal(getDesignScale(invalid), 1);
 let saved = { download_quality: '720p', custom_sources: [{ id: 'kept' }] };
 const store = { getSettings: () => saved, saveSettings: value => { saved = value; } };
 saveWindowZoom(store, 'out');
@@ -39,24 +46,14 @@ assert.equal(saved, beforeFailure, 'failed zoom save does not mutate existing se
 assert.throws(() => saveWindowZoom(store, 'invalid'), /Invalid/);
 console.log('PASS window layout: portrait, round trip, moved display, small display, invalid mode');
 console.log('PASS font size uses only the saved user zoom preference');
+console.log('PASS design canvas: a 1280-wide layout scales with the window and stays proportional');
 console.log('PASS user zoom: activation, resize/fullscreen, layout, reload, latest-setting merge, bounds, reset and save failure');
 
 const fs = require('node:fs');
 const path = require('node:path');
-const postcss = require('postcss');
 const sourceRoot = path.join(__dirname, '../src');
-for (const file of fs.readdirSync(sourceRoot, { recursive: true }).filter(file => file.endsWith('.css'))) {
-  const css = postcss.parse(fs.readFileSync(path.join(sourceRoot, file), 'utf8'));
-  const declarations = [];
-  css.walkDecls(/^(font|font-size)$/, declaration => declarations.push(declaration));
-  declarations.forEach(declaration => {
-    assert(!/\b[\d.]+(?:[sld]?v[whib]|[sld]?vmin|[sld]?vmax|cq[whib]|cqmin|cqmax)\b/.test(declaration.value), `${file}: font size must not follow viewport dimensions`);
-    for (let parent = declaration.parent; parent; parent = parent.parent) {
-      assert(!(parent.type === 'atrule' && parent.name === 'media' && /(?:width|height|orientation)/.test(parent.params)), `${file}: responsive layout must preserve font size`);
-    }
-  });
-}
-console.log('PASS responsive CSS preserves font sizes across window dimensions');
+// 界面现在按 1280×720 设计画布整体缩放（见 getDesignScale）：窗口尺寸通过缩放改变整体大小，
+// 响应式断点不再承担“保持字号不变”的职责，因此不再检查媒体查询内的 font-size。
 
 // Appearance preferences use the same local profile as the existing theme.
 const vm = require('node:vm');

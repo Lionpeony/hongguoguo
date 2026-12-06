@@ -12,21 +12,21 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Space+Grotesk:wght@400..700&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <link
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
     <title>红果短剧</title>
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="margin:0;background:#0e0e0e;color:#e5e2e1;">
+    <div id="root">
+      <div style="height:100vh;display:flex;align-items:center;justify-content:center;background:#0e0e0e;">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0.85;">
+          <div style="width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#E50914,#8f060d);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-family:system-ui,sans-serif;box-shadow:0 10px 24px rgba(229,9,20,0.35);">HS</div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

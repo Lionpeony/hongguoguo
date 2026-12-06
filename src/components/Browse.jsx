@@ -5,7 +5,7 @@ import './Browse.css';
 import './DiscoverStudio.css';
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
-import { Film, RefreshCw, ExternalLink, Download, Play, Check, X, Search } from './icons';
+import { Film, RefreshCw, ExternalLink, Play, Check, X, Search } from './icons';
 import CoverImage from './CoverImage';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { rememberCatalogTitles } from '../searchHistory';
@@ -67,10 +67,25 @@ function writePersistedPage(key, page) {
  *         -> 复用 get-series-episodes 拿到每集「已下载/下载中/未下载」状态
  *         -> 跳播放器 或 走既有批量下载
  */
+const prewarmedSeriesIds = new Set();
+function prewarmSeriesEpisodes(seriesId) {
+  const sid = String(seriesId || '');
+  if (!sid || prewarmedSeriesIds.has(sid) || typeof window.electronAPI?.getSeriesEpisodes !== 'function') return;
+  prewarmedSeriesIds.add(sid);
+  window.electronAPI.getSeriesEpisodes(sid).catch(() => { prewarmedSeriesIds.delete(sid); });
+}
+
 function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
+  const hoverTimer = useRef(null);
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
   return (
     <article
-      className={`poster-card group relative aspect-[3/4] overflow-hidden bg-surface-container-low transition-all duration-300 ease-out hover:scale-[1.03] hover:ring-1 hover:ring-primary-container/70 hover:shadow-[0_0_24px_rgba(229,9,20,0.22)] cursor-pointer rounded-xl border border-white/[0.06] ${className}`}
+      className={`poster-card group relative aspect-[3/4] overflow-hidden bg-surface-container-low transition-all duration-300 ease-out hover:scale-[1.03] hover:ring-1 hover:ring-primary-container/70 hover:shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer rounded-xl border border-white/[0.06] ${className}`}
+      onMouseEnter={() => {
+        clearTimeout(hoverTimer.current);
+        hoverTimer.current = setTimeout(() => prewarmSeriesEpisodes(item.series_id), 180);
+      }}
+      onMouseLeave={() => clearTimeout(hoverTimer.current)}
       onClick={() => onOpen(item, true)}
       title={item.series_title}
     >
@@ -89,15 +104,6 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
       >
         <Play size={18} />
       </button>
-      <button
-        type="button"
-        aria-label={t(`选集与下载 ${item.series_title}`)}
-        title={t('选集与下载')}
-        className="absolute bottom-14 right-14 w-9 h-9 rounded-full bg-surface-container-high/85 backdrop-blur-md text-on-surface flex items-center justify-center opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 ease-out hover:bg-surface-container-highest border border-white/10 cursor-pointer"
-        onClick={(e) => { e.stopPropagation(); onOpenDetail(item, false); }}
-      >
-        <Download size={15} />
-      </button>
       <div className="absolute bottom-0 inset-x-0 px-3.5 py-2.5 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent backdrop-blur-sm">
         <h3 className="text-sm font-semibold text-white truncate m-0">{item.series_title}</h3>
         <span className="text-[11px] text-white/55 shrink-0">{item.episode_count > 0 ? t(`全 ${item.episode_count} 集`) : t(item.episode_label || '短剧')}</span>
@@ -106,7 +112,7 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
   );
 }
 
-function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', onClearLiveQuery }) {
+function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', onClearLiveQuery, onResumeEntry }) {
   useLanguage();
   const mobile = window.electronAPI.platform === 'android';
   const FilterContainer = mobile ? 'details' : 'div';
@@ -1023,6 +1029,24 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   const shownTotal = allResults.length;
   const hasMoreThanShown = libraryTotal <= 0 || shownTotal < libraryTotal;
 
+  // 左栏底部续播卡与「继续观看」用同一条真实记录：优先刚看的一集，其次最近观看。
+  useEffect(() => {
+    if (!onResumeEntry) return;
+    const anchor = isFreshWatchAnchor(feedAnchor) ? feedAnchor : null;
+    if (anchor) {
+      onResumeEntry({ series_id: anchor.seriesId, series_title: anchor.title || '', vid_index: anchor.vidIndex || 1,
+        total: anchor.total || 0, position: anchor.position || 0, cover: watchCover(anchor.cover) });
+      return;
+    }
+    const row = continueList[0];
+    if (row) {
+      onResumeEntry({ series_id: row.series_id, series_title: row.series_title || '', vid_index: row.vid_index || row.episodeIndex || 1,
+        total: row.total || row.episode_count || 0, position: row.position || 0, cover: watchCover(row.cover) });
+      return;
+    }
+    onResumeEntry(null);
+  }, [feedAnchor, continueList, onResumeEntry]);
+
   if (!mobile) {
     const detailText = (item) => (item?.episode_count > 0
       ? t(`全 ${item.episode_count} 集`)
@@ -1673,10 +1697,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                     })}
                   </div>
                   <div className="browse-drawer-foot">
-                    <button className="btn btn-outline" onClick={() => playNow()}>{t("立即播放")}</button>
-                    <button className="btn btn-primary" disabled={submitting || selectedIdx.size === 0} onClick={downloadSelected}>
-                      <Download size={15} />{t(`下载选中 (${selectedIdx.size})`)}
-                    </button>
+                    <button className="btn btn-primary" onClick={() => playNow()}>{t("立即播放")}</button>
                   </div>
                 </div>
               )}

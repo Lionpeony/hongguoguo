@@ -358,11 +358,21 @@ function signedSearchRequest({ keyword, page = 1, cursor = null, identity } = {}
 // Catalogue cursors belong to one anonymous identity; keep it in memory for this process only.
 const metadataDevice = { ...DEVICE, version_code: '73532', version_name: '7.3.5.32', manifest_version_code: '73532',
     update_version_code: '73532', pv_player: '73532', iid: localId(), device_id: localId() };
-function signedMetadataRequest(apiPath, values = {}, payload = null) {
+// 推荐流实测可用的同族节点；签名包含完整 URL，切换节点必须在签名前完成。
+const METADATA_HOSTS = [
+    'https://api5-normal-sinfonlinea.fqnovel.com',
+    'https://api5-normal-sinfonlineb.fqnovel.com',
+    'https://api5-normal-hl.fqnovel.com',
+    'https://api5-normal-lf.fqnovel.com',
+];
+function signedMetadataRequest(apiPath, values = {}, payload = null, options = {}) {
     if (!['/reading/distribution/category/landpage/v/', '/reading/bookapi/bookmall/cell/change/v',
+        '/reading/bookapi/bookmall/cell/change/v1/', '/reading/bookapi/bookmall/tab/v1/',
         '/novel/player/album_detail/v1/'].includes(apiPath)) {
         throw new Error('不支持的 App 目录接口');
     }
+    // 推荐流等接口按节点轮询；签名包含完整 URL，所以必须先定 host 再签名。
+    const host = METADATA_HOSTS.includes(options?.host) ? options.host : METADATA_HOSTS[1];
     const device = apiPath === '/novel/player/album_detail/v1/'
         ? { ...metadataDevice, iid: localId(), device_id: localId() } : metadataDevice;
     const body = payload === null ? null : Buffer.from(JSON.stringify(payload));
@@ -371,7 +381,7 @@ function signedMetadataRequest(apiPath, values = {}, payload = null) {
     for (let n = 0; n < 128; n += 1) {
         requestTicket = ticketBase + n;
         query = pythonUrlEncode({ ...values, ...device, ts: String(khronos), _rticket: String(requestTicket) });
-        url = `https://api5-normal-sinfonlineb.fqnovel.com${apiPath}?${query}`;
+        url = `${host}${apiPath}?${query}`;
         if (branchOf(url, body, khronos) === 0) break;
         if (n === 127) throw new Error('无法生成 App 目录请求签名');
     }
@@ -1029,4 +1039,4 @@ async function fetchAppEpisodeList(seriesId, options = {}) {
     };
 }
 
-module.exports = { fetchAppPlayUrl, fetchAppEpisodeList, signedSearchRequest, signedMetadataRequest, signedAccountRequest, parseSearchInteger, preserveLargeJsonIntegers, requestJson, SEARCH_API, SEARCH_UA };
+module.exports = { fetchAppPlayUrl, fetchAppEpisodeList, signedSearchRequest, signedMetadataRequest, signedAccountRequest, parseSearchInteger, preserveLargeJsonIntegers, requestJson, SEARCH_API, SEARCH_UA, METADATA_HOSTS };
