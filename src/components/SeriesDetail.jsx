@@ -377,9 +377,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                             return (
                               <button key={s.series_id} type="button"
                                 onClick={() => { const sid = String(s.series_id); if (sid && sid !== seriesId) setSeriesId(sid); }}
-                                className={`studio-press shrink-0 whitespace-nowrap px-3.5 py-1 rounded-[9999px] text-xs cursor-pointer ${active
-                                  ? 'font-semibold bg-[var(--cinema-accent)] text-white shadow-sm'
-                                  : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'}`}>
+                                className={`sd-season-tab studio-press shrink-0 whitespace-nowrap px-3.5 py-1 rounded-[9999px] text-xs cursor-pointer ${active ? 'is-active font-semibold' : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'}`}>
                                 {extractSeasonBadge(s.series_title, idx)}
                               </button>
                             );
@@ -421,8 +419,8 @@ export default function SeriesDetail({ onNavigate, target }) {
                         const active = safePage === i;
                         return (
                           <button key={rStart} type="button" onClick={() => setPage(i)}
-                            className={`studio-press px-3 py-1 rounded-[9999px] text-xs font-display cursor-pointer ${active
-                              ? 'bg-white/15 font-semibold text-white'
+                            className={`sd-range-pill studio-press px-3 py-1 rounded-[9999px] text-xs font-display cursor-pointer ${active
+                              ? 'is-active font-semibold text-white'
                               : 'text-white/50 hover:text-white hover:bg-white/[0.06]'}`}>
                             {rStart}-{rEnd}
                           </button>

@@ -750,7 +750,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       {/* 顶部控制条：5 榜单视角 + 4 体裁分类 + 周期/刷新 */}
       <section className="relative z-10 flex flex-col gap-1.5 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label={t('榜单分类')}>
+          <div className="ws-tabs" role="tablist" aria-label={t('榜单分类')}>
             {RANK_TABS.map((tab) => {
               const on = rankTab === tab.id;
               return (
@@ -760,13 +760,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   role="tab"
                   aria-selected={on}
                   onClick={() => setRankTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-4 py-1 rounded-full text-xs border transition-all cursor-pointer shrink-0 ${
-                    on
-                      ? 'bg-[rgba(229,9,20,0.18)] text-white border-[rgba(229,9,20,0.45)] font-semibold'
-                      : 'bg-transparent text-white/55 border-transparent font-medium hover:text-white hover:bg-white/[0.05]'
-                  }`}
+                  className={`ws-tab${on ? ' is-active' : ''}`}
                 >
-                  {on && <span className="w-1.5 h-1.5 rounded-full bg-[var(--cinema-accent)]" aria-hidden="true" />}
                   {t(tab.label)}
                 </button>
               );
@@ -788,7 +783,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         </div>
 
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label={t('体裁筛选')}>
+          <div className="ws-chips" role="group" aria-label={t('体裁筛选')}>
             <span className="text-xs text-white/40 mr-1 shrink-0">{t('体裁')}</span>
             {DEFAULT_BOARDS.map((b) => {
               const on = genreKey === b.key;
@@ -800,11 +795,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   onMouseLeave={cancelBoardHoverPrefetch}
                   onFocus={() => prefetchBoardOnHover(b.slug)}
                   onClick={() => setGenreKey(b.key)}
-                  className={`px-3.5 py-1 rounded-full text-xs border transition-all cursor-pointer shrink-0 ${
-                    on
-                      ? 'bg-white/[0.12] text-white border-white/[0.12] font-semibold'
-                      : 'bg-transparent text-white/50 border-transparent font-medium hover:text-white hover:bg-white/[0.05]'
-                  }`}
+                  className={`ws-chip${on ? ' is-active' : ''}`}
                 >
                   {t(b.label)}
                 </button>

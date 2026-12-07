@@ -16,18 +16,23 @@ export default function DiscoverTopBar({
   onWindowControl,
 }) {
   const shortcut = isMac ? '⌘K' : 'Ctrl+K';
+  const [headline, ...detailParts] = String(subtitle || '').split(' / ');
+  const detail = detailParts.join(' / ');
   return (
-    <header className="bg-[#0e0e0e]/60 backdrop-blur-md sticky top-0 z-30 w-full border-b border-white/[0.05] shrink-0">
-      <div className="flex justify-between items-center w-full px-6 md:px-7 py-3 max-w-[1760px] mx-auto gap-6">
-        <div className="hidden md:block w-28 shrink-0" aria-hidden="true" />
+    <header className="discover-top-bar sticky top-0 z-30 w-full shrink-0">
+      <div className="discover-top-bar-inner w-full max-w-[1760px] mx-auto">
+        <div className="discover-top-meta">
+          <strong>{headline}</strong>
+          {detail && <span title={detail}>{detail}</span>}
+        </div>
 
-        <form className="hg-header-search flex-1 max-w-lg mx-auto" onSubmit={onSearchSubmit} role="search">
+        <form className="hg-header-search discover-top-search" onSubmit={onSearchSubmit} role="search">
           <div className="relative flex items-center group">
-            <span className="material-symbols-outlined absolute left-4 text-white/40 group-focus-within:text-white/80 transition-colors text-[20px]" aria-hidden="true">search</span>
+            <span className="material-symbols-outlined absolute left-4 text-white/40 group-focus-within:text-white/80 transition-colors text-[19px]" aria-hidden="true">search</span>
             <input
               ref={searchInputRef}
               type="text"
-              className="w-full bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-white/90 placeholder:text-white/35 text-sm pl-11 pr-14 py-1.5 rounded-full border border-white/10 hover:border-white/20 focus:border-white/30 focus:outline-none transition-all duration-200"
+              className="w-full bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-white/90 placeholder:text-white/35 text-sm pl-11 pr-14 rounded-full border border-white/10 hover:border-white/20 focus:border-white/30 focus:outline-none transition-all duration-200"
               aria-label={t(placeholder)}
               placeholder={t(placeholder)}
               value={query}
@@ -48,20 +53,20 @@ export default function DiscoverTopBar({
           </div>
         </form>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="discover-top-actions">
           <button
             type="button"
-            className="p-2 rounded-[12px] text-white/55 hover:text-white hover:bg-white/[0.07] transition-all duration-200 relative cursor-pointer"
+            className="discover-top-icon"
             aria-label={t('通知')}
             title={t('通知')}
             onClick={() => onNavigate?.('calendar')}
           >
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
-            <span className="w-1.5 h-1.5 rounded-[9999px] bg-[var(--cinema-accent)] absolute top-2 right-2" aria-hidden="true" />
+            <span className="discover-top-dot" aria-hidden="true" />
           </button>
           {isWin && (
             <>
-              <span className="w-px h-4 bg-white/10 mx-1" aria-hidden="true" />
+              <span className="discover-top-divider" aria-hidden="true" />
               <div className="glass-win-controls is-minimal" data-purpose="window-controls">
                 <button type="button" className="glass-win-btn" aria-label={t('最小化')} title={t('最小化')} onClick={() => onWindowControl?.('minimize')}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>

@@ -518,3 +518,59 @@
 }
 .layout-landscape.recommend-focused .player-cinema-dock-close:hover { color: var(--player-paper, #f4efe6); background: rgba(244, 239, 230, .08); }
 .layout-landscape.recommend-focused .player-cinema-dock-close .material-symbols-outlined { font-size: 18px; }
+
+/* 剧场栏选集：沿用放映单的集号索引语言，不再用卡片格 */
+.layout-landscape.recommend-focused .player-cinema-dock .cinema-range {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(244, 239, 230, .42);
+  font-size: 11px;
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color .16s ease, border-color .16s ease, background-color .16s ease;
+}
+.layout-landscape.recommend-focused .player-cinema-dock .cinema-range:hover { color: var(--player-paper); background: rgba(244, 239, 230, .04); }
+.layout-landscape.recommend-focused .player-cinema-dock .cinema-range.is-active {
+  color: var(--player-paper);
+  border-color: rgba(244, 239, 230, .18);
+  background: rgba(244, 239, 230, .06);
+  font-weight: 600;
+}
+.layout-landscape.recommend-focused .player-cinema-dock .cinema-ep {
+  position: relative;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid rgba(244, 239, 230, .08);
+  border-radius: 0;
+  background: transparent;
+  color: rgba(244, 239, 230, .44);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color .16s ease, background-color .16s ease;
+}
+.layout-landscape.recommend-focused .player-cinema-dock .cinema-ep:hover:not(:disabled) {
+  color: var(--player-paper);
+  background: rgba(244, 239, 230, .04);
+}
+.layout-landscape.recommend-focused .player-cinema-dock .cinema-ep.is-watched { color: rgba(244, 239, 230, .3); }
+.layout-landscape.recommend-focused .player-cinema-dock .cinema-ep.is-current {
+  color: var(--player-paper);
+  background: rgba(229, 9, 20, .08);
+  box-shadow: inset 0 -2px 0 #e50914;
+}
+.layout-landscape.recommend-focused .player-cinema-dock .cinema-ep.is-locked {
+  opacity: .26;
+  cursor: not-allowed;
+}
+.layout-landscape.recommend-focused .player-cinema-dock .cinema-ep:focus-visible {
+  outline: 1px solid rgba(244, 239, 230, .6);
+  outline-offset: -1px;
+}

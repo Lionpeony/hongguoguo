@@ -344,11 +344,11 @@ export default function AccountManagement({ active = true }) {
     : t('待同步');
 
   return (
-    <div className="stitch-page relative h-full overflow-y-auto px-4 md:px-6 lg:px-7 pb-5 pt-2 w-full">
+    <div className="account-page stitch-page relative h-full overflow-y-auto px-4 md:px-6 lg:px-7 pb-5 pt-2 w-full">
       <div className="max-w-7xl mx-auto flex flex-col gap-3.5 min-h-full">
 
         {/* 1. Borderless Gradient Identity Banner */}
-        <section className="rounded-[20px] bg-gradient-to-r from-[var(--cinema-accent)]/[0.09] via-[#151417]/90 to-[#121215]/90 backdrop-blur-2xl border border-white/[0.06] px-6 py-4 flex flex-wrap lg:flex-nowrap items-center justify-between gap-4 relative overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.45)] shrink-0">
+        <section className="acct-hero rounded-[20px] bg-gradient-to-r from-[var(--cinema-accent)]/[0.09] via-[#151417]/90 to-[#121215]/90 backdrop-blur-2xl border border-white/[0.06] px-6 py-4 flex flex-wrap lg:flex-nowrap items-center justify-between gap-4 relative overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.45)] shrink-0">
           <div className="pointer-events-none absolute -left-10 -bottom-12 w-56 h-56 rounded-full bg-[var(--cinema-accent)]/12 blur-3xl" aria-hidden="true" />
 
           <div className="flex items-center gap-4 min-w-0 relative z-10">
@@ -462,7 +462,7 @@ export default function AccountManagement({ active = true }) {
           {/* Left 7 Cols: Devices + Sync Scope */}
           <div className="lg:col-span-7 flex flex-col gap-3.5 min-h-0">
             {/* Primary Card 1: 已登录设备 */}
-            <div className="rounded-[20px] bg-[#16161a]/85 backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col gap-3 shadow-[0_16px_36px_rgba(0,0,0,0.45)]">
+            <div className="acct-panel rounded-[20px] bg-[#16161a]/85 backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col gap-3 shadow-[0_16px_36px_rgba(0,0,0,0.45)]">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-semibold text-white m-0">{t('已登录设备')}</h2>
@@ -532,7 +532,7 @@ export default function AccountManagement({ active = true }) {
             </div>
 
             {/* Primary Card 2: 移动端授权与同步范围 */}
-            <div className="rounded-[20px] bg-[#16161a]/85 backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col gap-3 shadow-[0_16px_36px_rgba(0,0,0,0.45)] flex-1 justify-center">
+            <div className="acct-panel rounded-[20px] bg-[#16161a]/85 backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col gap-3 shadow-[0_16px_36px_rgba(0,0,0,0.45)] justify-between">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <Shield size={18} className="text-emerald-400" />
@@ -591,7 +591,7 @@ export default function AccountManagement({ active = true }) {
           {/* Right 5 Cols: Precision Cinema Stat Ring + Playback Preferences */}
           <div className="lg:col-span-5 flex flex-col gap-3.5 min-h-0">
             {/* Visual Focal Anchor Card: 云端同步概览 */}
-            <div className="rounded-[20px] bg-gradient-to-b from-[#1a1618]/90 via-[#151417]/95 to-[#121215]/95 backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col items-center justify-between gap-3 shadow-[0_18px_40px_rgba(0,0,0,0.45)] relative overflow-hidden">
+            <div className="acct-panel rounded-[20px] bg-gradient-to-b from-[#1a1618]/90 via-[#151417]/95 to-[#121215]/95 backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col items-center justify-between gap-3 shadow-[0_18px_40px_rgba(0,0,0,0.45)] relative overflow-hidden">
               <div className="pointer-events-none absolute top-0 inset-x-0 h-24 bg-gradient-to-b from-[var(--cinema-accent)]/[0.08] to-transparent" aria-hidden="true" />
               <div className="w-full flex items-center justify-between relative z-10">
                 <span className="text-sm font-semibold text-white">{t('云端同步概览')}</span>
@@ -658,7 +658,7 @@ export default function AccountManagement({ active = true }) {
             </div>
 
             {/* Playback Preferences Panel */}
-            <div className="rounded-[20px] bg-[#121215]/80 border border-white/[0.05] p-4 flex flex-col justify-between gap-3 flex-1">
+            <div className="acct-panel rounded-[20px] bg-[#121215]/80 border border-white/[0.05] p-4 flex flex-col justify-between gap-3 flex-1">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-white m-0">{t('画质与播放偏好')}</h2>
                 <span className="text-[11px] text-white/45">{t('全局生效')}</span>
@@ -666,7 +666,7 @@ export default function AccountManagement({ active = true }) {
 
               <div className="flex items-center justify-between gap-3 py-1.5 border-b border-white/[0.05]">
                 <span className="text-xs font-medium text-white/85">{t('默认分辨率')}</span>
-                <div className="inline-flex items-center p-0.5 rounded-full bg-black/35 border border-white/[0.08] shrink-0">
+                <div className="ws-segment shrink-0">
                   {QUALITY_OPTIONS.map((opt) => {
                     const on = prefs.download_quality === opt.id;
                     return (
@@ -674,9 +674,7 @@ export default function AccountManagement({ active = true }) {
                         key={opt.id}
                         type="button"
                         onClick={() => selectQuality(opt.id)}
-                        className={`px-2.5 py-1 rounded-full text-xs transition-all cursor-pointer ${
-                          on ? 'bg-[var(--cinema-accent)] text-white font-semibold shadow-sm' : 'text-white/60 font-medium hover:text-white'
-                        }`}
+                        className={on ? 'is-active' : ''}
                       >
                         {t(opt.label)}
                       </button>

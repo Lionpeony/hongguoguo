@@ -565,7 +565,7 @@ export default function WatchHistory({
       )}
       {/* 0. Hero Focus Section: 继续观看焦点横幅 + 剧集更新动态 */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 relative rounded-2xl overflow-hidden bg-white/[0.03] backdrop-blur-xl border border-white/[0.07] flex items-stretch group shadow-[0_20px_50px_rgba(0,0,0,0.55)] p-4 min-h-[192px]">
+        <div className="ws-panel lg:col-span-8 relative overflow-hidden flex items-stretch group p-4 min-h-[192px]">
           {heroCover && (
             <img
               src={heroCover}
@@ -686,7 +686,7 @@ export default function WatchHistory({
           </div>
         </div>
 
-        <div className="lg:col-span-4 rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.07] flex flex-col justify-between shadow-[0_20px_50px_rgba(0,0,0,0.35)] p-4 gap-3">
+        <div className="ws-panel lg:col-span-4 self-start flex flex-col gap-3 p-4">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-title-md font-title-md text-white shrink-0">{t('剧集更新动态')}</span>
             <span className="text-[11px] font-label-sm text-white/55 tabular-nums truncate">
@@ -745,7 +745,8 @@ export default function WatchHistory({
         </div>
       </section>
 
-      {/* 1. Top Control Bar */}
+      {/* 1. Top Control Bar：没有记录时不显示筛选与管理，避免与空状态重复 */}
+      {rows.length > 0 && (
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {!onFollowTabChange && (
         <div className="inline-flex items-center p-1 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] self-start" role="tablist" aria-label={t('追剧与历史视图')}>
@@ -753,19 +754,19 @@ export default function WatchHistory({
             type="button"
             role="tab"
             aria-selected={viewMode === 'following'}
-            className={`px-5 py-1.5 rounded-full text-label-md font-label-md border transition-all duration-200 whitespace-nowrap tabular-nums cursor-pointer ${viewMode === 'following' ? 'bg-white/[0.12] text-white border-white/10' : 'text-white/55 hover:text-white border-transparent'}`}
+            className={`ws-tab${viewMode === 'following' ? ' is-active' : ''}`}
             onClick={() => setViewMode('following')}
           >
-            {t('追剧中')} ({watchingRows.length})
+            {t('追剧中')} <span className="ws-tab-count">({watchingRows.length})</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'history'}
-            className={`px-5 py-1.5 rounded-full text-label-md font-label-md border transition-all duration-200 whitespace-nowrap tabular-nums cursor-pointer ${viewMode === 'history' ? 'bg-white/[0.12] text-white border-white/10' : 'text-white/55 hover:text-white border-transparent'}`}
+            className={`ws-tab${viewMode === 'history' ? ' is-active' : ''}`}
             onClick={() => setViewMode('history')}
           >
-            {t('观看历史')} ({historyRows.length})
+            {t('观看历史')} <span className="ws-tab-count">({historyRows.length})</span>
           </button>
         </div>
         )}
@@ -782,13 +783,13 @@ export default function WatchHistory({
           </button>
           )}
           {viewMode === 'following' && (
-            <div className="flex items-center gap-1 bg-white/[0.04] backdrop-blur-xl p-1 rounded-full border border-white/[0.06]" id="filter-group" role="group" aria-label={t('筛选观看中')}>
+            <div className="ws-segment" id="filter-group" role="group" aria-label={t('筛选观看中')}>
               {FILTER_OPTIONS.map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
                   aria-pressed={filter === value}
-                  className={`filter-pill px-3.5 py-1 rounded-full text-label-sm font-label-sm transition-all whitespace-nowrap shrink-0 cursor-pointer ${filter === value ? 'bg-white/10 text-white' : 'text-white/55 hover:text-white'}`}
+                  className={`filter-pill${filter === value ? ' is-active' : ''}`}
                   onClick={() => setFilter(value)}
                 >{t(label)}</button>
               ))}
@@ -891,6 +892,7 @@ export default function WatchHistory({
           </div>
         </div>
       </div>
+      )}
 
       {error && (
         <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-error-container/25 border border-error/30 text-error text-body-md font-body-md" role="alert">
@@ -911,12 +913,17 @@ export default function WatchHistory({
           <p>{t('正在读取观看记录…')}</p>
         </div>
       ) : !rows.length ? (
-        <div className="py-20 text-center text-white/45">
-          <Clock size={34} className="mx-auto mb-3 opacity-60" />
-          <h2 className="text-headline-sm font-headline-sm text-white">{t('还没有观看记录')}</h2>
-          <p className="mt-1">{t('真正开始播放后，短剧和进度会出现在这里。')}</p>
-          <button className="mt-4 px-5 py-2 rounded-full bg-white text-[#131313] font-label-md font-bold cursor-pointer" type="button" onClick={() => onNavigate?.('browse')}>{t('去发现短剧')}</button>
+        combinedQuery || filter !== 'all' ? (
+        <div className="ws-panel py-16 text-center text-white/45">
+          <Clock size={30} className="mx-auto mb-3 opacity-60" />
+          <h2 className="text-title-md font-title-md text-white/80">{t(emptyTitle)}</h2>
+          <button
+            className="mt-4 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
+            type="button"
+            onClick={() => { setFilter('all'); setHistoryQuery(''); onClearLiveQuery?.(); }}
+          >{t('查看全部')}</button>
         </div>
+        ) : null
       ) : viewMode === 'following' ? (
         visibleRows.length ? (
           <section className="grid grid-cols-1 lg:grid-cols-2 gap-3" id="view-following">

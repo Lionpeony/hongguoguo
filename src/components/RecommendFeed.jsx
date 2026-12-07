@@ -2140,9 +2140,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                       key={start}
                       type="button"
                       onClick={() => setEpDockRange(i)}
-                      className={`px-2.5 py-1 rounded-[9999px] transition-colors cursor-pointer shrink-0 ${
-                        isActiveRange ? 'bg-white/[0.16] text-white font-semibold' : 'text-white/50 hover:text-white hover:bg-white/[0.06]'
-                      }`}
+                      className={`cinema-range${isActiveRange ? ' is-active' : ''}`}
                     >
                       {start}-{end}
                     </button>
@@ -2162,16 +2160,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                     onClick={() => {
                       setSelectedVid(String(ep.vid));
                     }}
-                    className={`relative py-2.5 rounded-[10px] text-xs font-display font-medium tabular-nums transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
-                      isCurrent
-                        ? 'bg-[#e50914] text-white font-bold'
-                        : isWatched
-                          ? 'bg-white/[0.03] text-white/40 hover:bg-white/[0.12] hover:text-white'
-                          : 'bg-white/[0.06] text-white/85 hover:bg-white/[0.14] hover:text-white'
-                    }`}
+                    className={`cinema-ep${isCurrent ? ' is-current' : ''}${isWatched ? ' is-watched' : ''}${ep.locked === true ? ' is-locked' : ''}`}
+                    aria-current={isCurrent ? 'true' : undefined}
                   >
                     {String(ep.vid_index).padStart(2, '0')}
-                    {isCurrent && <span className="absolute top-1.5 right-1.5 w-1 h-1 rounded-full bg-white/90" aria-hidden="true" />}
                   </button>
                 );
               })}

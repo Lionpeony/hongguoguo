@@ -1253,7 +1253,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                 <button
                   key={c.slug}
                   type="button"
-                  className={`hg-pill ${category === c.slug ? 'is-active' : ''}`}
+                  className={`hg-pill hg-pill-view ${category === c.slug ? 'is-active' : ''}`}
                   aria-pressed={category === c.slug}
                   onClick={() => switchCategory(c.slug)}
                 >

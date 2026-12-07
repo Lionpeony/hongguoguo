@@ -316,8 +316,8 @@ export default function App({ platformPages = {} }) {
   const PAGE_SUBTITLES = {
     browse: '片库 / 精选剧场',
     rankings: '榜单 / 热播刻度',
-    history: '追剧 / 继续观看、收藏与预约',
-    calendar: '追剧 / 继续观看、收藏与预约',
+    history: '追剧 / 继续观看与收藏',
+    calendar: '收藏与预约 / 今日上新与预约',
     account: '账号 / 云端同步与观影画像',
     settings: '设置 / 偏好与线路',
   };
