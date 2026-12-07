@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向 C · 夜场</title>
+<style>
+  @font-face {
+    font-family: 'Material Symbols Outlined';
+    src: url('material-symbols-outlined.woff2') format('woff2');
+    font-weight: 100 700; font-style: normal; font-display: block;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --void: #06080b;
+    --console: #080b0f;
+    --silver: #d7dde2;
+    --muted: rgba(215, 221, 226, .48);
+    --faint: rgba(215, 221, 226, .28);
+    --line: rgba(215, 221, 226, .13);
+    --red: #e50914;
+  }
+  html, body { background: #040506; }
+  body {
+    width: 1280px; height: 800px; overflow: hidden;
+    font-family: "Segoe UI Variable", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    color: var(--silver); -webkit-font-smoothing: antialiased;
+  }
+  .ms { font-family: 'Material Symbols Outlined'; font-weight: 400; font-size: 20px; line-height: 1; font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24; }
+  .ms.fill { font-variation-settings: 'FILL' 1, 'wght' 300, 'GRAD' 0, 'opsz' 24; }
+
+  .app { display: flex; width: 1280px; height: 800px; }
+
+  /* 舞台 */
+  .stage { position: relative; width: 980px; height: 800px; overflow: hidden; background: #000; }
+  .media {
+    position: absolute; inset: 0;
+    background: url("https://picsum.photos/seed/night-03/1600/1100") center 45% / cover no-repeat;
+    filter: brightness(.68) saturate(.72) contrast(1.06) hue-rotate(-10deg);
+    transform: scale(1.02);
+  }
+  .grade {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(100% 80% at 50% 40%, rgba(6,8,11,0) 40%, rgba(6,8,11,.55) 100%),
+      linear-gradient(180deg, rgba(6,8,11,.6) 0%, rgba(6,8,11,.08) 22%, rgba(6,8,11,0) 55%, rgba(6,8,11,.62) 82%, rgba(6,8,11,.92) 100%),
+      linear-gradient(0deg, rgba(10,24,36,.22), rgba(10,24,36,.22));
+  }
+
+  /* 四角取景标记 */
+  .mark { position: absolute; width: 20px; height: 20px; border: 0 solid rgba(215,221,226,.3); z-index: 2; }
+  .mark.tl { top: 24px; left: 24px; border-top-width: 1px; border-left-width: 1px; }
+  .mark.tr { top: 24px; right: 24px; border-top-width: 1px; border-right-width: 1px; }
+  .mark.bl { bottom: 24px; left: 24px; border-bottom-width: 1px; border-left-width: 1px; }
+  .mark.br { bottom: 24px; right: 24px; border-bottom-width: 1px; border-right-width: 1px; }
+
+  .stage-top { position: absolute; top: 38px; left: 56px; display: flex; align-items: center; gap: 12px; z-index: 3; }
+  .back { width: 30px; height: 30px; display: grid; place-items: center; border: 0; background: transparent; color: var(--silver); opacity: .78; border-radius: 50%; cursor: pointer; transition: opacity .16s, background-color .16s; }
+  .back:hover { opacity: 1; background: rgba(215,221,226,.08); }
+  .stage-top .title { display: flex; flex-direction: column; gap: 3px; }
+  .stage-top .title b { font-size: 12.5px; font-weight: 500; letter-spacing: .04em; color: rgba(215,221,226,.9); }
+  .stage-top .title span { font-size: 10px; letter-spacing: .08em; color: var(--faint); }
+
+  /* 环形播放键 */
+  .play-ring {
+    position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%);
+    width: 60px; height: 60px; border-radius: 50%;
+    border: 1px solid rgba(215,221,226,.55); background: transparent;
+    display: grid; place-items: center; color: rgba(215,221,226,.92);
+    cursor: pointer; z-index: 3;
+    transition: border-color .18s, color .18s, transform .12s, background-color .18s;
+  }
+  .play-ring:hover { border-color: var(--red); color: #fff; background: rgba(229,9,20,.10); }
+  .play-ring:active { transform: translateX(-50%) scale(.96); }
+  .play-ring .ms { font-size: 24px; margin-left: 2px; }
+
+  .stage-bottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; }
+  .stage-bottom::before {
+    content: ""; position: absolute; inset: -110px 0 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(6,8,11,0), rgba(6,8,11,.78) 62%, rgba(6,8,11,.94));
+  }
+  .time-block { position: absolute; left: 56px; bottom: 46px; display: flex; flex-direction: column; gap: 5px; }
+  .timecode { font-family: "JetBrains Mono", Consolas, "Courier New", monospace; font-size: 11.5px; letter-spacing: .02em; color: rgba(215,221,226,.82); }
+  .timecode i { font-style: normal; color: rgba(215,221,226,.28); margin: 0 4px; }
+  .quality { font-size: 9.5px; letter-spacing: .12em; color: var(--faint); }
+
+  .stage-tools { position: absolute; right: 56px; bottom: 42px; display: flex; align-items: center; gap: 18px; color: rgba(215,221,226,.66); }
+  .stage-tools .ms { font-size: 19px; cursor: pointer; transition: color .16s, transform .12s; }
+  .stage-tools .ms:hover { color: var(--silver); }
+  .stage-tools .ms:active { transform: scale(.94); }
+  .stage-tools .rate { font-size: 11px; letter-spacing: .04em; cursor: pointer; }
+  .stage-tools .rate:hover { color: var(--silver); }
+
+  .progress { position: relative; height: 1px; margin: 0 56px 18px; background: rgba(215,221,226,.18); }
+  .progress .buffered { position: absolute; left: 0; top: 0; height: 1px; width: 61%; background: rgba(215,221,226,.15); }
+  .progress .played { position: absolute; left: 0; top: 0; height: 1px; width: 47%; background: var(--red); box-shadow: 0 0 8px rgba(229,9,20,.45); }
+  .progress .head { position: absolute; left: 47%; top: 50%; width: 2px; height: 11px; background: rgba(215,221,226,.9); transform: translate(-50%,-50%); }
+
+  /* 右侧数字选集台 */
+  .console { width: 300px; height: 800px; background: var(--console); border-left: 1px solid var(--line); display: flex; flex-direction: column; padding: 0 20px 20px; }
+  .win { height: 40px; display: flex; align-items: center; justify-content: flex-end; gap: 16px; font-size: 11px; color: rgba(215,221,226,.36); }
+  .win span { cursor: pointer; transition: color .16s; }
+  .win span:hover { color: var(--silver); }
+
+  .console-head { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+  .console-head .h { display: flex; align-items: baseline; gap: 8px; }
+  .console-head b { font-size: 12px; font-weight: 500; letter-spacing: .06em; color: rgba(215,221,226,.9); }
+  .console-head span { font-size: 10px; letter-spacing: .06em; color: var(--faint); }
+  .console-head .close { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); cursor: pointer; transition: color .16s, background-color .16s; }
+  .console-head .close:hover { color: var(--silver); background: rgba(215,221,226,.06); }
+
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+  .cell {
+    height: 48px; display: flex; align-items: center; justify-content: center;
+    border: 1px solid rgba(215,221,226,.14); border-radius: 1px;
+    font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: .03em;
+    color: rgba(215,221,226,.5);
+    transition: border-color .16s, color .16s, background-color .16s, transform .12s;
+    cursor: pointer;
+  }
+  .cell:hover { border-color: rgba(215,221,226,.42); color: var(--silver); }
+  .cell:active { transform: scale(.97); }
+  .cell.watched { border-color: rgba(215,221,226,.26); color: rgba(215,221,226,.78); }
+  .cell.on { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+  .cell.locked { border-style: dashed; color: rgba(215,221,226,.22); }
+
+  .console-foot { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+  .play-settings { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+  .play-settings .val { color: rgba(215,221,226,.7); }
+  .setting { display: flex; align-items: center; justify-content: space-between; font-size: 11px; letter-spacing: .03em; color: var(--muted); }
+  .switch { width: 26px; height: 15px; border-radius: 999px; background: rgba(215,221,226,.18); position: relative; }
+  .switch.on { background: rgba(215,221,226,.86); }
+  .switch i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #06080b; }
+  .switch.on i { transform: translateX(11px); }
+  .social { display: flex; align-items: center; gap: 18px; padding-top: 2px; }
+  .social .item { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--muted); cursor: pointer; transition: color .16s; }
+  .social .item:hover { color: var(--silver); }
+  .social .ms { font-size: 15px; }
+  .now { font-size: 10.5px; letter-spacing: .04em; color: var(--faint); }
+  .now b { font-weight: 500; color: rgba(215,221,226,.82); }
+</style>
+</head>
+<body>
+  <div class="app">
+    <main class="stage">
+      <div class="media"></div>
+      <div class="grade"></div>
+      <span class="mark tl"></span><span class="mark tr"></span><span class="mark bl"></span><span class="mark br"></span>
+
+      <div class="stage-top">
+        <button class="back" aria-label="返回"><span class="ms" style="font-size:19px">arrow_back</span></button>
+        <div class="title"><b>重生后我嫁给了渣男的死对头</b><span>第 3 集 / 24</span></div>
+      </div>
+
+      <button class="play-ring" aria-label="暂停"><span class="ms">pause</span></button>
+
+      <div class="stage-bottom">
+        <div class="time-block">
+          <span class="timecode">00:42<i>/</i>01:30</span>
+          <span class="quality">1080P</span>
+        </div>
+        <div class="stage-tools">
+          <span class="rate">1.0×</span>
+          <span class="ms">volume_up</span>
+          <span class="ms">fullscreen</span>
+          <span class="ms">more_vert</span>
+        </div>
+        <div class="progress" role="slider" aria-label="播放进度" aria-valuenow="47">
+          <span class="buffered"></span>
+          <span class="played"></span>
+          <span class="head"></span>
+        </div>
+      </div>
+    </main>
+
+    <aside class="console" aria-label="选集台">
+      <div class="win"><span>—</span><span>▢</span><span>✕</span></div>
+
+      <div class="console-head">
+        <div class="h"><b>选集</b><span>24 集</span></div>
+        <span class="close"><span class="ms" style="font-size:18px">chevron_right</span></span>
+      </div>
+
+      <div class="grid">
+        <div class="cell watched">01</div><div class="cell watched">02</div><div class="cell on">03</div><div class="cell">04</div>
+        <div class="cell">05</div><div class="cell">06</div><div class="cell">07</div><div class="cell">08</div>
+        <div class="cell">09</div><div class="cell">10</div><div class="cell">11</div><div class="cell">12</div>
+        <div class="cell">13</div><div class="cell">14</div><div class="cell">15</div><div class="cell">16</div>
+        <div class="cell">17</div><div class="cell">18</div><div class="cell">19</div><div class="cell">20</div>
+        <div class="cell locked">21</div><div class="cell locked">22</div><div class="cell locked">23</div><div class="cell locked">24</div>
+      </div>
+
+      <div class="play-settings">
+        <div class="setting"><span>清晰度</span><span class="val">1080P</span></div>
+        <div class="setting"><span>倍速</span><span class="val">1.0×</span></div>
+        <div class="setting"><span>弹幕</span><span class="switch on"><i></i></span></div>
+      </div>
+
+      <div class="console-foot">
+        <div class="setting"><span>自动连播</span><span class="switch on"><i></i></span></div>
+        <div class="setting"><span>自动跳片尾 5 秒</span><span class="switch on"><i></i></span></div>
+        <div class="social">
+          <span class="item"><span class="ms fill">favorite</span>1.2 万</span>
+          <span class="item"><span class="ms">chat_bubble</span>3862</span>
+          <span class="item"><span class="ms">bookmark</span>8763</span>
+        </div>
+        <div class="now">当前 <b>第 3 集</b></div>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>

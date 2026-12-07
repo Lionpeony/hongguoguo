@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向 B · 节目册</title>
+<style>
+  @font-face {
+    font-family: 'Material Symbols Outlined';
+    src: url('material-symbols-outlined.woff2') format('woff2');
+    font-weight: 100 700; font-style: normal; font-display: block;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink: #08090a;
+    --panel: #0a0b0c;
+    --paper: #ededea;
+    --muted: rgba(237, 237, 234, .52);
+    --faint: rgba(237, 237, 234, .3);
+    --line: rgba(237, 237, 234, .11);
+    --red: #e50914;
+  }
+  html, body { background: #050505; }
+  body {
+    width: 1280px; height: 800px; overflow: hidden;
+    font-family: "Segoe UI Variable", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    color: var(--paper); -webkit-font-smoothing: antialiased;
+  }
+  .ms { font-family: 'Material Symbols Outlined'; font-weight: 400; font-size: 20px; line-height: 1; font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24; }
+  .ms.fill { font-variation-settings: 'FILL' 1, 'wght' 300, 'GRAD' 0, 'opsz' 24; }
+
+  .app { display: grid; grid-template-columns: 64px minmax(0, 1fr) 320px; width: 1280px; height: 800px; background: var(--ink); }
+
+  /* 左：集号索引 */
+  .index { border-right: 1px solid var(--line); padding-top: 18px; overflow: hidden; background: #070808; }
+  .index .num {
+    height: 30px; display: flex; align-items: center; justify-content: center;
+    font-size: 10.5px; letter-spacing: .04em; font-variant-numeric: tabular-nums;
+    color: rgba(237,237,234,.36); cursor: pointer;
+    transition: color .16s, background-color .16s;
+  }
+  .index .num:hover { color: rgba(237,237,234,.82); background: rgba(237,237,234,.03); }
+  .index .num.on {
+    color: var(--paper); font-weight: 600;
+    background: linear-gradient(90deg, rgba(229,9,20,.20), rgba(229,9,20,0));
+    box-shadow: inset 2px 0 0 var(--red);
+  }
+
+  /* 中：舞台 */
+  .stage { position: relative; overflow: hidden; background: #000; }
+  .media {
+    position: absolute; inset: 0;
+    background: url("https://picsum.photos/seed/night-03/1600/1000") center 32% / cover no-repeat;
+    filter: brightness(.74) saturate(.86) contrast(1.05);
+    transform: scale(1.02);
+  }
+  .grade {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(95% 75% at 50% 42%, rgba(8,9,10,0) 38%, rgba(8,9,10,.5) 100%),
+      linear-gradient(180deg, rgba(8,9,10,.62) 0%, rgba(8,9,10,.06) 20%, rgba(8,9,10,0) 52%, rgba(8,9,10,.5) 76%, rgba(8,9,10,.9) 100%);
+  }
+  .stage-top { position: absolute; top: 20px; left: 24px; display: flex; align-items: center; gap: 12px; z-index: 3; }
+  .back { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: transparent; color: var(--paper); opacity: .8; border-radius: 50%; cursor: pointer; transition: opacity .16s, background-color .16s; }
+  .back:hover { opacity: 1; background: rgba(237,237,234,.08); }
+  .stage-top .label { font-size: 10.5px; letter-spacing: .1em; color: rgba(237,237,234,.55); }
+
+  .stage-bottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; }
+  .stage-bottom::before {
+    content: ""; position: absolute; inset: -120px 0 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(8,9,10,0), rgba(8,9,10,.82) 62%, rgba(8,9,10,.96));
+  }
+  .progress { position: relative; height: 2px; margin: 0 24px; background: rgba(237,237,234,.16); }
+  .progress .buffered { position: absolute; left: 0; top: 0; height: 2px; width: 66%; background: rgba(237,237,234,.14); }
+  .progress .played { position: absolute; left: 0; top: 0; height: 2px; width: 47%; background: var(--red); }
+  .progress .dot { position: absolute; left: 47%; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--red); transform: translate(-50%,-50%); box-shadow: 0 0 0 3px rgba(229,9,20,.16); }
+  .controls { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 24px 18px; }
+  .controls .left { display: flex; align-items: center; gap: 16px; color: rgba(237,237,234,.9); }
+  .controls .ms { cursor: pointer; transition: color .16s, transform .12s; }
+  .controls .ms:hover { color: var(--paper); }
+  .controls .ms:active { transform: scale(.94); }
+  .controls .play { font-size: 26px; color: var(--paper); }
+  .time { display: flex; align-items: baseline; gap: 6px; margin-left: 4px; font-size: 12px; letter-spacing: .05em; font-variant-numeric: tabular-nums; color: rgba(237,237,234,.58); }
+  .time b { font-weight: 500; color: #fff; }
+  .time i { font-style: normal; color: rgba(237,237,234,.26); }
+  .controls .right { display: flex; align-items: center; gap: 18px; font-size: 11px; letter-spacing: .03em; color: rgba(237,237,234,.78); }
+  .controls .right .txt { cursor: pointer; transition: color .16s; }
+  .controls .right .txt:hover { color: var(--paper); }
+  .controls .right .ms { font-size: 18px; color: rgba(237,237,234,.95); }
+
+  /* 右：节目册 */
+  .program { border-left: 1px solid var(--line); background: var(--panel); padding: 0 24px 18px; display: flex; flex-direction: column; min-height: 0; }
+  .win { display: flex; align-items: center; justify-content: flex-end; gap: 16px; height: 38px; font-size: 11px; color: rgba(237,237,234,.4); }
+  .win span { cursor: pointer; transition: color .16s; }
+  .win span:hover { color: var(--paper); }
+
+  .meta { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 10.5px; letter-spacing: .05em; color: var(--faint); }
+  .meta .sep { width: 1px; height: 10px; background: var(--line); }
+  .title { margin-top: 12px; font-size: 23px; line-height: 1.38; font-weight: 600; letter-spacing: -.012em; color: var(--paper); text-wrap: balance; }
+  .ep { margin-top: 8px; font-size: 12.5px; letter-spacing: .02em; color: var(--muted); }
+  .ep b { font-weight: 500; color: rgba(237,237,234,.86); }
+  .divider { height: 1px; background: var(--line); margin: 18px 0 16px; }
+  .synopsis { font-size: 12.5px; line-height: 1.92; color: rgba(237,237,234,.66); }
+  .cast { margin-top: 16px; display: flex; flex-direction: column; gap: 9px; }
+  .cast .row { display: flex; gap: 14px; font-size: 11.5px; }
+  .cast dt { width: 34px; flex: 0 0 auto; color: var(--faint); letter-spacing: .04em; }
+  .cast dd { color: rgba(237,237,234,.8); }
+  .spacer { flex: 1 1 auto; min-height: 16px; }
+
+  .next { border-top: 1px solid var(--line); padding-top: 14px; }
+  .next .label { font-size: 10.5px; letter-spacing: .1em; color: var(--faint); }
+  .next .card { display: flex; gap: 12px; margin-top: 10px; align-items: center; cursor: pointer; }
+  .next .thumb { width: 78px; height: 46px; flex: 0 0 auto; border-radius: 2px; border: 1px solid rgba(237,237,234,.16); display: grid; place-items: center; font-family: Georgia, serif; font-size: 19px; color: rgba(237,237,234,.7); }
+  .next .body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .next .body b { font-size: 12px; font-weight: 500; color: rgba(237,237,234,.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .next .body span { font-size: 10.5px; letter-spacing: .03em; color: var(--faint); }
+
+  .social { display: flex; align-items: center; gap: 22px; border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+  .social .item { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .02em; color: var(--muted); cursor: pointer; transition: color .16s; }
+  .social .item:hover { color: var(--paper); }
+  .social .ms { font-size: 15px; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <nav class="index" aria-label="分集索引">
+      <div class="num">01</div><div class="num">02</div><div class="num on">03</div><div class="num">04</div><div class="num">05</div><div class="num">06</div><div class="num">07</div>
+      <div class="num">08</div><div class="num">09</div><div class="num">10</div><div class="num">11</div>
+      <div class="num">12</div><div class="num">13</div><div class="num">14</div><div class="num">15</div>
+      <div class="num">16</div><div class="num">17</div><div class="num">18</div><div class="num">19</div>
+      <div class="num">20</div><div class="num">21</div><div class="num">22</div><div class="num">23</div>
+      <div class="num">24</div>
+    </nav>
+
+    <main class="stage">
+      <div class="media"></div>
+      <div class="grade"></div>
+
+      <div class="stage-top">
+        <button class="back" aria-label="返回"><span class="ms" style="font-size:19px">arrow_back</span></button>
+        <span class="label">第 3 集 / 24</span>
+      </div>
+
+      <div class="stage-bottom">
+        <div class="progress" role="slider" aria-label="播放进度" aria-valuenow="47">
+          <span class="buffered"></span>
+          <span class="played"></span>
+          <span class="dot"></span>
+        </div>
+        <div class="controls">
+          <div class="left">
+            <span class="ms" role="button" aria-label="上一集">skip_previous</span>
+            <span class="ms play" role="button" aria-label="暂停">pause</span>
+            <span class="ms" role="button" aria-label="下一集">skip_next</span>
+            <span class="time"><b>00:42</b><i>/</i><span>01:30</span></span>
+          </div>
+          <div class="right">
+            <span class="txt">选集</span>
+            <span class="txt">清晰度 1080P</span>
+            <span class="txt">倍速 1.0×</span>
+            <span class="ms">volume_up</span>
+            <span class="ms">fullscreen</span>
+            <span class="ms">more_vert</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="program" aria-label="节目册">
+      <div class="win"><span>—</span><span>▢</span><span>✕</span></div>
+
+      <div class="meta">
+        <span>第 1 季</span><span class="sep"></span>
+        <span>全 24 集</span><span class="sep"></span>
+        <span>单集 1 分 30 秒</span>
+      </div>
+
+      <h1 class="title">重生后我嫁给了渣男的<span style="white-space:nowrap">死对头</span></h1>
+      <p class="ep"><b>第 3 集</b></p>
+
+      <div class="divider"></div>
+
+      <p class="synopsis">一场车祸把林晚送回三年前。她撕掉婚约，转身走向那个所有人都说不能靠近的男人。这一次，她要让所有算计她的人，亲手把牌打烂。</p>
+
+      <dl class="cast">
+        <div class="row"><dt>导演</dt><dd>陈照</dd></div>
+        <div class="row"><dt>主演</dt><dd>林晚 / 沈砚 / 苏曼</dd></div>
+      </dl>
+
+      <div class="spacer"></div>
+
+      <div class="next">
+        <div class="label">接下来</div>
+        <div class="card">
+          <div class="thumb">04</div>
+          <div class="body"><b>第 4 集</b><span>下一集</span></div>
+        </div>
+      </div>
+
+      <div class="social">
+        <span class="item"><span class="ms fill">favorite</span>1.2 万</span>
+        <span class="item"><span class="ms">chat_bubble</span>3862</span>
+        <span class="item"><span class="ms">bookmark</span>8763</span>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>
