@@ -184,3 +184,31 @@
 /* 横屏片源在挤压侧栏时铺满舞台（对齐全屏影院原型），竖屏片源仍完整显示。 */
 .layout-landscape.player-focused .player-stage.is-landscape-video[data-picture-mode="fit"] .player-video,
 .layout-landscape.player-focused .player-stage.is-landscape-video[data-picture-mode="fit"] .player-transition-frame { object-fit: cover; }
+
+/* ===== 详情页：影院质感与选集微交互 ===== */
+.studio-press {
+  transition: transform 160ms cubic-bezier(.23, 1, .32, 1), background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+.studio-press:active { transform: scale(.97); }
+
+.sd-poster {
+  box-shadow: 0 24px 48px rgba(0, 0, 0, .85), 0 0 0 1px rgba(255, 255, 255, .08) inset;
+}
+
+.sd-backdrop { animation: sd-drift 26s ease-in-out infinite alternate; }
+@keyframes sd-drift {
+  from { transform: scale(1.06) translate3d(0, 0, 0); }
+  to { transform: scale(1.12) translate3d(-1.4%, -1%, 0); }
+}
+
+.sd-ep {
+  transition: transform 180ms cubic-bezier(.23, 1, .32, 1), background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+.sd-ep:hover:not(:disabled) { transform: translateY(-2px); }
+.sd-ep.is-current { box-shadow: 0 10px 24px var(--cinema-accent-glow); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-backdrop { animation: none; }
+  .sd-ep:hover:not(:disabled) { transform: none; }
+  .studio-press:active { transform: none; }
+}

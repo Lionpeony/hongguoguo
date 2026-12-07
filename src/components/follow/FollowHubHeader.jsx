@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../i18n';
 
 // 追剧枢纽的四个视图：两个来自观看记录，两个来自收藏与预约。
@@ -10,12 +10,47 @@ export const FOLLOW_TABS = [
 ];
 
 export default function FollowHubHeader({ active, onSelect, actions = null, subtitle }) {
+  const trackRef = useRef(null);
+  const tabRefs = useRef([]);
+  const [pill, setPill] = useState(null);
+
+  useLayoutEffect(() => {
+    let cancelled = false;
+    const update = () => {
+      if (cancelled) return;
+      const index = FOLLOW_TABS.findIndex((tab) => tab.id === active);
+      const element = tabRefs.current[index];
+      if (!element) return;
+      setPill({ left: element.offsetLeft, width: element.offsetWidth });
+    };
+    update();
+
+    const observer = new ResizeObserver(update);
+    if (trackRef.current) observer.observe(trackRef.current);
+    tabRefs.current.forEach((element) => element && observer.observe(element));
+    document.fonts?.ready?.then(update).catch(() => {});
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [active]);
+
+  const handleKeyDown = (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const current = FOLLOW_TABS.findIndex((tab) => tab.id === active);
+    const delta = event.key === 'ArrowRight' ? 1 : -1;
+    const next = (current + delta + FOLLOW_TABS.length) % FOLLOW_TABS.length;
+    onSelect?.(FOLLOW_TABS[next].id);
+    requestAnimationFrame(() => tabRefs.current[next]?.focus());
+  };
+
   return (
-    <header className="flex flex-col gap-4">
+    <header className="flex flex-col gap-5">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-white tracking-tight m-0">{t('追剧')}</h1>
-          <p className="text-xs md:text-sm text-white/50 mt-1 m-0">
+          <h1 className="font-display text-[28px] leading-none font-bold text-white tracking-[-0.02em] m-0">{t('追剧')}</h1>
+          <p className="text-[13px] leading-relaxed text-white/55 mt-2 m-0 max-w-[54ch]">
             {subtitle || t('继续观看、收藏与预约，都在这里。')}
           </p>
         </div>
@@ -23,22 +58,32 @@ export default function FollowHubHeader({ active, onSelect, actions = null, subt
       </div>
 
       <div
-        className="inline-flex self-start items-center p-1 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.06]"
+        ref={trackRef}
+        className="studio-tab-track inline-flex self-start items-center p-1 rounded-full border border-white/[0.08] bg-[#151517]/75 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_10px_30px_rgba(0,0,0,0.28)]"
         role="tablist"
         aria-label={t('追剧视图')}
+        aria-orientation="horizontal"
+        onKeyDown={handleKeyDown}
       >
-        {FOLLOW_TABS.map((tab) => {
+        {pill && (
+          <span
+            aria-hidden="true"
+            className="studio-tab-pill"
+            style={{ transform: `translateX(${pill.left}px)`, width: pill.width }}
+          />
+        )}
+        {FOLLOW_TABS.map((tab, index) => {
           const selected = active === tab.id;
           return (
             <button
               key={tab.id}
+              ref={(element) => { tabRefs.current[index] = element; }}
               type="button"
               role="tab"
               aria-selected={selected}
-              className={`px-4 sm:px-5 py-1.5 rounded-full text-label-md font-label-md border transition-all duration-200 whitespace-nowrap cursor-pointer ${
-                selected
-                  ? 'bg-white/[0.12] text-white border-white/10'
-                  : 'text-white/55 hover:text-white border-transparent'
+              tabIndex={selected ? 0 : -1}
+              className={`studio-tab h-9 min-w-[84px] px-5 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors duration-200 cursor-pointer ${
+                selected ? 'text-[#101012]' : 'text-white/55 hover:text-white/85'
               }`}
               onClick={() => onSelect?.(tab.id)}
             >

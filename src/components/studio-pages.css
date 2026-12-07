@@ -32,3 +32,102 @@
 @media (prefers-reduced-motion: reduce) {
   .stitch-page .podium-enter { animation: none; }
 }
+
+/* ===== STUDIO 交互与质感基线 ===== */
+:root {
+  --studio-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* 追剧视图切换：白色滑块跟随当前 Tab，切换时只移动、不重绘整条。 */
+.studio-tab-track { position: relative; isolation: isolate; }
+.studio-tab-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 9999px;
+  background: #ffffff;
+  pointer-events: none;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 10px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 260ms var(--studio-ease), width 260ms var(--studio-ease);
+  will-change: transform, width;
+}
+.studio-tab { position: relative; z-index: 1; }
+
+/* 进度条末端的一点高光，像放映机的指示灯。 */
+.studio-progress { position: relative; overflow: hidden; }
+.studio-progress-fill { position: relative; height: 100%; border-radius: 9999px; background: var(--cinema-accent); }
+.studio-progress-fill::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translateY(-50%);
+  border-radius: 9999px;
+  background: #ff5a63;
+  box-shadow: 0 0 10px rgba(229, 9, 20, 0.8);
+}
+
+/* 按钮统一的按压节奏；不改变各按钮自己的配色。 */
+.studio-press {
+  transition: transform 160ms var(--studio-ease), background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+.studio-press:active { transform: scale(0.97); }
+
+/* 追剧卡片：整卡略抬起，封面在框内推进。 */
+.wh-resume-card {
+  transition: transform 300ms var(--studio-ease), border-color 250ms ease, background-color 250ms ease, box-shadow 300ms var(--studio-ease);
+}
+.wh-resume-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+}
+.wh-cover-img { transition: transform 500ms var(--studio-ease); }
+.wh-resume-card:hover .wh-cover-img { transform: scale(1.06); }
+
+/* 进度贴住卡片下沿，像播放器底部的时间轴。 */
+.wh-card-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+.wh-card-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--cinema-accent);
+  border-radius: 0 9999px 9999px 0;
+  box-shadow: 0 0 10px rgba(229, 9, 20, 0.45);
+  transition: box-shadow 250ms ease, filter 250ms ease;
+}
+.wh-resume-card:hover .wh-card-progress > span {
+  filter: brightness(1.15);
+  box-shadow: 0 0 14px rgba(229, 9, 20, 0.7);
+}
+
+/* 海报卡：框抬起、图在框内轻微推进，遮罩随悬停加深。 */
+.rs-poster-frame {
+  transition: transform 320ms var(--studio-ease), border-color 250ms ease, box-shadow 320ms var(--studio-ease);
+}
+.rs-poster-card:hover .rs-poster-frame {
+  transform: translateY(-5px);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+}
+.rs-poster-img { transition: transform 550ms var(--studio-ease), filter 400ms ease; }
+.rs-poster-card:hover .rs-poster-img { transform: scale(1.055); filter: saturate(1.04) contrast(1.02); }
+.rs-poster-scrim { opacity: 0.82; transition: opacity 300ms ease; }
+.rs-poster-card:hover .rs-poster-scrim { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-tab-pill { transition: none; }
+  .wh-resume-card:hover,
+  .rs-poster-card:hover .rs-poster-frame { transform: none; }
+  .wh-resume-card:hover .wh-cover-img,
+  .rs-poster-card:hover .rs-poster-img { transform: none; }
+}

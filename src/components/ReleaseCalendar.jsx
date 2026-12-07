@@ -395,16 +395,16 @@ export default function ReleaseCalendar({
       <article
         key={sid}
         onClick={activate}
-        className="drama-card group flex flex-col gap-2 cursor-pointer"
+        className="rs-poster-card drama-card group flex flex-col gap-2.5 cursor-pointer"
       >
-        <div className={`relative aspect-[3/4] rounded-2xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border transition-all duration-300 group-hover:scale-[1.03] group-hover:border-white/20 group-hover:shadow-2xl ${checked ? 'border-[var(--cinema-accent)]/70 ring-2 ring-[var(--cinema-accent)]/50' : 'border-white/[0.06]'}`}>
+        <div className={`rs-poster-frame relative aspect-[3/4] rounded-2xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border ${checked ? 'border-[var(--cinema-accent)]/70 ring-2 ring-[var(--cinema-accent)]/50' : 'border-white/[0.06]'}`}>
           {rawImage ? (
             item?.cover ? (
               <img
                 src={item.cover}
                 alt={title}
                 loading="lazy"
-                className="w-full h-full object-cover"
+                className="rs-poster-img w-full h-full object-cover"
                 onError={(event) => { event.currentTarget.style.display = 'none'; }}
               />
             ) : (
@@ -414,11 +414,11 @@ export default function ReleaseCalendar({
             <CoverImage
               src={item?.cover}
               alt={title}
-              className="w-full h-full object-cover"
+              className="rs-poster-img w-full h-full object-cover"
               fallback={<div className="w-full h-full flex items-center justify-center bg-white/[0.04] text-white/35"><Film size={26} /></div>}
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D11]/45 via-transparent to-black/15" aria-hidden="true" />
+          <div className="rs-poster-scrim absolute inset-0 bg-gradient-to-t from-[#0B0D11]/45 via-transparent to-black/15" aria-hidden="true" />
           {inBatch && (
             <div className="absolute top-3 right-3 z-20" onClick={(event) => event.stopPropagation()}>
               <input
@@ -438,7 +438,7 @@ export default function ReleaseCalendar({
               className={`absolute top-3 right-3 px-2.5 py-1 rounded-full backdrop-blur-md border text-[11px] font-medium transition-all z-10 cursor-pointer ${
                 inShelf
                   ? 'bg-[var(--cinema-accent)]/85 border-[var(--cinema-accent)] text-white'
-                  : 'bg-black/60 border-white/15 text-white/90 hover:bg-[var(--cinema-accent)] hover:border-[var(--cinema-accent)]'
+                  : 'bg-black/60 border-white/15 text-white/90 hover:bg-[var(--cinema-accent)] hover:border-[var(--cinema-accent)] md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100'
               }`}
             >
               {inShelf ? t('✓ 已在片单') : t('+ 片单')}
@@ -465,7 +465,7 @@ export default function ReleaseCalendar({
               type="button"
               aria-label={t(`播放《${title}》`)}
               disabled={!canPlay}
-              className="absolute inset-0 m-auto w-12 h-12 rounded-full bg-white text-[#0B0D11] flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 shadow-2xl border-0 cursor-pointer disabled:opacity-0"
+              className="studio-press absolute inset-0 m-auto w-12 h-12 rounded-full bg-white text-[#0B0D11] flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 shadow-2xl border-0 cursor-pointer disabled:opacity-0"
               onClick={(event) => { event?.stopPropagation?.(); playItem(item); }}
             >
               <Play size={20} style={{ fill: 'currentColor' }} />
@@ -475,7 +475,7 @@ export default function ReleaseCalendar({
         </div>
         <div className="px-1 flex flex-col gap-0.5 min-w-0">
           <h3 title={title} className="font-title-md text-[13px] font-semibold text-white leading-snug line-clamp-2 min-h-[2.6em] m-0">《{title}》</h3>
-          {meta && <p className="font-label-sm text-[11px] font-medium text-white/50 truncate tabular-nums m-0">{meta}</p>}
+          {meta && <p className="font-label-sm text-[11px] font-medium text-white/60 truncate tabular-nums m-0 transition-colors duration-200 group-hover:text-white/75">{meta}</p>}
         </div>
       </article>
     );

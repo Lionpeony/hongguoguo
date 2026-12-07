@@ -409,9 +409,9 @@ export default function WatchHistory({
       <article
         key={row.series_id}
         onClick={go}
-        className={`drama-card group flex items-center justify-between gap-3.5 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] ${
+        className={`wh-resume-card drama-card group relative overflow-hidden flex items-center justify-between gap-3.5 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] ${
           isFirst ? 'ring-1 ring-[var(--cinema-accent)]/70' : ''
-        } hover:bg-white/[0.07] hover:border-white/20 transition-all duration-200 p-2.5 cursor-pointer ${
+        } hover:bg-white/[0.07] hover:border-white/20 p-2.5 cursor-pointer ${
           isRemoving ? 'opacity-0 scale-95' : ''
         }`}
       >
@@ -420,7 +420,7 @@ export default function WatchHistory({
             <CoverImage
               src={activeCover}
               alt={row.series_title}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              className="wh-cover-img w-full h-full object-cover"
               fallback={<span className="w-full h-full flex items-center justify-center bg-[#201f1f] text-white/40"><Play size={18} /></span>}
               onExhausted={onCoverError}
             />
@@ -441,15 +441,9 @@ export default function WatchHistory({
                 </span>
               ) : null}
             </div>
-            <p className="text-label-sm font-label-sm text-white/55 tabular-nums truncate">
+            <p className="text-label-sm font-label-sm text-white/60 tabular-nums truncate">
               {t(`第 ${String(row.vid_index || 1).padStart(2, '0')} 集`)} · {t(`已看 ${progressPct}%`)}{row.currentTime > 0 ? ` · ${clockText(row.currentTime)}` : ''}
             </p>
-            <div className="w-full flex items-center gap-2.5">
-              <div className="flex-1 h-[3px] bg-white/10 rounded-full overflow-hidden">
-                <div className="h-full bg-[var(--cinema-accent)] rounded-full" style={{ width: `${progressPct}%` }} />
-              </div>
-              <span className="text-[11px] font-label-sm text-white/45 tabular-nums shrink-0">{progressPct}%</span>
-            </div>
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0 pr-1">
@@ -478,6 +472,9 @@ export default function WatchHistory({
             {isOpening ? <RefreshCw size={16} className="spin" /> : <Play size={18} style={{ fill: 'currentColor' }} />}
           </button>
         </div>
+        <div className="wh-card-progress" aria-hidden="true">
+          <span style={{ width: `${progressPct}%` }} />
+        </div>
       </article>
     );
   };
@@ -491,13 +488,13 @@ export default function WatchHistory({
     const go = () => { if (active && !opening && !removing) resume(row); };
     return (
       <div key={row.series_id} className="flex flex-col gap-1">
-        <div className="wh-history-row group flex items-center justify-between gap-4 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] hover:bg-white/[0.07] hover:border-white/15 transition-all px-3 py-2.5">
+        <div className="wh-history-row group flex items-center justify-between gap-4 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] hover:bg-white/[0.07] hover:border-white/15 px-3 py-2.5">
           <div className="flex items-center min-w-0 flex-1 gap-3">
             <div className="relative w-32 aspect-video rounded-xl overflow-hidden shrink-0 border border-white/[0.06] cursor-pointer" onClick={go}>
               <CoverImage
                 src={activeCover}
                 alt={row.series_title}
-                className="w-full h-full object-cover"
+                className="wh-cover-img w-full h-full object-cover"
                 fallback={<span className="w-full h-full flex items-center justify-center bg-[#201f1f] text-white/40"><Play size={18} /></span>}
                 onExhausted={onCoverError}
               />
@@ -574,7 +571,7 @@ export default function WatchHistory({
               src={heroCover}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 w-full h-full object-cover scale-125 blur-[64px] opacity-25 transition-all duration-500"
+              className="wh-hero-backdrop pointer-events-none absolute inset-0 w-full h-full object-cover blur-[64px] opacity-25"
             />
           )}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0e0e0e]/92 via-[#0e0e0e]/65 to-[#0e0e0e]/85" />
@@ -612,14 +609,14 @@ export default function WatchHistory({
                     </p>
                   </div>
                   <div className="w-full max-w-sm flex items-center gap-3 my-0.5">
-                    <div className="flex-1 h-[3px] bg-white/15 rounded-full overflow-hidden">
-                      <div className="h-full bg-[var(--cinema-accent)] rounded-full transition-all duration-300" style={{ width: `${heroPct}%` }} />
+                    <div className="studio-progress flex-1 h-[3px] bg-white/15 rounded-full overflow-hidden">
+                      <div className="studio-progress-fill" style={{ width: `${heroPct}%` }} />
                     </div>
                     <span className="text-[11px] font-label-sm text-white/55 tabular-nums shrink-0">{heroPct}%</span>
                   </div>
                   <div className="pt-0.5 flex items-center gap-2.5 flex-wrap">
                     <button
-                      className="px-5 py-1.5 rounded-full bg-white text-[#0B0D11] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[var(--cinema-accent)] hover:text-white transition-all duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 disabled:opacity-50 cursor-pointer"
+                      className="studio-press px-5 py-1.5 rounded-full bg-white text-[#0B0D11] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[var(--cinema-accent)] hover:text-white shadow-[0_8px_24px_rgba(0,0,0,0.45)] disabled:opacity-50 cursor-pointer"
                       id="hero-play-btn"
                       type="button"
                       disabled={!active || !!opening || !!removing}
@@ -633,7 +630,7 @@ export default function WatchHistory({
                         type="button"
                         disabled={!active || !!opening || !!removing}
                         onClick={() => { if (active && !opening && !removing) resume(heroRow, null, heroEp + 1); }}
-                        className="px-4 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-label-md font-label-md text-white/90 inline-flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                        className="studio-press px-4 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-label-md font-label-md text-white/90 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
                         <span className="tabular-nums">{t(`下一集 EP.${String(heroEp + 1).padStart(2, '0')}`)}</span>
                       </button>
@@ -660,48 +657,43 @@ export default function WatchHistory({
               )}
             </div>
             {heroRow && (
-              <div className="hidden md:flex flex-col justify-between gap-2 pl-5 border-l border-white/[0.06] w-[200px] shrink-0">
+              <div className="wh-hero-next hidden md:flex flex-col justify-center gap-4 w-[224px] shrink-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-label-sm font-label-sm text-white/55">{t('接下来看')}</span>
+                  <span className="text-[11px] font-label-sm text-white/55">{t('接下来看')}</span>
                   <span className="text-[11px] font-label-sm text-[var(--cinema-accent-text)] tabular-nums">
                     {heroRow.completed ? t('已完结') : t(`更新至 ${heroTotal} 集`)}
                   </span>
                 </div>
-                <div className="flex flex-col gap-1 py-1">
-                  <span className="text-[11px] font-label-sm text-white/50 tabular-nums">
-                    {hasNextEp ? t(`第 ${heroEp + 1} 集`) : t(`第 ${heroEp} 集`)}
+                <div className="flex flex-col gap-2">
+                  <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 font-display text-[11px] font-semibold text-white/85 tabular-nums">
+                    <Play size={11} style={{ fill: 'currentColor' }} />
+                    {hasNextEp ? t(`第 ${String(heroEp + 1).padStart(2, '0')} 集`) : t(`第 ${String(heroEp).padStart(2, '0')} 集`)}
                   </span>
-                  <p className="text-title-md font-title-md text-white/95 leading-snug line-clamp-2">
+                  <p className="text-[13px] font-medium leading-relaxed text-white/80 line-clamp-3 m-0">
                     {heroRow.sequels?.[0]?.series_title
                       ? t(`续作：《${heroRow.sequels[0].series_title}》`)
                       : hasNextEp
-                        ? t(`点击左侧「下一集」即可连播第 ${heroEp + 1} 集`)
+                        ? t('点击左侧「下一集」即可连播')
                         : t('当前已追至最新一集')}
                   </p>
                 </div>
-                <div className="flex items-center justify-between text-[11px] font-label-sm text-white/50 tabular-nums">
+                <div className="flex items-center justify-between text-[11px] font-label-sm text-white/55 tabular-nums">
                   <span>{t(`已看 ${heroEp} / ${heroTotal} 集`)}</span>
-                  <span className="text-white/75">{remainingEps > 0 ? t(`还剩 ${remainingEps} 集`) : t('已追平')}</span>
+                  <span className="text-white/70">{remainingEps > 0 ? t(`还剩 ${remainingEps} 集`) : t('已追平')}</span>
                 </div>
               </div>
             )}
           </div>
         </div>
 
-        <div className="lg:col-span-4 rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.07] flex flex-col justify-between shadow-[0_20px_50px_rgba(0,0,0,0.35)] p-4 gap-2">
-          <div className="flex items-center justify-between gap-2">
+        <div className="lg:col-span-4 rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.07] flex flex-col justify-between shadow-[0_20px_50px_rgba(0,0,0,0.35)] p-4 gap-3">
+          <div className="flex items-baseline justify-between gap-3">
             <span className="text-title-md font-title-md text-white shrink-0">{t('剧集更新动态')}</span>
-            <span className="text-[11px] font-label-sm text-white/45 truncate">{t('正在观看的剧集更新状态')}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-white/[0.04] flex items-baseline justify-between px-3 py-1.5">
-              <span className="text-label-sm font-label-sm text-white/55">{t('今日新增')}</span>
-              <span className="text-headline-md font-headline-md text-white font-bold tabular-nums">{todayUpdateCount} <span className="text-body-md font-normal text-white/55">{t('部')}</span></span>
-            </div>
-            <div className="rounded-xl bg-white/[0.04] flex items-baseline justify-between px-3 py-1.5">
-              <span className="text-label-sm font-label-sm text-white/55">{t('观看中')}</span>
-              <span className="text-headline-md font-headline-md text-white font-bold tabular-nums">{followingCount} <span className="text-body-md font-normal text-white/55">{t('部')}</span></span>
-            </div>
+            <span className="text-[11px] font-label-sm text-white/55 tabular-nums truncate">
+              {t('今日新增')} <b className="font-semibold text-white/85">{todayUpdateCount}</b>
+              <span className="mx-1.5 text-white/20">/</span>
+              {t('观看中')} <b className="font-semibold text-white/85">{followingCount}</b>
+            </span>
           </div>
           <div className="flex flex-col gap-1.5">
             {quickUpdates.length ? quickUpdates.map(item => {

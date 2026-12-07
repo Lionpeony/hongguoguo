@@ -254,7 +254,7 @@ export default function SeriesDetail({ onNavigate, target }) {
         <div className="studio-artboard" style={{ maxWidth: 'min(1820px, 177.78vh)' }}>
           {/* 背景：模糊海报 + 红色径向光 */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden">
-            {cover && !coverBroken && <img alt="" className="w-full h-full object-cover object-center opacity-25 blur-2xl scale-110" src={cover} />}
+            {cover && !coverBroken && <img alt="" className="sd-backdrop w-full h-full object-cover object-center opacity-25 blur-2xl" src={cover} />}
             <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-[#0c0c0f]/80 to-[#0c0c0f]" />
             <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse 70% 50% at 25% 15%, var(--cinema-accent-soft), transparent 70%)' }} />
           </div>
@@ -264,7 +264,7 @@ export default function SeriesDetail({ onNavigate, target }) {
             <header className="studio-drag-region sticky top-0 z-30 w-full bg-gradient-to-b from-black/85 via-black/55 to-transparent backdrop-blur-md px-8 py-4 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 shrink-0">
                 <button type="button"
-                  className="group studio-no-drag inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md text-xs font-medium text-white/90 transition-all active:scale-95 cursor-pointer"
+                  className="studio-press group studio-no-drag inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md text-xs font-medium text-white/90 cursor-pointer"
                   onClick={() => onNavigate?.('recommend')}>
                   <span className="material-symbols-outlined text-[16px] transition-transform group-hover:-translate-x-0.5">arrow_back</span>
                   <span>返回</span>
@@ -274,13 +274,13 @@ export default function SeriesDetail({ onNavigate, target }) {
 
               <div className="flex items-center gap-2.5 shrink-0 studio-no-drag">
                 <button type="button" aria-pressed={isFollowed}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 transition-all active:scale-95 cursor-pointer"
+                  className="studio-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 cursor-pointer"
                   onClick={toggleFollow}>
                   <span className={`material-symbols-outlined text-[16px] ${isFollowed ? 'text-[var(--cinema-accent)]' : ''}`} style={{ fontVariationSettings: isFollowed ? "'FILL' 1" : undefined }}>notifications</span>
                   <span>{isFollowed ? '已追更' : '追更'}</span>
                 </button>
                 <button type="button" aria-pressed={favorite}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 transition-all active:scale-95 cursor-pointer"
+                  className="studio-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 cursor-pointer"
                   onClick={toggleFavorite}>
                   <span className={`material-symbols-outlined text-[16px] ${favorite ? 'text-[var(--cinema-accent-text)]' : ''}`} style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</span>
                   <span>{favorite ? '已收藏' : '收藏'}</span>
@@ -310,7 +310,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                 {/* 1. 海报驱动的影院 Hero */}
                 <section className="flex flex-col md:flex-row items-start gap-8">
                   <div className="shrink-0 w-48">
-                    <div className="relative w-full aspect-[2/3] rounded-[16px] overflow-hidden shadow-[0_24px_48px_rgba(0,0,0,0.85)] border border-white/[0.1] bg-[#18181c]">
+                    <div className="sd-poster relative w-full aspect-[2/3] rounded-[16px] overflow-hidden bg-[#18181c]">
                       {cover && !coverBroken
                         ? <img alt={title} className="w-full h-full object-cover" src={cover} onError={() => setCoverBroken(true)} />
                         : <div className="w-full h-full flex items-center justify-center text-white/25"><span className="material-symbols-outlined text-[48px]">movie</span></div>}
@@ -348,7 +348,7 @@ export default function SeriesDetail({ onNavigate, target }) {
 
                     <div className="mt-5 flex flex-wrap items-center gap-3">
                       <button type="button" onClick={() => playEpisode(currentEpisode, true)}
-                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] transition-all active:scale-95 cursor-pointer">
+                        className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer">
                         <span className="material-symbols-outlined text-[19px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</span>
                         <span>继续播放 第{pad(currentEpisode)}集</span>
                       </button>
@@ -368,33 +368,35 @@ export default function SeriesDetail({ onNavigate, target }) {
                 {/* 2. 选集 */}
                 <section className="w-full space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-white/[0.07]">
-                    <div className="flex items-center gap-6">
-                      <h2 className="font-display text-lg font-bold text-white">选集</h2>
-                      <div className="flex items-center gap-1 p-1 rounded-[9999px] bg-white/[0.05] border border-white/[0.06]">
-                        {seasonTabs.map((s, idx) => {
-                          const active = String(s.series_id) === String(seriesId);
-                          return (
-                            <button key={s.series_id} type="button"
-                              onClick={() => { const sid = String(s.series_id); if (sid && sid !== seriesId) setSeriesId(sid); }}
-                              className={`px-3.5 py-1 rounded-[9999px] text-xs transition-all cursor-pointer ${active
-                                ? 'font-semibold bg-[var(--cinema-accent)] text-white shadow-sm'
-                                : 'font-medium text-white/60 hover:text-white'}`}>
-                              {extractSeasonBadge(s.series_title, idx)}
-                            </button>
-                          );
-                        })}
+                    <div className="flex min-w-0 flex-1 items-center gap-4">
+                      <h2 className="shrink-0 whitespace-nowrap font-display text-lg font-bold text-white">选集</h2>
+                      <div className="studio-x-scroll min-w-0 flex-1 py-0.5" role="tablist" aria-label="季">
+                        <div className="inline-flex items-center gap-1 p-1 rounded-[9999px] bg-white/[0.05] border border-white/[0.06]">
+                          {seasonTabs.map((s, idx) => {
+                            const active = String(s.series_id) === String(seriesId);
+                            return (
+                              <button key={s.series_id} type="button"
+                                onClick={() => { const sid = String(s.series_id); if (sid && sid !== seriesId) setSeriesId(sid); }}
+                                className={`studio-press shrink-0 whitespace-nowrap px-3.5 py-1 rounded-[9999px] text-xs cursor-pointer ${active
+                                  ? 'font-semibold bg-[var(--cinema-accent)] text-white shadow-sm'
+                                  : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'}`}>
+                                {extractSeasonBadge(s.series_title, idx)}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex shrink-0 items-center gap-3">
                       <div className="flex items-center bg-white/[0.05] border border-white/[0.08] rounded-[9999px] p-0.5">
                         <button type="button" title="网格视图" aria-pressed={view === 'grid'}
-                          className={`p-1.5 rounded-[9999px] transition-colors cursor-pointer ${view === 'grid' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
+                          className={`studio-press p-1.5 rounded-[9999px] cursor-pointer ${view === 'grid' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
                           onClick={() => setView('grid')}>
                           <span className="material-symbols-outlined text-[16px]">grid_view</span>
                         </button>
                         <button type="button" title="列表视图" aria-pressed={view === 'list'}
-                          className={`p-1.5 rounded-[9999px] transition-colors cursor-pointer ${view === 'list' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
+                          className={`studio-press p-1.5 rounded-[9999px] cursor-pointer ${view === 'list' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
                           onClick={() => setView('list')}>
                           <span className="material-symbols-outlined text-[16px]">format_list_bulleted</span>
                         </button>
@@ -406,7 +408,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                           className="w-24 px-3 py-1.5 rounded-[9999px] bg-white/[0.05] border border-white/[0.1] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[var(--cinema-accent)]/60"
                           max={total || undefined} min="1" placeholder="跳转集数" type="number" />
                         <button type="button" onClick={handleJump}
-                          className="px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.08] text-xs font-medium text-white/85 transition-colors cursor-pointer">定位</button>
+                          className="studio-press px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.08] text-xs font-medium text-white/85 cursor-pointer">定位</button>
                       </div>
                     </div>
                   </div>
@@ -419,7 +421,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                         const active = safePage === i;
                         return (
                           <button key={rStart} type="button" onClick={() => setPage(i)}
-                            className={`px-3 py-1 rounded-[9999px] text-xs font-display transition-colors cursor-pointer ${active
+                            className={`studio-press px-3 py-1 rounded-[9999px] text-xs font-display cursor-pointer ${active
                               ? 'bg-white/15 font-semibold text-white'
                               : 'text-white/50 hover:text-white hover:bg-white/[0.06]'}`}>
                             {rStart}-{rEnd}
@@ -429,7 +431,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                     </div>
                   )}
 
-                  <div className={`grid grid-cols-10 gap-2 ${view === 'grid' ? '' : 'hidden'}`}>
+                  <div className={`grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 xl:grid-cols-10 gap-2 ${view === 'grid' ? '' : 'hidden'}`}>
                     {pageEps.map((ep) => {
                       const isCurrent = ep.vid_index === currentEpisode;
                       const isWatched = ep.vid_index < currentEpisode;
@@ -437,8 +439,8 @@ export default function SeriesDetail({ onNavigate, target }) {
                       return (
                         <button key={ep.vid || ep.vid_index} type="button" onClick={() => selectEpisode(ep)}
                           disabled={!canPlay}
-                          className={`relative h-10 rounded-[10px] text-xs font-display flex items-center justify-center transition-colors ${isCurrent
-                            ? 'bg-[var(--cinema-accent)] font-bold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer'
+                          className={`sd-ep ${isCurrent ? 'is-current' : ''} relative h-10 rounded-[10px] text-xs font-display flex items-center justify-center ${isCurrent
+                            ? 'bg-[var(--cinema-accent)] font-bold text-white cursor-pointer'
                             : `bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.06] ${isWatched ? 'text-white/45' : 'text-white/85'} ${canPlay ? 'cursor-pointer' : 'opacity-40'}`}`}>
                           {pad(ep.vid_index)}
                         </button>
@@ -470,27 +472,23 @@ export default function SeriesDetail({ onNavigate, target }) {
                   </div>
 
                   <aside className="space-y-6">
-                    <section className="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-5" aria-label="剧集信息">
+                    <section className="xl:sticky xl:top-24 z-10 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-5" aria-label="剧集信息">
                       <h2 className="font-display text-sm font-bold tracking-wide text-white">剧集信息</h2>
-                      <dl className="mt-4 space-y-2.5 text-xs">
-                        <div className="flex items-baseline justify-between gap-4">
-                          <dt className="text-white/45">更新</dt>
+                      <dl className="mt-3 divide-y divide-white/[0.06] text-xs">
+                        <div className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0">
+                          <dt className="text-white/55">更新</dt>
                           <dd className="text-right text-white/80">{heroMeta || '—'}</dd>
                         </div>
-                        <div className="flex items-baseline justify-between gap-4">
-                          <dt className="text-white/45">总集数</dt>
+                        <div className="flex items-baseline justify-between gap-4 py-2.5">
+                          <dt className="text-white/55">总集数</dt>
                           <dd className="text-right text-white/80 tabular-nums">{total > 0 ? `${total} 集` : '—'}</dd>
                         </div>
-                        <div className="flex items-baseline justify-between gap-4">
-                          <dt className="text-white/45">评分</dt>
+                        <div className="flex items-baseline justify-between gap-4 py-2.5">
+                          <dt className="text-white/55">评分</dt>
                           <dd className="text-right text-white/80 tabular-nums">{rating > 0 ? `${rating} 分` : '暂无评分'}</dd>
                         </div>
-                        <div className="flex items-baseline justify-between gap-4">
-                          <dt className="text-white/45">题材</dt>
-                          <dd className="text-right text-white/80">{tags.length ? tags.join(' / ') : '—'}</dd>
-                        </div>
-                        <div className="flex items-baseline justify-between gap-4">
-                          <dt className="text-white/45">状态</dt>
+                        <div className="flex items-baseline justify-between gap-4 py-2.5 last:pb-0">
+                          <dt className="text-white/55">状态</dt>
                           <dd className="text-right text-white/80">
                             {[isFollowed ? '已追更' : '', favorite ? '已收藏' : ''].filter(Boolean).join(' · ') || '未追剧'}
                           </dd>
