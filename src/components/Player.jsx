@@ -2318,7 +2318,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       <div className="pointer-events-none absolute inset-0" style={{ background: 'var(--cinema-ambient)' }} aria-hidden="true" />
       {detail?.cover && videoAspect > 0 && videoAspect < 1.15 && (
         <div
-          className="pointer-events-none absolute inset-0 opacity-[0.07] blur-3xl scale-105 saturate-50 bg-center bg-cover transition-opacity duration-500"
+          className="pointer-events-none absolute inset-0 opacity-[0.12] blur-2xl scale-105 saturate-50 bg-center bg-cover transition-opacity duration-500"
           style={{ backgroundImage: `url("${detail.cover}")` }}
           aria-hidden="true"
         />

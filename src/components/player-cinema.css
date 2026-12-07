@@ -412,6 +412,8 @@
   .layout-landscape.player-focused .player-cinema-row .player-controls-tools .player-controls-selection { gap: 12px; }
   .layout-landscape.player-focused .player-cinema-card { gap: 10px; }
   .layout-landscape.player-focused .player-cinema-row .player-controls-transport { gap: 12px; }
+  .layout-landscape.player-focused .player-cinema-row .player-controls-tools .player-cinema-quality,
+  .layout-landscape.player-focused .player-cinema-row .player-controls-tools .player-cinema-more { display: none; }
 }
 @container (max-width: 820px) {
   .layout-landscape.player-focused .player-cinema-card { display: none; }

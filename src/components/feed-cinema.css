@@ -1,0 +1,520 @@
+/* A · 放映厅语言：推荐流播放舞台的顶栏、播控台与互动轨。 */
+.layout-landscape.recommend-focused .recommend-feed {
+  --player-paper: #f4efe6;
+  --player-muted: rgba(244, 239, 230, .56);
+  --player-faint: rgba(244, 239, 230, .32);
+  --player-line: rgba(244, 239, 230, .16);
+}
+.layout-landscape.recommend-focused .recommend-feed #feed-stage { container-type: inline-size; }
+
+/* 顶栏 */
+.layout-landscape.recommend-focused .feed-cinema-top {
+  padding: 22px 36px 44px;
+  background: linear-gradient(180deg, rgba(11, 10, 8, .78) 0%, rgba(11, 10, 8, .28) 55%, rgba(11, 10, 8, 0) 100%);
+}
+.layout-landscape.recommend-focused .feed-cinema-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.layout-landscape.recommend-focused .feed-cinema-back {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--player-paper);
+  opacity: .82;
+  cursor: pointer;
+  transition: opacity .16s ease, background-color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-back:hover { opacity: 1; background: rgba(244, 239, 230, .08); }
+.layout-landscape.recommend-focused .feed-cinema-back .material-symbols-outlined { font-size: 20px; }
+.layout-landscape.recommend-focused .feed-cinema-crumb { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.layout-landscape.recommend-focused .feed-cinema-crumb strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: .08em;
+  color: rgba(244, 239, 230, .82);
+}
+.layout-landscape.recommend-focused .feed-cinema-crumb span { font-size: 11px; letter-spacing: .05em; color: var(--player-faint); font-variant-numeric: tabular-nums; }
+.layout-landscape.recommend-focused .feed-cinema-actions { display: flex; align-items: center; gap: 16px; }
+.layout-landscape.recommend-focused .feed-cinema-icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(244, 239, 230, .7);
+  font-size: 0;
+  cursor: pointer;
+  transition: color .16s ease, background-color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-icon:hover { color: var(--player-paper); background: rgba(244, 239, 230, .08); }
+.layout-landscape.recommend-focused .feed-cinema-icon.is-on { color: var(--player-paper); }
+.layout-landscape.recommend-focused .feed-cinema-icon .material-symbols-outlined { font-size: 19px; }
+.layout-landscape.recommend-focused .feed-cinema-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--player-muted);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: .05em;
+  cursor: pointer;
+  transition: color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-toggle:hover { color: var(--player-paper); background: transparent; }
+.layout-landscape.recommend-focused .feed-cinema-switch {
+  width: 28px;
+  height: 16px;
+  border-radius: 9999px;
+  background: rgba(244, 239, 230, .22);
+  position: relative;
+  transition: background-color .18s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-switch.is-on { background: rgba(244, 239, 230, .9); }
+.layout-landscape.recommend-focused .feed-cinema-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #0b0a08;
+  transition: transform .18s cubic-bezier(.23, 1, .32, 1);
+}
+.layout-landscape.recommend-focused .feed-cinema-switch.is-on i { transform: translateX(12px); }
+.layout-landscape.recommend-focused .feed-cinema-divider { width: 1px; height: 16px; background: var(--player-line); }
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] { gap: 6px; }
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  color: rgba(244, 239, 230, .46);
+  border-radius: 9999px;
+}
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button:hover { color: var(--player-paper); background: rgba(244, 239, 230, .08); }
+.layout-landscape.recommend-focused .feed-cinema-top .feed-tab-line { padding-left: 0; }
+
+/* 底栏 */
+.layout-landscape.recommend-focused .feed-cinema-footer {
+  gap: 10px;
+  padding: 0 36px 26px;
+  background: transparent;
+}
+.layout-landscape.recommend-focused .feed-cinema-footer::before {
+  content: "";
+  position: absolute;
+  inset: -150px 0 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(11, 10, 8, 0) 0%, rgba(11, 10, 8, .42) 48%, rgba(11, 10, 8, .9) 82%, rgba(11, 10, 8, .97) 100%);
+}
+.layout-landscape.recommend-focused .feed-cinema-seek-wrap,
+.layout-landscape.recommend-focused .feed-cinema-row { position: relative; }
+.layout-landscape.recommend-focused .feed-cinema-seek {
+  height: 1px;
+  border-radius: 0;
+  background: rgba(244, 239, 230, .18);
+}
+.layout-landscape.recommend-focused .feed-cinema-seek:hover { height: 1px; }
+.layout-landscape.recommend-focused .feed-cinema-seek-fill { background: #e50914; border-radius: 0; }
+.layout-landscape.recommend-focused .feed-cinema-thumb {
+  width: 9px;
+  height: 9px;
+  background: var(--player-paper);
+  box-shadow: 0 0 0 4px rgba(244, 239, 230, .08);
+  transition: transform .16s cubic-bezier(.23, 1, .32, 1), box-shadow .16s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-seek-wrap:hover .feed-cinema-thumb,
+.layout-landscape.recommend-focused .feed-cinema-seek-wrap:focus-visible .feed-cinema-thumb {
+  transform: translate(-50%, -50%) scale(1.25);
+  box-shadow: 0 0 0 6px rgba(244, 239, 230, .1);
+}
+.layout-landscape.recommend-focused .feed-cinema-seek-wrap .pointer-events-none.absolute.-top-7 {
+  background: rgba(18, 16, 14, .95);
+  border-color: rgba(244, 239, 230, .14);
+  color: var(--player-paper);
+  border-radius: 9999px;
+  backdrop-filter: none;
+}
+
+.layout-landscape.recommend-focused .feed-cinema-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 24px;
+  min-height: 46px;
+}
+/* 推荐首页没有集号卡：播控台改成左右两段，运输组贴左、工具贴右 */
+.layout-landscape.recommend-focused .feed-cinema-row.is-home {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.layout-landscape.recommend-focused .feed-cinema-row.is-home .feed-cinema-card-hold { display: none; }
+.layout-landscape.recommend-focused .feed-cinema-row.is-home .feed-cinema-transport { justify-self: auto; margin-right: auto; }
+.layout-landscape.recommend-focused .feed-cinema-card-hold { display: block; }
+.layout-landscape.recommend-focused .feed-cinema-card {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  justify-self: start;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--player-paper);
+  text-align: left;
+  cursor: pointer;
+}
+.layout-landscape.recommend-focused .feed-cinema-num {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 46px;
+  line-height: .8;
+  letter-spacing: .01em;
+  color: var(--player-paper);
+  transition: color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-card:hover .feed-cinema-num { color: #fff; }
+.layout-landscape.recommend-focused .feed-cinema-rule { width: 1px; height: 30px; background: var(--player-line); margin-bottom: 2px; }
+.layout-landscape.recommend-focused .feed-cinema-meta { display: flex; flex-direction: column; gap: 4px; padding-bottom: 2px; white-space: nowrap; }
+.layout-landscape.recommend-focused .feed-cinema-meta b { font-size: 10.5px; font-weight: 500; letter-spacing: .12em; color: var(--player-muted); }
+.layout-landscape.recommend-focused .feed-cinema-meta em { font-style: normal; font-size: 11px; letter-spacing: .06em; color: var(--player-muted); }
+
+.layout-landscape.recommend-focused .feed-cinema-transport { display: flex; align-items: center; gap: 18px; justify-self: center; min-width: 0; }
+.layout-landscape.recommend-focused .feed-cinema-play {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--player-paper);
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-play:hover { background: rgba(244, 239, 230, .08); color: #fff; }
+.layout-landscape.recommend-focused .feed-cinema-play .material-symbols-outlined { font-size: 26px; }
+.layout-landscape.recommend-focused .feed-cinema-skip {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(244, 239, 230, .72);
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-skip:hover:not(:disabled) { background: rgba(244, 239, 230, .08); color: var(--player-paper); }
+.layout-landscape.recommend-focused .feed-cinema-skip:disabled { opacity: .34; cursor: default; }
+.layout-landscape.recommend-focused .feed-cinema-skip .material-symbols-outlined { font-size: 20px; }
+.layout-landscape.recommend-focused .feed-cinema-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: .05em;
+  color: var(--player-faint);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.layout-landscape.recommend-focused .feed-cinema-time > span:first-child { color: var(--player-paper); font-weight: 500; }
+.layout-landscape.recommend-focused .feed-cinema-sep { color: rgba(244, 239, 230, .28); }
+
+.layout-landscape.recommend-focused .feed-cinema-tools { display: flex; align-items: center; gap: 20px; justify-self: end; min-width: 0; }
+.layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-text {
+  height: auto;
+  min-height: 0;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(244, 239, 230, .64);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-text:hover { color: var(--player-paper); background: transparent; }
+.layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-text.is-active { color: var(--player-paper); }
+.layout-landscape.recommend-focused .feed-cinema-rate-label { margin-right: 5px; color: var(--player-faint); }
+.layout-landscape.recommend-focused .feed-cinema-volume { display: flex; align-items: center; gap: 2px; }
+.layout-landscape.recommend-focused .feed-cinema-volume-slider {
+  width: 0;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  appearance: none;
+  cursor: pointer;
+  transition: width .18s cubic-bezier(.23, 1, .32, 1), opacity .18s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-volume:hover .feed-cinema-volume-slider,
+.layout-landscape.recommend-focused .feed-cinema-volume:focus-within .feed-cinema-volume-slider { width: 64px; opacity: 1; pointer-events: auto; }
+.layout-landscape.recommend-focused .feed-cinema-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--player-paper);
+}
+.layout-landscape.recommend-focused .feed-cinema-danmaku { position: relative; }
+.layout-landscape.recommend-focused .feed-cinema-danmaku .feed-danmaku-state { background: rgba(244, 239, 230, .32); }
+.layout-landscape.recommend-focused .feed-cinema-danmaku .feed-danmaku-state.is-on { background: var(--player-paper); box-shadow: none; }
+
+/* 暖黑浮层 */
+.layout-landscape.recommend-focused .feed-cinema-popover {
+  background: #12100e;
+  border-color: rgba(244, 239, 230, .12);
+  color: var(--player-paper);
+}
+.layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option { color: rgba(244, 239, 230, .62); }
+.layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option:hover { background: rgba(244, 239, 230, .07); color: var(--player-paper); }
+.layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option.is-active { background: rgba(244, 239, 230, .1); color: #fff; }
+
+/* 右侧互动轨：只有图标与数字 */
+.layout-landscape.recommend-focused .feed-actions { gap: 14px; }
+.layout-landscape.recommend-focused .feed-actions > div:first-child { background: transparent; border: 0; backdrop-filter: none; }
+.layout-landscape.recommend-focused .feed-actions > div:first-child .material-symbols-outlined { font-size: 16px; }
+.layout-landscape.recommend-focused .feed-action-btn {
+  min-width: 0;
+  gap: 5px;
+  padding: 0;
+  color: rgba(244, 239, 230, .74);
+  text-shadow: none;
+}
+.layout-landscape.recommend-focused .feed-action-btn .material-symbols-outlined { font-size: 19px; text-shadow: none; }
+.layout-landscape.recommend-focused .feed-action-count { font-size: 10px; font-weight: 500; letter-spacing: .03em; color: var(--player-muted); text-shadow: none; }
+.layout-landscape.recommend-focused .feed-action-btn.is-active,
+.layout-landscape.recommend-focused .feed-action-btn.is-active .feed-action-count { color: #e50914; }
+.layout-landscape.recommend-focused .feed-action-btn.is-open { color: var(--player-paper); }
+.layout-landscape.recommend-focused .feed-action-btn.is-saved { color: #e50914; }
+
+/* 舞台框线：只描视频实际显示区的边缘，让画面像嵌在放映机窗口里 */
+.layout-landscape.recommend-focused .feed-cinema-frame {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(244, 239, 230, .08);
+}
+
+/* 左下剧集信息：标题、集号、简介与文字链，全部落在同一条 36px 基线上 */
+.layout-landscape.recommend-focused .feed-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: min(30rem, 46%);
+  max-width: none;
+}
+.layout-landscape.recommend-focused .feed-copy-title {
+  margin: 0;
+  max-width: 100%;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: .02em;
+  color: var(--player-paper);
+}
+.layout-landscape.recommend-focused .feed-copy-title-btn {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-copy-title-btn:hover { color: #fff; }
+.layout-landscape.recommend-focused .feed-copy-meta { display: flex; align-items: baseline; gap: 10px; }
+.layout-landscape.recommend-focused .feed-copy-num {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--player-paper);
+  font-variant-numeric: tabular-nums;
+}
+.layout-landscape.recommend-focused .feed-copy-ep { font-size: 11.5px; letter-spacing: .06em; color: var(--player-muted); }
+.layout-landscape.recommend-focused .feed-copy-tag {
+  padding-left: 10px;
+  border-left: 1px solid var(--player-line);
+  font-size: 11.5px;
+  letter-spacing: .06em;
+  color: var(--player-faint);
+}
+.layout-landscape.recommend-focused .feed-copy-intro {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  max-width: 100%;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgba(244, 239, 230, .65);
+}
+.layout-landscape.recommend-focused .feed-copy-intro p { min-width: 0; margin: 0; }
+.layout-landscape.recommend-focused .feed-copy-more {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--player-faint);
+  font-size: 11.5px;
+  letter-spacing: .06em;
+  cursor: pointer;
+  transition: color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-copy-more:hover { color: var(--player-paper); }
+.layout-landscape.recommend-focused .feed-copy-cta {
+  position: relative;
+  padding: 0 0 4px;
+  color: var(--player-paper);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  text-shadow: none;
+}
+.layout-landscape.recommend-focused .feed-copy-cta::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgba(244, 239, 230, .3);
+  transition: background-color .16s ease;
+}
+.layout-landscape.recommend-focused .feed-copy-cta:hover { color: #fff; }
+.layout-landscape.recommend-focused .feed-copy-cta:hover::after { background: var(--player-paper); }
+.layout-landscape.recommend-focused .feed-copy-cta .material-symbols-outlined {
+  font-size: 15px;
+  opacity: .7;
+  transition: transform .16s cubic-bezier(.23, 1, .32, 1), opacity .16s ease;
+}
+.layout-landscape.recommend-focused .feed-copy-cta:hover .material-symbols-outlined { transform: translateX(3px); opacity: 1; }
+.layout-landscape.recommend-focused .feed-cinema-hidden-progress { height: 1px; background: rgba(244, 239, 230, .12); }
+.layout-landscape.recommend-focused .feed-cinema-hidden-progress > div { background: #e50914; }
+
+/* 键盘可达：所有新媒体控件都有清晰的焦点环 */
+.layout-landscape.recommend-focused :is(
+  .feed-copy-title-btn,
+  .feed-copy-more,
+  .feed-copy-cta,
+  .feed-cinema-text,
+  .feed-cinema-play,
+  .feed-cinema-skip,
+  .feed-cinema-card,
+  .feed-cinema-icon,
+  .feed-cinema-back,
+  .feed-cinema-toggle,
+  .feed-cinema-seek-wrap,
+  .feed-action-btn
+):focus-visible {
+  outline: 1px solid rgba(244, 239, 230, .7);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+@container (max-width: 980px) {
+  .layout-landscape.recommend-focused .feed-cinema-row { gap: 14px; }
+  .layout-landscape.recommend-focused .feed-cinema-meta em { display: none; }
+  .layout-landscape.recommend-focused .feed-cinema-tools { gap: 12px; }
+  .layout-landscape.recommend-focused .feed-cinema-transport { gap: 12px; }
+  .layout-landscape.recommend-focused .feed-cinema-card { gap: 10px; }
+  .layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-volume,
+  .layout-landscape.recommend-focused .feed-cinema-tools .feed-danmaku-settings,
+  .layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-secondary { display: none; }
+}
+@container (max-width: 820px) {
+  .layout-landscape.recommend-focused .feed-cinema-card { display: none; }
+  .layout-landscape.recommend-focused .feed-cinema-row { grid-template-columns: auto minmax(0, 1fr); }
+  .layout-landscape.recommend-focused .feed-cinema-transport { justify-self: start; }
+  .layout-landscape.recommend-focused .feed-cinema-tools { justify-self: end; }
+  .layout-landscape.recommend-focused .feed-cinema-time { display: none; }
+  /* 首页是普通播放器形态，窄舞台也保留时间码 */
+  .layout-landscape.recommend-focused .feed-cinema-row.is-home .feed-cinema-time { display: flex; }
+  .layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-volume { display: none; }
+  .layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-quality { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout-landscape.recommend-focused .feed-cinema-switch,
+  .layout-landscape.recommend-focused .feed-cinema-switch i,
+  .layout-landscape.recommend-focused .feed-cinema-num,
+  .layout-landscape.recommend-focused .feed-cinema-thumb,
+  .layout-landscape.recommend-focused .feed-copy-cta .material-symbols-outlined { transition: none; }
+}
+
+/* 右侧剧场栏：与播放页一致的暖黑底与细线 tab */
+.layout-landscape.recommend-focused .player-cinema-dock {
+  background: rgba(11, 10, 8, .97) !important;
+  border-left: 1px solid rgba(244, 239, 230, .12);
+  backdrop-filter: none;
+}
+.layout-landscape.recommend-focused .player-cinema-tabs { display: flex; align-items: center; gap: 20px; padding: 18px 20px 0; border-bottom: 1px solid rgba(244, 239, 230, .1); }
+.layout-landscape.recommend-focused .player-cinema-tab {
+  position: relative;
+  padding: 0 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--player-faint, rgba(244, 239, 230, .32));
+  font-size: 11.5px;
+  letter-spacing: .06em;
+  cursor: pointer;
+  transition: color .16s ease;
+}
+.layout-landscape.recommend-focused .player-cinema-tab:hover { color: var(--player-paper, #f4efe6); }
+.layout-landscape.recommend-focused .player-cinema-tab.is-active { color: var(--player-paper, #f4efe6); }
+.layout-landscape.recommend-focused .player-cinema-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: #e50914;
+}
+.layout-landscape.recommend-focused .player-cinema-tab-count { margin-left: 5px; font-variant-numeric: tabular-nums; color: rgba(244, 239, 230, .38); }
+.layout-landscape.recommend-focused .player-cinema-dock-close {
+  margin-left: auto;
+  align-self: center;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--player-faint, rgba(244, 239, 230, .32));
+  cursor: pointer;
+}
+.layout-landscape.recommend-focused .player-cinema-dock-close:hover { color: var(--player-paper, #f4efe6); background: rgba(244, 239, 230, .08); }
+.layout-landscape.recommend-focused .player-cinema-dock-close .material-symbols-outlined { font-size: 18px; }
