@@ -13,6 +13,9 @@
   background: linear-gradient(transparent, rgba(0, 0, 0, .84));
 }
 .player-controls-row { display: flex; align-items: center; gap: 8px; }
+.player-controls-transport,
+.player-controls-tools { display: flex; align-items: center; gap: inherit; min-width: 0; }
+.player-controls-tools { flex: 1; }
 .player-controls { transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1); }
 .player-controls-bar { transition: transform .26s cubic-bezier(0.22, 1, 0.36, 1); }
 .player-mini-progress {
