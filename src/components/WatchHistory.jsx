@@ -7,6 +7,7 @@ import './studio-pages.css';
 import { groupHistory } from './historyGroups.mjs';
 import { readLocalLibrary } from '../localLibrary';
 import { normalizeCover } from './coverUrl.mjs';
+import FollowHubHeader from './follow/FollowHubHeader';
 
 const PREFERENCES_KEY = 'hongguo:watch-history-preferences';
 const COVER_CACHE_KEY = 'hongguo:history-cover-cache';
@@ -75,6 +76,8 @@ export default function WatchHistory({
   onNavigate,
   liveQuery = '',
   onClearLiveQuery,
+  followTab = '',
+  onFollowTabChange,
 }) {
   useLanguage();
   const [rows, setRows] = useState([]);
@@ -91,6 +94,9 @@ export default function WatchHistory({
   const [historyQuery, setHistoryQuery] = useState('');
   const searchInputRef = useRef(null);
   const [viewMode, setViewMode] = useState('following');
+  useEffect(() => {
+    if (followTab === 'following' || followTab === 'history') setViewMode(followTab);
+  }, [followTab]);
   const [fallbackCovers, setFallbackCovers] = useState(() => readCoverCache());
   const [failedCovers, setFailedCovers] = useState({});
   const fetchedCoverIds = useRef(new Set());
@@ -553,6 +559,13 @@ export default function WatchHistory({
 
   return (
     <section className="stitch-page wh-page relative w-full max-w-7xl mx-auto px-4 md:px-6 lg:px-7 pt-2 pb-5 flex flex-col gap-4" aria-labelledby="history-title">
+      {onFollowTabChange && (
+        <FollowHubHeader
+          active={followTab === 'history' ? 'history' : 'following'}
+          onSelect={onFollowTabChange}
+          subtitle={t('接着上次的进度继续看，或翻看完整的观看记录。')}
+        />
+      )}
       {/* 0. Hero Focus Section: 继续观看焦点横幅 + 剧集更新动态 */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-8 relative rounded-2xl overflow-hidden bg-white/[0.03] backdrop-blur-xl border border-white/[0.07] flex items-stretch group shadow-[0_20px_50px_rgba(0,0,0,0.55)] p-4 min-h-[192px]">
@@ -742,6 +755,7 @@ export default function WatchHistory({
 
       {/* 1. Top Control Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {!onFollowTabChange && (
         <div className="inline-flex items-center p-1 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] self-start" role="tablist" aria-label={t('追剧与历史视图')}>
           <button
             type="button"
@@ -762,8 +776,19 @@ export default function WatchHistory({
             {t('观看历史')} ({historyRows.length})
           </button>
         </div>
+        )}
 
         <div className="flex items-center flex-wrap gap-2.5">
+          {!onFollowTabChange && (
+          <button
+            type="button"
+            onClick={() => onNavigate?.('calendar')}
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-label-sm font-label-sm bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] text-white/75 hover:text-white hover:border-white/15 transition-all active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Clock size={15} />
+            <span>{t('收藏与预约')}</span>
+          </button>
+          )}
           {viewMode === 'following' && (
             <div className="flex items-center gap-1 bg-white/[0.04] backdrop-blur-xl p-1 rounded-full border border-white/[0.06]" id="filter-group" role="group" aria-label={t('筛选观看中')}>
               {FILTER_OPTIONS.map(([value, label]) => (

@@ -5,7 +5,7 @@ import './Browse.css';
 import './DiscoverStudio.css';
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
-import { Film, RefreshCw, ExternalLink, Play, Check, X, Search, Download } from './icons';
+import { Film, RefreshCw, ExternalLink, Play, Check, X, Search } from './icons';
 import CoverImage from './CoverImage';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { rememberCatalogTitles } from '../searchHistory';
@@ -279,41 +279,12 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     clearTimeout(allLibraryTimer.current);
   }, [invalidateList]);
 
-  // 已下载统计（按 series_id -> 已下载集数）
-  const [downloadedMap, setDownloadedMap] = useState({});
   const [toast, setToast] = useState(null);
 
   const showToast = useCallback((text, type = 'success') => {
     setToast({ text, type });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 2500);
-  }, []);
-
-  const progressRequest = useRef(0);
-  const loadDownloadedMap = useCallback(async (visibleIds) => {
-    const requestId = ++progressRequest.current;
-    try {
-      const res = await window.electronAPI.getSeriesProgress();
-      if (requestId !== progressRequest.current || !res?.success) return;
-      const map = { ...(res.progress || {}) };
-      setDownloadedMap(map);
-      const known = new Set(visibleIds.map(String));
-      const pendingVisible = (Array.isArray(res.pending) ? res.pending : [])
-        .map(String)
-        .filter((seriesId) => known.has(seriesId))
-        .slice(0, 12);
-      let cursor = 0;
-      const worker = async () => {
-        while (cursor < pendingVisible.length && requestId === progressRequest.current) {
-          const seriesId = pendingVisible[cursor++];
-          const warmed = await window.electronAPI.warmSeriesProgress(seriesId);
-          if (requestId !== progressRequest.current || !warmed?.success) continue;
-          map[String(seriesId)] = warmed.progress;
-          setDownloadedMap({ ...map });
-        }
-      };
-      await Promise.all([worker(), worker(), worker()]);
-    } catch (_) {}
   }, []);
 
   const loadCategories = useCallback(async () => {
@@ -486,12 +457,6 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   useEffect(() => {
     loadCategories();
   }, [loadCategories]);
-
-  useEffect(() => {
-    if (!active) return;
-    void loadDownloadedMap(results.map(item => item.series_id));
-    return () => { progressRequest.current++; };
-  }, [active, results, loadDownloadedMap]);
 
   useEffect(() => {
     invalidateList(); closeDetail(); pageCache.clear(); discoveryPages.clear();
@@ -1676,23 +1641,13 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                   <div className="browse-drawer-info">
                     {detail.cover && <CoverImage src={detail.cover} alt="" className="browse-drawer-cover" fallback={null} />}
                     <div className="browse-drawer-meta">
-                      <div className="browse-drawer-count">{mediaSourceLabel(detail.series_id, mediaSources)}{t(" · 共 ")}{t(detail.total)}{t(" 集 · 已下载 ")}<b>{t(detail.completedCount)}</b>{t(" 集")}</div>
-                      <div className="browse-range-row">
-                        <input type="text" className="input-field" placeholder={t("输入范围，如 1-50 或 1,3,5")} value={rangeInput} onChange={(e) => { setRangeInput(e.target.value); setRangeError(''); }} onKeyDown={(e) => isSubmitKey(e) && applyRange(rangeInput)} />
-                        <button className="btn btn-outline btn-sm" onClick={() => applyRange(rangeInput)}>{t("应用")}</button>
-                      </div>
-                      {rangeError && <p className="browse-range-error" role="alert">{t(rangeError)}</p>}
-                      <div className="browse-quick-row">
-                        <button className="btn-chip" onClick={() => setSelectedIdx(new Set(detail.episodes.filter((e) => !e.locked).map((e) => e.vid_index)))}>{t("全选")}</button>
-                        <button className="btn-chip" onClick={() => setSelectedIdx(new Set())}>{t("清空")}</button>
-                      </div>
+                      <div className="browse-drawer-count">{mediaSourceLabel(detail.series_id, mediaSources)}{t(" · 共 ")}{t(detail.total)}{t(" 集")}</div>
                     </div>
                   </div>
                   <div className="browse-drawer-eps">
                     {detail.episodes.map((ep) => {
-                      const activeEp = selectedIdx.has(ep.vid_index);
                       return (
-                        <button key={ep.vid || ep.vid_index} type="button" disabled={ep.locked === true} className={`browse-ep-item ${activeEp ? 'selected' : ''} ${ep.status === 'completed' ? 'done' : ''}`} onClick={() => toggleIdx(ep.vid_index)}>
+                        <button key={ep.vid || ep.vid_index} type="button" disabled={ep.locked === true} className="browse-ep-item" onClick={() => playNow(ep.vid_index)}>
                           {ep.vid_index}
                         </button>
                       );
@@ -2081,7 +2036,6 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
           )}
           <div className="browse-grid" key={`${source}:${catalogChannel}:${category}:${genre}:${displayedPage}:${results[0]?.series_id || ''}`}>
           {visibleResults.map((item, idx) => {
-            const dl = downloadedMap[String(item.series_id)];
             return (
               <div className="browse-card-item" key={item.series_id} style={{ '--card-delay': `${Math.min(idx, 12) * 22}ms` }}>
               <button
@@ -2103,11 +2057,6 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                   {(item.episode_label || item.episode_count > 0) && (
                     <span className="browse-ep-badge">{t(item.episode_label || `${item.episode_count} 集`)}</span>
                   )}
-                  {dl && dl.completed > 0 && (
-                    <span className="browse-dl-badge">
-                      <Check size={11} /> {t(dl.completed)}/{t(dl.total)}
-                    </span>
-                  )}
                   {!mobile && (
                     <div className="browse-hover">
                       <span className="browse-hover-play">
@@ -2117,11 +2066,11 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         className="browse-quick-dl"
                         role="button"
                         tabIndex={0}
-                        title={t('选集 / 下载')}
+                        title={t('选集')}
                         onClick={(e) => { e.stopPropagation(); openSeries(item, false); }}
                         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openSeries(item, false); } }}
                       >
-                        <Download size={14} />
+                        <Film size={14} />
                       </span>
                     </div>
                   )}
@@ -2136,7 +2085,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                   </div>
                 )}
               </button>
-              {mobile && <button className="mobile-drama-details" aria-label={t(`详情与下载：${item.series_title}`)} onClick={() => openSeries(item, false)}>{t(openingId === item.series_id ? '正在打开…' : '详情与下载')}</button>}
+              {mobile && <button className="mobile-drama-details" aria-label={t(`选集与详情：${item.series_title}`)} onClick={() => openSeries(item, false)}>{t(openingId === item.series_id ? '正在打开…' : '选集与详情')}</button>}
               </div>
             );
           })}
@@ -2175,73 +2124,37 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                     {detail.cover && <CoverImage src={detail.cover} alt="" className="browse-drawer-cover" fallback={null} />}
                     <div className="browse-drawer-meta">
                       <div className="browse-drawer-count">
-                        {mediaSourceLabel(detail.series_id, mediaSources)}{t(" · 共 ")}{t(detail.total)}{t(" 集 · 已下载 ")}<b>{t(detail.completedCount)}</b>{t(" 集")}</div>
+                        {mediaSourceLabel(detail.series_id, mediaSources)}{t(" · 共 ")}{t(detail.total)}{t(" 集")}</div>
                       {detail.web_accessible_episodes != null && detail.web_accessible_episodes < detail.total && (
                         <div className="browse-drawer-sub">{t("网页源提供前 ")}{t(detail.web_accessible_episodes)}{t(" 集，后续集数自动尝试 App 片源。")}</div>
                       )}
                       {detail.episodes.some((ep) => ep.locked) && <div className="browse-drawer-sub">{t("标记“锁定”的集数需在来源平台解锁，本应用不提供解锁。")}</div>}
-                      {(!mobile || selectingDownloads) && <>
-                      <div className="browse-drawer-sub">{t("选中 ")}{t(selectedIdx.size)}{t(" 集待下载")}</div>
-                      <div className="browse-range-row">
-                        <input
-                          type="text"
-                          className="input-field"
-                          aria-label={t("选择集数范围")}
-                          placeholder={t("区间，如 1-50 或 1,3,5")}
-                          value={rangeInput}
-                          onChange={(e) => { setRangeInput(e.target.value); setRangeError(''); }}
-                          onKeyDown={(e) => isSubmitKey(e) && applyRange(rangeInput)}
-                        />
-                        <button className="btn btn-outline btn-sm" onClick={() => applyRange(rangeInput)}>{t("应用")}</button>
-                      </div>
-                      {rangeError && <p className="alert alert-error" role="alert">{t(rangeError)}</p>}
-                      <div className="preset-row mt8">
-                        <button className="btn-chip" onClick={() => applyRange(`1-${Math.min(10, detail.total)}`)}>{t("前10集")}</button>
-                        <button className="btn-chip" onClick={() => applyRange(`1-${Math.min(30, detail.total)}`)}>{t("前30集")}</button>
-                        <button className="btn-chip" onClick={() => applyRange(`${Math.max(1, detail.total - 29)}-${detail.total}`)}>{t("后30集")}</button>
-                        <button className="btn-chip" onClick={() => setSelectedIdx(new Set(detail.episodes.filter((e) => !e.locked).map((e) => e.vid_index)))}>{t("全选")}</button>
-                        <button className="btn-chip" onClick={() => setSelectedIdx(new Set())}>{t("清空")}</button>
-                      </div>
-                      </>}
                     </div>
                   </div>
 
                   {mobile && detail.description && <details className="mobile-drama-description"><summary>{t("剧情简介")}</summary><p>{detail.description}</p></details>}
-                  {mobile && <p className="browse-drawer-sub">{t(selectingDownloads ? '点选需要下载的集数' : '点选集数直接播放，已下载视频优先从本机播放')}</p>}
+                  {mobile && <p className="browse-drawer-sub">{t('点选集数直接播放，在线播放优先使用已准备的缓存')}</p>}
 
                   <div className="browse-eps">
                     {detail.episodes.map((ep) => (
                       <button
                         disabled={ep.locked === true}
-                        aria-pressed={(!mobile || selectingDownloads) && selectedIdx.has(ep.vid_index)}
                         key={ep.vid_index}
-                        className={`ep-chip ep-${ep.status} ${(!mobile || selectingDownloads) && selectedIdx.has(ep.vid_index) ? 'ep-picked' : ''}`}
-                        onClick={() => mobile && !selectingDownloads ? playNow(ep.vid_index) : toggleIdx(ep.vid_index)}
+                        className={`ep-chip ep-${ep.status}`}
+                        onClick={() => playNow(ep.vid_index)}
                         title={(ep.locked ? t('需在来源平台解锁') : ep.title || t(`第 ${ep.vid_index} 集`))}
                       >
                         <span className="ep-num">{t(ep.vid_index)}</span>{ep.locked && <span className="ep-lock-label">{t("锁定")}</span>}
-                        {ep.status === 'completed' && <Check size={11} className="ep-badge" />}
-                        {(!mobile || selectingDownloads) && selectedIdx.has(ep.vid_index) && <span className="ep-pick-dot" />}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 <div className="browse-drawer-foot">
-                  <button className={`btn ${mobile && !selectingDownloads ? 'btn-primary' : 'btn-outline'}`} disabled={!detail.episodes.some((ep) => !ep.locked)} onClick={mobile && selectingDownloads ? () => setSelectingDownloads(false) : playNow}>
+                  <button className="btn btn-primary" disabled={!detail.episodes.some((ep) => !ep.locked)} onClick={() => playNow()}>
                     <Play size={15} />
-                    {t(mobile && selectingDownloads ? '返回播放' : '立即播放')}
+                    {t('立即播放')}
                   </button>
-                  <div className="browse-foot-right">
-                    <button
-                      className={`btn ${mobile && !selectingDownloads ? 'btn-outline' : 'btn-primary'}`}
-                      disabled={submitting || (!mobile || selectingDownloads) && selectedIdx.size === 0}
-                      onClick={mobile && !selectingDownloads ? () => { setSelectedIdx(new Set()); setSelectingDownloads(true); } : downloadSelected}
-                    >
-                      <Download size={15} />
-                      {t(mobile && !selectingDownloads ? '选集下载' : `下载选中 (${selectedIdx.size})`)}
-                    </button>
-                  </div>
                 </div>
               </>
             )}

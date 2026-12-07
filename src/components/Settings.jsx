@@ -10,16 +10,11 @@ import CustomSources from './CustomSources';
 import SourcePackSettings from './SourcePackSettings';
 import BuiltinSources from './BuiltinSources';
 import AnnouncementSettings from './AnnouncementSettings';
-import { Settings, Folder, Check, Globe, X, RefreshCw, AlertCircle } from './icons';
+import { Settings, Check, Globe, X, RefreshCw, AlertCircle } from './icons';
 
-
-const FORMAT_PRESETS = [
-  { label: '剧名_第N集', value: '剧名 集数' },
-  { label: '剧名_第N集_标题', value: '剧名 集数 标题' },
-];
 
 const PROXY_MODES = [
-  { value: 'system', label: '跟随系统', desc: '接口与下载读取启动环境代理；发现页等浏览器请求使用系统代理' },
+  { value: 'system', label: '跟随系统', desc: '接口与播放读取启动环境代理；发现页等浏览器请求使用系统代理' },
   { value: 'custom', label: '手动指定', desc: '填写 HTTP/HTTPS 代理地址与端口，忽略环境变量中的绕过规则（NO_PROXY）' },
   { value: 'direct', label: '强制直连', desc: '忽略一切代理，直接连接' },
 ];
@@ -156,13 +151,6 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
     }
   };
 
-  const selectFolder = async () => {
-    try {
-      const dir = await window.electronAPI.selectFolder();
-      if (dir) update('root', dir);
-    } catch (error) { setSaveError(error.message || '文件夹选择失败，请重试'); }
-  };
-
   const persist = async (next, isProxy = false) => {
     if (savingRef.current) return;
     savingRef.current = true;
@@ -278,7 +266,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
     <div className="settings-container">
       <div className="settings-header">
         <Settings size={22} />
-        <div><h2>{t("设置")}</h2><p className="page-description">{t("让下载、保存和网络连接，按你的习惯运行。")}</p></div>
+        <div><h2>{t("设置")}</h2><p className="page-description">{t("让播放、收藏和网络连接，按你的习惯运行。")}</p></div>
       </div>
 
       <section className="settings-card" aria-label={t("外观设置")}><AppearanceSettings active={active} /></section>
@@ -293,7 +281,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
             <button className="btn btn-outline btn-sm" onClick={openProxyModal}>
               <Globe size={15} />{t("配置代理")}</button>
           </div>
-          <p className="settings-hint">{t("手动代理用于接口、下载和应用内浏览器；跟随系统时，接口与下载读取启动时的环境代理及绕过规则，发现页等浏览器请求使用系统代理。保存后立即生效。")}</p>
+          <p className="settings-hint">{t("手动代理用于接口、播放和应用内浏览器；跟随系统时，接口与播放读取启动时的环境代理及绕过规则，发现页等浏览器请求使用系统代理。保存后立即生效。")}</p>
         </div>
 
       </fieldset>
@@ -326,7 +314,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
           <span className="settings-label">{t("播放与缓存")}</span>
           <label className="proxy-switch-row"><input type="checkbox" checked={settings.cache_next_episode !== false} onChange={event => update('cache_next_episode', event.target.checked)} /><span className="proxy-switch-text">{t("缓存后续 2 集")}<em>{t("进入播放页会预加载当前集；开始播放后最多预取接下来两集可在线播放的分集，减少连续切集等待；会使用网络流量。")}</em></span></label>
           <label className="proxy-switch-row"><input type="checkbox" checked={settings.compat_mode !== false} onChange={event => update('compat_mode', event.target.checked)} /><span className="proxy-switch-text">{t("自动兼容模式")}<em>{t("无法解码时尝试转码播放，解决部分黑屏有声问题。")}</em></span></label>
-          <label className="proxy-switch-row"><input type="checkbox" checked={settings.auto_delete_watched === true} onChange={event => update('auto_delete_watched', event.target.checked)} /><span className="proxy-switch-text">{t("看完自动删除")}<em>{t("看完一集后删除该集已下载的视频、在线播放缓存和转码缓存。下载文件会永久删除；需要时可重新下载。保存后生效。")}</em></span></label>
+          <label className="proxy-switch-row"><input type="checkbox" checked={settings.auto_delete_watched === true} onChange={event => update('auto_delete_watched', event.target.checked)} /><span className="proxy-switch-text">{t("看完自动清理")}<em>{t("看完一集后删除该集的在线播放缓存和转码缓存；需要时会重新拉取。保存后生效。")}</em></span></label>
           <label className="proxy-switch-row"><input type="checkbox" aria-label={t("优先使用红果 App 搜索")} checked={settings.search_app_enabled === true} onChange={event => update('search_app_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("优先使用红果 App 搜索")}<em>{t("失败或空结果自动回退官网；关闭此项时，官网无匹配或不可用仍会尝试 App 备用搜索。")}</em></span></label>
         </div>
         <div className="settings-group">
@@ -350,76 +338,6 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
           }}>{t("弹幕实现参考 dawei233/hongguo-drama（GPL-3.0）")}</button>
         </div>
         <div className="settings-group">
-          <label className="settings-label">{t("下载目录")}</label>
-          <div className="folder-row">
-            <input
-              type="text"
-              className="input-field"
-              aria-label={t("下载目录")}
-              value={settings.root || ''}
-              onChange={(e) => update('root', e.target.value)}
-              placeholder={t("选择下载保存目录")}
-            />
-            <button className="btn btn-outline" onClick={selectFolder}>
-              <Folder size={16} />{t("选择文件夹")}</button>
-          </div>
-          <p className="settings-hint">{t("文件将保存到 ")}<code>{t("下载目录/红果短剧/剧名/")}</code>{t(" 下")}</p>
-          <label className="proxy-switch-row"><input type="checkbox" aria-label={t("普通下载保存整剧资料")} checked={settings.download_metadata === true}
-            onChange={event => update('download_metadata', event.target.checked)} /><span className="proxy-switch-text">{t("普通下载保存整剧资料")}<em>{t("自动随视频保存封面、简介和 tvshow.nfo，不生成分集 NFO。可将下载目录设为已挂载的 NAS，程序会自动建剧名文件夹，无需再使用“下载到 NAS”。普通下载仍遵循看完自动删除设置。")}</em></span></label>
-        </div>
-
-        <div className="settings-group">
-          <label className="settings-label">{t("文件命名规则")}</label>
-          <div className="preset-row">
-            {FORMAT_PRESETS.map((p) => (
-              <button
-                key={p.value}
-                className={`btn-chip ${settings.name_format === p.value ? 'btn-chip-primary' : ''}`}
-                onClick={() => update('name_format', p.value)}
-              >
-                {t(p.label)}
-              </button>
-            ))}
-          </div>
-          <input
-            type="text"
-            className="input-field mt8"
-            aria-label={t("文件命名规则")}
-            value={settings.name_format || ''}
-            onChange={(e) => update('name_format', e.target.value)}
-          />
-          <p className="settings-hint">{t("可用变量：")}<code>{t("剧名")}</code> · <code>{t("集数")}</code>{t("（如 001）· ")}<code>{t("标题")}</code>{t("。每集保留独立集号，避免同名覆盖。")}</p>
-        </div>
-
-        <div className="settings-group">
-          <label className="settings-label" htmlFor="default-download-quality">{t("默认下载清晰度")}</label>
-          <select id="default-download-quality" className="input-field select-field"
-            value={settings.download_quality || 'auto'} aria-describedby="default-download-quality-hint"
-            onChange={(event) => update('download_quality', event.target.value)}>
-            <option value="auto">{t("自动（兼容优先）")}</option>
-            <option value="1080p">1080P</option>
-            <option value="720p">720P</option>
-          </select>
-          <p className="settings-hint" id="default-download-quality-hint">{t("保存后用于新建下载任务，也可在下载时单独选择。红果片源所选清晰度不可用或下载失败时，自动尝试更低清晰度，并在下载管理中提示；已有文件不自动删除或覆盖。")}</p>
-        </div>
-
-        <div className="settings-group">
-          <label className="settings-label">{t("最大并发下载数")}</label>
-          <select
-            className="input-field select-field"
-            aria-label={t("最大并发下载数")}
-            value={settings.max_concurrent || 3}
-            onChange={(e) => update('max_concurrent', parseInt(e.target.value, 10))}
-          >
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-              <option key={n} value={n}>{t(n)}{t(" 个同时下载")}</option>
-            ))}
-          </select>
-          <p className="settings-hint">{t("同时下载 ")}<b>{settings.max_concurrent || 3}</b>{t(" 集（保存后立即生效）。 并发越高越快，但可能触发接口限流，建议 3~5。")}</p>
-        </div>
-
-
-        <div className="settings-group">
           <span className="settings-label">{t("追剧提醒")}</span>
           <label className="proxy-switch-row"><input type="checkbox" checked={settings.watch_updates_enabled !== false} onChange={event => update('watch_updates_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("自动检查新集")}<em>{t("应用运行期间，每部剧约 6 小时检查一次；列表较多时分批检查")}</em></span></label>
           <label className="proxy-switch-row"><input type="checkbox" checked={settings.watch_sequels_enabled !== false} onChange={event => update('watch_sequels_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("查找疑似新一季")}<em>{t("约每天按剧名搜索一次，仅提示同名且季数更高的剧；可能遗漏或误报")}</em></span></label>
@@ -434,8 +352,8 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
           {appInfo?.configNote
             ? <p className="settings-hint" role="status">{t(appInfo.configNote)}</p>
             : <p className="settings-hint">{t(appInfo?.configMode === 'portable'
-              ? '便携版：设置、下载记录与界面数据保存在程序目录的 data 文件夹；从旧版本切换时，原系统目录里的搜索历史不会自动带入。移动或备份程序时请连同该文件夹一起保留。'
-              : '设置、下载记录与界面数据保存在系统用户目录；更换电脑时可复制这个文件夹。')}</p>}
+              ? '便携版：设置、播放记录与界面数据保存在程序目录的 data 文件夹；从旧版本切换时，原系统目录里的搜索历史不会自动带入。移动或备份程序时请连同该文件夹一起保留。'
+              : '设置、播放记录与界面数据保存在系统用户目录；更换电脑时可复制这个文件夹。')}</p>}
         </div>
 
         {preview ? <>
@@ -589,7 +507,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
                 )}
               </div>
 
-              <p className="settings-hint">{t("测试仅检查接口与下载访问红果官网的连接，不代表发现页等浏览器请求的代理状态。")}</p>
+              <p className="settings-hint">{t("测试仅检查接口与视频访问红果官网的连接，不代表发现页等浏览器请求的代理状态。")}</p>
               {testResult && (
                 <div className={`proxy-test-result ${testResult.success ? 'ok' : 'fail'}`}>
                   {testResult.success ? <Check size={15} /> : <AlertCircle size={15} />}

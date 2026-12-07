@@ -363,6 +363,8 @@ export default function SeriesDetail({ onNavigate, target }) {
                   </div>
                 </section>
 
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-8 items-start">
+                  <div className="min-w-0 space-y-9">
                 {/* 2. 选集 */}
                 <section className="w-full space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-white/[0.07]">
@@ -465,30 +467,66 @@ export default function SeriesDetail({ onNavigate, target }) {
                   </div>
                 </section>
 
-                {/* 3. 猜你喜欢 */}
-                {guess.length > 0 && (
-                  <section className="w-full space-y-4">
-                    <h2 className="font-display text-lg font-bold text-white">猜你喜欢</h2>
-                    <div className="grid grid-cols-4 gap-5">
-                      {guess.map((item) => {
-                        const category = (Array.isArray(item.tags) && item.tags[0]) || item.category || item.content_type || '';
-                        return (
-                          <div key={item.series_id} className="group cursor-pointer" onClick={() => openGuess(item)}>
-                            <div className="relative w-full aspect-[2/3] rounded-[16px] overflow-hidden border border-white/[0.08] bg-[#18181c] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
-                              {item.cover
-                                ? <img alt={item.series_title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src={item.cover} />
-                                : <div className="w-full h-full flex items-center justify-center text-white/25"><span className="material-symbols-outlined text-[40px]">movie</span></div>}
-                            </div>
-                            <div className="mt-2.5 flex items-center justify-between gap-2">
-                              <span className="font-display text-sm font-semibold text-white truncate">{item.series_title}</span>
-                              {category && <span className="shrink-0 px-2 py-0.5 rounded-[9999px] bg-white/[0.06] border border-white/[0.08] text-[11px] text-white/65">{category}</span>}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
+                  </div>
+
+                  <aside className="space-y-6">
+                    <section className="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-5" aria-label="剧集信息">
+                      <h2 className="font-display text-sm font-bold tracking-wide text-white">剧集信息</h2>
+                      <dl className="mt-4 space-y-2.5 text-xs">
+                        <div className="flex items-baseline justify-between gap-4">
+                          <dt className="text-white/45">更新</dt>
+                          <dd className="text-right text-white/80">{heroMeta || '—'}</dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4">
+                          <dt className="text-white/45">总集数</dt>
+                          <dd className="text-right text-white/80 tabular-nums">{total > 0 ? `${total} 集` : '—'}</dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4">
+                          <dt className="text-white/45">评分</dt>
+                          <dd className="text-right text-white/80 tabular-nums">{rating > 0 ? `${rating} 分` : '暂无评分'}</dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4">
+                          <dt className="text-white/45">题材</dt>
+                          <dd className="text-right text-white/80">{tags.length ? tags.join(' / ') : '—'}</dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4">
+                          <dt className="text-white/45">状态</dt>
+                          <dd className="text-right text-white/80">
+                            {[isFollowed ? '已追更' : '', favorite ? '已收藏' : ''].filter(Boolean).join(' · ') || '未追剧'}
+                          </dd>
+                        </div>
+                      </dl>
+                    </section>
+
+                    {/* 3. 相关推荐 */}
+                    {guess.length > 0 && (
+                      <section className="space-y-4" aria-label="相关推荐">
+                        <div className="flex items-center justify-between gap-3">
+                          <h2 className="font-display text-sm font-bold tracking-wide text-white">相关推荐</h2>
+                          <span className="text-[11px] text-white/40 tabular-nums">{guess.length} 部</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                          {guess.map((item) => {
+                            const category = (Array.isArray(item.tags) && item.tags[0]) || item.category || item.content_type || '';
+                            return (
+                              <div key={item.series_id} className="group cursor-pointer" onClick={() => openGuess(item)}>
+                                <div className="relative w-full aspect-[2/3] rounded-[14px] overflow-hidden border border-white/[0.08] bg-[#18181c] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
+                                  {item.cover
+                                    ? <img alt={item.series_title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src={item.cover} />
+                                    : <div className="w-full h-full flex items-center justify-center text-white/25"><span className="material-symbols-outlined text-[32px]">movie</span></div>}
+                                </div>
+                                <div className="mt-2 flex flex-col gap-0.5 min-w-0">
+                                  <span className="font-display text-[13px] font-semibold text-white truncate">{item.series_title}</span>
+                                  {category && <span className="text-[11px] text-white/45 truncate">{category}</span>}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    )}
+                  </aside>
+                </div>
               </main>
             )}
           </div>

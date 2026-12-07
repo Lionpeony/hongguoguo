@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { publicDateKey, readLocalLibrary, removeLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import { AlertCircle, Bookmark, Check, CheckSquare, Film, Play, Plus, RefreshCw, Trash2 } from './icons';
 import CoverImage from './CoverImage';
+import FollowHubHeader from './follow/FollowHubHeader';
 import './ReleaseCalendar.css';
 import './studio-pages.css';
 
@@ -28,6 +29,8 @@ export default function ReleaseCalendar({
   active = true,
   liveQuery = '',
   onClearLiveQuery,
+  followTab = '',
+  onFollowTabChange,
 }) {
   useLanguage();
   const hasCloudApi = typeof window !== 'undefined' && typeof window.electronAPI?.getAccountFavorites === 'function';
@@ -35,6 +38,10 @@ export default function ReleaseCalendar({
   const hasNewReleasesApi = typeof window !== 'undefined' && typeof window.electronAPI?.getNewReleases === 'function';
   const [library, setLibrary] = useState(readLocalLibrary);
   const [viewMode, setViewMode] = useState(hasCloudApi ? 'favorites' : 'new'); // 'favorites' | 'new'
+  useEffect(() => {
+    if (followTab === 'reservations') setViewMode('new');
+    else if (followTab === 'favorites' && hasCloudApi) setViewMode('favorites');
+  }, [followTab, hasCloudApi]);
   const [genreFilter, setGenreFilter] = useState('all');
   const [newGenreFilter, setNewGenreFilter] = useState('all');
   const [batchManage, setBatchManage] = useState(false);
@@ -548,7 +555,42 @@ export default function ReleaseCalendar({
 
   return (
     <section className="stitch-page release-studio-page px-4 md:px-6 lg:px-7 pb-6 pt-2 max-w-[1680px] w-full mx-auto flex flex-col gap-4">
-      {/* Page Header & Segmented Controls */}
+      {/* Hub header：桌面端与观看记录共用「追剧」四视图；其他入口保留原页头。 */}
+      {onFollowTabChange ? (
+        <FollowHubHeader
+          active={followTab === 'reservations' ? 'reservations' : 'favorites'}
+          onSelect={onFollowTabChange}
+          subtitle={t('同步红果账号收藏，查看预约与近 7 天首发短剧。')}
+          actions={(
+            <>
+              {viewMode === 'favorites' && cloudState.signedIn && (
+                <button
+                  type="button"
+                  className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-xl border font-label-md text-label-md transition-all duration-200 active:scale-95 cursor-pointer ${batchManage ? 'bg-white/[0.12] border-white/30 text-white' : 'bg-white/[0.04] border-white/[0.08] text-white/85 hover:bg-white/[0.09]'}`}
+                  aria-pressed={batchManage}
+                  onClick={() => {
+                    if (batchManage) { exitBatch(); return; }
+                    setBatchSelected(new Set());
+                    setBatchManage(true);
+                  }}
+                >
+                  <CheckSquare size={16} />
+                  <span>{t('批量管理')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                disabled={refreshBusy}
+                onClick={refreshCurrent}
+              >
+                <RefreshCw size={15} className={refreshBusy ? 'spin' : ''} />
+                <span>{t(refreshBusy ? '同步中…' : '刷新同步')}</span>
+              </button>
+            </>
+          )}
+        />
+      ) : (
       <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-white tracking-tight m-0">{t('收藏与上新')}</h1>
@@ -599,6 +641,7 @@ export default function ReleaseCalendar({
           </button>
         </div>
       </header>
+      )}
 
       {viewMode === 'favorites' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

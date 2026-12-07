@@ -1,15 +1,14 @@
 import React from 'react';
 import { t } from '../../i18n';
 
-// 红果 · STUDIO 放映室左栏：品牌牌 + 无底导航，直接贴在画面上；当前项用 2px 红线标记。
+// 红果 · STUDIO 放映室左栏：4 个内容入口 + 2 个工具入口，当前项用 2px 红线标记。
 const RAIL_ITEMS = [
-  { id: 'recommend', label: '推荐流', icon: 'recommend' },
-  { id: 'browse', label: '发现片库', icon: 'explore' },
-  { id: 'rankings', label: '热播刻度', icon: 'local_fire_department' },
+  { id: 'recommend', label: '推荐', icon: 'recommend' },
+  { id: 'browse', label: '片库', icon: 'explore' },
+  { id: 'rankings', label: '榜单', icon: 'local_fire_department' },
+  { id: 'history', label: '追剧', icon: 'history' },
   { divider: true },
-  { id: 'history', label: '追剧与历史', icon: 'history' },
-  { id: 'calendar', label: '收藏与上新', icon: 'bookmark' },
-  { id: 'account', label: '账号中心', icon: 'person' },
+  { id: 'account', label: '账号', icon: 'person' },
   { id: 'settings', label: '设置', icon: 'settings' },
 ];
 
@@ -32,7 +31,7 @@ export default function DiscoverRail({ page, onNavigate, onPrefetch, onCancelPre
       <nav className="studio-rail-capsule flex flex-col items-center gap-0.5 py-1" aria-label={t('主导航')}>
         {RAIL_ITEMS.map((item, index) => {
           if (item.divider) return <div key={`divider-${index}`} className="studio-hairline my-1.5" aria-hidden="true" />;
-          const active = page === item.id;
+          const active = page === item.id || (item.id === 'history' && page === 'calendar');
           return (
             <button
               key={item.id}

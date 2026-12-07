@@ -1,7 +1,8 @@
 # Design System: 红果短剧桌面端 (Hongguo Drama Desktop)
 
 > **适用范围**：红果短剧电脑端（Windows / macOS，Electron + React + Vite）  
-> **文档定位**：基于 Stitch `taste-design` 与 `design-md` 语义设计规范撰写，既是前端样式重构的单一事实来源（Single Source of Truth），也可直接用于 Google Stitch（`stitch::generate-design` / `stitch::manage-design-system`）生成高保真桌面端界面。
+> **文档定位**：基于 Stitch `taste-design` 与 `design-md` 语义设计规范撰写，既是前端样式重构的单一事实来源（Single Source of Truth），也可直接用于 Google Stitch（`stitch::generate-design` / `stitch::manage-design-system`）生成高保真桌面端界面。  
+> **v1 视觉范围（2026-12-08）**：首版只交付深色影院主题。页面结构（204px 左栏、Bento 主推、响应式片库、编辑式榜单）沿用本文件；深色颜色、材质与播放器局部 token 采用 `.stitch/DESIGN.md` 的深色规范（`#131313` / `#e50914`）。本文件的浅色 Porcelain Daylight 与 `#F43F5E` 暗色变体保留为 P2，不参与首版验收。
 
 ---
 

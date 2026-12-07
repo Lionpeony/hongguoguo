@@ -1,7 +1,7 @@
 import { t, useLanguage } from './i18n';
 // 红果短剧：版本及发行状态见 package.json 和 docs/release-6.4.md。
 import React, { Suspense, lazy, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { Film, Download, Settings, Play, Home, Search, Clock, User, BarChart3, X } from './components/icons';
+import { Film, Settings, Play, Home, Search, Clock, User, BarChart3, X } from './components/icons';
 import { initializeTheme } from './theme';
 import useStealthWindow from './components/useStealthWindow';
 import './components/StealthWindow.css';
@@ -24,14 +24,14 @@ const AccountManagement = lazy(() => import('./components/AccountManagement'));
 const DiscoverSearchSheet = lazy(() => import('./components/DiscoverSearchSheet'));
 
 const MENU = [
-  { id: 'recommend', label: '推荐流', icon: Film, group: '发现' },
+  { id: 'recommend', label: '推荐', icon: Film, group: '发现' },
   { id: 'detail', label: '剧集详情', icon: Film, group: '发现' },
-  { id: 'browse', label: '发现片库', icon: Home, group: '发现' },
-  { id: 'rankings', label: '热播刻度', icon: BarChart3, group: '发现' },
-  { id: 'history', label: '追剧与历史', icon: Clock, group: '我的' },
-  { id: 'calendar', label: '收藏与上新', icon: Clock, group: '我的' },
+  { id: 'browse', label: '片库', icon: Home, group: '发现' },
+  { id: 'rankings', label: '榜单', icon: BarChart3, group: '发现' },
+  { id: 'history', label: '追剧', icon: Clock, group: '我的' },
+  { id: 'calendar', label: '收藏与预约', icon: Clock, group: '我的' },
   { id: 'player', label: '剧场播放', icon: Play, group: '我的' },
-  { id: 'account', label: '账号中心', icon: User, group: '我的' },
+  { id: 'account', label: '账号', icon: User, group: '我的' },
   { id: 'settings', label: '设置', icon: Settings, group: '设置' },
 ];
 
@@ -55,6 +55,7 @@ export default function App({ platformPages = {} }) {
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
   const [page, setPage] = useState('recommend');
+  const [followTab, setFollowTab] = useState('following');
   const pageRef = useRef('recommend');
   const pagePrefetchTimer = useRef(null);
   const prefetchedPages = useRef(new Set());
@@ -201,6 +202,11 @@ export default function App({ platformPages = {} }) {
     if (nextPage === 'detail') {
       setDetailTarget(payload && (payload.seriesId || payload.id) ? payload : null);
     }
+    if (nextPage === 'history') {
+      setFollowTab(payload?.followTab === 'history' ? 'history' : 'following');
+    } else if (nextPage === 'calendar') {
+      setFollowTab(payload?.followTab === 'reservations' ? 'reservations' : 'favorites');
+    }
     if (nextPage === 'player' && pageRef.current && pageRef.current !== 'player') {
       setPlayerBackTo(pageRef.current);
     }
@@ -221,6 +227,11 @@ export default function App({ platformPages = {} }) {
     else if (nextPage === 'feed' && !floatingPlayer.current) setPlayerMounted(false);
     setVisited((pages) => pages.includes(nextPage) ? pages : [...pages, nextPage]);
     setPage(nextPage);
+  };
+
+  // 追剧枢纽的四个视图分布在两个页面：继续观看/观看历史在 history，收藏/预约在 calendar。
+  const openFollowTab = (tab) => {
+    navigate(tab === 'favorites' || tab === 'reservations' ? 'calendar' : 'history', { followTab: tab });
   };
 
   useEffect(() => {
@@ -262,7 +273,7 @@ export default function App({ platformPages = {} }) {
       case 'feed':
         return page === 'feed' ? <DramaFeed onNavigate={navigate} /> : null;
       case 'calendar':
-        return <ReleaseCalendar opening={calendarOpening} active={page === id} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} onPlay={async ({ seriesId }) => {
+        return <ReleaseCalendar opening={calendarOpening} active={page === id} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} onPlay={async ({ seriesId }) => {
           if (pageRef.current !== 'calendar' || calendarOpeningRef.current) return;
           const version = ++calendarRequest.current;
           calendarOpeningRef.current = true;
@@ -285,7 +296,7 @@ export default function App({ platformPages = {} }) {
           }
         }} />;
       case 'history':
-        return <WatchHistory active={page === id} hasActivePlayer={playerMounted} onOpenPlayer={() => navigate('player')} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} />;
+        return <WatchHistory active={page === id} hasActivePlayer={playerMounted} onOpenPlayer={() => navigate('player')} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} />;
       case 'account':
         return <AccountManagement active={page === id} />;
       case 'settings':
@@ -300,15 +311,15 @@ export default function App({ platformPages = {} }) {
   const isMac = appInfo?.platform === 'darwin' || (!appInfo?.platform && /Mac/.test(navigator.platform));
   const isWin = appInfo?.platform === 'win32' || (!appInfo?.platform && /Win/.test(navigator.platform));
   const currentPage = MENU.find((item) => item.id === page);
-  const PRIMARY_TABS = MENU.filter((item) => ['recommend', 'browse', 'rankings', 'history', 'calendar'].includes(item.id));
+  const PRIMARY_TABS = MENU.filter((item) => ['recommend', 'browse', 'rankings', 'history'].includes(item.id));
   const UTILITY_TABS = MENU.filter((item) => ['settings'].includes(item.id));
   const PAGE_SUBTITLES = {
-    browse: '发现片库 / 精选剧场',
-    rankings: '热播刻度 / 荣耀领奖台',
-    history: '观看进度与历史 / 观看中与播放记录',
-    calendar: '收藏与上新 / 我的片单与近期首发',
-    account: '账号中心 / 云端同步与观影画像',
-    settings: '工作站设置 / 偏好与线路',
+    browse: '片库 / 精选剧场',
+    rankings: '榜单 / 热播刻度',
+    history: '追剧 / 继续观看、收藏与预约',
+    calendar: '追剧 / 继续观看、收藏与预约',
+    account: '账号 / 云端同步与观影画像',
+    settings: '设置 / 偏好与线路',
   };
   const showDesktopRail = !mobile && page !== 'player' && page !== 'detail' && !(page === 'recommend' && feedTheaterMode);
   const glassDiscover = !mobile && page !== 'player' && page !== 'recommend' && page !== 'detail';
@@ -384,7 +395,7 @@ export default function App({ platformPages = {} }) {
               </div>
               <nav className="atelier-nav" aria-label={t("主导航")}>
                 {PRIMARY_TABS.map((item) => {
-                  const isActive = page === item.id;
+                  const isActive = page === item.id || (item.id === 'history' && page === 'calendar');
                   return (
                     <button
                       key={item.id}
@@ -530,7 +541,7 @@ export default function App({ platformPages = {} }) {
                 onSearchSubmit={handleToolbarSearchSubmit}
                 onClearQuery={() => { clearTimeout(searchDebounceRef.current); setToolbarQuery(''); }}
                 onNavigate={navigate}
-                placeholder={page === 'calendar' ? '搜索我的收藏或今日上新...' : '搜索短剧、导演、演员或题材...'}
+                placeholder={page === 'calendar' ? '搜索我的收藏、预约或今日上新...' : '搜索短剧、导演、演员或题材...'}
                 isMac={isMac}
                 isWin={isWin}
                 onWindowControl={handleWindowControl}
