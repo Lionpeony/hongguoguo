@@ -421,16 +421,16 @@ export default function WatchHistory({
             {hasUpdate && <span className="w-2 h-2 rounded-full bg-[var(--cinema-accent)] absolute top-1.5 left-1.5 ring-2 ring-black/60" />}
           </div>
           <div className="flex flex-col gap-1.5 min-w-0 flex-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <h3 className="text-title-md font-title-md text-white truncate">{row.series_title}</h3>
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <h3 title={row.series_title} className="text-title-md font-title-md text-white leading-snug line-clamp-2 flex-1 min-w-0">{row.series_title}</h3>
               {row.completed ? (
-                <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/[0.08] text-white/70 text-[10px] font-label-sm">{t('已完结')}</span>
+                <span className="shrink-0 mt-0.5 px-2 py-0.5 rounded-full bg-white/[0.08] text-white/70 text-[10px] font-label-sm">{t('已完结')}</span>
               ) : hasUpdate ? (
-                <span className="shrink-0 px-2 py-0.5 rounded-full bg-[var(--cinema-accent)]/15 text-[var(--cinema-accent-text)] text-[10px] font-label-sm tabular-nums">
+                <span className="shrink-0 mt-0.5 px-2 py-0.5 rounded-full bg-[var(--cinema-accent)]/15 text-[var(--cinema-accent-text)] text-[10px] font-label-sm tabular-nums">
                   {row.unreadEpisodes > 0 ? t(`新增 ${row.unreadEpisodes} 集`) : t(`更新至 ${row.total || row.vid_index} 集`)}
                 </span>
               ) : row.total > 0 ? (
-                <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/[0.06] text-white/60 text-[10px] font-label-sm tabular-nums">
+                <span className="shrink-0 mt-0.5 px-2 py-0.5 rounded-full bg-white/[0.06] text-white/60 text-[10px] font-label-sm tabular-nums">
                   {t(`共 ${row.total} 集`)}
                 </span>
               ) : null}
@@ -498,9 +498,9 @@ export default function WatchHistory({
               <div className="absolute bottom-0 inset-x-0 h-[2px] bg-white/15"><div className="h-full bg-[var(--cinema-accent)]" style={{ width: `${progressPct}%` }} /></div>
             </div>
             <div className="flex flex-col min-w-0">
-              <h3 className="text-title-md font-title-md text-white truncate flex items-center gap-1.5 min-w-0">
-                {hasUpdate && <span className="w-1.5 h-1.5 rounded-full bg-[var(--cinema-accent)] shrink-0" aria-hidden="true" />}
-                <span className="truncate">{row.series_title}</span>
+              <h3 title={row.series_title} className="text-title-md font-title-md text-white leading-snug flex items-start gap-1.5 min-w-0">
+                {hasUpdate && <span className="w-1.5 h-1.5 rounded-full bg-[var(--cinema-accent)] shrink-0 mt-1.5" aria-hidden="true" />}
+                <span className="line-clamp-2 min-w-0">{row.series_title}</span>
               </h3>
               <div className="flex items-center flex-wrap gap-x-3 gap-y-1 mt-1 text-label-sm font-label-sm text-white/55 tabular-nums">
                 <span>{t(`第 ${String(row.vid_index || 1).padStart(2, '0')} 集`)} · {clockText(row.currentTime)}</span>
@@ -593,7 +593,7 @@ export default function WatchHistory({
               {heroRow ? (
                 <>
                   <div className="min-w-0">
-                    <h1 id="history-title" className="text-headline-lg font-headline-lg text-white tracking-tight truncate">{heroRow.series_title}</h1>
+                    <h1 id="history-title" title={heroRow.series_title} className="text-headline-lg font-headline-lg text-white tracking-tight leading-tight line-clamp-2">{heroRow.series_title}</h1>
                     <p className="text-body-md font-body-md text-white/70 mt-0.5 tabular-nums">
                       {t(`第 ${heroEp} 集`)} · {t(`已看 ${heroPct}%`)}{heroRow.currentTime > 0 ? ` · ${clockText(heroRow.currentTime)}` : ''}
                     </p>

@@ -467,7 +467,7 @@ export default function ReleaseCalendar({
           {opening === sid && <span className="release-studio-opening">{t('打开中…')}</span>}
         </div>
         <div className="px-1 flex flex-col gap-0.5 min-w-0">
-          <h3 className="font-title-md text-[14px] font-semibold text-white truncate m-0">《{title}》</h3>
+          <h3 title={title} className="font-title-md text-[13px] font-semibold text-white leading-snug line-clamp-2 min-h-[2.6em] m-0">《{title}》</h3>
           {meta && <p className="font-label-sm text-[11px] font-medium text-white/50 truncate tabular-nums m-0">{meta}</p>}
         </div>
       </article>
@@ -502,7 +502,7 @@ export default function ReleaseCalendar({
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--cinema-accent)]" />
               {t('今日首发')}
             </span>
-            <h3 className="text-[14px] font-semibold text-white truncate mt-0.5 m-0">《{title}》</h3>
+            <h3 title={title} className="text-[13.5px] font-semibold text-white leading-snug line-clamp-2 mt-0.5 m-0">《{title}》</h3>
             {meta && <p className="text-[11px] text-white/60 tabular-nums truncate m-0">{meta}</p>}
           </div>
           <button
@@ -733,8 +733,8 @@ export default function ReleaseCalendar({
                               />
                             </div>
                             <div className="min-w-0">
-                              <h4 className="text-[13px] font-medium text-white truncate m-0">《{item.series_title}》</h4>
-                              <p className="text-[11px] text-white/50 tabular-nums truncate m-0">
+                              <h4 title={item.series_title} className="text-[12.5px] font-medium text-white leading-snug line-clamp-2 m-0">《{item.series_title}》</h4>
+                              <p className="text-[11px] text-white/50 tabular-nums truncate mt-0.5 m-0">
                                 {when}{ep > 0 ? ` · 全 ${ep} 集` : ''}
                               </p>
                             </div>

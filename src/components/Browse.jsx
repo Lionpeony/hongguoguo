@@ -5,7 +5,7 @@ import './Browse.css';
 import './DiscoverStudio.css';
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
-import { Film, RefreshCw, ExternalLink, Play, Check, X, Search } from './icons';
+import { Film, RefreshCw, ExternalLink, Play, Check, X, Search, Download } from './icons';
 import CoverImage from './CoverImage';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { rememberCatalogTitles } from '../searchHistory';
@@ -96,6 +96,9 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
         fallback={<div className="w-full h-full flex items-center justify-center bg-surface-container-high text-tertiary"><Film size={24} /></div>}
       />
       <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/20 to-transparent" aria-hidden="true" />
+      <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/10 text-[10px] font-medium text-white/85 tabular-nums">
+        {item.episode_count > 0 ? t(`全 ${item.episode_count} 集`) : t(item.episode_label || '短剧')}
+      </span>
       <button
         type="button"
         aria-label={t(`播放 ${item.series_title}`)}
@@ -104,9 +107,8 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
       >
         <Play size={18} />
       </button>
-      <div className="absolute bottom-0 inset-x-0 px-3.5 py-2.5 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent backdrop-blur-sm">
-        <h3 className="text-sm font-semibold text-white truncate m-0">{item.series_title}</h3>
-        <span className="text-[11px] text-white/55 shrink-0">{item.episode_count > 0 ? t(`全 ${item.episode_count} 集`) : t(item.episode_label || '短剧')}</span>
+      <div className="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/80 via-black/55 to-transparent backdrop-blur-[2px]">
+        <h3 className="text-[13px] font-semibold text-white leading-snug line-clamp-2 min-h-[2.6em] m-0">{item.series_title}</h3>
       </div>
     </article>
   );
@@ -1120,7 +1122,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                   >
                     <span className="material-symbols-outlined is-filled">play_arrow</span>
                   </button>
-                  <div className="hg-side-info">
+                  <div className="hg-side-info" title={item.series_title}>
                     <div className="hg-side-copy">
                       <span className="hg-side-tag">{sideTag(item)}</span>
                       <h3>{item.series_title}</h3>
@@ -1229,9 +1231,9 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                           fallback={<span className="hg-img-fallback"><Film size={12} /></span>}
                         />
                       </span>
-                      <span className="hg-continue-copy">
-                        <span className="hg-continue-top">
-                          <span className="hg-continue-title">{feedAnchorRow.title || t('刚刚在推荐流')}</span>
+                      <span className="hg-continue-copy" title={feedAnchorRow.title || t('刚刚在推荐流')}>
+                        <span className="hg-continue-title">{feedAnchorRow.title || t('刚刚在推荐流')}</span>
+                        <span className="hg-continue-meta">
                           <span className="hg-continue-tag">{t('推荐流')}</span>
                           <span className="hg-continue-ep">EP.{String(feedAnchorRow.vidIndex).padStart(2, '0')}</span>
                         </span>
@@ -1259,9 +1261,9 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                             fallback={<span className="hg-img-fallback"><Film size={12} /></span>}
                           />
                         </span>
-                        <span className="hg-continue-copy">
-                          <span className="hg-continue-top">
-                            <span className="hg-continue-title">{row.series_title}</span>
+                        <span className="hg-continue-copy" title={row.series_title}>
+                          <span className="hg-continue-title">{row.series_title}</span>
+                          <span className="hg-continue-meta">
                             <span className="hg-continue-ep">EP.{String(epNum).padStart(2, '0')}</span>
                           </span>
                           <span className="hg-continue-bar"><span style={{ width: `${pct}%` }} /></span>
@@ -2076,76 +2078,6 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
               <span>{t("正在更新片单…")}</span>
               <button type="button" className="browse-refresh-cancel" onClick={cancelList}>{t("取消")}</button>
             </div>
-          )}
-          {heroItem && (
-            <section className="browse-bento-spotlight" aria-label={t('今日精选')}>
-              <div className="bento-feature-card">
-                {heroItem.cover && (
-                  <div className="bento-feature-ambient" style={{ backgroundImage: `url("${heroItem.cover}")` }} />
-                )}
-                <div className="bento-feature-poster" onClick={() => openSeries(heroItem, true)}>
-                  <CoverImage
-                    src={heroItem.cover}
-                    alt={heroItem.series_title}
-                    loading="eager"
-                    fallback={<div className="cover-placeholder"><Film size={24} /></div>}
-                  />
-                </div>
-                <div className="bento-feature-content">
-                  <div className="bento-feature-badges">
-                    <span className="bento-badge-accent">{t('今日精选')}</span>
-                    {meta.total > 0 && <span className="bento-badge-muted">{t("共 ")}{t(meta.total)}{t(" 部")}</span>}
-                  </div>
-                  <h2 className="bento-feature-title">{heroItem.series_title}</h2>
-                  <div className="bento-feature-meta">
-                    {[
-                      heroItem.episode_label || (heroItem.episode_count > 0 ? t(`${heroItem.episode_count} 集`) : ''),
-                      heroItem.completion_status === 'completed' ? t('已完结') : heroItem.completion_status === 'ongoing' ? t('更新中') : '',
-                      ...(Array.isArray(heroItem.tags) ? heroItem.tags.slice(0, 3) : []),
-                    ].filter(Boolean).join(' · ')}
-                  </div>
-                  {heroItem.description && (
-                    <p className="bento-feature-desc">{heroItem.description}</p>
-                  )}
-                  <div className="bento-feature-actions">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => openSeries(heroItem, true)}>
-                      <Play size={14} /><span>{t('立即播放')}</span>
-                    </button>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => openSeries(heroItem, false)}>
-                      <Download size={14} /><span>{t('选集与下载')}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {quickPicks.length > 0 && (
-                <div className="bento-quick-list" aria-label={t('本页热选')}>
-                  <div className="bento-quick-heading">{t('本页热选')}</div>
-                  {quickPicks.map((pick) => (
-                    <button
-                      key={pick.series_id}
-                      type="button"
-                      className="bento-quick-item"
-                      onClick={() => openSeries(pick, true)}
-                    >
-                      <div className="bento-quick-thumb">
-                        {pick.cover ? <img src={pick.cover} alt="" loading="lazy" /> : <Film size={16} />}
-                      </div>
-                      <div className="bento-quick-info">
-                        <span className="bento-quick-title">{pick.series_title}</span>
-                        <span className="bento-quick-sub">
-                          {[
-                            pick.episode_label || (pick.episode_count > 0 ? `${pick.episode_count}集` : ''),
-                            ...(Array.isArray(pick.tags) ? pick.tags.slice(0, 2) : []),
-                          ].filter(Boolean).join(' · ')}
-                        </span>
-                      </div>
-                      <span className="bento-quick-play"><Play size={12} /></span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
           )}
           <div className="browse-grid" key={`${source}:${catalogChannel}:${category}:${genre}:${displayedPage}:${results[0]?.series_id || ''}`}>
           {visibleResults.map((item, idx) => {

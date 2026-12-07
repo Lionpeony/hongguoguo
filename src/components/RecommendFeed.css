@@ -484,24 +484,30 @@
 }
 .feed-preparing strong { font-size: 15px; font-weight: 600; }
 .feed-preparing span { font-size: 12px; color: rgba(255, 255, 255, .55); }
-.feed-preparing-ring { position: relative; width: 64px; height: 64px; border-radius: 50%; }
-.feed-preparing-ring::before {
-  content: '';
+.feed-preparing-orb { position: relative; width: 56px; height: 56px; display: grid; place-items: center; }
+.feed-preparing-orb span {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, color-mix(in srgb, var(--cinema-accent) 0%, transparent), color-mix(in srgb, var(--cinema-accent) 20%, transparent) 110deg, var(--accent) 300deg, #fff 352deg, color-mix(in srgb, var(--cinema-accent) 0%, transparent) 360deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
-  animation: feed-spin 1.4s linear infinite;
+  animation: feedOrbBreathe 5s ease-in-out infinite;
 }
-.feed-preparing-ring span { position: absolute; inset: 20px; display: grid; place-items: center; }
-.feed-preparing-ring span::before {
-  content: '';
-  border-left: 8px solid #fff;
-  border-top: 6px solid transparent;
-  border-bottom: 6px solid transparent;
-  margin-left: 3px;
+.feed-preparing-orb .core {
+  inset: 30%;
+  background: radial-gradient(circle at 35% 30%, #ff5a61, #e50914 58%, #8f060d);
+  box-shadow: 0 0 24px rgba(229, 9, 20, 0.45);
+}
+.feed-preparing-orb .ring {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  animation-delay: -0.3s;
+}
+.feed-preparing-orb .ring-2 {
+  inset: -12%;
+  border-color: rgba(255, 255, 255, 0.08);
+  animation-delay: -0.6s;
+}
+@keyframes feedOrbBreathe {
+  0%, 100% { transform: scale(0.62); opacity: 0.55; }
+  50% { transform: scale(1); opacity: 1; }
 }
 
 .feed-info-backdrop {
@@ -622,7 +628,6 @@
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
 }
 
-@keyframes feed-spin { to { transform: rotate(1turn); } }
 
 @media (max-width: 800px) {
   .feed-slide { padding: 88px 24px 150px; }
@@ -635,10 +640,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .feed-slide { transition: none; }
-  .feed-preparing-ring::before {
-    animation: none;
-    background: conic-gradient(var(--accent) 0deg 90deg, rgba(255, 255, 255, .12) 90deg 360deg);
-  }
+  .feed-preparing-orb span { animation: none; transform: scale(0.82); opacity: 0.8; }
 }
 
 /* === Stitch 8ef18007 推荐流 1:1 精确对齐 === */

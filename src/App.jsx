@@ -54,12 +54,8 @@ export default function App({ platformPages = {} }) {
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
-  const [latestResume, setLatestResume] = useState(null);
-  const [browseResume, setBrowseResume] = useState(null);
-  const railResume = latestResume || browseResume;
   const [page, setPage] = useState('recommend');
   const pageRef = useRef('recommend');
-  const seriesCoverCache = useRef({ at: 0, map: null });
   const pagePrefetchTimer = useRef(null);
   const prefetchedPages = useRef(new Set());
   const prefetchPage = (id) => {
@@ -92,10 +88,9 @@ export default function App({ platformPages = {} }) {
   const [playerTarget, setPlayerTarget] = useState(null); // 浏览页点播 -> 播放页选中
   const [playerBackTo, setPlayerBackTo] = useState('browse'); // 播放页返回来源：recommend / detail / browse / rankings / history / calendar
   const [feedTheaterMode, setFeedTheaterMode] = useState(false); // 推荐流原地窗口全集模式（隐藏左栏、不断流）
-  const [resumePulse, setResumePulse] = useState(false); // 退出播放页后左下角续播卡脉冲锚点
   const [dissolveFrame, setDissolveFrame] = useState(null); // 沉浸播放页 → 工作台：离场定格收拢画面
   const [pageEntering, setPageEntering] = useState(''); // 进入沉浸页：画面淡入而不是硬切
-  const transitionTimers = useRef({ dissolve: null, enter: null, resumePulse: null });
+  const transitionTimers = useRef({ dissolve: null, enter: null });
   const [detailTarget, setDetailTarget] = useState(null); // 推荐流/卡片 -> 剧集详情选中
   const rememberPlayerSeries = useCallback((seriesId) => {
     // 保留命令时间戳避免重复初始化；重新挂载时只按当前系列的最新断点恢复。
@@ -108,39 +103,6 @@ export default function App({ platformPages = {} }) {
       setAppInfo(info);
     });
   }, []);
-
-  useEffect(() => {
-    if (mobile || !window.electronAPI?.getWatchHistory) return;
-    let alive = true;
-    const syncLatestResume = async () => {
-      try {
-        const res = await window.electronAPI.getWatchHistory();
-        const list = Array.isArray(res) ? res : (Array.isArray(res?.results) ? res.results : (Array.isArray(res?.items) ? res.items : []));
-        if (!alive || !list.length) return;
-        const candidate = { ...(list.find((item) => !item?.completed) || list[0]) };
-        const sid = String(candidate.series_id || candidate.seriesId || '');
-        if (sid && window.electronAPI?.getSeriesList) {
-          try {
-            // 剧库封面缓存 60 秒，避免每次切换页面都重新拉完整剧库。
-            const cached = seriesCoverCache.current;
-            if (!cached.map || Date.now() - cached.at > 60_000) {
-              const sList = await window.electronAPI.getSeriesList();
-              cached.map = new Map(Array.isArray(sList)
-                ? sList.filter((it) => it?.series_id && it?.cover).map((it) => [String(it.series_id), it.cover])
-                : []);
-              cached.at = Date.now();
-            }
-            const found = cached.map.get(sid);
-            if (found) candidate.cover = found;
-          } catch {}
-        }
-        if (alive) setLatestResume(candidate);
-      } catch {}
-    };
-    syncLatestResume();
-    const off = window.electronAPI.onWatchHistoryUpdated?.(syncLatestResume);
-    return () => { alive = false; off?.(); };
-  }, [mobile, page]);
 
   useEffect(() => {
     window.electronAPI.setWindowChrome?.('dark')?.catch?.(() => {});
@@ -220,9 +182,6 @@ export default function App({ platformPages = {} }) {
         setDissolveFrame({ src: frame, id: Date.now() });
         timers.dissolve = setTimeout(() => setDissolveFrame(null), 460);
       }
-      clearTimeout(timers.resumePulse);
-      setResumePulse(true);
-      timers.resumePulse = setTimeout(() => setResumePulse(false), 1300);
     } else if (nextPage === 'player') {
       clearTimeout(timers.enter);
       setPageEntering('player');
@@ -285,7 +244,7 @@ export default function App({ platformPages = {} }) {
   const renderPage = (id) => {
     switch (id) {
       case 'browse':
-        return <Browse active={page === id} liveQuery="" onClearLiveQuery={() => setToolbarQuery('')} onNavigate={navigate} onResumeEntry={setBrowseResume} onSearchKeyword={(keyword) => {
+        return <Browse active={page === id} liveQuery="" onClearLiveQuery={() => setToolbarQuery('')} onNavigate={navigate} onSearchKeyword={(keyword) => {
           const q = String(keyword || '').trim();
           if (!q) return;
           setToolbarQuery(q);
@@ -353,9 +312,6 @@ export default function App({ platformPages = {} }) {
   };
   const showDesktopRail = !mobile && page !== 'player' && page !== 'detail' && !(page === 'recommend' && feedTheaterMode);
   const glassDiscover = !mobile && page !== 'player' && page !== 'recommend' && page !== 'detail';
-  const resumePercent = (railResume?.total || railResume?.totalEpisodes)
-    ? Math.min(100, Math.max(8, Math.round((((railResume.vid_index || railResume.episodeIndex) || 1) / (railResume.total || railResume.totalEpisodes)) * 100)))
-    : 45;
   const versionBadge = appInfo?.version ? `v${String(appInfo.version).replace(/^(\d+\.\d+).*/, '$1')} PRO` : 'v8.5 PRO';
 
   const searchDebounceRef = useRef(null);
@@ -560,15 +516,8 @@ export default function App({ platformPages = {} }) {
             <DiscoverRail
               page={page}
               onNavigate={navigate}
-              latestResume={railResume}
-              resumePercent={resumePercent}
-              resumePulse={resumePulse}
               onPrefetch={prefetchPage}
               onCancelPrefetch={cancelPagePrefetch}
-              onResumeCover={(cover) => {
-                setBrowseResume((prev) => (prev ? { ...prev, cover } : prev));
-                setLatestResume((prev) => (prev ? { ...prev, cover } : prev));
-              }}
             />
           )}
           <div className={showDesktopRail ? 'glass-main-window' : 'standard-main-window'}>

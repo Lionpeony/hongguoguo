@@ -677,22 +677,6 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     return parts.join(' · ');
   };
 
-  const renderRankBadge = (item, idx) => {
-    const rankNum = Number.isFinite(Number(item?.rank)) ? Number(item.rank) : idx + 1;
-    if (idx === 0) {
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--cinema-accent)]/20 text-[#ff8b96] text-[10px] font-bold">
-          TOP {String(rankNum).padStart(2, '0')}
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/[0.06] text-white/65 text-[10px] font-semibold tabular-nums">
-        #{String(rankNum).padStart(2, '0')}
-      </span>
-    );
-  };
-
   const renderRow = (item, idx) => {
     const displayRank = String(idx + 1).padStart(2, '0');
     const isOpening = openingId === item.series_id;
@@ -701,12 +685,11 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         key={item.series_id}
         role="button"
         tabIndex={0}
-        className="group glass-panel px-3.5 py-1.5 flex items-center gap-3 hover:bg-white/[0.06] hover:border-white/15 transition-all cursor-pointer"
+        className="group grid grid-cols-[28px_32px_minmax(0,1fr)_88px_64px] items-center gap-3 px-3.5 py-2.5 hover:bg-white/[0.04] transition-colors cursor-pointer"
         onClick={(e) => handleQuickPlay(item, e)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleQuickPlay(item, e); } }}
       >
-        <div className="w-6 text-center font-display text-sm font-bold text-white/40 group-hover:text-white shrink-0 tabular-nums">{displayRank}</div>
-        {renderRankBadge(item, idx)}
+        <div className="text-center font-display text-[13px] font-semibold text-white/35 group-hover:text-white/70 tabular-nums">{displayRank}</div>
         <div className="w-8 h-10 rounded-md overflow-hidden shrink-0 shadow-sm bg-white/[0.05]">
           {item.cover && (
             <CoverImage
@@ -717,31 +700,33 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             />
           )}
         </div>
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0">
           <h4 className="font-sans text-xs sm:text-sm font-semibold text-white/90 group-hover:text-white truncate">{item.series_title}</h4>
-          <p className="text-[11px] text-white/50 truncate">{rowGenreText(item)}</p>
+          <p className="text-[11.5px] text-white/50 truncate">{rowGenreText(item)}</p>
         </div>
-        <span className="font-display text-xs font-semibold text-white/75 group-hover:text-white tabular-nums shrink-0">
+        <span className="text-right font-display text-[12.5px] font-semibold text-white/80 group-hover:text-white tabular-nums">
           {heatLabel(item, idx + 1)}
         </span>
-        <button
-          type="button"
-          aria-label={t(`选集 ${item.series_title}`)}
-          title={t('选集与下载')}
-          className="w-7 h-7 rounded-full bg-white/[0.04] hover:bg-white/[0.12] text-white/55 hover:text-white flex items-center justify-center transition-all shrink-0 cursor-pointer"
-          onClick={(e) => { e.stopPropagation(); openDetail(item, e); }}
-        >
-          <Film size={12} />
-        </button>
-        <button
-          type="button"
-          aria-label={t(`播放 ${item.series_title}`)}
-          disabled={isOpening}
-          className="w-7 h-7 rounded-full bg-white/[0.06] group-hover:bg-[var(--cinema-accent)] text-white/75 group-hover:text-white flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50"
-          onClick={(e) => handleQuickPlay(item, e)}
-        >
-          {isOpening ? <RefreshCw size={13} className="spin" /> : <Play size={13} style={{ fill: 'currentColor' }} />}
-        </button>
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            aria-label={t(`选集 ${item.series_title}`)}
+            title={t('选集与下载')}
+            className="w-7 h-7 rounded-full bg-white/[0.04] hover:bg-white/[0.12] text-white/55 hover:text-white flex items-center justify-center transition-all shrink-0 cursor-pointer opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+            onClick={(e) => { e.stopPropagation(); openDetail(item, e); }}
+          >
+            <Film size={12} />
+          </button>
+          <button
+            type="button"
+            aria-label={t(`播放 ${item.series_title}`)}
+            disabled={isOpening}
+            className="w-7 h-7 rounded-full bg-white/[0.06] group-hover:bg-[var(--cinema-accent)] text-white/75 group-hover:text-white flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50"
+            onClick={(e) => handleQuickPlay(item, e)}
+          >
+            {isOpening ? <RefreshCw size={13} className="spin" /> : <Play size={13} style={{ fill: 'currentColor' }} />}
+          </button>
+        </div>
       </article>
     );
   };
@@ -775,12 +760,13 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   role="tab"
                   aria-selected={on}
                   onClick={() => setRankTab(tab.id)}
-                  className={`px-4 py-1 rounded-full text-xs border transition-all cursor-pointer shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 px-4 py-1 rounded-full text-xs border transition-all cursor-pointer shrink-0 ${
                     on
-                      ? 'bg-[var(--cinema-accent)]/20 text-white border-[var(--cinema-accent)]/45 font-semibold'
+                      ? 'bg-[rgba(229,9,20,0.18)] text-white border-[rgba(229,9,20,0.45)] font-semibold'
                       : 'bg-transparent text-white/55 border-transparent font-medium hover:text-white hover:bg-white/[0.05]'
                   }`}
                 >
+                  {on && <span className="w-1.5 h-1.5 rounded-full bg-[var(--cinema-accent)]" aria-hidden="true" />}
                   {t(tab.label)}
                 </button>
               );
@@ -816,8 +802,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   onClick={() => setGenreKey(b.key)}
                   className={`px-3.5 py-1 rounded-full text-xs border transition-all cursor-pointer shrink-0 ${
                     on
-                      ? 'bg-white/10 text-white border-white/15 font-semibold'
-                      : 'bg-transparent text-white/55 border-transparent font-medium hover:text-white hover:bg-white/[0.05]'
+                      ? 'bg-white/[0.12] text-white border-white/[0.12] font-semibold'
+                      : 'bg-transparent text-white/50 border-transparent font-medium hover:text-white hover:bg-white/[0.05]'
                   }`}
                 >
                   {t(b.label)}
@@ -867,7 +853,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       ) : (
         <>
           {/* TOP 3 荣耀领奖台 */}
-          <section className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0" aria-label={t('荣耀领奖台')}>
+          <section className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-3 shrink-0 h-[clamp(260px,38vh,380px)]" aria-label={t('荣耀领奖台')}>
             {top1 && (
               <article
                 onClick={(e) => openDetail(top1, e)}
@@ -928,7 +914,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                         onClick={(e) => toggleFavoriteItem(top1, e)}
                         className={`px-4 py-2 rounded-full border text-xs sm:text-sm font-medium transition-all active:scale-95 cursor-pointer ${
                           favoriteIds.has(String(top1.series_id))
-                            ? 'bg-[var(--cinema-accent)]/20 border-[var(--cinema-accent)]/45 text-white'
+                            ? 'bg-[rgba(229,9,20,0.18)] border-[rgba(229,9,20,0.45)] text-white'
                             : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
                         }`}
                       >
@@ -1006,7 +992,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                               onClick={(e) => toggleFavoriteItem(item, e)}
                               className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium transition-all cursor-pointer ${
                                 followed
-                                  ? 'bg-[var(--cinema-accent)]/20 border-[var(--cinema-accent)]/45 text-white'
+                                  ? 'bg-[rgba(229,9,20,0.18)] border-[rgba(229,9,20,0.45)] text-white'
                                   : 'bg-white/[0.06] hover:bg-white/10 border-white/10 text-white/85'
                               }`}
                             >
@@ -1036,25 +1022,33 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             <section className="relative z-10 space-y-2.5 shrink-0">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <h2 className="font-display text-sm font-semibold text-white/90 tracking-wide">{t('实时热度榜 · 完整席位')}</h2>
+                  <h2 className="font-display text-sm font-semibold text-white/90 tracking-wide">{t('完整榜单')}</h2>
                   <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[11px] text-white/70 tabular-nums">
-                    {t(`TOP 04 – ${String(totalShown).padStart(2, '0')} · 已载入 ${totalShown} 席`)}
+                    {t(`TOP 04 – ${String(totalShown).padStart(2, '0')}`)}
                   </span>
                 </div>
-                {rankTab === 'hot' && meta.hasMore && (
+                <div className="flex items-center gap-4 shrink-0">
                   <button
                     type="button"
-                    disabled={loadingMore}
-                    onClick={loadMoreRankings}
-                    className="text-xs font-medium tracking-wide text-white/70 hover:text-white transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    onClick={openFullChart}
+                    className="text-xs font-medium tracking-wide text-white/70 hover:text-white transition-colors inline-flex items-center gap-0.5 group cursor-pointer"
                   >
-                    <span>{t(loadingMore ? '加载中…' : '加载更多榜单')}</span>
-                    <ChevronRight size={15} />
+                    <span>{t(`查看全部 TOP ${Math.min(30, meta.total || totalShown)}`)}</span>
+                    <ChevronRight size={15} className="text-white/55 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200" />
                   </button>
-                )}
+                </div>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {previewRows.map((item, offset) => renderRow(item, offset + 3))}
+              <div className="glass-panel overflow-hidden">
+                <div className="grid grid-cols-[28px_32px_minmax(0,1fr)_88px_64px] items-center gap-3 px-3.5 py-1.5 border-b border-white/[0.06] text-[10px] tracking-wide text-white/30">
+                  <span className="text-center">{t('名次')}</span>
+                  <span />
+                  <span>{t('剧集')}</span>
+                  <span className="text-right">{t('热度')}</span>
+                  <span />
+                </div>
+                <div className="divide-y divide-white/[0.06]">
+                  {previewRows.map((item, offset) => renderRow(item, offset + 3))}
+                </div>
               </div>
               {rankTab === 'hot' && meta.hasMore && (
                 <div className="pt-2 flex justify-center">
@@ -1102,8 +1096,10 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
               </button>
             </div>
             <div className="flex-1 overflow-y-auto sleek-scrollbar p-4 md:p-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {displayList.map((item, idx) => renderRow(item, idx))}
+              <div className="glass-panel overflow-hidden">
+                <div className="divide-y divide-white/[0.06]">
+                  {displayList.map((item, idx) => renderRow(item, idx))}
+                </div>
               </div>
             </div>
           </div>

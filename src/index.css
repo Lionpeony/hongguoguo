@@ -1002,4 +1002,343 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
 .glass-top-crumb-sub {
   color: rgba(255, 255, 255, 0.45);
 }
+
+/* ===== STUDIO Chrome v2：放映室控制层 =====
+   画面是唯一有颜色的物体；chrome 只用白色层级与一层薄黑纱。
+   红色只保留三个锚点：品牌描边、当前导航的 2px 竖条、播放键。 */
+:root {
+  --studio-ink: rgba(255, 255, 255, 0.92);
+  --studio-ink-mute: rgba(255, 255, 255, 0.62);
+  --studio-ink-faint: rgba(255, 255, 255, 0.38);
+  --studio-hair: rgba(255, 255, 255, 0.12);
+  --studio-accent: #e50914;
+  --studio-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* 图形：只留一层 1px 暗影保证在亮画面上可读，不做高光浮雕。 */
+.material-symbols-outlined.studio-etch {
+  color: inherit;
+  font-variation-settings: 'FILL' 0, 'wght' 350, 'GRAD' 0, 'opsz' 24;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  transition: color 0.16s ease, transform 0.16s var(--studio-ease-out);
+}
+
+.studio-etch-on-lacquer {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .studio-etch { transform: translateY(-0.5px); }
+  .group:active .studio-etch { transform: translateY(0.5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .material-symbols-outlined.studio-etch { transition: none; }
+  .group:hover .studio-etch,
+  .group:active .studio-etch { transform: none; }
+}
+
+/* 旧材质类保留为空壳：右侧互动栏不再画圆钮，只靠薄纱承托。 */
+.studio-glass-orb,
+.studio-ceramic,
+.studio-orb-rim {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* 唯一的主操作：平涂红，没有漆面高光与光晕。 */
+.studio-lacquer {
+  background: var(--studio-accent);
+  border: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  color: #fff;
+  transition: background-color 0.16s ease, transform 0.16s var(--studio-ease-out);
+}
+.studio-lacquer:hover { background: #f6121d; }
+.studio-lacquer:active { transform: scale(0.96); }
+
+/* 左栏：贴在画面上的导航，不画胶囊底，也不留噪点。 */
+.studio-rail-capsule {
+  position: relative;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.studio-rail-capsule::after { content: none; }
+
+.studio-hairline {
+  width: 16px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+}
+
+/* 进度：一条安静的线，白色填充，无光晕。 */
+.studio-track {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: none;
+}
+.studio-thumb {
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+/* 推荐页：左栏浮到画面上，去掉 82px 的黑色竖带。 */
+.layout-landscape.recommend-focused .glass-app-shell > .studio-rail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 76px;
+  z-index: 40;
+}
+.layout-landscape.recommend-focused .studio-rail ~ .glass-main-window header.studio-drag-region {
+  padding-left: 92px;
+}
+.layout-landscape.recommend-focused .studio-rail ~ .glass-main-window .feed-footer {
+  padding-left: 92px;
+}
+.layout-landscape.recommend-focused .studio-rail ~ .glass-main-window .feed-copy {
+  left: 92px;
+}
+
+/* 左栏品牌：暗底 + 一圈细红边，替代红色贴纸。 */
+.studio-brand {
+  background: rgba(8, 8, 10, 0.42);
+  border: 1px solid rgba(229, 9, 20, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+.studio-brand:hover {
+  border-color: rgba(229, 9, 20, 0.9);
+  background: rgba(229, 9, 20, 0.14);
+}
+
+/* 左栏当前项：2px 竖条从中间长出来，替代红色圆饼。 */
+.studio-rail-item::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 50%;
+  width: 2px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: var(--studio-accent);
+  opacity: 0;
+  transform: scaleY(0.2);
+  transition: opacity 0.16s ease, transform 0.18s var(--studio-ease-out);
+}
+.studio-rail-item[aria-current="page"]::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+.studio-rail-item[aria-current="page"] .material-symbols-outlined { color: #fff; }
+
+/* 顶部频道：文字 + 2px 红线，红线随当前项滑动。 */
+.feed-tab-line {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.feed-tab-line .channel-tab {
+  position: relative;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+.feed-tab-line .channel-tab:hover {
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.05);
+}
+.feed-tab-line .channel-tab[aria-current="true"] {
+  color: #fff;
+  font-weight: 600;
+}
+.feed-tab-indicator {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  transition: transform 0.18s var(--studio-ease-out), width 0.18s var(--studio-ease-out);
+}
+.feed-tab-indicator-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--studio-accent);
+  transform-origin: center;
+  animation: feedTabSettle 0.2s var(--studio-ease-out);
+}
+@keyframes feedTabSettle {
+  from { transform: scaleY(0.4); }
+  to { transform: scaleY(1); }
+}
+
+/* 右侧互动栏：字形直接落在画面上，靠一层从右边缘渗出的薄纱保证可读。 */
+.feed-actions::before {
+  content: "";
+  position: absolute;
+  inset: -24px -18px -24px -48px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.26) 42%, rgba(0, 0, 0, 0.48) 100%);
+}
+.feed-action-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+}
+.feed-action-btn .material-symbols-outlined {
+  font-size: 23px;
+  line-height: 1;
+}
+.feed-action-count {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.62);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.feed-action-btn.is-active { color: var(--studio-accent); }
+.feed-action-btn.is-open { color: #fff; }
+.feed-action-btn.is-saved { color: #f5c451; }
+.feed-action-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* 左右两侧的薄纱收窄，避免整条黑边；右轨自己再补一层。 */
+.layout-landscape.recommend-focused .feed-side-scrim {
+  background:
+    linear-gradient(90deg, rgba(3, 3, 6, 0.82) 0%, rgba(3, 3, 6, 0.5) 8%, rgba(3, 3, 6, 0.16) 17%, transparent 30%),
+    linear-gradient(270deg, rgba(3, 3, 6, 0.72) 0%, rgba(3, 3, 6, 0.34) 10%, transparent 26%);
+}
+
+/* Like Burst：心形回弹、外环扩散、六点火花与数字滚动，只在点赞时发生。 */
+.feed-like-glyph {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+}
+.feed-like-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--studio-accent);
+  opacity: 0;
+  animation: feedLikeRing 0.52s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+.feed-like-sparks i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px;
+  border-radius: 50%;
+  background: var(--studio-accent);
+  opacity: 0;
+  animation: feedLikeSpark 0.56s cubic-bezier(0.15, 0.75, 0.3, 1) 60ms forwards;
+}
+.feed-action-btn .material-symbols-outlined.is-bursting {
+  animation: feedLikePop 0.52s ease-out;
+}
+.feed-count-roll {
+  display: inline-block;
+  animation: feedCountRoll 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.12);
+}
+@keyframes feedLikePop {
+  0% { transform: scale(1); }
+  14% { transform: scale(0.7); }
+  42% { transform: scale(1.28); }
+  70% { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+@keyframes feedLikeRing {
+  0% { transform: scale(0.4); opacity: 0.9; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@keyframes feedLikeSpark {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
+}
+@keyframes feedCountRoll {
+  from { transform: translateY(60%); opacity: 0.2; }
+  to { transform: none; opacity: 1; }
+}
+
+/* 顶部“连播”：文字 + 状态点，不再用 iOS 开关。 */
+.feed-autonext-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.feed-autonext-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+.feed-autonext-btn.is-on { color: rgba(255, 255, 255, 0.9); }
+.feed-autonext-dot {
+  width: 5px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.28);
+}
+.feed-autonext-btn.is-on .feed-autonext-dot {
+  background: var(--studio-accent);
+  box-shadow: none;
+}
+
+/* 左下“观看完整剧情”：从灰色胶囊改成文字链。 */
+.feed-cta-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+}
+.feed-cta-link .material-symbols-outlined {
+  font-size: 16px;
+  transition: transform 0.16s var(--studio-ease-out);
+}
+.feed-cta-link:hover { color: #fff; }
+.feed-cta-link:hover .material-symbols-outlined { transform: translateX(2px); }
+.feed-cta-link:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.6); outline-offset: 4px; }
+
+/* 播放/暂停图形切换时的一次轻微落定。 */
+.feed-play-glyph { animation: feedGlyphIn 0.14s var(--studio-ease-out); }
+@keyframes feedGlyphIn {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-tab-indicator { transition: none; }
+  .feed-tab-indicator-bar,
+  .feed-like-ring,
+  .feed-like-sparks i,
+  .feed-action-btn .material-symbols-outlined.is-bursting,
+  .feed-count-roll,
+  .feed-play-glyph { animation: none !important; }
+  .studio-rail-item::before { transition: opacity 0.16s ease; transform: none; }
+}
 
