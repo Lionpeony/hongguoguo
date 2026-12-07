@@ -21,6 +21,7 @@ const SeriesDetail = lazy(() => import('./components/SeriesDetail'));
 const DramaFeed = lazy(() => import('./components/DramaFeed'));
 const ReleaseCalendar = lazy(() => import('./components/ReleaseCalendar'));
 const AccountManagement = lazy(() => import('./components/AccountManagement'));
+const DiscoverSearchSheet = lazy(() => import('./components/DiscoverSearchSheet'));
 
 const MENU = [
   { id: 'recommend', label: '推荐流', icon: Film, group: '发现' },
@@ -284,7 +285,7 @@ export default function App({ platformPages = {} }) {
   const renderPage = (id) => {
     switch (id) {
       case 'browse':
-        return <Browse active={page === id} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} onNavigate={navigate} onResumeEntry={setBrowseResume} onSearchKeyword={(keyword) => {
+        return <Browse active={page === id} liveQuery="" onClearLiveQuery={() => setToolbarQuery('')} onNavigate={navigate} onResumeEntry={setBrowseResume} onSearchKeyword={(keyword) => {
           const q = String(keyword || '').trim();
           if (!q) return;
           setToolbarQuery(q);
@@ -357,9 +358,19 @@ export default function App({ platformPages = {} }) {
     : 45;
   const versionBadge = appInfo?.version ? `v${String(appInfo.version).replace(/^(\d+\.\d+).*/, '$1')} PRO` : 'v8.5 PRO';
 
-  const handleToolbarSearchSubmit = (e) => {
-    e.preventDefault();
-    const q = toolbarQuery.trim();
+  const searchDebounceRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(searchDebounceRef.current), []);
+
+  useEffect(() => {
+    if (page === 'player' || page === 'recommend') {
+      clearTimeout(searchDebounceRef.current);
+      setSearchOverlayOpen(false);
+    }
+  }, [page]);
+
+  const openSearchOverlayWith = (rawValue) => {
+    const q = String(rawValue || '').trim();
     const isLinkOrId = /^https?:\/\//i.test(q) || /hongguoduanju\.com/i.test(q) || /^\d{6,30}$/.test(q);
     setSearchOverlayPayload({
       mode: isLinkOrId ? 'input' : 'search',
@@ -367,6 +378,23 @@ export default function App({ platformPages = {} }) {
       nonce: Date.now(),
     });
     setSearchOverlayOpen(true);
+  };
+
+  const handleToolbarSearchChange = (nextValue) => {
+    setToolbarQuery(nextValue);
+    clearTimeout(searchDebounceRef.current);
+    if (mobile || page !== 'browse') return;
+    const q = String(nextValue || '').trim();
+    if (!q) return;
+    searchDebounceRef.current = setTimeout(() => {
+      openSearchOverlayWith(q);
+    }, 260);
+  };
+
+  const handleToolbarSearchSubmit = (e) => {
+    e.preventDefault();
+    clearTimeout(searchDebounceRef.current);
+    openSearchOverlayWith(toolbarQuery);
   };
 
   const handleWindowControl = (action) => {
@@ -432,7 +460,7 @@ export default function App({ platformPages = {} }) {
                 aria-label={t("检索母带片源、剧名或 ID")}
                 placeholder={t("Ctrl+K 检索母带片源、剧名或ID...")}
                 value={toolbarQuery}
-                onChange={(e) => setToolbarQuery(e.target.value)}
+                onChange={(e) => handleToolbarSearchChange(e.target.value)}
               />
               {toolbarQuery ? (
                 <>
@@ -549,9 +577,9 @@ export default function App({ platformPages = {} }) {
                 subtitle={PAGE_SUBTITLES[page] || currentPage?.label || '发现片库 / 精选剧场'}
                 searchInputRef={searchInputRef}
                 query={toolbarQuery}
-                onQueryChange={setToolbarQuery}
+                onQueryChange={handleToolbarSearchChange}
                 onSearchSubmit={handleToolbarSearchSubmit}
-                onClearQuery={() => setToolbarQuery('')}
+                onClearQuery={() => { clearTimeout(searchDebounceRef.current); setToolbarQuery(''); }}
                 onNavigate={navigate}
                 placeholder={page === 'calendar' ? '搜索我的收藏或今日上新...' : '搜索短剧、导演、演员或题材...'}
                 isMac={isMac}
@@ -604,30 +632,52 @@ export default function App({ platformPages = {} }) {
       {searchOverlayOpen && (
         <div
           className="search-sheet-backdrop"
-          onClick={() => setSearchOverlayOpen(false)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setSearchOverlayOpen(false); }}
+          onClick={() => { clearTimeout(searchDebounceRef.current); setSearchOverlayOpen(false); }}
+          onKeyDown={(e) => { if (e.key === 'Escape') { clearTimeout(searchDebounceRef.current); setSearchOverlayOpen(false); } }}
         >
-          <div className="search-sheet" role="dialog" aria-modal="true" aria-label={t("搜索与解析")} onClick={(e) => e.stopPropagation()}>
+          <div className="search-sheet" role="dialog" aria-modal="true" aria-label={t("全网搜索")} onClick={(e) => e.stopPropagation()}>
             <div className="search-sheet-head">
               <div className="search-sheet-title">
                 <Search size={15} />
-                <span>{t("搜索短剧与链接解析")}</span>
+                <span>{t(searchOverlayPayload?.mode === 'input' ? '链接 / ID 解析' : '全网搜索短剧')}</span>
               </div>
-              <button type="button" className="icon-btn" aria-label={t("关闭")} onClick={() => setSearchOverlayOpen(false)}>
+              <button type="button" className="icon-btn" aria-label={t("关闭")} onClick={() => { clearTimeout(searchDebounceRef.current); setSearchOverlayOpen(false); }}>
                 <X size={16} />
               </button>
             </div>
             <div className="search-sheet-body">
               <Suspense fallback={<div className="py-12 text-center text-white/45 text-xs">{t('正在加载搜索…')}</div>}>
-                <HongguoDownload
-                  embedded
-                  active={searchOverlayOpen}
-                  externalQuery={searchOverlayPayload}
-                  onNavigate={(target) => {
-                    setSearchOverlayOpen(false);
-                    navigate(target);
-                  }}
-                />
+                {searchOverlayPayload?.mode === 'input' ? (
+                  <HongguoDownload
+                    embedded
+                    active={searchOverlayOpen}
+                    externalQuery={searchOverlayPayload}
+                    onNavigate={(target) => {
+                      clearTimeout(searchDebounceRef.current);
+                      setSearchOverlayOpen(false);
+                      navigate(target);
+                    }}
+                  />
+                ) : (
+                  <DiscoverSearchSheet
+                    active={searchOverlayOpen}
+                    query={searchOverlayPayload?.query ?? toolbarQuery}
+                    nonce={searchOverlayPayload?.nonce || 0}
+                    onSelectQuery={(term) => {
+                      setToolbarQuery(term);
+                      openSearchOverlayWith(term);
+                    }}
+                    onClose={() => {
+                      clearTimeout(searchDebounceRef.current);
+                      setSearchOverlayOpen(false);
+                    }}
+                    onNavigate={(target) => {
+                      clearTimeout(searchDebounceRef.current);
+                      setSearchOverlayOpen(false);
+                      navigate(target);
+                    }}
+                  />
+                )}
               </Suspense>
             </div>
           </div>

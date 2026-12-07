@@ -3,6 +3,7 @@
 // 协议证据：N3urda/hongguoTV kotlin-tv RecommendationFeed.kt（参数、cellFlow、去重收敛）、
 // hongguo-android GuessFeed.kt（无签名形态、110 回退、按节点轮询），
 // JS 形态参考 hongguo-open-player 5e68b05（Plus）中的 hongguo-recommend.js。
+const fs = require('fs');
 const { signedMetadataRequest, requestJson, parseSearchInteger, METADATA_HOSTS } = require('./app-source');
 const { catalogCover } = require('./hongguo-app-catalog');
 const { cleanTitle } = require('./hongguo-app-search');
@@ -19,16 +20,53 @@ const MAX_BATCH = 30;
 const FILTER_IDS_LIMIT = 200; // filter_ids 只带最近看过的 ID，避免查询串过长
 
 const appError = (message, code = 'APP_SCHEMA') => Object.assign(new Error(message), { code });
-const state = { session: '', offset: 0, cellFlow: null, seen: new Set(), queue: [], hostIndex: 0 };
+const state = { session: '', offset: 0, cellFlow: null, seen: new Set(), queue: [], hostIndex: 0, ownerKey: '', unsignedFallback: false };
 let pending = Promise.resolve();
 
+// 跨启动持久化：参考 hongguoTV 的 cursor 快照 + hongguo-android 的 seen 历史。
+// 空 session 永远是同一批冷启动顶部；持久化 session/offset/cellFlow 才能「续刷」，
+// 而 seen(已看) 作为 filter_ids 逐出看过的剧，保证首屏能刷出新的。
+const MAX_SEEN_PERSIST = 540;
+let persistPath = '';
+let persistReady = false;
+
+function initRecommend(filePath) {
+  if (filePath) persistPath = filePath;
+  if (persistReady) return;
+  persistReady = true;
+  try {
+    if (!persistPath || !fs.existsSync(persistPath)) return;
+    const raw = JSON.parse(fs.readFileSync(persistPath, 'utf8'));
+    if (!raw || typeof raw !== 'object') return;
+    if (typeof raw.session === 'string' && raw.session.length <= 4096) state.session = raw.session;
+    if (Number.isSafeInteger(raw.offset) && raw.offset >= 0 && raw.offset <= 1_000_000) state.offset = raw.offset;
+    if (raw.cellFlow && typeof raw.cellFlow === 'object') {
+      const { cellId, planId, versionTag } = raw.cellFlow;
+      if (cellId && planId && versionTag) state.cellFlow = { cellId: String(cellId), planId: String(planId), versionTag: String(versionTag) };
+    }
+    if (Array.isArray(raw.seen)) {
+      for (const id of raw.seen.slice(-MAX_SEEN_PERSIST)) if (typeof id === 'string' && id) state.seen.add(id);
+    }
+  } catch { /* 损坏的存档忽略，退回冷启动 */ }
+}
+
+function persistRecommend() {
+  if (!persistPath) return;
+  try {
+    const seen = [...state.seen].slice(-MAX_SEEN_PERSIST);
+    const cellFlow = state.cellFlow ? { cellId: state.cellFlow.cellId, planId: state.cellFlow.planId, versionTag: state.cellFlow.versionTag } : null;
+    fs.writeFileSync(persistPath, JSON.stringify({ session: state.session, offset: state.offset, cellFlow, seen }));
+  } catch { /* 写失败不影响播放 */ }
+}
+
 function resetRecommend() {
+  // 手动刷新/会话重置：丢掉游标重来，但保留 seen（已看继续作为 filter_ids 生效，才能刷出新的）。
   state.session = '';
   state.offset = 0;
   state.cellFlow = null;
-  state.seen.clear();
   state.queue.length = 0;
   state.hostIndex = 0;
+  persistRecommend();
 }
 
 function restartSession() {
@@ -109,7 +147,7 @@ function parseFeed(payload) {
   };
 }
 
-async function fetchBatch() {
+async function fetchBatch(auth = null) {
   const flow = state.cellFlow;
   const values = {
     tab_type: '16', bottom_tab_type: '7', landing_bottom_tab_type: '7',
@@ -126,12 +164,16 @@ async function fetchBatch() {
     values.filter_ids = [...state.seen].slice(-FILTER_IDS_LIMIT).join(',');
   }
   const host = METADATA_HOSTS[state.hostIndex % METADATA_HOSTS.length];
-  const signed = signedMetadataRequest(flow ? CELL_API : TAB_API, values, null, { host });
+  const useAuth = Boolean(auth?.cookie && !state.unsignedFallback);
+  const signed = signedMetadataRequest(flow ? CELL_API : TAB_API, values, null, {
+    host,
+    ...(useAuth && auth.identity ? { identity: auth.identity } : {}),
+  });
   let payload;
   try {
     payload = await requestJson(signed.url, {
       method: 'GET',
-      headers: signed.headers,
+      headers: useAuth ? { ...signed.headers, Cookie: auth.cookie } : signed.headers,
       preserveLargeIntegerFields: ['series_id', 'book_id', 'vid', 'item_id'],
     }, Date.now() + TIMEOUT_MS);
   } catch (error) {
@@ -159,47 +201,90 @@ async function fetchBatch() {
   return parsed.items;
 }
 
-async function collect(size) {
+async function collect(size, auth = null) {
   const deadline = Date.now() + MAX_COLLECT_MS;
-  for (let round = 0; round < MAX_ROUNDS; round += 1) {
-    for (let attempt = 0; attempt < MAX_BATCH_TRIES; attempt += 1) {
-      if (state.queue.length >= size) return state.queue.splice(0, size);
-      if (Date.now() >= deadline) break;
-      let items;
-      try {
-        items = await fetchBatch();
-      } catch (error) {
-        // 旧会话被拒绝：丢掉 session/offset 从头拉一次（本地 seen 继续去重）。
-        if (state.session && (error.code === 'APP_BUSINESS' || error.code === 'APP_SCHEMA') && attempt < MAX_BATCH_TRIES - 1) {
-          restartSession();
-          continue;
-        }
-        // 单节点网络失败：fetchBatch 已切到下一节点，这里直接换节点重试同一批。
-        const transient = error.code === 'ERR_NETWORK' || error.code === 'TIMEOUT' || error.code === 'ETIMEDOUT'
-          || ['ECONNRESET', 'ECONNABORTED', 'EAI_AGAIN', 'ENOTFOUND', 'EPIPE'].includes(error.code);
-        if (transient && attempt < MAX_BATCH_TRIES - 1 && Date.now() < deadline) continue;
-        throw error;
-      }
-      for (const item of items) {
-        rememberSeen(item.series_id);
-        state.queue.push(item);
-      }
-      if (state.queue.length >= size) return state.queue.splice(0, size);
-    }
+  const target = Math.min(size, 6); // 首屏至少凑够 6 条新内容，防止推荐流只剩 3 条触发末尾边界
+  let lastBatch = null;
+  let emptyRounds = 0;
+  for (let attempt = 0; attempt < MAX_BATCH_TRIES + 1; attempt += 1) {
+    if (state.queue.length >= target) break;
     if (Date.now() >= deadline) break;
-    // 整轮都是重复卡：重置服务端会话再试（本地 seen 继续去重）。
-    restartSession();
+    let items;
+    try {
+      items = await fetchBatch(auth);
+    } catch (error) {
+      // 登录态请求遇风控拒绝时，自动降级匿名设备重试（对齐 hongguoTV unsignedFallback）。
+      if (auth?.cookie && !state.unsignedFallback && (error.code === 'APP_BUSINESS' || error.code === 'APP_SCHEMA')) {
+        state.unsignedFallback = true;
+        restartSession();
+        continue;
+      }
+      // 旧会话被拒绝：丢掉 session/offset 从头拉一次（本地 seen 继续去重）。
+      if (state.session && (error.code === 'APP_BUSINESS' || error.code === 'APP_SCHEMA')) {
+        restartSession();
+        continue;
+      }
+      // 单节点网络失败：fetchBatch 已切到下一节点，这里直接换节点重试。
+      const transient = error.code === 'ERR_NETWORK' || error.code === 'TIMEOUT' || error.code === 'ETIMEDOUT'
+        || ['ECONNRESET', 'ECONNABORTED', 'EAI_AGAIN', 'ENOTFOUND', 'EPIPE'].includes(error.code);
+      if (transient && Date.now() < deadline) continue;
+      throw error;
+    }
+    if (items && items.length) lastBatch = items;
+    let added = 0;
+    for (const item of items) {
+      const id = String(item.series_id);
+      if (state.seen.has(id)) continue; // 丢弃已看（参考 hongguo-android），逼出新的
+      rememberSeen(id);
+      state.queue.push(item);
+      added += 1;
+    }
+    if (added === 0 && items.length === 0) {
+      emptyRounds += 1;
+      if (emptyRounds >= 2 && state.session) restartSession();
+    }
+    persistRecommend();
+    if (state.queue.length >= target) break;
   }
-  if (state.queue.length) return state.queue.splice(0, Math.min(size, state.queue.length));
+  const out = state.queue.splice(0, Math.min(size, state.queue.length));
+  if (out.length) return out;
+  // 全是已看 / 无可刷新的新内容时，退回最近一批原样返回，避免空屏。
+  if (lastBatch && lastBatch.length) {
+    for (const item of lastBatch) rememberSeen(item.series_id);
+    persistRecommend();
+    return lastBatch.slice(0, Math.min(size, lastBatch.length));
+  }
   return null;
 }
 
 /** 取一批未看过的推荐剧；并发请求串行化，避免游标竞态。 */
-function nextRecommendations(count = 12) {
+let prefetched = null;
+// 启动预热：后台预取一批首页结果，留给首个真实请求直接返回（避免预取把自己吃掉）。
+function prefetchRecommend(count = 12) {
+  if (prefetched || !persistReady) return;
   const size = Math.min(MAX_BATCH, Math.max(1, Math.floor(Number(count) || 12)));
+  nextRecommendations(size).then(r => { if (r?.success && r.items?.length) prefetched = r.items; }).catch(() => {});
+}
+
+function nextRecommendations(count = 12, options = {}) {
+  const size = Math.min(MAX_BATCH, Math.max(1, Math.floor(Number(count) || 12)));
+  const auth = options?.auth || null;
+  const nextOwner = String(auth?.ownerKey || '');
   const task = pending.then(async () => {
+    if (nextOwner !== state.ownerKey) {
+      state.ownerKey = nextOwner;
+      state.unsignedFallback = false;
+      restartSession();
+      state.queue.length = 0;
+      prefetched = null;
+    }
+    if (prefetched && prefetched.length) {
+      const out = prefetched.slice(0, size);
+      prefetched = null;
+      return { success: true, items: out };
+    }
     try {
-      const items = await collect(size);
+      const items = await collect(size, auth);
       if (!items || !items.length) {
         return { success: false, items: [], error: '推荐暂时刷不出新内容，请稍后再试' };
       }
@@ -214,4 +299,4 @@ function nextRecommendations(count = 12) {
   return task;
 }
 
-module.exports = { nextRecommendations, resetRecommend, parseFeed };
+module.exports = { nextRecommendations, resetRecommend, parseFeed, initRecommend, prefetchRecommend };

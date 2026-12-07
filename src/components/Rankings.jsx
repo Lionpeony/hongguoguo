@@ -15,11 +15,9 @@ const DEFAULT_BOARDS = [
 ];
 
 const RANK_TABS = [
-  { id: 'recommend', label: '推荐榜' },
-  { id: 'surge', label: '飙升榜' },
-  { id: 'search', label: '热搜榜' },
+  { id: 'hot', label: '热播榜' },
   { id: 'new', label: '新剧榜' },
-  { id: 'fav', label: '收藏榜' },
+  { id: 'recommend', label: '推荐榜' },
 ];
 
 const BOARD_BY_GENRE = {
@@ -35,14 +33,6 @@ const GENRE_LABEL_BY_BOARD = {
   'hot-comic-drama': '漫剧',
   'hot-ai-drama': 'AI剧',
 };
-
-const SPARKS = [
-  '2,26 28,22 54,24 80,15 106,11 132,5 158,7',
-  '2,28 28,25 54,19 80,17 106,12 132,9 158,6',
-  '2,29 28,27 54,22 80,14 106,9 132,10 158,4',
-  '2,24 28,23 54,18 80,19 106,13 132,8 158,9',
-  '2,20 28,21 54,18 80,16 106,15 132,12 158,10',
-];
 
 const RANKINGS_CACHE_KEY = 'hongguo.rankings.page.v1';
 const RANKINGS_DETAILS_KEY = 'hongguo.rankings.details.v1';
@@ -133,8 +123,9 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
   useLanguage();
   const [genreKey, setGenreKey] = useState('all');
   const board = BOARD_BY_GENRE[genreKey] || 'hot-drama';
-  const [rankTab, setRankTab] = useState('recommend');
-  const [timeWindow, setTimeWindow] = useState('7d');
+  const [rankTab, setRankTab] = useState('hot');
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const catalogChannel = 'web';
 
   const [items, setItems] = useState([]);
@@ -283,9 +274,9 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     enrichVisibleItems(merged, token);
   }, [detailsCache, pageCache, ensureItemDetail, enrichVisibleItems]);
 
-  const loadRankings = useCallback(async (nextBoard, forceRefresh = false) => {
+  const loadRankings = useCallback(async (nextBoard, forceRefresh = false, nextTab = rankTab) => {
     const token = ++requestRef.current;
-    const cacheKey = JSON.stringify([catalogChannel, nextBoard, 1]);
+    const cacheKey = JSON.stringify([catalogChannel, nextTab, nextBoard, 1]);
     let cached = pageCache.get(cacheKey);
     if (!cached) {
       cached = readPersistedRankingEntry(cacheKey);
@@ -303,7 +294,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       });
       setError('');
       setLoading(false);
-      enrichWebItems(cached.results, nextBoard, token);
+      if (nextTab === 'hot') enrichWebItems(cached.results, nextBoard, token);
       if (isFresh) return;
     } else {
       setLoading(true);
@@ -311,15 +302,38 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
 
     setError('');
     try {
-      const res = await window.electronAPI.browseList({
-        source: 'hongguo',
-        category: nextBoard,
-        genre: '',
-        page: 1,
-        forceRefresh,
-        catalogChannel,
-        catalogScope: 'browse',
-      });
+      let res;
+      if (nextTab === 'new') {
+        const rawNew = await window.electronAPI.getNewReleases({ pages: 2, forceRefresh });
+        res = {
+          success: Boolean(rawNew?.success),
+          results: Array.isArray(rawNew?.results) ? rawNew.results : [],
+          total: Array.isArray(rawNew?.results) ? rawNew.results.length : 0,
+          totalPages: 1,
+          hasMore: false,
+          error: rawNew?.error,
+        };
+      } else if (nextTab === 'recommend') {
+        const rawRec = await window.electronAPI.getRecommendFeed({ count: 24, reset: forceRefresh });
+        res = {
+          success: Boolean(rawRec?.success),
+          results: Array.isArray(rawRec?.items) ? rawRec.items : [],
+          total: Array.isArray(rawRec?.items) ? rawRec.items.length : 0,
+          totalPages: 1,
+          hasMore: false,
+          error: rawRec?.error,
+        };
+      } else {
+        res = await window.electronAPI.browseList({
+          source: 'hongguo',
+          category: nextBoard,
+          genre: '',
+          page: 1,
+          forceRefresh,
+          catalogChannel,
+          catalogScope: 'browse',
+        });
+      }
       if (token !== requestRef.current) return;
       if (!res?.success) {
         if (!cached) {
@@ -341,8 +355,9 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       if (nextItems.length > 0) writePersistedRankingEntry(cacheKey, entry);
       setItems(nextItems);
       setAllItems([]);
+      setPage(1);
       setMeta({ total: entry.total, totalPages: entry.totalPages, hasMore: entry.hasMore });
-      enrichWebItems(nextItems, nextBoard, token);
+      if (nextTab === 'hot') enrichWebItems(nextItems, nextBoard, token);
     } catch (err) {
       if (token !== requestRef.current) return;
       if (!cached) {
@@ -352,7 +367,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     } finally {
       if (token === requestRef.current) setLoading(false);
     }
-  }, [catalogChannel, enrichWebItems, pageCache]);
+  }, [catalogChannel, enrichWebItems, pageCache, rankTab]);
 
   const prefetchBoard = useCallback(async (slug) => {
     if (!slug) return;
@@ -383,8 +398,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
 
   useEffect(() => {
     if (!active) return;
-    loadRankings(board, false);
-  }, [active, board, loadRankings]);
+    loadRankings(board, false, rankTab);
+  }, [active, board, rankTab, loadRankings]);
 
   useEffect(() => {
     if (!active || !items.length) return undefined;
@@ -605,29 +620,48 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       return title.includes(kw) || desc.includes(kw) || tags.includes(kw);
     });
 
-    const ordered = [...base];
-    if (rankTab === 'search') {
-      ordered.sort((a, b) => parseHeatNumber(b.heat, b.rank || 20) - parseHeatNumber(a.heat, a.rank || 20));
-    } else if (rankTab === 'surge') {
-      ordered.sort((a, b) => (Number(a.rank) || 99) - (Number(b.rank) || 99));
-    } else if (rankTab === 'new') {
-      ordered.sort((a, b) => (Number(a.episode_count) || 999) - (Number(b.episode_count) || 999));
-    } else if (rankTab === 'fav') {
-      ordered.sort((a, b) => {
-        const aFav = favoriteIds.has(String(a.series_id)) ? 1 : 0;
-        const bFav = favoriteIds.has(String(b.series_id)) ? 1 : 0;
-        if (aFav !== bFav) return bFav - aFav;
-        return (Number(b.favorite_count) || 0) - (Number(a.favorite_count) || 0);
-      });
-    }
-    return ordered;
-  }, [items, allItems, liveQuery, rankTab, favoriteIds]);
+    return base;
+  }, [items, allItems, liveQuery]);
 
-  const displayList = sortedAndFiltered.slice(0, 30);
+  const loadMoreRankings = async () => {
+    if (rankTab !== 'hot' || loadingMore || !meta.hasMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const res = await window.electronAPI.browseList({
+        source: 'hongguo',
+        category: board,
+        genre: '',
+        page: nextPage,
+        catalogChannel,
+        catalogScope: 'browse',
+      });
+      if (res?.success && Array.isArray(res.results) && res.results.length) {
+        setItems(prev => {
+          const seen = new Set(prev.map(x => String(x.series_id)));
+          const fresh = res.results.filter(x => !seen.has(String(x.series_id)));
+          return [...prev, ...fresh];
+        });
+        setPage(nextPage);
+        setMeta(prev => ({
+          total: Number(res.total) || prev.total,
+          totalPages: Number(res.totalPages) || prev.totalPages,
+          hasMore: Boolean(res.hasMore),
+        }));
+      } else {
+        setMeta(prev => ({ ...prev, hasMore: false }));
+      }
+    } catch {
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const displayList = sortedAndFiltered;
   const top1 = displayList[0] || null;
   const top2 = displayList[1] || null;
   const top3 = displayList[2] || null;
-  const previewRows = displayList.slice(3, 9);
+  const previewRows = displayList.slice(3);
   const totalShown = displayList.length;
   const boardLabel = GENRE_LABEL_BY_BOARD[board] || '综合热播';
 
@@ -668,8 +702,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         role="button"
         tabIndex={0}
         className="group glass-panel px-3.5 py-1.5 flex items-center gap-3 hover:bg-white/[0.06] hover:border-white/15 transition-all cursor-pointer"
-        onClick={(e) => openDetail(item, e)}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(item, e); } }}
+        onClick={(e) => handleQuickPlay(item, e)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleQuickPlay(item, e); } }}
       >
         <div className="w-6 text-center font-display text-sm font-bold text-white/40 group-hover:text-white shrink-0 tabular-nums">{displayRank}</div>
         {renderRankBadge(item, idx)}
@@ -692,6 +726,15 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         </span>
         <button
           type="button"
+          aria-label={t(`选集 ${item.series_title}`)}
+          title={t('选集与下载')}
+          className="w-7 h-7 rounded-full bg-white/[0.04] hover:bg-white/[0.12] text-white/55 hover:text-white flex items-center justify-center transition-all shrink-0 cursor-pointer"
+          onClick={(e) => { e.stopPropagation(); openDetail(item, e); }}
+        >
+          <Film size={12} />
+        </button>
+        <button
+          type="button"
           aria-label={t(`播放 ${item.series_title}`)}
           disabled={isOpening}
           className="w-7 h-7 rounded-full bg-white/[0.06] group-hover:bg-[var(--cinema-accent)] text-white/75 group-hover:text-white flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50"
@@ -704,7 +747,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
   };
 
   return (
-    <div className="stitch-page relative h-full overflow-hidden px-4 md:px-6 lg:px-7 pb-3.5 pt-1 max-w-[1760px] w-full mx-auto flex flex-col justify-between gap-2.5">
+    <div className="stitch-page relative h-full overflow-y-auto sleek-scrollbar px-4 md:px-6 lg:px-7 pb-6 pt-1 max-w-[1760px] w-full mx-auto flex flex-col gap-3">
       {/* 全画幅动态海报环境光 */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
         {top1?.cover && (
@@ -745,23 +788,6 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="flex items-center bg-white/[0.04] border border-white/[0.08] p-0.5 rounded-full" role="group" aria-label={t('榜单热度视图')}>
-              {[['24h', '24H 实时'], ['7d', '7日峰值']].map(([val, label]) => {
-                const on = timeWindow === val;
-                return (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setTimeWindow(val)}
-                    className={`px-3.5 py-1 rounded-full text-xs transition-all cursor-pointer ${
-                      on ? 'bg-white/15 text-white font-semibold shadow-sm' : 'text-white/55 font-medium hover:text-white'
-                    }`}
-                  >
-                    {t(label)}
-                  </button>
-                );
-              })}
-            </div>
             <button
               type="button"
               disabled={loading}
@@ -917,11 +943,11 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                         <span>{t('选集')}</span>
                       </button>
                     </div>
-                    <div className="hidden sm:flex flex-col items-end gap-0.5" aria-hidden="true">
-                      <span className="text-[10px] text-white/45">{t(timeWindow === '24h' ? '24H 热度曲线' : '7日热度走势')}</span>
-                      <svg className="w-32 h-6 overflow-visible" viewBox="0 0 160 32">
-                        <polyline fill="none" points={SPARKS[0]} stroke="#fbbf24" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-                      </svg>
+                    <div className="hidden sm:flex flex-col items-end gap-0.5 tabular-nums">
+                      <span className="text-[10px] text-white/45">{t('官方榜单实时数据')}</span>
+                      <span className="text-xs font-medium text-amber-400">
+                        {top1.episode_count > 0 ? t('全 {0} 集', [top1.episode_count]) : t('热播榜首')}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -940,7 +966,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   return (
                     <article
                       key={item.series_id}
-                      onClick={(e) => openDetail(item, e)}
+                      onClick={(e) => handleQuickPlay(item, e)}
                       style={{ animationDelay: `${idx * 60}ms` }}
                       className={`podium-enter relative flex-1 min-h-0 overflow-hidden glass-panel ${borderAccent} p-3 flex items-center gap-3 group cursor-pointer`}
                     >
@@ -1005,28 +1031,43 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             )}
           </section>
 
-          {/* 席位速览（#04 - #09）+ 查看全部 TOP 30 入口 */}
+          {/* 完整榜单列表（#04 起直接展开 + 加载更多） */}
           {previewRows.length > 0 && (
-            <section className="relative z-10 space-y-2 shrink-0">
+            <section className="relative z-10 space-y-2.5 shrink-0">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <h2 className="font-display text-sm font-semibold text-white/90 tracking-wide">{t('实时热度榜 · 席位速览')}</h2>
+                  <h2 className="font-display text-sm font-semibold text-white/90 tracking-wide">{t('实时热度榜 · 完整席位')}</h2>
                   <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[11px] text-white/70 tabular-nums">
-                    {t(`TOP 04 – ${String(Math.min(9, totalShown)).padStart(2, '0')} · 共 ${totalShown} 席`)}
+                    {t(`TOP 04 – ${String(totalShown).padStart(2, '0')} · 已载入 ${totalShown} 席`)}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={openFullChart}
-                  className="text-xs font-medium tracking-wide text-white/70 hover:text-white transition-colors inline-flex items-center gap-0.5 group cursor-pointer"
-                >
-                  <span>{t(`查看全部 TOP ${Math.min(30, meta.total || totalShown)}`)}</span>
-                  <ChevronRight size={15} className="text-white/55 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200" />
-                </button>
+                {rankTab === 'hot' && meta.hasMore && (
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={loadMoreRankings}
+                    className="text-xs font-medium tracking-wide text-white/70 hover:text-white transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <span>{t(loadingMore ? '加载中…' : '加载更多榜单')}</span>
+                    <ChevronRight size={15} />
+                  </button>
+                )}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {previewRows.map((item, offset) => renderRow(item, offset + 3))}
               </div>
+              {rankTab === 'hot' && meta.hasMore && (
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={loadMoreRankings}
+                    className="px-5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-xs font-medium text-white/85 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {t(loadingMore ? '正在加载下一页…' : '加载更多榜单')}
+                  </button>
+                </div>
+              )}
             </section>
           )}
         </>

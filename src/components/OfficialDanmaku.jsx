@@ -4,6 +4,7 @@ import { t, useLanguage } from '../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { commentIsBlocked, resizeDanmaku } from './danmakuModel.mjs';
 import { createOfficialFeed, appendOfficialPage, advanceTimedDanmaku, resolveDanmakuStatus } from './danmakuOfficial.mjs';
+import { renderDanmakuCanvas } from './danmakuCanvas';
 import './CommentDanmaku.css';
 
 /**
@@ -114,11 +115,10 @@ export function useOfficialDanmaku({ seriesId, vid, active, preferences }) {
 export default function OfficialDanmaku({ videoRef, source, available, danmaku }) {
   useLanguage();
   const layerRef = useRef(null);
+  const canvasRef = useRef(null);
   const layoutRef = useRef(null);
-  const nodes = useRef(new Map());
-  const [items, setItems] = useState([]);
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const { running, enabled, active, supported, settings, feed, status, error, loading } = danmaku;
+  const { running, enabled, active, supported, settings, feed } = danmaku;
   const list = feed.groupedDanmaku || feed.danmaku;
   const listRef = useRef(list);
   listRef.current = list;
@@ -136,59 +136,55 @@ export default function OfficialDanmaku({ videoRef, source, available, danmaku }
     feed.animation.lastTime = undefined;
     feed.animation.items = [];
     feed.animation.replayQueue = [];
-    setItems([]);
-  }, [source, feed, enabled, active, supported, available, settings.fontSize, settings.area, settings.density, reducedMotion]);
+    const { width, height } = layoutRef.current || { width: 0, height: 0 };
+    renderDanmakuCanvas(canvasRef.current, [], { width, height, fontSize: settings.fontSize, opacity: settings.opacity });
+  }, [source, feed, enabled, active, supported, available, settings.fontSize, settings.area, settings.density, reducedMotion, settings.opacity]);
 
   useEffect(() => {
     const state = feed.animation;
     state.items = state.items.filter(item => !commentIsBlocked(item.content, settings));
-    setItems([...state.items]);
-  }, [feed, settings.sensitiveFilter, settings.blockedWords]);
+    const { width, height } = layoutRef.current || { width: 0, height: 0 };
+    renderDanmakuCanvas(canvasRef.current, state.items, { width, height, fontSize: settings.fontSize, opacity: settings.opacity });
+  }, [feed, settings.sensitiveFilter, settings.blockedWords, settings.fontSize, settings.opacity]);
 
-  // 布局改变时重对齐；透明度、速度与屏蔽词调整保留当前轨迹，无需重绑视频监听。
+  // 布局改变时重对齐；单层 Canvas 绘制，播放期间零 DOM 重排。
   useEffect(() => {
     const state = feed.animation;
     const layer = layerRef.current;
     const video = videoRef.current;
     if (!running || !available || !layer || !video) return undefined;
     let frame = 0;
-    // Retain geometry across suspended animation effects and layer remounts.
     let { width, height } = layoutRef.current || { width: layer.clientWidth, height: layer.clientHeight };
     layoutRef.current = { width, height };
     const controls = layer.parentElement?.querySelector('.player-controls-bar');
     let bottomInset = Math.max(76, (controls?.clientHeight || 0) + 8);
     const options = () => ({ width, height, settings: settingsRef.current, reducedMotion, bottomInset });
-    const paint = () => state.items.forEach(item => {
-      const node = nodes.current.get(item.id);
-      if (node) node.style.transform = `translate(${item.x}px, ${item.y}px)`;
-    });
+    const paint = () => {
+      const currentSettings = settingsRef.current;
+      renderDanmakuCanvas(canvasRef.current, state.items, {
+        width,
+        height,
+        fontSize: currentSettings.fontSize,
+        opacity: currentSettings.opacity,
+      });
+    };
     const canAnimate = () => !video.paused && !video.ended && !document.hidden;
     let lastFrame;
-    let lastCommit = 0, dirtyRender = false;
-    const flushDirty = (now = (typeof performance !== 'undefined' ? performance.now() : Date.now())) => {
-      if (!dirtyRender) return;
-      lastCommit = now;
-      dirtyRender = false;
-      setItems([...state.items]);
-    };
     const tick = now => {
       frame = 0;
-      if (!canAnimate()) { flushDirty(now); return; }
-      // Wall time keeps existing comments smooth while a seek or buffer stalls the media clock.
+      if (!canAnimate()) { paint(); return; }
       const delta = lastFrame === undefined ? 0 : Math.max(0, (now - lastFrame) / 1000) * video.playbackRate;
       lastFrame = now;
       const emitting = !video.seeking && video.readyState >= 2;
-      const list = listRef.current;
-      if (advanceTimedDanmaku(state, list, video.currentTime, delta, { ...options(), emitting })) dirtyRender = true;
-      if (dirtyRender && now - lastCommit >= 100) flushDirty(now);
+      const currentList = listRef.current;
+      advanceTimedDanmaku(state, currentList, video.currentTime, delta, { ...options(), emitting });
       paint();
       if (emitting || state.items.length) frame = requestAnimationFrame(tick);
-      else flushDirty(now);
     };
     const start = () => { if (!frame && canAnimate()) frame = requestAnimationFrame(tick); };
-    const stop = () => { cancelAnimationFrame(frame); frame = 0; lastFrame = undefined; flushDirty(); };
+    const stop = () => { cancelAnimationFrame(frame); frame = 0; lastFrame = undefined; paint(); };
     const seek = () => { state.lastTime = undefined; start(); };
-    const emptied = () => { stop(); state.lastTime = undefined; state.items = []; state.replayQueue = []; dirtyRender = false; setItems([]); };
+    const emptied = () => { stop(); state.lastTime = undefined; state.items = []; state.replayQueue = []; paint(); };
     const resize = () => {
       const nextWidth = layer.clientWidth;
       const nextHeight = layer.clientHeight;
@@ -197,8 +193,7 @@ export default function OfficialDanmaku({ videoRef, source, available, danmaku }
       width = nextWidth; height = nextHeight;
       bottomInset = Math.max(76, (controls?.clientHeight || 0) + 8);
       layoutRef.current = { width, height };
-      dirtyRender = false;
-      setItems([...state.items]); paint(); start();
+      paint(); start();
     };
     resize();
     start();
@@ -210,10 +205,9 @@ export default function OfficialDanmaku({ videoRef, source, available, danmaku }
   }, [running, available, reducedMotion, source, videoRef, feed]);
 
   if (!enabled || !active || !supported || !available) return null;
-  return <div ref={layerRef} className={`comment-danmaku ${reducedMotion ? 'comment-danmaku-static' : ''}`}>
-    <div aria-hidden="true" style={{ opacity: settings.opacity / 100, fontSize: settings.fontSize }}>
-      {((list.length ? items : [])).map(item => <span className="comment-danmaku-item" key={item.id} ref={node => { if (node) nodes.current.set(item.id, node); else nodes.current.delete(item.id); }}
-        style={{ transform: `translate(${item.x}px, ${item.y}px)`, color: item.color || '#FFFFFF' }}>{item.text}</span>)}
+  return (
+    <div ref={layerRef} className={`comment-danmaku ${reducedMotion ? 'comment-danmaku-static' : ''}`}>
+      <canvas ref={canvasRef} aria-hidden="true" className="w-full h-full block pointer-events-none" />
     </div>
-  </div>;
+  );
 }

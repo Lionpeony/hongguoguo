@@ -6,6 +6,7 @@ import './WatchHistory.css';
 import './studio-pages.css';
 import { groupHistory } from './historyGroups.mjs';
 import { readLocalLibrary } from '../localLibrary';
+import { normalizeCover } from './coverUrl.mjs';
 
 const PREFERENCES_KEY = 'hongguo:watch-history-preferences';
 const COVER_CACHE_KEY = 'hongguo:history-cover-cache';
@@ -81,6 +82,7 @@ export default function WatchHistory({
   const [checking, setChecking] = useState(false);
   const [opening, setOpening] = useState('');
   const [removing, setRemoving] = useState('');
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [expanded] = useState({});
@@ -131,18 +133,21 @@ export default function WatchHistory({
     [groups, scope, hideLowSeasons, expanded],
   );
   const listedRows = memo(() => listedGroups.flat(), [listedGroups]);
-  const completedCount = memo(() => listedRows.filter(row => row.completed === true).length, [listedRows]);
+  const watchingRows = memo(() => listedRows.filter(row => row.completed !== true), [listedRows]);
+  const completedCount = memo(() => rows.filter(row => row.completed === true).length, [rows]);
 
   const combinedQuery = (historyQuery || liveQuery || '').trim().toLowerCase();
-  const searchedRows = combinedQuery
-    ? listedRows.filter(row => String(row.series_title || '').toLowerCase().includes(combinedQuery))
-    : listedRows;
-  const visibleRows = searchedRows.filter(row => {
+  const searchedFollowing = combinedQuery
+    ? watchingRows.filter(row => String(row.series_title || '').toLowerCase().includes(combinedQuery))
+    : watchingRows;
+  const visibleRows = searchedFollowing.filter(row => {
     if (filter === 'all') return true;
     if (filter === 'updated') return rowHasUpdates(row);
     return row.completed === true;
   });
-  const historyRows = searchedRows;
+  const historyRows = combinedQuery
+    ? rows.filter(row => String(row.series_title || '').toLowerCase().includes(combinedQuery))
+    : rows;
   const displayedRows = viewMode === 'history' ? historyRows : visibleRows;
 
   const dayStart = new Date();
@@ -364,7 +369,7 @@ export default function WatchHistory({
 
   const coverState = (row) => {
     const sid = String(row.series_id);
-    const candidateCovers = [fallbackCovers[sid], row.cover].filter(Boolean);
+    const candidateCovers = [fallbackCovers[sid], row.cover].map(u => normalizeCover(u)).filter(Boolean);
     const activeCover = candidateCovers.find(url => !failedCovers[url]) || '';
     const onCoverError = () => {
       if (activeCover) setFailedCovers(prev => ({ ...prev, [activeCover]: true }));
@@ -745,7 +750,7 @@ export default function WatchHistory({
             className={`px-5 py-1.5 rounded-full text-label-md font-label-md border transition-all duration-200 whitespace-nowrap tabular-nums cursor-pointer ${viewMode === 'following' ? 'bg-white/[0.12] text-white border-white/10' : 'text-white/55 hover:text-white border-transparent'}`}
             onClick={() => setViewMode('following')}
           >
-            {t('观看中')} ({listedRows.length})
+            {t('追剧中')} ({watchingRows.length})
           </button>
           <button
             type="button"
@@ -834,6 +839,36 @@ export default function WatchHistory({
                   <RefreshCw size={15} className={checking ? 'spin' : ''} />
                   {t(checking ? '检查中…' : '检查更新')}
                 </button>
+                {rows.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={Boolean(removing)}
+                    onClick={async () => {
+                      if (!confirmClearAll) {
+                        setConfirmClearAll(true);
+                        setTimeout(() => setConfirmClearAll(false), 3500);
+                        return;
+                      }
+                      setConfirmClearAll(false);
+                      setRemoving('__all__');
+                      try {
+                        for (const r of rows) {
+                          await window.electronAPI.removeWatchHistory?.(r.series_id).catch(() => {});
+                        }
+                        setRows([]);
+                        setToolsOpen(false);
+                      } finally {
+                        setRemoving('');
+                      }
+                    }}
+                    className={`flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-label-md font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                      confirmClearAll ? 'bg-red-600 text-white' : 'bg-white/[0.06] hover:bg-white/[0.12] text-white/75'
+                    }`}
+                  >
+                    <Trash2 size={14} />
+                    <span>{t(confirmClearAll ? '再次点击确认清空全部' : '清空观看记录')}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>

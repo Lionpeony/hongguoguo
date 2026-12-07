@@ -2,12 +2,12 @@
   <img src="build/icon.png" alt="红果短剧桌面版图标" width="112" height="112">
 </p>
 
-<h1 align="center">红果短剧 · 桌面端（二创版）</h1>
+<h1 align="center">红果短剧 · STUDIO（桌面端二创版）</h1>
 
-<p align="center">基于 <strong>Electron + React + Vite</strong> 的短剧发现、推荐流、影院播放、批量下载与合并导出桌面应用。</p>
+<p align="center">基于 <strong>Electron + React + Vite + Tailwind CSS</strong> 的短剧推荐流、发现片库、剧场播放、批量下载与合并导出桌面应用。</p>
 
 <p align="center">
-  <img alt="当前基线版本 8.5.0" src="https://img.shields.io/badge/version-8.5.0-E11D48?style=flat-square">
+  <img alt="Electron + React" src="https://img.shields.io/badge/Electron-44-E50914?style=flat-square">
   <img alt="Node.js >= 22.12" src="https://img.shields.io/badge/Node.js-%3E%3D22.12-555555?style=flat-square">
   <img alt="支持平台 Windows / macOS / Linux" src="https://img.shields.io/badge/platforms-Windows_x64_%C2%B7_macOS_arm64%2Fx64_%C2%B7_Linux_x64-55746b?style=flat-square">
   <a href="LICENSE"><img alt="GPL-3.0 许可证" src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat-square"></a>
@@ -24,25 +24,31 @@
 </p>
 
 > [!NOTE]
-> 本仓库（[Lionpeony/hongguoguo](https://github.com/Lionpeony/hongguoguo)）基于 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) v8.5 源码进行二次创作与持续重构，遵循 **GPL-3.0** 协议开源。
+> 本项目（[Lionpeony/hongguoguo](https://github.com/Lionpeony/hongguoguo)）为独立演进与持续重构的二创版本，采用独立版本号体系，遵循 **GPL-3.0** 协议开源。
 
 ---
 
 ## 二创特性
 
-在继承上游 8.5 四路取源链路（`openhongguo → 签名 App → 官网 → 旧 preload`）、多来源搜索与本地下载合并能力的基础上，本项目重点完成了以下界面与交互重构：
+在四路取源链路（`openhongguo → 签名 App → 官网 → 旧 preload`）、多来源搜索与本地下载合并能力的基础上，本项目完成了以下架构与界面重构：
 
-- **Editorial Cinema 视觉体系**：采用玫瑰红主强调色（浅色 Porcelain Daylight `#F7F7F9` / `#E11D48` 与深色 Obsidian Cinema `#0A0A0B` / `#F43F5E`），支持浅色、深色与跟随系统，完整设计规范见 [DESIGN.md](DESIGN.md)。
-- **44px 无边框集成标题栏与全局搜索浮层**：顶部唯一全局搜索框支持在任意页面输入剧名、粘贴分享链接或输入剧集 ID，以毛玻璃居中浮层展示搜索与选集结果，按 `Esc` 即可关闭。
-- **左侧分组导航**：
-  - **发现**：`发现短剧`、`热播刻度`、`推荐流`
-  - **我的**：`我的剧库`、`观看记录`、`收藏与上新`、`下载管理`、`红果账号`
+- **「红果 · STUDIO」视觉与桌面壳层**：
+  - 全界面采用深炭黑 × 红果绯红沉浸色板（主画布 `#131313`、悬浮毛玻璃胶囊侧栏 `#161616/85`、卡片 `#1c1b1b`、主高亮 `#e50914` 配纯白高对比锚点），内置 Tailwind CSS 与 Material Symbols 图标体系（设计参考见 [.stitch/DESIGN.md](.stitch/DESIGN.md) 与 [DESIGN.md](DESIGN.md)）。
+  - 集成无边框顶栏（`DiscoverTopBar`）与全局搜索浮层（`DiscoverSearchSheet`），支持搜索历史、三来源筛选、多季与同 IP 聚合切换；停用上游自动更新弹窗打扰。
+- **悬浮胶囊导航与悬停预热**：
+  - **发现**：`推荐流`（默认首页）、`剧集详情`、`发现片库`、`热播刻度`
+  - **我的**：`追剧与历史`、`收藏与上新`、`剧场播放`、`账号中心`
   - **设置**：应用偏好、下载、网络代理与快捷键配置
-- **发现短剧（Bento 橱窗 + 7 列片库）**：置顶 `AI剧 · 漫剧 · 真人剧` 分段切换与可折叠题材芯片，配合 3:4 原比例主卡与「本页热选」列表，支持列表卡片直达播放。
-- **热播刻度（Editorial Rankings）**：整合综合、AI、漫剧、真人四类实时热播榜，单列排版呈现排名、热度、点赞、收藏、评分与剧情简介，点击整行直接播放或选集。
-- **推荐流（RecommendFeed）**：沉浸式全屏推荐流，支持「关注 / 漫剧 / 真人剧 / 推荐 / 猜你喜欢」切换、滚轮与方向键切集、真实点赞/评论/收藏计数、评论区与时间轴弹幕阅读，以及「在剧库看全集」跳转。
-- **影院播放页重构（Player）**：满窗影院舞台，当前集预加载与悬停分集提前准备，重做片源加载动画；顶部与控制栏随鼠标移入/移出自动显隐，弹幕自动避让边栏与控制条；投屏/下载等扩展工具收进右侧深色抽屉，并支持非阻塞停靠式评论抽屉。
-- **红果账号与云端书架**：内置账号宿主桥，支持扫码 / 验证码登录，读取并搜索 App 端观看记录与官方云端收藏夹；支持公开 PC 评论分页读取（单集评论不可用时自动回退整剧剧评）。
+  - 鼠标悬停导航项时自动预热目标页主数据，切换页面即点即开。
+- **官方推荐流（`RecommendFeed`）**：接入官方推荐接口（`hongguo-recommend.js`）并支持多来源切换，提供「关注 / 漫剧 / 真人剧 / 推荐 / 猜你喜欢」分栏、滚轮/方向键切集、真实点赞/评论/收藏计数、Canvas 弹幕与评论抽屉，全屏静止自动隐藏且鼠标离开窗口自动收起控件。
+- **独立剧集详情页（`SeriesDetail`）**：50 集分页网格/列表与快速跳集、多季关联（`useSeriesSeasons`）、关联推荐（`hongguo-related.js`）、追剧关注与本机收藏，一键直达剧场播放。
+- **发现片库与热播刻度（`Browse` & `Rankings`）**：1:1 还原发现片库壳层与「全部」分类弹窗；热播刻度整合综合、AI、漫剧、真人四类实时热播榜，支持列表卡片直达播放。
+- **剧场播放页（`Player`）增强**：
+  - **当前集预加载与悬停分集准备**，配合重做的片源加载动画与无边框渐变沉浸舞台。
+  - **媒体诊断悬浮层（`PlayerStatsOverlay`）**：实时查看分辨率、编码格式、硬解/Wasm 软解模式、当前片源通道、超前缓冲时长、帧率与响度衰减。
+  - **Web Audio 响度均衡（`useAudioLoudness`）**：基于 AGC + 软拐点限幅统一不同短剧音量基准，压制突发爆音、提升低声对白。
+  - **Canvas 弹幕引擎（`danmakuCanvas.js`）**：统一推荐流与剧场播放页的弹幕开关、密度与设置弹层，自动避让标题栏、右侧栏与底部进度条。
+- **主进程模块化（`src/main/`）**：将原单文件主进程按 `context.js`、`ipc.js` 与 `modules/` 拆分，提升可维护性。
 
 ---
 
@@ -50,13 +56,13 @@
 
 | 模块 | 主要能力 |
 |---|---|
-| **发现与找剧** | 红果、西饭、河马三来源搜索；分类目录、题材筛选、摇一摇/换一批；分享链接与剧集 ID 解析 |
-| **推荐流与榜单** | 推荐流分栏刷剧（含不感兴趣过滤、画面比例/清晰度/倍速调节）；四类实时热播排行榜 |
-| **影院播放** | 本地优先与在线流式播放、断点续播、自动连播、后续 2 集预缓存、0.25×–4× 倍速（16 档） |
-| **画质与窗口** | 兼容转码（H.264 / 可选 GPU 快速编码）、Anime4K / 锐化画质增强、横竖屏布局、置顶、系统画中画与小窗模式 |
+| **推荐流与榜单** | 官方推荐流分栏刷剧（点赞/收藏/评论/弹幕/清晰度/倍速/画面比例/不感兴趣）；四类实时热播排行榜 |
+| **发现与详情** | 红果、西饭、河马三来源搜索与聚合浮层；分类目录、题材筛选、分享链接与剧集 ID 解析；独立剧集详情与多季关联 |
+| **剧场播放** | 本地优先与在线流式播放、断点续播、自动连播、后续 2 集预缓存、0.25×–4× 倍速（16 档）、媒体诊断悬浮层 |
+| **画质与音频** | 兼容转码（H.264 / 可选 GPU 快速编码）、`@libmedia/avplayer` Wasm 软解兜底、Anime4K / 锐化画质增强、Web Audio 响度均衡 |
+| **窗口与交互** | 横竖屏布局、窗口置顶、系统画中画、小窗模式、无边框渐变舞台、自定义快捷键 |
 | **下载与导出** | 1–10 并发批量下载、自动/1080P/720P 清晰度选择、范围选集（如 `1-30,35`）、智能快速合并与兼容 H.264 合并导出 MP4 |
-| **剧库与投屏** | 本机剧库管理、观看记录、新集/疑似续作提醒、看完自动删、DLNA 局域网电视投屏、NAS 整理导出 |
-| **评论与账号** | 公开剧评与时间轴弹幕（支持屏蔽词与显示密度调节）；红果账号扫码/验证码登录与云端收藏/历史同步 |
+| **剧库、投屏与账号** | 追剧与历史、收藏与上新、看完自动删、DLNA 局域网电视投屏、NAS 整理导出；红果账号扫码/验证码登录与云端收藏/历史同步 |
 
 ### 播放快捷键（默认）
 
@@ -76,9 +82,9 @@
 
 ## 界面预览
 
-| 影院播放页 | 推荐视频流 |
+| 剧场播放页 | 推荐视频流 |
 | :---: | :---: |
-| ![影院播放页](build/player-final.png) | ![推荐视频流](build/feed-final.png) |
+| ![剧场播放页](build/player-final.png) | ![推荐视频流](build/feed-final.png) |
 
 ---
 
@@ -139,16 +145,19 @@ npm run test:source-pack
 
 ```text
 hongguo-drama-二创/
-├── main.js                 # Electron 主进程（窗口管理、IPC、下载调度、媒体与代理）
+├── main.js                 # Electron 主进程入口
 ├── preload.js              # Electron Preload 安全桥接
 ├── index.html              # 渲染进程入口 HTML
-├── DESIGN.md               # Editorial Cinema Desktop 设计系统规范
+├── DESIGN.md               # 设计系统参考文档
 ├── src/
-│   ├── App.jsx             # 应用壳层、侧边栏分组导航、全局搜索与页面路由
-│   ├── components/         # React 页面与组件（Browse/Rankings/RecommendFeed/Player/DownloadManager 等）
+│   ├── App.jsx             # 应用壳层、页面懒加载路由与悬停预热
+│   ├── main/               # 主进程拆分模块（context.js / ipc.js / modules/）
+│   ├── components/         # React 页面与组件
+│   │   ├── discover/       # STUDIO 悬浮胶囊侧栏、集成顶栏与筛选浮层
+│   │   ├── studio/         # STUDIO 通用 UI 组件与样式
 │   │   ├── feed/           # 推荐流账号、评论与数据模型
 │   │   └── __tests__/      # 前端行为与模型单元测试
-│   ├── native/             # 原生取源、目录、公开详情、PC 评论与账号宿主桥接
+│   ├── native/             # 原生取源、官方推荐流、关联推荐、PC 评论与账号宿主桥接
 │   ├── i18n/               # 多语言支持
 │   └── ...                 # 主题、快捷键、本地剧库、画质增强等模块
 ├── server/                 # 本地/NAS 服务与相关测试
@@ -165,7 +174,7 @@ hongguo-drama-二创/
 
 感谢以下上游项目与贡献者提供的坚实基础：
 
-- **[jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama)**：本项目二创的直接基线（v8.5），完整历史贡献者见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
+- **[jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama)**：早期核心架构与功能灵感来源，历史贡献者记录见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
 - **[zhenyong97/hongguo-downloader](https://github.com/zhenyong97/hongguo-downloader)** 与 **[327044572/hongguo-downloader](https://github.com/327044572/hongguo-downloader)**：早期桌面端上游项目。
 - **[woshishiq1/drpys](https://github.com/woshishiq1/drpys)**、**[N3urda/hongguoTV](https://github.com/N3urda/hongguoTV)** 与 **[Hululu007/drpy-node](https://github.com/Hululu007/drpy-node)**：片源算法与接口参考。
 - **Android 手机 APK / Android TV 版**：如需移动或电视端，可前往独立维护的 [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV)。

@@ -11,10 +11,13 @@ import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
 import { SHORTCUT_ACTIONS, adjustPlaybackRate, formatShortcut, ignoresPlaybackShortcut, readShortcuts, shortcutKey, subscribeShortcuts } from '../shortcuts';
 import FeedComments from './feed/FeedComments';
-import VideoEnhancement, { useVideoEnhancement } from './VideoEnhancement';
+import VideoEnhancement, { useVideoEnhancement, useVideoFps } from './VideoEnhancement';
+import useAudioLoudness from './useAudioLoudness';
+import PlayerStatsOverlay from './PlayerStatsOverlay';
+import { detectHevcSupport } from './mediaCapabilities';
 import SeriesPicker from './SeriesPicker';
 import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
-import useSeriesSeasons, { extractSeasonBadge } from './useSeriesSeasons';
+import useSeriesSeasons, { extractSeasonBadge, extractSeasonNumber } from './useSeriesSeasons';
 import PlayerDialogs from './PlayerDialogs';
 import './Player.css';
 import './studio/studio.css';
@@ -69,6 +72,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     account: '返回账号',
   })[backTo] || '返回发现';
   const enhancement = useVideoEnhancement();
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [streamMeta, setStreamMeta] = useState({});
   const [shortcuts, setShortcuts] = useState(readShortcuts);
   const [showDanmakuControls, setShowDanmakuControls] = useState(false);
   useEffect(() => subscribeShortcuts(setShortcuts), []);
@@ -164,7 +169,16 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [downloadedRevision, setDownloadedRevision] = useState(0);
   const [downloadedMap, setDownloadedMap] = useState({}); // series_id -> {completed,total}
   const [storageMap, setStorageMap] = useState({});       // series_id -> {files,bytes}
-  const { seasons: seriesSeasons, loading: seasonsLoading, error: seasonsError, reload: reloadSeasons } = useSeriesSeasons(activeSeriesId, { autoRemote: false, seriesTitle: detail?.series_title || '' });
+  const { seasons: seriesSeasons, sameIpWorks, loading: seasonsLoading, error: seasonsError, reload: reloadSeasons } = useSeriesSeasons(activeSeriesId, { autoRemote: true, seriesTitle: detail?.series_title || '' });
+  const [previewUpcomingSeason, setPreviewUpcomingSeason] = useState(null);
+  useEffect(() => { setPreviewUpcomingSeason(null); }, [activeSeriesId]);
+  const nextSeasonWork = useMemo(() => {
+    if (!seriesSeasons.length || !activeSeriesId) return null;
+    const curNum = extractSeasonNumber(detail?.series_title || '') || 1;
+    return seriesSeasons.find(s => !s.upcoming && String(s.series_id) !== String(activeSeriesId) && Number(s.seasonNumber) === curNum + 1) || null;
+  }, [seriesSeasons, activeSeriesId, detail?.series_title]);
+  const nextSeasonRef = useRef(null);
+  nextSeasonRef.current = nextSeasonWork;
   const [storageTotal, setStorageTotal] = useState({ files: 0, bytes: 0 });
   const [autoDelete, setAutoDelete] = useState(false);    // 看完自动删本地文件
   const [confirmAsk, setConfirmAsk] = useState(null);     // {title, message, danger, onOk}
@@ -492,8 +506,16 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const loadDetail = useCallback(async (seriesId) => {
     if (!seriesId) return null;
     const version = selectionVersion.current;
-    const res = await window.electronAPI.getSeriesEpisodes(seriesId)
+    let res = await window.electronAPI.getSeriesEpisodes(seriesId)
       .catch(error => ({ success: false, error: error.message }));
+    const hasEpisodes = Array.isArray(res?.data?.episodes) && res.data.episodes.length > 0;
+    if ((!res?.success || !hasEpisodes) && window.electronAPI?.searchResolve) {
+      const resolved = await window.electronAPI.searchResolve(String(seriesId)).catch(() => null);
+      if (resolved?.success) {
+        res = await window.electronAPI.getSeriesEpisodes(seriesId)
+          .catch(error => ({ success: false, error: error.message }));
+      }
+    }
     if (version !== selectionVersion.current || String(seriesId) !== selectedSeriesRef.current) return null;
     if (!res?.success) {
       setDetailError(res?.error || '无法获取分集信息，请重试');
@@ -955,6 +977,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   }, [mobile, canPlay, playbackActive, mediaSource, changePlaybackRate]);
   const danmakuSource = useDanmakuSource();
   const visualActive = canPlay && (active || floatingPlayer.floating);
+  const loudness = useAudioLoudness(videoRef, active && !softwareDecode);
+  const liveFps = useVideoFps(videoRef, statsOpen && visualActive && !softwareDecode);
   const danmakuActive = visualActive && showDanmakuControls;
   const commentDanmaku = useCommentDanmaku({ seriesId: activeSeriesId, episodeId: current?.vid, active: danmakuActive && danmakuSource === 'comments' });
   const officialDanmaku = useOfficialDanmaku({ seriesId: activeSeriesId, vid: current?.vid, active: danmakuActive && danmakuSource === 'official', preferences: commentDanmaku });
@@ -1282,6 +1306,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
               requestId: request.requestId, vid: ep.vid, seriesId: activeSeriesId, vidIndex,
               contentType: request.contentType || ep.content_type || '',
               quality: qualities[index], allowLowerQuality: stateRef.current.onlineQuality === 'auto', force,
+              hevcSupported: detectHevcSupport(),
               sdkBatchVids,
             });
           } catch (error) { res = { success: false, error: error?.message || String(error), code: error?.code }; }
@@ -1302,6 +1327,15 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         request.streamId = res.streamId;
         request.codec = res.codec;
         request.prepared = true;
+        setStreamMeta({
+          codec: res.codec || '',
+          sourceProvider: res.sourceProvider || '',
+          quality: res.quality || '',
+          width: Number(res.width) || 0,
+          height: Number(res.height) || 0,
+          cached: res.cached === true,
+          streaming: res.streaming === true,
+        });
         // Compatibility playback releases the stream, but still owns its quality recovery step.
         onlineQualityRef.current = request;
         if (!usedPrefetch && !res.cached) setMediaBuffering(true);
@@ -1515,6 +1549,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             requestId: request.requestId, vid: request.vid, seriesId: request.seriesId,
             vidIndex: request.vidIndex, contentType: request.contentType || '',
             quality: qualities[index], allowLowerQuality: onlineQuality === 'auto',
+            hevcSupported: detectHevcSupport(),
             prefetch: onlineRequestRef.current !== request,
             sdkBatchVids,
           });
@@ -1620,6 +1655,10 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     if (next) {
       goToEpisode(next.vid_index, 0);
       setAutoAdvancing(true);
+    } else if (an && nextSeasonRef.current && !episodes.some(ep => ep.locked)) {
+      const nextSeasonTarget = nextSeasonRef.current;
+      showToast(`本季已播完，正在连播 ${nextSeasonTarget.seasonBadge || '下一季'} 第 01 集`);
+      switchSeries(nextSeasonTarget.series_id, 1, false, true);
     } else {
       if (autoDelete && sid) {
         resetPlayback(false);
@@ -1934,7 +1973,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       setCurrentIndex(selected?.vid_index || 1);
       pendingSeekRef.current = Number(startTime) > 0 && selected?.vid_index === requestedIndex
         ? Number(startTime)
-        : (selected?.vid_index === saved?.vid_index ? saved.currentTime || 0 : 0);
+        : (saved && selected?.vid_index != null && selected.vid_index === saved.vid_index ? saved.currentTime || 0 : 0);
       if (autoplay && selected && !usableLocal(selected, String(sid))) {
         pendingTargetRef.current = { seriesId: String(sid), vidIndex: selected.vid_index, seekTo: pendingSeekRef.current, autoplay: pendingAutoplayRef.current };
       }
@@ -2476,6 +2515,14 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         <canvas ref={transitionFrameRef} className="player-transition-frame" aria-hidden="true"
           style={{ visibility: holdingFrame ? 'visible' : 'hidden' }} />
         <VideoEnhancement videoRef={videoRef} source={mediaSource} available={visualActive} enhancement={enhancement} />
+        <PlayerStatsOverlay
+          open={statsOpen}
+          onClose={() => setStatsOpen(false)}
+          videoRef={videoRef}
+          stats={isOnlinePlaying ? { ...streamMeta, software: softwareDecode } : { sourceProvider: 'local', cached: true, codec: 'H.264', software: softwareDecode }}
+          fps={liveFps}
+          loudness={loudness}
+        />
         {danmakuSource === 'official'
           ? <OfficialDanmaku videoRef={videoRef} source={mediaSource} available={visualActive} danmaku={danmaku} />
           : <CommentDanmaku videoRef={videoRef} source={mediaSource} available={visualActive} danmaku={danmaku} />}
@@ -2499,7 +2546,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           const owner = stageRef.current?.ownerDocument || document;
           if (owner.fullscreenElement) await owner.exitFullscreen();
           floatingPlayer.toggle();
-        }} onOpenSettings={onNavigate ? () => onNavigate('settings') : undefined} danmaku={showDanmakuControls ? danmaku : null} enhancement={enhancement} continuing={autoAdvancing && !playbackError && !decodeFailed} autoContinue={autoNext && !!findNext(currentIndex)} shortcuts={shortcuts} onToggleFullscreen={toggleFullscreen} portrait={portrait} windowFill={windowFill} onWindowFill={changeWindowFill} videoRef={videoRef} stageRef={stageRef} source={mediaSource} available={canPlay}
+        }} onOpenSettings={onNavigate ? () => onNavigate('settings') : undefined} danmaku={showDanmakuControls ? danmaku : null} enhancement={enhancement} loudness={loudness} statsOpen={statsOpen} onToggleStats={() => setStatsOpen(v => !v)} continuing={autoAdvancing && !playbackError && !decodeFailed} autoContinue={autoNext && !!findNext(currentIndex)} shortcuts={shortcuts} onToggleFullscreen={toggleFullscreen} portrait={portrait} windowFill={windowFill} onWindowFill={changeWindowFill} videoRef={videoRef} stageRef={stageRef} source={mediaSource} available={canPlay}
           seriesTitle={detail?.series_title} episodes={episodes} currentIndex={currentIndex} onEpisodeChange={goToEpisode}
           episodesOpen={episodesOpen} onOpenEpisodes={mobile ? () => setEpisodesOpen(true) : undefined}
           onOpenInfo={!mobile ? openInfo : undefined}
@@ -2823,13 +2870,23 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] flex items-center justify-between gap-3 shrink-0">
             <div className="inline-flex items-center p-1 rounded-[9999px] bg-white/[0.06]">
               <button type="button" onClick={() => openTheater('episodes')}
-                className={`px-3.5 py-1 rounded-[9999px] text-xs transition-colors cursor-pointer ${theaterTab === 'episodes' ? 'bg-white text-[#111113] font-semibold' : 'text-white/60 hover:text-white font-medium'}`}>
+                className={`px-3 py-1 rounded-[9999px] text-xs transition-colors cursor-pointer ${theaterTab === 'episodes' ? 'bg-white text-[#111113] font-semibold' : 'text-white/60 hover:text-white font-medium'}`}>
                 {t('选集')} <span className="font-display opacity-80 ml-0.5">{episodes.length}</span>
               </button>
               <button type="button" onClick={() => openTheater('comments')}
-                className={`px-3.5 py-1 rounded-[9999px] text-xs transition-colors cursor-pointer ${theaterTab === 'comments' ? 'bg-white text-[#111113] font-semibold' : 'text-white/60 hover:text-white font-medium'}`}>
+                className={`px-3 py-1 rounded-[9999px] text-xs transition-colors cursor-pointer ${theaterTab === 'comments' ? 'bg-white text-[#111113] font-semibold' : 'text-white/60 hover:text-white font-medium'}`}>
                 {t('评论')}
                 {commentCount > 0 && <span className="font-display opacity-75 ml-0.5">{commentCount >= 10000 ? `${(commentCount / 10000).toFixed(1).replace(/\.0$/, '')}万` : commentCount}</span>}
+              </button>
+              {(seriesSeasons.length > 0 || sameIpWorks.length > 0) && (
+                <button type="button" onClick={() => openTheater('series')}
+                  className={`px-3 py-1 rounded-[9999px] text-xs transition-colors cursor-pointer ${theaterTab === 'series' ? 'bg-white text-[#111113] font-semibold' : 'text-white/60 hover:text-white font-medium'}`}>
+                  {t('系列剧')}
+                </button>
+              )}
+              <button type="button" onClick={() => openTheater('info')}
+                className={`px-3 py-1 rounded-[9999px] text-xs transition-colors cursor-pointer ${theaterTab === 'info' ? 'bg-white text-[#111113] font-semibold' : 'text-white/60 hover:text-white font-medium'}`}>
+                {t('简介')}
               </button>
             </div>
             <button type="button" aria-label={t('收起侧栏')} title={t('收起侧栏')}
@@ -2839,23 +2896,90 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             </button>
           </div>
 
-          {theaterTab === 'episodes' ? (
+          {theaterTab === 'episodes' ? (() => {
+            const currentInList = seriesSeasons.some(s => String(s.series_id) === String(activeSeriesId));
+            const fullSeasons = seriesSeasons.length > 0
+              ? (currentInList
+                  ? seriesSeasons
+                  : [
+                      ...seriesSeasons,
+                      {
+                        series_id: activeSeriesId,
+                        series_title: detail?.series_title || '',
+                        seasonBadge: extractSeasonBadge(detail?.series_title || '', 0),
+                        seasonNumber: extractSeasonNumber(detail?.series_title || '') || 0,
+                      },
+                    ].sort((a, b) => {
+                      const sa = Number(a?.seasonNumber) || extractSeasonNumber(a?.seasonBadge || a?.series_title) || 999;
+                      const sb = Number(b?.seasonNumber) || extractSeasonNumber(b?.seasonBadge || b?.series_title) || 999;
+                      return sa - sb;
+                    }))
+              : [];
+            return (
             <div className="flex-1 flex flex-col min-h-0 p-4 gap-3">
               <div className="flex items-center justify-between gap-2 text-xs text-white/50">
                 <span>{t('共 {0} 集', [String(episodes.length || 0)])}</span>
                 <span className="text-white/80 font-medium">{t('当前：第 {0} 集', [String(currentIndex).padStart(2, '0')])}</span>
               </div>
 
-              {seriesSeasons.length > 1 && (
-                <select value={activeSeriesId} aria-label={t('切换季集')}
-                  onChange={event => switchSeries(event.target.value, 1, false, true)}
-                  className="w-full px-3 py-1.5 rounded-[9999px] bg-white/[0.05] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-[var(--cinema-accent)]/60">
-                  {seriesSeasons.map((season, idx) => (
-                    <option key={season.series_id} value={season.series_id} className="bg-[#18181c]">{extractSeasonBadge(season.series_title, idx)}</option>
-                  ))}
-                </select>
+              {fullSeasons.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto studio-x-scroll pb-1 shrink-0" role="tablist" aria-label={t('切换季集')}>
+                  {fullSeasons.map((season, idx) => {
+                    const isCur = !previewUpcomingSeason && String(season.series_id) === String(activeSeriesId);
+                    const isPreview = previewUpcomingSeason && String(previewUpcomingSeason.series_id) === String(season.series_id);
+                    const label = season.seasonBadge || extractSeasonBadge(season.series_title, idx);
+                    return (
+                      <button
+                        key={season.series_id}
+                        type="button"
+                        onClick={() => {
+                          if (season.upcoming) {
+                            setPreviewUpcomingSeason(season);
+                          } else {
+                            setPreviewUpcomingSeason(null);
+                            if (String(season.series_id) !== String(activeSeriesId)) {
+                              switchSeries(season.series_id, 1, false, true);
+                            }
+                          }
+                        }}
+                        className={`px-3 py-1 rounded-[9999px] text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 flex items-center gap-1 ${
+                          isCur || isPreview
+                            ? 'bg-[var(--cinema-accent)] text-white font-semibold'
+                            : 'bg-white/[0.06] text-white/70 hover:text-white hover:bg-white/[0.12]'
+                        }`}
+                      >
+                        <span>{label}</span>
+                        {season.upcoming && <span className="text-[9px] opacity-80">{t('待上线')}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
 
+              {previewUpcomingSeason ? (
+                <div className="flex-1 flex flex-col justify-center items-center text-center gap-3 p-4 rounded-2xl bg-white/[0.04] border border-white/[0.08]">
+                  {previewUpcomingSeason.cover && (
+                    <img src={previewUpcomingSeason.cover} alt="" className="w-24 aspect-[3/4] rounded-xl object-cover shadow-lg" />
+                  )}
+                  <div className="flex flex-col gap-1">
+                    <span className="inline-flex self-center px-2.5 py-0.5 rounded-full bg-[var(--cinema-accent)]/20 text-[var(--cinema-accent)] text-[10px] font-semibold">
+                      {previewUpcomingSeason.seasonBadge || t('新季')} · {t('即将上线')}
+                    </span>
+                    <h4 className="text-sm font-semibold text-white m-0">{previewUpcomingSeason.series_title}</h4>
+                    {previewUpcomingSeason.description && (
+                      <p className="text-[11px] text-white/55 line-clamp-3 m-0">{previewUpcomingSeason.description}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewUpcomingSeason(null)}
+                    className="px-4 py-1.5 rounded-full bg-white/[0.1] hover:bg-white/[0.16] text-xs text-white cursor-pointer"
+                  >
+                    {t('返回当前分集')}
+                  </button>
+                </div>
+              ) : (
+                <>
               <div className="flex items-center gap-1.5 text-[11px] font-display shrink-0 overflow-x-auto studio-x-scroll pb-1">
                 {Array.from({ length: Math.max(1, Math.ceil((episodes.length || 0) / 20)) }, (_, i) => {
                   const start = i * 20 + 1;
@@ -2898,6 +3022,118 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                   <span className={`block w-3.5 h-3.5 rounded-[9999px] transition-transform ${autoNext ? 'bg-[#111113] translate-x-[18px]' : 'bg-white translate-x-[2px]'}`} />
                 </button>
               </div>
+                </>
+              )}
+            </div>
+            );
+          })() : theaterTab === 'series' ? (
+            <div className="flex-1 flex flex-col min-h-0 p-4 gap-4 overflow-y-auto studio-artboard-scroll">
+              {seriesSeasons.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <span className="text-[11px] font-medium text-white/50">{t('同系列季集')}</span>
+                  <div className="flex flex-col gap-2">
+                    {seriesSeasons.map((season, idx) => {
+                      const label = season.seasonBadge || extractSeasonBadge(season.series_title, idx);
+                      const isCur = String(season.series_id) === String(activeSeriesId);
+                      return (
+                        <div key={season.series_id} className="flex items-center gap-3 p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                          {season.cover && (
+                            <img src={season.cover} alt="" className="w-11 h-14 rounded-lg object-cover shrink-0 bg-white/[0.05]" />
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-semibold text-white truncate">{season.series_title}</div>
+                            <div className="text-[11px] text-white/50 mt-0.5">
+                              {label}{season.episode_count > 0 ? ` · ${t('全 {0} 集', [season.episode_count])}` : ''}
+                            </div>
+                          </div>
+                          {season.upcoming ? (
+                            <span className="px-2.5 py-1 rounded-full bg-white/[0.07] text-[11px] text-white/60 shrink-0">{t('待上线')}</span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isCur}
+                              onClick={() => switchSeries(season.series_id, 1, false, true)}
+                              className={`px-3 py-1 rounded-full text-[11px] font-medium shrink-0 cursor-pointer ${
+                                isCur ? 'bg-white/15 text-white/70 cursor-default' : 'bg-[var(--cinema-accent)] text-white hover:opacity-90'
+                              }`}
+                            >
+                              {isCur ? t('当前') : t('播放')}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {sameIpWorks.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <span className="text-[11px] font-medium text-white/50">{t('其他版本 / 同 IP 作品')}</span>
+                  <div className="flex flex-col gap-2">
+                    {sameIpWorks.map((work) => (
+                      <div key={work.series_id} className="flex items-center gap-3 p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.05] hover:bg-white/[0.06] transition-colors">
+                        {work.cover && (
+                          <img src={work.cover} alt="" className="w-11 h-14 rounded-lg object-cover shrink-0 bg-white/[0.05]" />
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-medium text-white truncate">{work.series_title}</div>
+                          <div className="text-[11px] text-white/45 mt-0.5">
+                            {work.seasonBadge || t('同IP')}{work.episode_count > 0 ? ` · ${t('全 {0} 集', [work.episode_count])}` : ''}
+                          </div>
+                        </div>
+                        {work.upcoming ? (
+                          <span className="px-2.5 py-1 rounded-full bg-white/[0.06] text-[11px] text-white/55 shrink-0">{t('待上线')}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => switchSeries(work.series_id, 1, false, true)}
+                            className="px-3 py-1 rounded-full bg-white/[0.1] hover:bg-white/[0.18] text-[11px] font-medium text-white shrink-0 cursor-pointer"
+                          >
+                            {t('播放')}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : theaterTab === 'info' ? (
+            <div className="flex-1 flex flex-col min-h-0 p-4 gap-4 overflow-y-auto studio-artboard-scroll">
+              <div className="flex gap-3 items-start">
+                {(infoDetail?.cover || detail?.cover) && (
+                  <img src={infoDetail?.cover || detail?.cover} alt="" className="w-20 aspect-[3/4] rounded-xl object-cover shrink-0 bg-white/[0.05]" />
+                )}
+                <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                  <h3 className="text-sm font-semibold text-white leading-snug m-0">{detail?.series_title || '—'}</h3>
+                  <div className="text-[11px] text-white/55">
+                    {episodes.length > 0 ? t('共 {0} 集', [String(episodes.length)]) : ''}
+                  </div>
+                  {(infoDetail?.rating != null || infoDetail?.like_count != null || infoDetail?.favorite_count != null) && (
+                    <div className="flex flex-wrap gap-2 text-[11px] text-white/70">
+                      {infoDetail.rating != null && <span className="px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300">{t('{0} 分', [infoDetail.rating])}</span>}
+                      {infoDetail.like_count != null && <span className="px-2 py-0.5 rounded-full bg-white/[0.06]">{t('{0} 赞', [infoDetail.like_count])}</span>}
+                      {infoDetail.favorite_count != null && <span className="px-2 py-0.5 rounded-full bg-white/[0.06]">{t('{0} 收藏', [infoDetail.favorite_count])}</span>}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {Array.isArray(infoDetail?.tags) && infoDetail.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {infoDetail.tags.map(tag => (
+                    <span key={tag} className="px-2.5 py-0.5 rounded-full bg-white/[0.06] text-[11px] text-white/75">{tag}</span>
+                  ))}
+                </div>
+              )}
+              <div className="text-xs leading-relaxed text-white/75 whitespace-pre-line">
+                {infoDetail?.description || detail?.description || t('当前来源暂未提供剧集简介。')}
+              </div>
+              {current?.title && (
+                <div className="pt-3 border-t border-white/[0.07] text-[11px] text-white/50">
+                  {t('当前分集：{0}', [current.title])}
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex-1 min-h-0 flex flex-col">

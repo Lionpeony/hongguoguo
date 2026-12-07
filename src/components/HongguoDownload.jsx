@@ -134,7 +134,7 @@ function HongguoDownload({ onNavigate, active = true, embedded = false, focusSig
   // 搜索选中一部剧后：复用既有的选集下载界面
   const handleSeriesFromSearch = async (data, viewDetails = false) => {
     if (searchVersion !== resolveRequest.current) return;
-    if (mobile && !viewDetails) {
+    if ((mobile || embedded) && !viewDetails) {
       if (playPending.current) return;
       const first = data.episodes.find(ep => !ep.locked);
       if (!first) throw new Error('来源尚未开放可播放集数');
@@ -142,6 +142,7 @@ function HongguoDownload({ onNavigate, active = true, embedded = false, focusSig
       try {
         const result = await window.electronAPI.playSeries({ seriesId: data.series_id, resume: true });
         if (!result?.success) throw new Error(result?.error || '打开播放器失败，请重试');
+        onNavigate?.('player');
       } finally { playPending.current = false; }
       return;
     }

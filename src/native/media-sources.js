@@ -5,8 +5,7 @@ const BUILTIN_SOURCES = [
 
 function getMediaSources(settings) {
   return [
-    ...BUILTIN_SOURCES.filter(source => ['reelshort', 'dramabox'].includes(source.id) ? settings.builtin_sources?.[source.id] === true
-      : source.id === 'hongguo' || settings.builtin_sources?.[source.id] !== false),
+    ...BUILTIN_SOURCES.filter(source => source.id === 'hongguo' || settings.builtin_sources?.[source.id] === true),
     ...(settings.custom_sources || []).filter(source => source.enabled).map(source => ({ id: `custom:${source.id}`, label: source.name, custom: true })),
   ];
 }

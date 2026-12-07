@@ -644,6 +644,18 @@ function createAccountService({
     row(seriesId) {
       return history.find(row => row.series_id === String(seriesId)) || null;
     },
+
+    recommendAuth() {
+      if (!credentials || !profile || !credentials.cookie) return null;
+      const identity = credentials.deviceId && credentials.installId && credentials.cdid
+        ? { device_id: credentials.deviceId, iid: credentials.installId, cdid: credentials.cdid }
+        : null;
+      return {
+        ownerKey: profile.id ? `user:${profile.id}` : 'signed',
+        cookie: credentials.cookie,
+        identity,
+      };
+    },
   };
 }
 

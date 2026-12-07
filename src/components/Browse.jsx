@@ -159,7 +159,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   const [detailLoading, setDetailLoading] = useState(false);
   const [inspectedItem, setInspectedItem] = useState(null);
   const [inspectorData, setInspectorData] = useState(null);
-  const { seasons: inspectedSeasons, loading: inspectedSeasonsLoading, reload: reloadInspectedSeasons } = useSeriesSeasons(inspectedItem?.series_id, { autoRemote: false });
+  const { seasons: inspectedSeasons, loading: inspectedSeasonsLoading, reload: reloadInspectedSeasons } = useSeriesSeasons(inspectedItem?.series_id, { autoRemote: true });
   const [inspectorLoading, setInspectorLoading] = useState(false);
   const [inspectorSelected, setInspectorSelected] = useState(new Set());
   const [inspectorRange, setInspectorRange] = useState('');
@@ -1185,7 +1185,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
               <div className="hg-hot">
                 <div className="hg-panel-head">
                   <span>{t('热门题材')}</span>
-                  <span className="hg-panel-note">{t('实时热搜')}</span>
+                  <span className="hg-panel-note">{t('快捷筛选')}</span>
                 </div>
                 <div className="hg-hot-tags">
                   {genrePills.slice(0, 6).map((item) => (
@@ -1398,7 +1398,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                     key={item.series_id}
                     className="hg-poster-card hg-poster-enter"
                     style={{ animationDelay: `${(index % 10) * 30}ms` }}
-                    onClick={() => openSeries(item, false)}
+                    onClick={() => openSeries(item, true)}
                     title={item.series_title}
                   >
                     <CoverImage
@@ -1672,7 +1672,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
               {detail && (
                 <div className="browse-drawer-body">
                   <div className="browse-drawer-info">
-                    {detail.cover && <img src={detail.cover} alt="" className="browse-drawer-cover" />}
+                    {detail.cover && <CoverImage src={detail.cover} alt="" className="browse-drawer-cover" fallback={null} />}
                     <div className="browse-drawer-meta">
                       <div className="browse-drawer-count">{mediaSourceLabel(detail.series_id, mediaSources)}{t(" · 共 ")}{t(detail.total)}{t(" 集 · 已下载 ")}<b>{t(detail.completedCount)}</b>{t(" 集")}</div>
                       <div className="browse-range-row">
@@ -1841,7 +1841,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                           key={item.series_id}
                           className="hg-poster-card hg-poster-enter"
                           style={{ animationDelay: `${(index % 10) * 30}ms` }}
-                          onClick={() => { closeAllLibrary(); openSeries(item, false); }}
+                          onClick={() => { closeAllLibrary(); openSeries(item, true); }}
                           title={item.series_title}
                         >
                           <CoverImage
@@ -2240,7 +2240,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
               <>
                 <div className="browse-drawer-body">
                   <div className="browse-drawer-info">
-                    {detail.cover && <img src={detail.cover} alt="" className="browse-drawer-cover" />}
+                    {detail.cover && <CoverImage src={detail.cover} alt="" className="browse-drawer-cover" fallback={null} />}
                     <div className="browse-drawer-meta">
                       <div className="browse-drawer-count">
                         {mediaSourceLabel(detail.series_id, mediaSources)}{t(" · 共 ")}{t(detail.total)}{t(" 集 · 已下载 ")}<b>{t(detail.completedCount)}</b>{t(" 集")}</div>

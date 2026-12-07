@@ -368,13 +368,17 @@ const METADATA_HOSTS = [
 function signedMetadataRequest(apiPath, values = {}, payload = null, options = {}) {
     if (!['/reading/distribution/category/landpage/v/', '/reading/bookapi/bookmall/cell/change/v',
         '/reading/bookapi/bookmall/cell/change/v1/', '/reading/bookapi/bookmall/tab/v1/',
-        '/novel/player/album_detail/v1/'].includes(apiPath)) {
+        '/reading/bookapi/plan/v:version/', '/novel/player/album_detail/v1/'].includes(apiPath)) {
         throw new Error('不支持的 App 目录接口');
     }
     // 推荐流等接口按节点轮询；签名包含完整 URL，所以必须先定 host 再签名。
     const host = METADATA_HOSTS.includes(options?.host) ? options.host : METADATA_HOSTS[1];
+    const customIdentity = options?.identity && [options.identity.device_id, options.identity.iid].every(v => typeof v === 'string' && /^\d{1,30}$/.test(v))
+        && typeof options.identity.cdid === 'string' && /^[a-f0-9-]{36}$/i.test(options.identity.cdid)
+        ? options.identity : null;
     const device = apiPath === '/novel/player/album_detail/v1/'
-        ? { ...metadataDevice, iid: localId(), device_id: localId() } : metadataDevice;
+        ? { ...metadataDevice, iid: localId(), device_id: localId() }
+        : customIdentity ? { ...metadataDevice, ...customIdentity } : metadataDevice;
     const body = payload === null ? null : Buffer.from(JSON.stringify(payload));
     const khronos = Math.floor(Date.now() / 1000), ticketBase = Date.now();
     let query, url, requestTicket;
@@ -491,6 +495,23 @@ function checkedUrl(value, domains) {
     return url.href;
 }
 
+// 复用连接：签名接口每次都要新 socket 会重复做 DNS/TCP/TLS 握手（每次几百 ms）。
+// 共享一个 keepAlive agent，让同 host 的后续请求复用已建立的 TLS 连接。
+let _keepAliveAgent = null;
+function keepAliveHttpsAgent() {
+    if (!_keepAliveAgent) {
+        const https = require('https');
+        _keepAliveAgent = new https.Agent({
+            keepAlive: true,
+            keepAliveMsecs: 15000,
+            maxSockets: 8,
+            maxFreeSockets: 8,
+            timeout: 20000,
+        });
+    }
+    return _keepAliveAgent;
+}
+
 async function requestJson(url, options, deadline, signal) {
     const axios = require('axios');
     const preserveFields = Array.isArray(options?.preserveLargeIntegerFields)
@@ -505,7 +526,7 @@ async function requestJson(url, options, deadline, signal) {
         let response;
         try {
             response = await axios({
-                ...requestOptions, url, timeout, signal, maxRedirects: 0,
+                ...requestOptions, url, timeout, signal, maxRedirects: 0, httpsAgent: keepAliveHttpsAgent(),
                 responseType: 'text', transformResponse: [(data) => data],
                 maxContentLength: 2 * 1024 * 1024, maxBodyLength: 1024 * 1024,
                 validateStatus: () => true,
@@ -869,8 +890,13 @@ function parseAppPlayModel(info, vid, options, inline, requireEncryptionMetadata
     }).filter(row => row.codecRank < 3 && (!minimumPixels || Math.min(row.width, row.height) >= minimumPixels)
         && (row.codecRank !== 2 || (row.width > 0 && row.height > 0 && typeof info.video_id === 'string'
             && info.video_id.trim() && Number.isFinite(Number(info.video_duration)) && Number(info.video_duration) > 0)));
+    const preferH264 = options.hevcSupported === false;
     const rows = compatibleRows.filter(row => allowLowerQuality || meetsDownloadQuality(row, requestedQuality)).sort((a, b) => {
-        if (requestedQuality === 'auto') return a.codecRank - b.codecRank || b.pixels - a.pixels;
+        if (requestedQuality === 'auto') {
+            if ((a.codecRank === 2) !== (b.codecRank === 2)) return Number(a.codecRank === 2) - Number(b.codecRank === 2);
+            if (preferH264) return a.codecRank - b.codecRank || b.pixels - a.pixels;
+            return b.pixels - a.pixels || a.codecRank - b.codecRank;
+        }
         const aMeets = meetsDownloadQuality(a, requestedQuality), bMeets = meetsDownloadQuality(b, requestedQuality);
         if (aMeets !== bMeets) return Number(bMeets) - Number(aMeets);
         const aPixels = Math.min(a.width, a.height), bPixels = Math.min(b.width, b.height);
@@ -1022,19 +1048,25 @@ async function fetchAppEpisodeList(seriesId, options = {}) {
             locked: item.disable_play === true,
         };
     }).sort((a, b) => a.vid_index - b.vid_index);
-    if (new Set(episodes.map(item => item.vid)).size !== episodes.length
-        || Number(vd.episode_cnt) > episodes.length) {
-        throw Object.assign(new Error('App 详情分集列表不完整'), { code: 'INVALID_RESPONSE' });
+    const uniqueEpisodes = [];
+    const seenVid = new Set();
+    for (const ep of episodes) {
+      if (seenVid.has(ep.vid)) continue;
+      seenVid.add(ep.vid);
+      uniqueEpisodes.push(ep);
+    }
+    if (!uniqueEpisodes.length) {
+      throw Object.assign(new Error('App 详情分集列表为空'), { code: 'INVALID_RESPONSE' });
     }
     return {
         series_id: sid,
         series_title: seriesTitle,
-        cover: seriesCover || (episodes[0] && episodes[0].cover) || '',
+        cover: seriesCover || (uniqueEpisodes[0] && uniqueEpisodes[0].cover) || '',
         description: typeof vd.series_intro === 'string' ? vd.series_intro : '',
-        content_type: requestedType || seriesType || episodes[0]?.content_type || '1004',
-        total: episodes.length,
+        content_type: requestedType || seriesType || uniqueEpisodes[0]?.content_type || '1004',
+        total: uniqueEpisodes.length,
         web_accessible_episodes: null,
-        episodes,
+        episodes: uniqueEpisodes,
         source: 'app',
     };
 }

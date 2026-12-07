@@ -6,7 +6,6 @@ export const FEED_TABS = [
   { id: 'real', label: '真人剧' },
   { id: 'comic', label: '漫剧' },
   { id: 'ai', label: 'AI剧' },
-  { id: 'guess', label: '猜你喜欢' },
 ];
 
 const text = value => typeof value === 'string' ? value.trim() : '';

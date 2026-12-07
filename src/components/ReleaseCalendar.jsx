@@ -36,6 +36,7 @@ export default function ReleaseCalendar({
   const [library, setLibrary] = useState(readLocalLibrary);
   const [viewMode, setViewMode] = useState(hasCloudApi ? 'favorites' : 'new'); // 'favorites' | 'new'
   const [genreFilter, setGenreFilter] = useState('all');
+  const [newGenreFilter, setNewGenreFilter] = useState('all');
   const [batchManage, setBatchManage] = useState(false);
   const [batchSelected, setBatchSelected] = useState(new Set());
   const [batchRemoving, setBatchRemoving] = useState(false);
@@ -188,7 +189,26 @@ export default function ReleaseCalendar({
   const rows = useMemo(() => library.items.map(item => ({ ...item, cover: item.cover || catalogCovers.get(item.id) || '', date: publicDateKey(item.published_at) })), [library.items, catalogCovers]);
   const fallbackRows = useMemo(() => [...rows].sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN')), [rows]);
   const todayNew = useMemo(() => newReleases.items.filter(item => item.released_today), [newReleases.items]);
-  const favItems = cloudState.items;
+  const favItems = useMemo(() => {
+    const map = new Map();
+    for (const item of cloudState.items) {
+      const id = String(item?.series_id || item?.id || '');
+      if (id) map.set(id, item);
+    }
+    for (const item of (library?.items || [])) {
+      if (!item?.favorite) continue;
+      const id = String(item.series_id || item.id || '');
+      if (id && !map.has(id)) {
+        map.set(id, {
+          ...item,
+          series_id: id,
+          series_title: item.series_title || item.title || '',
+          localFavorite: true,
+        });
+      }
+    }
+    return [...map.values()];
+  }, [cloudState.items, library?.items]);
   const favIdSet = useMemo(() => new Set(favItems.map(it => String(it.series_id || it.id || ''))), [favItems]);
 
   const availableGenres = useMemo(() => {
@@ -221,14 +241,31 @@ export default function ReleaseCalendar({
 
   const visibleFavItems = filteredFavItems.slice(0, favVisible);
 
+  const availableNewGenres = useMemo(() => {
+    const counts = new Map();
+    for (const item of newReleases.items) {
+      for (const tag of (Array.isArray(item?.tags) ? item.tags : [])) {
+        const clean = String(tag || '').trim();
+        if (clean) counts.set(clean, (counts.get(clean) || 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name]) => name);
+  }, [newReleases.items]);
+
   const newItems = useMemo(() => {
-    if (!normalizedQuery) return newReleases.items;
     return newReleases.items.filter((item) => {
-      const title = String(item?.series_title || item?.title || '').toLowerCase();
-      const tags = (Array.isArray(item?.tags) ? item.tags : []).join(' ').toLowerCase();
-      return title.includes(normalizedQuery) || tags.includes(normalizedQuery);
+      if (newGenreFilter !== 'all') {
+        const tags = Array.isArray(item?.tags) ? item.tags.map(v => String(v || '').trim()) : [];
+        if (!tags.includes(newGenreFilter)) return false;
+      }
+      if (normalizedQuery) {
+        const title = String(item?.series_title || item?.title || '').toLowerCase();
+        const tags = (Array.isArray(item?.tags) ? item.tags : []).join(' ').toLowerCase();
+        if (!title.includes(normalizedQuery) && !tags.includes(normalizedQuery)) return false;
+      }
+      return true;
     });
-  }, [newReleases.items, normalizedQuery]);
+  }, [newReleases.items, newGenreFilter, normalizedQuery]);
 
   const refreshBusy = viewMode === 'favorites' ? cloudState.loading : (hasNewReleasesApi ? newReleases.loading : false);
 
@@ -607,26 +644,26 @@ export default function ReleaseCalendar({
             </div>
 
             {cloudState.error && renderAlert(cloudState.error, () => loadCloudFavorites(true))}
-            {cloudState.loading && !favItems.length ? (
-              skeletonGrid(10)
-            ) : !cloudState.signedIn ? (
-              emptyState(
-                t('登录后同步红果官方收藏'),
-                t('红果 App「我的 → 收藏」里的云端书架需要登录红果账号后读取，登录过程只在本机完成。'),
-                onNavigate ? (
+            {!cloudState.signedIn && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white/75">
+                <span>{t('当前展示本机追剧收藏；登录红果账号可自动同步云端书架。')}</span>
+                {onNavigate && (
                   <button
                     type="button"
-                    className="px-5 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs font-semibold transition-all cursor-pointer"
+                    className="px-3.5 py-1 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-[11px] font-semibold transition-all cursor-pointer"
                     onClick={() => onNavigate('account')}
                   >
-                    {t('前往登录红果账号')}
+                    {t('去登录同步')}
                   </button>
-                ) : null,
-              )
+                )}
+              </div>
+            )}
+            {cloudState.loading && !favItems.length ? (
+              skeletonGrid(10)
             ) : !filteredFavItems.length ? (
               emptyState(
-                t(favItems.length ? '没有找到匹配的短剧' : '红果账号收藏夹为空'),
-                t(favItems.length ? '尝试更换搜索关键词或切换题材筛选' : '在红果 App「我的 → 收藏」添加短剧后，点右上角「刷新同步」即可同步到这里。'),
+                t(favItems.length ? '没有找到匹配的短剧' : '暂无追剧收藏'),
+                t(favItems.length ? '尝试更换搜索关键词或切换题材筛选' : '在发现页或播放页点击「+ 追剧」，或登录红果账号同步云端收藏。'),
                 favItems.length ? (
                   <button
                     type="button"
@@ -731,14 +768,43 @@ export default function ReleaseCalendar({
       ) : hasNewReleasesApi ? (
         <>
           <section className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <span className="w-1 h-4 rounded-full bg-[var(--cinema-accent)]/80" />
                 <h2 className="font-headline-sm text-headline-sm text-white m-0">{t('近 7 天上新剧单')}</h2>
+                <span className="font-label-sm text-label-sm text-white/50 tabular-nums">
+                  {t(`共 ${newItems.length} 部`)}{todayNew.length > 0 ? ` · ${t(`今日 ${todayNew.length} 部`)}` : ''}
+                </span>
               </div>
-              <span className="font-label-sm text-label-sm text-white/50 tabular-nums">
-                {t(`共 ${newItems.length} 部`)}{todayNew.length > 0 ? ` · ${t(`今日 ${todayNew.length} 部`)}` : ''}
-              </span>
+              {availableNewGenres.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setNewGenreFilter('all')}
+                    className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                      newGenreFilter === 'all'
+                        ? 'bg-white/12 text-white border-white/10'
+                        : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
+                    }`}
+                  >
+                    {t('全部')}
+                  </button>
+                  {availableNewGenres.map((genre) => (
+                    <button
+                      key={genre}
+                      type="button"
+                      onClick={() => setNewGenreFilter(genre)}
+                      className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                        newGenreFilter === genre
+                          ? 'bg-white/12 text-white border-white/10'
+                          : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
+                      }`}
+                    >
+                      {genre}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {newReleases.error && renderAlert(newReleases.error, () => loadNewReleases(true))}
             {newReleases.loading && !newItems.length ? skeletonGrid(10, 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6') : !newItems.length ? (

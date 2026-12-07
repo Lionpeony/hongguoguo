@@ -235,6 +235,7 @@ function createAccountController({
   return {
     takeResumePosition,
     uploadProgress: payload => action(current => current.uploadProgress(payload || {})),
+    recommendAuth: () => getService().recommendAuth?.() || null,
     peekWebSession: () => webSession,
     ready: () => webSessionReady,
   };

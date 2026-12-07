@@ -15,7 +15,10 @@ import { normalizeCover } from './coverUrl.mjs';
 import { CONTROLS_IDLE_MS } from './controlsIdle.mjs';
 import { writeWatchAnchor } from './watchAnchor.mjs';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
-import VideoEnhancement from './VideoEnhancement';
+import VideoEnhancement, { useVideoFps } from './VideoEnhancement';
+import useAudioLoudness from './useAudioLoudness';
+import PlayerStatsOverlay from './PlayerStatsOverlay';
+import { detectHevcSupport } from './mediaCapabilities';
 import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
 import './RecommendFeed.css';
 import './feed/feed-ui.css';
@@ -116,6 +119,23 @@ const itemKey = item => String(item?.series_id || '');
 const playable = episode => episode && !episode.locked && episode.vid
   && Number.isSafeInteger(episode.vid_index) && episode.vid_index > 0;
 
+// 秒开快照：参考 hongguoTV 的 FeedStartupSnapshot —— 开屏先用上次结果秒显，
+// 后台拉新再替换（后端已持久化游标/seen，刷新出来的是新内容，不会固定同一部）。
+const FEED_CACHE_KEY = 'hongguo:official-feed-cache:v2';
+const FEED_CACHE_TTL = 6 * 60 * 60 * 1000;
+const readFeedCache = () => {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(FEED_CACHE_KEY) || 'null');
+    if (raw && Array.isArray(raw.items) && raw.items.length && Date.now() - (raw.ts || 0) < FEED_CACHE_TTL) return raw.items;
+  } catch {}
+  return null;
+};
+const writeFeedCache = (value) => {
+  try {
+    if (Array.isArray(value) && value.length) window.localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ ts: Date.now(), items: value }));
+  } catch {}
+};
+
 export default function RecommendFeed({ active = true, theaterMode = false, onTheaterModeChange, onNavigate, onOpenSearch }) {
   useLanguage();
   const { sources, revision, loading: sourcesLoading } = useMediaSources();
@@ -125,9 +145,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   });
   const [dismissed, setDismissed] = useState(() => new Set(readJson(DISMISS_KEY, [])));
   const [tab, setTab] = useState('recommended');
-  const [items, setItems] = useState([]);
+  const [initialFeed] = useState(readFeedCache);
+  const [items, setItems] = useState(() => initialFeed || []);
   const [index, setIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialFeed);
   const [error, setError] = useState('');
   const [activeState, setActiveState] = useState({ status: 'idle', error: '' });
   const [detail, setDetail] = useState(null);
@@ -171,6 +192,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const [videoEnhance, setVideoEnhance] = useState(() => {
     try { return window.localStorage.getItem('hongguo:feed-enhance:v1') === '1'; } catch { return false; }
   });
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [streamMeta, setStreamMeta] = useState({});
   const feedEnhancement = useMemo(() => ({
     mode: videoEnhance ? 'sharpen' : 'original',
     strength: 50,
@@ -188,11 +211,14 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   });
   const loadingMoreRef = useRef(false);
   const wheelLockRef = useRef(0);
+  const scrollAnimUntilRef = useRef(0);
   const holdTimerRef = useRef(null);
   const keyHoldRef = useRef(false);
 
   const scrollRef = useRef(null);
   const videoRef = useRef(null);
+  const loudness = useAudioLoudness(videoRef, active);
+  const liveFps = useVideoFps(videoRef, statsOpen && active && activeState.status === 'ready');
   const preloadVideoRef = useRef(null);
   const preloadUrlRef = useRef('');
   const lastProgressRef = useRef({ key: '', at: 0 });
@@ -208,6 +234,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const loadVersion = useRef(0);
   const loadedRevision = useRef(revision);
   const indexRef = useRef(0);
+  const itemsRef = useRef([]);
   const volumeRef = useRef(volume);
   const mutedRef = useRef(muted);
   const rateRef = useRef(rate);
@@ -224,6 +251,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const prevActiveRef = useRef(false);
   const wasPlayingRef = useRef(false);
   indexRef.current = index;
+  itemsRef.current = items;
   selectedVidRef.current = selectedVid;
   activeRef.current = active;
   tabRef.current = tab;
@@ -307,6 +335,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [anyOverlayOpen, loading, activeState.status, playing, fullscreen, theaterMode, clearHideTimer, hideChromeSoon]);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // 诊断：打印首屏数据/片源就绪时间（[BootR] 会被主进程转发到终端）。
+  useEffect(() => {
+    try { console.log('[BootR] feed items', items.length, 'status', activeState.status, Math.round(performance.now())); } catch (_) {}
+  }, [items.length, activeState.status]);
   // 离开推荐流时暂停播放（不清空片源/进度），返回时恢复原播放状态，避免重建刷新。
   useEffect(() => {
     const video = videoRef.current;
@@ -503,13 +535,19 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             contentType: item.content_type || cachedEp.content_type || '',
             quality: chosenQuality,
             allowLowerQuality: true,
+            hevcSupported: detectHevcSupport(),
             prefetch: options.prefetch === true,
           }), 60000, '准备片源超时');
           try {
             const [data, prepared] = await Promise.all([detailPromise, playPromise]);
             if (prepared?.success) {
               const chosen = (data.episodes || []).find(ep => String(ep.vid) === String(cachedEp.vid)) || firstPlayable(data) || cachedEp;
-              const entry = { requestId, streamId: prepared.streamId, url: prepared.url, key: fastKey, quality: chosenQuality, vid: cachedEp.vid };
+              const entry = {
+                requestId, streamId: prepared.streamId, url: prepared.url, key: fastKey, quality: chosenQuality, vid: cachedEp.vid,
+                codec: prepared.codec || '', sourceProvider: prepared.sourceProvider || '',
+                resolvedQuality: prepared.quality || '', width: Number(prepared.width) || 0, height: Number(prepared.height) || 0,
+                cached: prepared.cached === true, streaming: prepared.streaming === true,
+              };
               streamCache.current.set(fastKey, entry);
               return { detail: data, episode: chosen, entry };
             }
@@ -527,11 +565,17 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             contentType: item.content_type || chosen.content_type || '',
             quality: chosenQuality,
             allowLowerQuality: true,
+            hevcSupported: detectHevcSupport(),
             prefetch: options.prefetch === true,
           }), 60000, '准备片源超时');
           if (!prepared?.success) throw new Error(prepared?.error || '准备片源失败');
           const fbKey = `${id}:${chosen.vid}:${chosenQuality}`;
-          const entry = { requestId: fallbackReqId, streamId: prepared.streamId, url: prepared.url, key: fbKey, quality: chosenQuality, vid: chosen.vid };
+          const entry = {
+            requestId: fallbackReqId, streamId: prepared.streamId, url: prepared.url, key: fbKey, quality: chosenQuality, vid: chosen.vid,
+            codec: prepared.codec || '', sourceProvider: prepared.sourceProvider || '',
+            resolvedQuality: prepared.quality || '', width: Number(prepared.width) || 0, height: Number(prepared.height) || 0,
+            cached: prepared.cached === true, streaming: prepared.streaming === true,
+          };
           streamCache.current.set(fbKey, entry);
           return { detail: data, episode: chosen, entry };
         })().finally(() => {
@@ -562,10 +606,16 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         contentType: item.content_type || chosen.content_type || '',
         quality: chosenQuality,
         allowLowerQuality: true,
+        hevcSupported: detectHevcSupport(),
         prefetch: options.prefetch === true,
       }), 60000, '准备片源超时');
       if (!prepared?.success) throw new Error(prepared?.error || '准备片源失败');
-      const entry = { requestId, streamId: prepared.streamId, url: prepared.url, key, quality: chosenQuality, vid: chosen.vid };
+      const entry = {
+        requestId, streamId: prepared.streamId, url: prepared.url, key, quality: chosenQuality, vid: chosen.vid,
+        codec: prepared.codec || '', sourceProvider: prepared.sourceProvider || '',
+        resolvedQuality: prepared.quality || '', width: Number(prepared.width) || 0, height: Number(prepared.height) || 0,
+        cached: prepared.cached === true, streaming: prepared.streaming === true,
+      };
       streamCache.current.set(key, entry);
       return { detail: data, episode: chosen, entry };
     })().finally(() => {
@@ -651,7 +701,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     const localWatchedIds = (library.items || []).map(item => String(item.id || item.series_id || ''));
     const preferredTags = (library.items || []).flatMap(item => Array.isArray(item.tags) ? item.tags : []);
     const version = ++loadVersion.current;
-    setLoading(true);
+    if (!(nextTab === 'recommended' && initialFeed && initialFeed.length)) setLoading(true);
     setError('');
     setActiveState({ status: 'idle', error: '' });
     const video = videoRef.current;
@@ -685,18 +735,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           const official = await fetchOfficialFeed(12, Boolean(options.force));
           if (version !== loadVersion.current) return [];
           if (official && official.length) {
-            // 本机最近看过的优先让位：首屏不够新鲜就顺会话游标再取一批，
-            // 避免每次启动首屏都是同几部；仍不足时保留官方顺序。
+            // 看过的排后面：首屏优先显示没看过的，避免每次打开都是同一部。
             const seenSet = new Set(seenIds);
-            let pool = official;
-            let unseen = official.filter(item => !seenSet.has(itemKey(item)));
-            for (let extra = 0; extra < 2 && unseen.length < 8; extra += 1) {
-              const more = await fetchOfficialFeed(12);
-              if (!more || !more.length) break;
-              pool = mergeFeedItems(pool, more);
-              unseen = pool.filter(item => !seenSet.has(itemKey(item)));
-            }
-            next = unseen.length >= 6 ? unseen : pool;
+            const unseen = official.filter(item => !seenSet.has(itemKey(item)));
+            next = unseen.length ? mergeFeedItems(unseen, official) : official;
           } else {
             // 官方流不可用（网络/接口变化）时回退到分类逛片池排序，首屏始终有内容。
             const primarySource = list.find(source => source.id === 'hongguo') || list[0];
@@ -731,18 +773,22 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               ? ['ai-drama', 'hot-ai-drama']
               : ['real-drama', 'hot-real-drama'];
           const pages = await Promise.all(list.map(source => fetchBrowse(source, categories, 1, options.force)));
-          next = mergeFeedItems(...pages);
+          const merged = mergeFeedItems(...pages);
+          const seenSet = new Set(seenIds);
+          const unseen = merged.filter(item => !seenSet.has(itemKey(item)));
+          next = unseen.length ? mergeFeedItems(unseen, merged) : merged;
         }
       }
       if (version !== loadVersion.current) return [];
       next = filterDismissed(next, dismissed).slice(0, 30);
       const state = {
         revision, items: next, page: 1,
-        done: nextTab === 'recommended' ? false : next.length < 30 || nextTab === 'following' || nextTab === 'guess',
+        done: nextTab === 'recommended' ? false : next.length === 0 || nextTab === 'following' || nextTab === 'guess',
         tab: nextTab,
       };
       tabCache.current.set(nextTab, state);
       setItems(next);
+      if (nextTab === 'recommended' && next.length) writeFeedCache(next);
       setIndex(0);
       indexRef.current = 0;
       setDetail(null); setEpisode(null); setPublicInfo(null); setSelectedVid('');
@@ -764,15 +810,17 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     loadingMoreRef.current = true;
     try {
       if (tab === 'recommended') {
-        // 官方流续刷：会话游标 + filter_ids 由主进程负责，这里只追加去重。
+        // 官方流续刷：会话游标 + filter_ids 由主进程负责，若本批全重复则自动回退分类逛片池，绝不提前锁死 done。
         const official = await fetchOfficialFeed(10);
         if (tabRef.current !== tab) return;
         if (official && official.length) {
           const merged = filterDismissed(mergeFeedItems(state.items, official), dismissed);
           const added = merged.length - state.items.length;
-          tabCache.current.set(tab, { ...state, items: merged, done: added < 1 });
-          setItems(merged);
-          return;
+          if (added > 0) {
+            tabCache.current.set(tab, { ...state, items: merged, done: false });
+            setItems(merged);
+            return;
+          }
         }
       }
       const list = sources.length ? sources : [{ id: 'hongguo', label: '红果短剧' }];
@@ -792,9 +840,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       const freshItems = tab === 'recommended' ? pages.flat(2) : pages.flat();
       const fresh = filterDismissed(mergeFeedItems(freshItems), dismissed);
       const merged = filterDismissed(mergeFeedItems(state.items, fresh), dismissed);
-      const nextState = { ...state, items: merged, page, done: fresh.length < 3 };
+      const added = merged.length - state.items.length;
+      const emptyStreak = added === 0 ? (state.emptyStreak || 0) + 1 : 0;
+      const nextState = { ...state, items: merged, page, emptyStreak, done: emptyStreak >= 3 };
       tabCache.current.set(tab, nextState);
-      setItems(merged);
+      if (added > 0) setItems(merged);
     } finally {
       loadingMoreRef.current = false;
     }
@@ -820,6 +870,14 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     if (wasInactive) {
       const cached = tabCache.current.get(tab);
       if (cached && Array.isArray(cached.items) && cached.items.length) return;
+    }
+    // 仍显示"原始快照"时，挂载/返回不自动替换，避免刷新回更少条目造成跳动；新内容走滚动续刷或点「刷新」。
+    if (tab === 'recommended' && initialFeed && itemsRef.current === initialFeed) {
+      // 用快照初始化分页缓存，保证滚动续刷(loadMore)能工作（否则没有 state 会被跳过）。
+      if (!tabCache.current.has('recommended')) {
+        tabCache.current.set('recommended', { revision, items: initialFeed, page: 1, done: false, tab: 'recommended' });
+      }
+      return;
     }
     loadTab(tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -854,6 +912,15 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         setDetail(prepared.detail);
         setEpisode(prepared.episode);
         setSelectedVid(String(prepared.episode.vid));
+        setStreamMeta({
+          codec: prepared.entry.codec || '',
+          sourceProvider: prepared.entry.sourceProvider || '',
+          quality: prepared.entry.resolvedQuality || prepared.entry.quality || '',
+          width: prepared.entry.width || 0,
+          height: prepared.entry.height || 0,
+          cached: prepared.entry.cached === true,
+          streaming: prepared.entry.streaming === true,
+        });
         recordSeenId(current.series_id);
         const v = videoRef.current;
         if (v) {
@@ -1033,12 +1100,15 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     const element = scrollRef.current;
     if (!element || !items.length) return;
     const target = Math.max(0, Math.min(items.length - 1, next));
+    scrollAnimUntilRef.current = Date.now() + 450;
     element.scrollTo({ top: target * element.clientHeight, behavior: 'smooth' });
     setIndex(target);
     indexRef.current = target;
-  }, [items.length, theaterMode]);
+    if (target >= items.length - 4) loadMore();
+  }, [items.length, loadMore, theaterMode]);
 
   const handleScroll = useCallback(() => {
+    if (Date.now() < scrollAnimUntilRef.current) return;
     const element = scrollRef.current;
     if (!element || !items.length) return;
     const next = Math.round(element.scrollTop / Math.max(1, element.clientHeight));
@@ -1049,7 +1119,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [items.length]);
 
   useEffect(() => {
-    if (index >= items.length - 5 && items.length >= 5) loadMore();
+    if (items.length && index >= items.length - 4) loadMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, items.length]);
 
@@ -1443,6 +1513,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           )}
 
           <div className="flex items-center gap-2.5 shrink-0 studio-no-drag">
+            <button type="button" aria-label={t('刷新推荐')} title={t('刷新推荐')}
+              className="inline-flex items-center justify-center w-7 h-7 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+              onClick={() => loadTab(tab, { force: true })}>
+              <span className={`material-symbols-outlined text-[18px]${loading ? ' animate-spin' : ''}`}>refresh</span>
+            </button>
             <button type="button" role="switch" aria-checked={autoNext} aria-label={t('自动连播')}
               className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[9999px] bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.06] text-xs text-white/80 transition-colors cursor-pointer"
               onClick={toggleAutoNext}>
@@ -1550,6 +1625,14 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             available={active && activeState.status === 'ready'}
             fit={fit}
             enhancement={feedEnhancement}
+          />
+          <PlayerStatsOverlay
+            open={statsOpen}
+            onClose={() => setStatsOpen(false)}
+            videoRef={videoRef}
+            stats={{ ...streamMeta, software: false }}
+            fps={liveFps}
+            loudness={loudness}
           />
           <div className="feed-danmaku">
             {danmakuSource === 'official'
@@ -1860,6 +1943,16 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                   </div>
                 )}
               </div>
+              <button type="button" aria-pressed={loudness.enabled} aria-label={t('响度均衡')} title={t(loudness.enabled ? '响度均衡：开启' : '响度均衡：关闭')}
+                className={`w-8 h-8 rounded-[9999px] hover:bg-white/[0.12] flex items-center justify-center transition-colors cursor-pointer ${loudness.enabled ? 'text-white' : 'text-white/55 hover:text-white'}`}
+                onClick={loudness.toggle}>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">graphic_eq</span>
+              </button>
+              <button type="button" aria-pressed={statsOpen} aria-label={t('媒体诊断')} title={t('媒体诊断 (Stats)')}
+                className={`w-8 h-8 rounded-[9999px] hover:bg-white/[0.12] flex items-center justify-center transition-colors cursor-pointer ${statsOpen ? 'text-[#e50914]' : 'text-white/55 hover:text-white'}`}
+                onClick={() => setStatsOpen(v => !v)}>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">monitoring</span>
+              </button>
               <button type="button" aria-label={t(fullscreen ? '退出全屏' : '全屏')} title={t(fullscreen ? '退出全屏' : '全屏')}
                 className="w-8 h-8 rounded-[9999px] hover:bg-white/[0.12] text-white/85 hover:text-white flex items-center justify-center transition-all cursor-pointer"
                 onClick={toggleFullscreen}>

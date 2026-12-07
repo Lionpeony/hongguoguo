@@ -44,7 +44,7 @@ export default function SeriesDetail({ onNavigate, target }) {
   const toastTimer = useRef(null);
   const scrollRef = useRef(null);
   const reqRef = useRef(0);
-  const { seasons } = useSeriesSeasons(seriesId, { seriesTitle: title });
+  const { seasons } = useSeriesSeasons(seriesId, { autoRemote: true, seriesTitle: title });
 
   const showToast = useCallback((msg) => {
     setToast(msg);

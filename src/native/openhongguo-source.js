@@ -286,20 +286,26 @@ function createOpenhongguoSource({
         locked: item.playable === false,
       };
     }).sort((a, b) => a.vid_index - b.vid_index);
-    if (new Set(episodes.map(item => item.vid)).size !== episodes.length
-        || Number(series.episode_count) > episodes.length) {
-      throw Object.assign(new Error('openhongguo 分集列表不完整'), { code: 'INVALID_RESPONSE' });
+    const uniqueEpisodes = [];
+    const seenVid = new Set();
+    for (const ep of episodes) {
+      if (seenVid.has(ep.vid)) continue;
+      seenVid.add(ep.vid);
+      uniqueEpisodes.push(ep);
     }
-    const topContentType = requestedContentType || seriesContentType || episodes[0]?.content_type || '1004';
+    if (!uniqueEpisodes.length) {
+      throw Object.assign(new Error('openhongguo 分集列表为空'), { code: 'INVALID_RESPONSE' });
+    }
+    const topContentType = requestedContentType || seriesContentType || uniqueEpisodes[0]?.content_type || '1004';
     return {
       series_id: sid,
       series_title: series.title || '未命名短剧',
-      cover: seriesCover || (episodes[0] && episodes[0].cover) || '',
+      cover: seriesCover || (uniqueEpisodes[0] && uniqueEpisodes[0].cover) || '',
       description: series.description || '',
       content_type: topContentType,
-      total: episodes.length,
+      total: uniqueEpisodes.length,
       web_accessible_episodes: null,
-      episodes,
+      episodes: uniqueEpisodes,
       source: 'openhongguo',
     };
   }

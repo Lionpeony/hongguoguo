@@ -10,9 +10,11 @@ import { initializeLanguage } from './i18n';
 
 initializePosterSize();
 
-
-initializeLanguage().then(() => ReactDOM.createRoot(document.getElementById('root')).render(
+// 先渲染首屏，语言信息并行异步初始化：避免首帧前等待一次 getAppInfo IPC。
+ReactDOM.createRoot(document.getElementById('root')).render(
   <ErrorBoundary>
     <App />
   </ErrorBoundary>
-));
+);
+try { console.log('[BootR] react mounted', Math.round(performance.now())); } catch (_) {}
+initializeLanguage();
