@@ -1,3 +1,4 @@
+import { Msi } from "./msi";
 import { t, useLanguage } from '../i18n';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import useDialogKeyboard from './useDialogKeyboard';
@@ -1085,7 +1086,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                     aria-label={t(`播放 ${item.series_title}`)}
                     onClick={(event) => { event.stopPropagation(); openSeries(item, true); }}
                   >
-                    <span className="material-symbols-outlined is-filled">play_arrow</span>
+                    <Msi className="material-symbols-outlined is-filled">play_arrow</Msi>
                   </button>
                   <div className="hg-side-info" title={item.series_title}>
                     <div className="hg-side-copy">
@@ -1125,7 +1126,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                       disabled={openingId === spotlightDrama.series_id}
                       onClick={() => openSeries(spotlightDrama, true)}
                     >
-                      <span className="material-symbols-outlined is-filled">play_arrow</span>
+                      <Msi className="material-symbols-outlined is-filled">play_arrow</Msi>
                       {t('立即播放')}
                     </button>
                     <button
@@ -1133,7 +1134,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                       className="hg-btn-ghost"
                       onClick={toggleSpotlightWatchlist}
                     >
-                      <span className="material-symbols-outlined">{spotlightInLibrary ? 'check' : 'add'}</span>
+                      <Msi className="material-symbols-outlined">{spotlightInLibrary ? 'check' : 'add'}</Msi>
                       <span>{t(spotlightInLibrary ? '已在追剧' : '加入追剧')}</span>
                     </button>
                   </div>
@@ -1172,7 +1173,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                   <span>{t('继续观看')}</span>
                   <button type="button" className="hg-link" onClick={() => onNavigate?.('history')}>
                     {t('全部历史')}
-                    <span className="material-symbols-outlined">chevron_right</span>
+                    <Msi className="material-symbols-outlined">chevron_right</Msi>
                   </button>
                 </div>
                 <div className="hg-continue-list">
@@ -1204,7 +1205,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         </span>
                         <span className="hg-continue-bar"><span style={{ width: `${feedAnchorPct}%` }} /></span>
                       </span>
-                      <span className="material-symbols-outlined is-filled hg-continue-play">play_arrow</span>
+                      <Msi className="material-symbols-outlined is-filled hg-continue-play">play_arrow</Msi>
                     </button>
                   )}
                   {continueRows.map((row) => {
@@ -1233,7 +1234,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                           </span>
                           <span className="hg-continue-bar"><span style={{ width: `${pct}%` }} /></span>
                         </span>
-                        <span className="material-symbols-outlined is-filled hg-continue-play">play_arrow</span>
+                        <Msi className="material-symbols-outlined is-filled hg-continue-play">play_arrow</Msi>
                       </button>
                     );
                   })}
@@ -1317,7 +1318,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
               </div>
               <button type="button" id="view-all-btn" className="hg-link" onClick={openAllLibrary}>
                 {t('查看全部')}
-                <span className="material-symbols-outlined">chevron_right</span>
+                <Msi className="material-symbols-outlined">chevron_right</Msi>
               </button>
             </div>
 
@@ -1382,7 +1383,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                       title={t('立即播放')}
                       onClick={(event) => { event.stopPropagation(); openSeries(item, true); }}
                     >
-                      <span className="material-symbols-outlined is-filled">play_arrow</span>
+                      <Msi className="material-symbols-outlined is-filled">play_arrow</Msi>
                     </button>
                     <div className="hg-poster-info">
                       <h3>{item.series_title}</h3>
@@ -1698,7 +1699,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         ))}
                       </div>
                       <div className="hg-modal-search">
-                        <span className="material-symbols-outlined" aria-hidden="true">search</span>
+                        <Msi className="material-symbols-outlined" aria-hidden="true">search</Msi>
                         <input
                           type="text"
                           value={modalQuery}
@@ -1713,7 +1714,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                             aria-label={t('清空搜索')}
                             onClick={() => setModalQuery('')}
                           >
-                            <span className="material-symbols-outlined" aria-hidden="true">close</span>
+                            <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
                           </button>
                         )}
                       </div>
@@ -1724,7 +1725,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         title={t('关闭')}
                         onClick={closeAllLibrary}
                       >
-                        <span className="material-symbols-outlined" aria-hidden="true">close</span>
+                        <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
                       </button>
                     </div>
                   </div>
@@ -1780,7 +1781,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                 <div className="hg-modal-body">
                   {modalFilteredResults.length === 0 ? (
                     <div className="hg-modal-empty">
-                      <span className="material-symbols-outlined" aria-hidden="true">movie_off</span>
+                      <Msi className="material-symbols-outlined" aria-hidden="true">movie_off</Msi>
                       <p>{t('未找到匹配的短剧')}</p>
                       <p className="hg-modal-empty-hint">{t('尝试更换搜索关键词或筛选条件')}</p>
                       <button
@@ -1815,7 +1816,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                             title={t('立即播放')}
                             onClick={(event) => { event.stopPropagation(); closeAllLibrary(); openSeries(item, true); }}
                           >
-                            <span className="material-symbols-outlined is-filled" aria-hidden="true">play_arrow</span>
+                            <Msi className="material-symbols-outlined is-filled" aria-hidden="true">play_arrow</Msi>
                           </button>
                           <div className="hg-poster-info">
                             <h3>{item.series_title}</h3>

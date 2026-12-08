@@ -5,6 +5,10 @@ import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import './index.css';
 import './components/workbench.css';
+import 'open-props/open-props.min.css';
+import '@radix-ui/colors/slate.css';
+import '@radix-ui/colors/tomato.css';
+import './tokens.css';
 import { initializePosterSize } from './theme';
 
 import { initializeLanguage } from './i18n';

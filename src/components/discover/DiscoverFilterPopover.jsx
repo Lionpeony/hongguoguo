@@ -1,3 +1,4 @@
+import { Msi } from "../msi";
 import React, { useEffect, useRef } from 'react';
 import { t } from '../../i18n';
 
@@ -53,7 +54,7 @@ export default function DiscoverFilterPopover({
         aria-controls="discover-filter-popover"
         onClick={onToggle}
       >
-        <span className="material-symbols-outlined" aria-hidden="true">tune</span>
+        <Msi className="material-symbols-outlined" aria-hidden="true">tune</Msi>
         {t('筛选')}
         {hasExtra && <span className="hg-filter-dot" aria-hidden="true" />}
       </button>
@@ -96,16 +97,16 @@ export default function DiscoverFilterPopover({
 
           <div className="hg-pop-actions">
             <button type="button" className="hg-pop-action" onClick={onRandom}>
-              <span className="material-symbols-outlined" aria-hidden="true">casino</span>
+              <Msi className="material-symbols-outlined" aria-hidden="true">casino</Msi>
               {t('摇一摇')}
             </button>
             <button type="button" className="hg-pop-action" onClick={onRefresh} disabled={busy}>
-              <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
+              <Msi className="material-symbols-outlined" aria-hidden="true">refresh</Msi>
               {t('刷新片单')}
             </button>
             {showSourcePage && (
               <button type="button" className="hg-pop-action" onClick={onShowSource}>
-                <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+                <Msi className="material-symbols-outlined" aria-hidden="true">open_in_new</Msi>
                 {t('来源页')}
               </button>
             )}

@@ -1,0 +1,38 @@
+/* Midnight Marquee 语义 token 层：加法式，仅新增变量，不覆盖既有 cinema/player/tailwind 变量 */
+/* 配套：入口已引入 open-props 尺寸/阴影/缓动 与 radix-colors slate/tomato 色阶。 */
+:root {
+  /* 色彩 */
+  --mm-ink-900: #0B0F14;
+  --mm-ink-800: #121A22;
+  --mm-ink-700: #1A242E;
+  --mm-warm-black: #12100E;
+  --mm-amber: #E8B36A;
+  --mm-crimson: #C8102E;
+  --mm-crimson-pressed: #E11D3A;
+  --mm-paper: #F2ECE2;
+  --mm-paper-dim: #C9C2B6;
+  --mm-muted: #8A939C;
+  --mm-hairline: rgba(242, 236, 226, 0.10);
+
+  /* 圆角 */
+  --mm-radius-sm: 6px;
+  --mm-radius: 10px;
+  --mm-radius-lg: 12px;
+
+  /* 间距（与主要模块≥32、容器内边距≥24 的基准对齐） */
+  --mm-space-1: 4px;
+  --mm-space-2: 8px;
+  --mm-space-3: 12px;
+  --mm-space-4: 16px;
+  --mm-space-5: 24px;
+  --mm-space-6: 32px;
+  --mm-space-7: 48px;
+
+  /* 阴影 */
+  --mm-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --mm-shadow-2: 0 8px 24px -8px rgba(0, 0, 0, 0.7);
+  --mm-shadow-3: 0 24px 60px -12px rgba(0, 0, 0, 0.95);
+
+  /* 缓动 */
+  --mm-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}

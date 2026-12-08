@@ -2,10 +2,10 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "hongguo-vite",
+      "name": "coldlight",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["vite", "--port", "5173"],
-      "port": 5173
+      "runtimeArgs": ["--yes", "serve", "design", "-l", "5177"],
+      "port": 5177
     }
   ]
 }

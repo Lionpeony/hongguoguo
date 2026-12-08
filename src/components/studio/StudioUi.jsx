@@ -1,3 +1,4 @@
+import { Msi } from "../msi";
 import React from 'react';
 import './studio.css';
 
@@ -11,13 +12,13 @@ export function StudioWindowControls() {
   return (
     <div className="flex items-center gap-2 studio-no-drag" data-purpose="studio-window-controls">
       <button type="button" aria-label="最小化" title="最小化" className={`${base} hover:bg-white/[0.12]`} onClick={() => control('minimize')}>
-        <span className="material-symbols-outlined text-[16px]">remove</span>
+        <Msi className="material-symbols-outlined text-[16px]">remove</Msi>
       </button>
       <button type="button" aria-label="全屏窗口" title="全屏窗口" className={`${base} hover:bg-white/[0.12]`} onClick={() => control('maximize')}>
-        <span className="material-symbols-outlined text-[15px]">crop_square</span>
+        <Msi className="material-symbols-outlined text-[15px]">crop_square</Msi>
       </button>
       <button type="button" aria-label="关闭" title="关闭" className={`${base} hover:bg-[var(--cinema-accent)]/80`} onClick={() => control('close')}>
-        <span className="material-symbols-outlined text-[16px]">close</span>
+        <Msi className="material-symbols-outlined text-[16px]">close</Msi>
       </button>
     </div>
   );

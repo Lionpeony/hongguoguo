@@ -1,3 +1,4 @@
+import { Msi } from "./msi";
 import React, { useEffect, useRef } from 'react';
 import bodyHtml from './design/feed.body.html?raw';
 import pageCss from './design/feed.css?raw';
@@ -410,8 +411,8 @@ function runDesignScript() {
               </div>
               <p class="font-body-md text-body-md text-on-surface/85 leading-relaxed"></p>
               <div class="flex items-center gap-4 pt-1 text-tertiary">
-                <span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">thumb_up</span>0</span>
-                <span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">comment</span>0</span>
+                <span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><Msi class="material-symbols-outlined text-[15px]">thumb_up</Msi>0</span>
+                <span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><Msi class="material-symbols-outlined text-[15px]">comment</Msi>0</span>
               </div>
             </div>
           `;
@@ -427,8 +428,8 @@ function runDesignScript() {
               </div>
               <p class="font-body-md text-body-md text-on-surface/85"></p>
               <div class="flex items-center gap-4 pt-1 text-tertiary">
-                <span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">thumb_up</span>0</span>
-                <span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><span class="material-symbols-outlined text-[15px]">comment</span>0</span>
+                <span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><Msi class="material-symbols-outlined text-[15px]">thumb_up</Msi>0</span>
+                <span class="inline-flex items-center gap-1 font-label-sm text-label-sm tabular-nums"><Msi class="material-symbols-outlined text-[15px]">comment</Msi>0</span>
               </div>
             </div>
           `;

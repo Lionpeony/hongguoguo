@@ -1,3 +1,4 @@
+import { Msi } from "../msi";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../i18n';
 import { formatCount, formatTime } from './feedModel.mjs';
@@ -435,7 +436,7 @@ export default function FeedComments({
                   </div>
                   <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-white/70">{item.content}</p>
                   <div className="mt-2 flex items-center gap-3 text-[11px] font-display text-white/45">
-                    <span className="inline-flex items-center gap-1"><span className="material-symbols-outlined text-[13px]">thumb_up</span>{formatCount(item.likes) || 0}</span>
+                    <span className="inline-flex items-center gap-1"><Msi className="material-symbols-outlined text-[13px]">thumb_up</Msi>{formatCount(item.likes) || 0}</span>
                     <span>{t('回复 {0}', [String(formatCount(item.replies) || 0)])}</span>
                     {item.mine && (
                       <button type="button" className="ml-auto transition-colors hover:text-white/80" onClick={() => askDelete(panel === 'reviews' ? 'reviews' : 'comments', item)}>{t('删除')}</button>

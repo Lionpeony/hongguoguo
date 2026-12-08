@@ -27,6 +27,11 @@ export default defineConfig({
           if (id.includes('node_modules/@libmedia/')) return 'vendor-avplayer';
           if (id.includes('node_modules/anime4k-webgpu/')) return 'vendor-anime4k';
           if (id.includes('node_modules/lucide-react/')) return 'vendor-icons';
+          if (id.includes('node_modules/framer-motion')) return 'vendor-motion';
+          if (id.includes('node_modules/@react-spring/')) return 'vendor-motion';
+          if (id.includes('node_modules/gsap/')) return 'vendor-gsap';
+          if (id.includes('node_modules/@headlessui/')) return 'vendor-headlessui';
+          if (id.includes('node_modules/@radix-ui/')) return 'vendor-radix';
           if (id.includes('/src/i18n/')) return 'i18n';
           return undefined;
         },

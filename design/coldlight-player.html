@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Cold Light · 独立播放页</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* ── Cold Light token ── */
+  :root{
+    --bg:#0E1116;
+    --panel:#12161B;
+    --raised:#171C22;
+    --line:rgba(230,233,237,.10);
+    --line-strong:rgba(230,233,237,.16);
+    --txt:#E6E9ED;
+    --txt2:#96A0AB;
+    --txt3:#667080;
+    --ice:#7FB2C9;
+    --ice-press:#A7C8D8;
+    --ice-dim:rgba(127,178,201,.10);
+    --ease:cubic-bezier(.23,1,.32,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{width:1600px;height:900px;overflow:hidden;background:#0E1116;}
+  body{margin:0;font-family:'IBM Plex Sans','Noto Sans SC',system-ui,sans-serif;-webkit-font-smoothing:antialiased;}
+  .disp{font-family:'Space Grotesk','IBM Plex Sans',sans-serif;}
+
+  .stage{
+    position:relative;width:1600px;height:900px;overflow:hidden;
+    background:
+      radial-gradient(140% 120% at 50% -10%, #12171d 0%, var(--bg) 55%);
+    color:var(--txt);
+  }
+
+  /* ── 顶栏 ── */
+  .topbar{position:absolute;top:0;left:0;right:0;height:68px;
+    display:flex;align-items:center;justify-content:space-between;padding:0 44px;}
+  .title-wrap{display:flex;align-items:baseline;gap:12px;}
+  .title{font-size:22px;font-weight:600;letter-spacing:-0.01em;color:var(--txt);}
+  .ep-pill{font-size:13px;color:var(--txt2);letter-spacing:.02em;}
+  .top-right{display:flex;align-items:center;gap:16px;}
+  .q-pill{font-size:12px;font-weight:500;color:var(--txt2);
+    border:1px solid var(--line);border-radius:999px;padding:4px 11px;letter-spacing:.04em;}
+  .ico{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;
+    color:var(--txt2);border:1px solid transparent;transition:all .18s var(--ease);}
+  .ico svg{width:19px;height:19px;}
+
+  /* ── 画面框 ── */
+  .frame{position:absolute;top:74px;left:50%;transform:translateX(-50%);
+    width:1280px;height:720px;border-radius:15px;overflow:hidden;
+    border:1px solid var(--line);
+    box-shadow:0 30px 90px rgba(0,0,0,.55), 0 0 130px rgba(127,178,201,.05);}
+  .video{position:absolute;inset:0;
+    background:
+      radial-gradient(80% 60% at 32% 28%, rgba(127,178,201,.10), transparent 62%),
+      radial-gradient(120% 90% at 62% 46%, #232d37 0%, #141a21 55%, #0b0f14 100%);
+  }
+  .video::after{content:"";position:absolute;inset:0;
+    background:radial-gradient(100% 100% at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%);}
+  .frame .grain{position:absolute;inset:0;opacity:.5;mix-blend-mode:overlay;
+    background-image:repeating-linear-gradient(0deg, rgba(255,255,255,.015) 0 1px, transparent 1px 3px);}
+
+  /* 字幕 */
+  .caption{position:absolute;left:50%;bottom:42px;transform:translateX(-50%);
+    padding:9px 18px;border-radius:7px;font-size:17px;color:#EDEFF2;white-space:nowrap;
+    background:rgba(7,9,12,.74);border:1px solid rgba(255,255,255,.06);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);}
+
+  /* ── 进度 ── */
+  .track{position:absolute;left:44px;right:44px;top:812px;height:2px;border-radius:2px;
+    background:rgba(230,233,237,.12);}
+  .track .fill{position:absolute;left:0;top:0;height:100%;width:29%;border-radius:2px;
+    background:linear-gradient(90deg, rgba(127,178,201,.55), var(--ice));
+    box-shadow:0 0 10px rgba(127,178,201,.55);}
+  .thumb{position:absolute;left:29%;top:50%;width:11px;height:11px;border-radius:50%;
+    transform:translate(-50%,-50%);background:var(--ice);
+    box-shadow:0 0 0 4px rgba(127,178,201,.14), 0 0 12px rgba(127,178,201,.7);}
+
+  /* ── 控制行 ── */
+  .controls{position:absolute;left:44px;right:44px;top:836px;height:44px;
+    display:flex;align-items:center;justify-content:space-between;}
+  .grp{display:flex;align-items:center;gap:16px;}
+
+  .epcard{display:flex;align-items:center;gap:10px;height:40px;padding:0 13px 0 12px;
+    border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.012);}
+  .epnum{font-size:18px;font-weight:600;color:var(--txt);letter-spacing:.01em;}
+  .eprule{width:1px;height:15px;background:var(--line-strong);}
+  .eplabel{font-size:12px;color:var(--txt2);letter-spacing:.03em;}
+
+  .transport{display:flex;align-items:center;gap:10px;}
+  .skip{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+    color:var(--txt2);border:1px solid transparent;transition:all .16s var(--ease);}
+  .skip svg{width:19px;height:19px;}
+  .skip.focus{box-shadow:0 0 0 2px var(--ice);color:var(--txt);}
+  .play{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+    border:1px solid var(--ice);background:var(--ice-dim);color:var(--ice);
+    box-shadow:0 0 22px rgba(127,178,201,.16);}
+  .play svg{width:17px;height:17px;margin-left:2px;fill:var(--ice);}
+
+  .time{display:flex;align-items:baseline;gap:6px;margin-left:8px;letter-spacing:.02em;}
+  .time .now{font-size:14px;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums;}
+  .time .sep{color:var(--txt3);font-size:13px;}
+  .time .total{font-size:13px;color:var(--txt3);font-variant-numeric:tabular-nums;}
+
+  .tools{display:flex;align-items:center;gap:15px;}
+  .vol{display:flex;align-items:center;gap:9px;}
+  .volbar{position:relative;width:62px;height:2px;border-radius:2px;background:rgba(230,233,237,.14);}
+  .volbar .vfill{position:absolute;left:0;top:0;height:100%;width:68%;border-radius:2px;
+    background:var(--ice);box-shadow:0 0 7px rgba(127,178,201,.5);}
+  .iconbtn{display:flex;align-items:center;gap:6px;color:var(--txt2);transition:color .16s var(--ease);}
+  .iconbtn svg{width:19px;height:19px;}
+  .iconbtn .cnt{font-size:12px;color:var(--txt2);font-variant-numeric:tabular-nums;}
+  .txtpill{font-size:12px;font-weight:500;color:var(--txt2);letter-spacing:.03em;
+    border:1px solid var(--line);border-radius:7px;padding:5px 10px;}
+  .txtpill.hot{color:var(--ice);border-color:rgba(127,178,201,.32);}
+
+  button{background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:0;}
+  svg{stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+</style>
+</head>
+<body>
+  <div class="stage" role="main" aria-label="Cold Light 独立播放页">
+
+    <!-- 顶栏 -->
+    <header class="topbar">
+      <div class="title-wrap">
+        <span class="title disp">暗涌</span>
+        <span class="ep-pill">第 12 集</span>
+      </div>
+      <div class="top-right">
+        <span class="q-pill disp">1080P</span>
+        <button class="ico" aria-label="更多">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 画面 -->
+    <div class="frame">
+      <div class="video"></div>
+      <div class="grain"></div>
+      <div class="caption">「你早就知道，对吧。」</div>
+    </div>
+
+    <!-- 进度 -->
+    <div class="track">
+      <div class="fill"></div>
+      <div class="thumb"></div>
+    </div>
+
+    <!-- 控制行 -->
+    <div class="controls">
+      <div class="grp">
+        <div class="epcard">
+          <span class="epnum disp">12</span>
+          <span class="eprule"></span>
+          <span class="eplabel">选集</span>
+        </div>
+        <div class="transport">
+          <button class="skip" aria-label="上一集">
+            <svg viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+          </button>
+          <button class="play" aria-label="播放">
+            <svg viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+          </button>
+          <button class="skip focus" aria-label="下一集">
+            <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+          </button>
+        </div>
+        <div class="time">
+          <span class="now disp">00:12</span>
+          <span class="sep">/</span>
+          <span class="total disp">04:30</span>
+        </div>
+      </div>
+
+      <div class="tools">
+        <div class="vol">
+          <button class="iconbtn" aria-label="音量">
+            <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          </button>
+          <div class="volbar"><div class="vfill"></div></div>
+        </div>
+        <button class="iconbtn" aria-label="点赞">
+          <svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          <span class="cnt">1.2万</span>
+        </button>
+        <button class="iconbtn" aria-label="评论">
+          <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span class="cnt">386</span>
+        </button>
+        <span class="txtpill disp">清晰度</span>
+        <span class="txtpill disp hot">1.0×</span>
+        <button class="ico" aria-label="全屏">
+          <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+        </button>
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>

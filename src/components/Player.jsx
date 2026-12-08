@@ -1,3 +1,4 @@
+import { Msi } from "./msi";
 import { t, useLanguage } from '../i18n';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -2328,22 +2329,31 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         <div className="player-cinema-left">
           <button type="button" className="player-cinema-back studio-no-drag"
             aria-label={t(backLabel)} title={t(backLabel)} onClick={() => onNavigate?.(backTo || 'browse')}>
-            <span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+            <Msi className="material-symbols-outlined" aria-hidden="true">arrow_back</Msi>
           </button>
-          <div className="player-cinema-crumb">
-            <strong title={detail?.series_title || ''}>{detail?.series_title || t('正在播放')}</strong>
-            <span>{t('第 {0} 集', [String(currentIndex)])}{episodes.length ? ` / ${episodes.length}` : ''}</span>
-          </div>
+          {!mobile && !floatingPlayer.floating && (
+            <button type="button" className="player-cinema-mini studio-no-drag"
+              aria-label={t('收起小窗')} title={t('收起为迷你播放器继续观看')}
+              onClick={async () => {
+                const owner = stageRef.current?.ownerDocument || document;
+                if (owner.fullscreenElement) await owner.exitFullscreen();
+                floatingPlayer.toggle();
+              }}>
+              <Msi className="material-symbols-outlined" aria-hidden="true">picture_in_picture_alt</Msi>
+              <span>{t('小窗')}</span>
+            </button>
+          )}
+          <button type="button" className="player-cinema-crumb studio-no-drag"
+            title={t('查看剧集详情')}
+            onClick={() => activeSeriesId && onNavigate?.('detail', { seriesId: activeSeriesId, detail })}>
+            <strong>{detail?.series_title || t('正在播放')}</strong>
+            <span>{t('第 {0} 集', [String(currentIndex).padStart(2, '0')])}</span>
+          </button>
         </div>
         <div className="player-cinema-actions studio-no-drag">
-            <button type="button" role="switch" aria-checked={autoNext} aria-label={t('自动连播')}
-              className="player-cinema-toggle" onClick={() => setAutoNext(!autoNext)}>
-              <span>{t('连播')}</span>
-              <span className={`player-cinema-switch ${autoNext ? 'is-on' : ''}`} aria-hidden="true"><i /></span>
-            </button>
             <details className="player-settings-menu" onPointerDown={e => e.stopPropagation()} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
               <summary className="player-cinema-icon" aria-label={t("播放设置")} title={t("播放设置")}>
-                <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">tune</span>
+                <Msi className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">tune</Msi>
               </summary>
               <div className="player-settings-popover">
                 <div className="ps-section">
@@ -2579,7 +2589,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           onOpenInfo={!mobile ? openInfo : undefined}
           cacheNext={cacheNext} autoNext={autoNext} autoDelete={autoDelete} playbackSettingsBusy={qualityLoading || playbackSettingSaving}
           onToggleCacheNext={mobile ? () => savePlaybackSetting('cache_next_episode', !cacheNext, setCacheNext) : undefined}
-          onToggleAutoNext={mobile ? () => setAutoNext(value => !value) : undefined}
+          onToggleAutoNext={() => setAutoNext(value => !value)}
           onToggleAutoDelete={mobile ? () => autoDelete
             ? savePlaybackSetting('auto_delete_watched', false, setAutoDelete)
             : setConfirmAsk({
@@ -2619,19 +2629,19 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           <aside aria-label={t('剧集互动')} className={`player-cinema-social${controlsHidden ? ' is-hidden' : ''}`}>
             <button type="button" className={`player-cinema-social-item${liked ? ' is-active' : ''}`} aria-pressed={liked}
               aria-label={t('点赞')} title={t(liked ? '取消点赞' : '点赞')} onClick={toggleLike}>
-              <span className="material-symbols-outlined" style={{ fontVariationSettings: liked ? "'FILL' 1" : undefined }} aria-hidden="true">favorite</span>
+              <Msi className="material-symbols-outlined" style={{ fontVariationSettings: liked ? "'FILL' 1" : undefined }} aria-hidden="true">favorite</Msi>
               <b>{t(likeText)}</b>
             </button>
 
             <button type="button" className={`player-cinema-social-item${commentsOpen ? ' is-active' : ''}`} aria-pressed={commentsOpen}
               aria-label={t('评论')} title={t('评论')} onClick={() => toggleTheater('comments')}>
-              <span className="material-symbols-outlined" aria-hidden="true">comment</span>
+              <Msi className="material-symbols-outlined" aria-hidden="true">comment</Msi>
               <b>{commentCount > 0 ? (commentCount >= 10000 ? `${(commentCount / 10000).toFixed(1).replace(/\.0$/, '')}万` : commentCount) : t('评论')}</b>
             </button>
 
             <button type="button" className={`player-cinema-social-item${favorite ? ' is-active' : ''}`} aria-pressed={favorite}
               aria-label={t('收藏')} title={t(favorite ? '取消收藏' : '收藏')} onClick={toggleFavorite}>
-              <span className="material-symbols-outlined" style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }} aria-hidden="true">bookmark</span>
+              <Msi className="material-symbols-outlined" style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }} aria-hidden="true">bookmark</Msi>
               <b>{t(favorite ? '已收藏' : '收藏')}</b>
             </button>
           </aside>
@@ -2926,7 +2936,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             <button type="button" aria-label={t('收起侧栏')} title={t('收起侧栏')}
               className="player-cinema-dock-close"
               onClick={closeTheater}>
-              <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+              <Msi className="material-symbols-outlined" aria-hidden="true">chevron_right</Msi>
             </button>
           </div>
           {theaterTab === 'series' ? (

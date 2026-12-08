@@ -1,3 +1,4 @@
+import { Msi } from "./msi";
 import React, { useEffect, useRef } from 'react';
 import { t } from '../i18n';
 import './ProgramSheet.css';
@@ -67,7 +68,7 @@ export default function ProgramSheet({
   return (
     <div className="program-sheet" role="dialog" aria-modal="true" aria-label={t('选集')} ref={sheetRef} tabIndex={-1}>
       <button type="button" className="program-close" aria-label={t('关闭选集')} title={t('关闭选集（ESC）')} onClick={onClose}>
-        <span className="material-symbols-outlined" aria-hidden="true">close</span>
+        <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
       </button>
 
       <div className="program-left">

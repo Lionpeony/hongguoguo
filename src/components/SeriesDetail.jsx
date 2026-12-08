@@ -1,3 +1,4 @@
+import { Msi } from "./msi";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import pageCss from './design/detail.css?raw';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
@@ -266,7 +267,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                 <button type="button"
                   className="studio-press group studio-no-drag inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md text-xs font-medium text-white/90 cursor-pointer"
                   onClick={() => onNavigate?.('recommend')}>
-                  <span className="material-symbols-outlined text-[16px] transition-transform group-hover:-translate-x-0.5">arrow_back</span>
+                  <Msi className="material-symbols-outlined text-[16px] transition-transform group-hover:-translate-x-0.5">arrow_back</Msi>
                   <span>返回</span>
                 </button>
                 <span className="font-display text-base font-bold tracking-tight text-white">红果 · STUDIO</span>
@@ -276,13 +277,13 @@ export default function SeriesDetail({ onNavigate, target }) {
                 <button type="button" aria-pressed={isFollowed}
                   className="studio-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 cursor-pointer"
                   onClick={toggleFollow}>
-                  <span className={`material-symbols-outlined text-[16px] ${isFollowed ? 'text-[var(--cinema-accent)]' : ''}`} style={{ fontVariationSettings: isFollowed ? "'FILL' 1" : undefined }}>notifications</span>
+                  <Msi className={`material-symbols-outlined text-[16px] ${isFollowed ? 'text-[var(--cinema-accent)]' : ''}`} style={{ fontVariationSettings: isFollowed ? "'FILL' 1" : undefined }}>notifications</Msi>
                   <span>{isFollowed ? '已追更' : '追更'}</span>
                 </button>
                 <button type="button" aria-pressed={favorite}
                   className="studio-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 cursor-pointer"
                   onClick={toggleFavorite}>
-                  <span className={`material-symbols-outlined text-[16px] ${favorite ? 'text-[var(--cinema-accent-text)]' : ''}`} style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</span>
+                  <Msi className={`material-symbols-outlined text-[16px] ${favorite ? 'text-[var(--cinema-accent-text)]' : ''}`} style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</Msi>
                   <span>{favorite ? '已收藏' : '收藏'}</span>
                 </button>
                 <div className="w-px h-4 bg-white/15 mx-0.5" />
@@ -297,11 +298,11 @@ export default function SeriesDetail({ onNavigate, target }) {
               </div>
             ) : error ? (
               <div className="flex flex-col items-center justify-center gap-4 px-8 text-center" style={{ height: 'calc(100% - 70px)' }}>
-                <span className="material-symbols-outlined text-[40px] text-white/35">movie</span>
+                <Msi className="material-symbols-outlined text-[40px] text-white/35">movie</Msi>
                 <p className="text-sm text-white/70">{error}</p>
                 <button type="button" onClick={() => onNavigate?.('recommend')}
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white transition-all active:scale-95">
-                  <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                  <Msi className="material-symbols-outlined text-[18px]">arrow_back</Msi>
                   <span>返回推荐流</span>
                 </button>
               </div>
@@ -313,7 +314,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                     <div className="sd-poster relative w-full aspect-[2/3] rounded-[16px] overflow-hidden bg-[#18181c]">
                       {cover && !coverBroken
                         ? <img alt={title} className="w-full h-full object-cover" src={cover} onError={() => setCoverBroken(true)} />
-                        : <div className="w-full h-full flex items-center justify-center text-white/25"><span className="material-symbols-outlined text-[48px]">movie</span></div>}
+                        : <div className="w-full h-full flex items-center justify-center text-white/25"><Msi className="material-symbols-outlined text-[48px]">movie</Msi></div>}
                     </div>
                   </div>
 
@@ -321,7 +322,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                     <div className="flex flex-wrap items-center gap-2 mb-2.5 text-xs font-display">
                       {rating > 0 && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-amber-400/15 text-amber-300 font-semibold border border-amber-400/20">
-                          <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                          <Msi className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</Msi>
                           <span>{rating} 分</span>
                         </span>
                       )}
@@ -349,14 +350,14 @@ export default function SeriesDetail({ onNavigate, target }) {
                     <div className="mt-5 flex flex-wrap items-center gap-3">
                       <button type="button" onClick={() => playEpisode(currentEpisode, true)}
                         className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer">
-                        <span className="material-symbols-outlined text-[19px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</span>
+                        <Msi className="material-symbols-outlined text-[19px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</Msi>
                         <span>继续播放 第{pad(currentEpisode)}集</span>
                       </button>
                       {description && (
                         <button type="button" onClick={() => setExpanded((v) => !v)}
                           className="inline-flex items-center gap-1 px-4 py-2.5 rounded-[9999px] bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-all cursor-pointer">
                           <span>{expanded ? '收起简介' : '展开简介'}</span>
-                          <span className="material-symbols-outlined text-[16px]">{expanded ? 'expand_less' : 'expand_more'}</span>
+                          <Msi className="material-symbols-outlined text-[16px]">{expanded ? 'expand_less' : 'expand_more'}</Msi>
                         </button>
                       )}
                     </div>
@@ -391,12 +392,12 @@ export default function SeriesDetail({ onNavigate, target }) {
                         <button type="button" title="网格视图" aria-pressed={view === 'grid'}
                           className={`studio-press p-1.5 rounded-[9999px] cursor-pointer ${view === 'grid' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
                           onClick={() => setView('grid')}>
-                          <span className="material-symbols-outlined text-[16px]">grid_view</span>
+                          <Msi className="material-symbols-outlined text-[16px]">grid_view</Msi>
                         </button>
                         <button type="button" title="列表视图" aria-pressed={view === 'list'}
                           className={`studio-press p-1.5 rounded-[9999px] cursor-pointer ${view === 'list' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
                           onClick={() => setView('list')}>
-                          <span className="material-symbols-outlined text-[16px]">format_list_bulleted</span>
+                          <Msi className="material-symbols-outlined text-[16px]">format_list_bulleted</Msi>
                         </button>
                       </div>
 
@@ -460,7 +461,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                           </div>
                           {isCurrent
                             ? <span className="w-2 h-2 rounded-[9999px] bg-[var(--cinema-accent)]" />
-                            : isWatched ? <span className="material-symbols-outlined text-[15px] text-white/40">check</span> : null}
+                            : isWatched ? <Msi className="material-symbols-outlined text-[15px] text-white/40">check</Msi> : null}
                         </button>
                       );
                     })}
@@ -509,7 +510,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                                 <div className="relative w-full aspect-[2/3] rounded-[14px] overflow-hidden border border-white/[0.08] bg-[#18181c] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
                                   {item.cover
                                     ? <img alt={item.series_title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src={item.cover} />
-                                    : <div className="w-full h-full flex items-center justify-center text-white/25"><span className="material-symbols-outlined text-[32px]">movie</span></div>}
+                                    : <div className="w-full h-full flex items-center justify-center text-white/25"><Msi className="material-symbols-outlined text-[32px]">movie</Msi></div>}
                                 </div>
                                 <div className="mt-2 flex flex-col gap-0.5 min-w-0">
                                   <span className="font-display text-[13px] font-semibold text-white truncate">{item.series_title}</span>

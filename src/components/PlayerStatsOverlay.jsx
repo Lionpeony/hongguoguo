@@ -1,3 +1,4 @@
+import { Msi } from "./msi";
 import React from 'react';
 import { t, useLanguage } from '../i18n';
 
@@ -69,7 +70,7 @@ export default function PlayerStatsOverlay({
             aria-label={t('关闭诊断信息')}
             className="w-5 h-5 rounded-full hover:bg-white/[0.12] flex items-center justify-center text-white/60 hover:text-white transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[14px]">close</span>
+            <Msi className="material-symbols-outlined text-[14px]">close</Msi>
           </button>
         )}
       </div>

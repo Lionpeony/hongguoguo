@@ -29,7 +29,36 @@
   transition: opacity .16s ease, background-color .16s ease;
 }
 .layout-landscape.recommend-focused .feed-cinema-back:hover { opacity: 1; background: rgba(244, 239, 230, .08); }
+.layout-landscape.recommend-focused .feed-cinema-back:active { transform: scale(.97); }
 .layout-landscape.recommend-focused .feed-cinema-back .material-symbols-outlined { font-size: 20px; }
+.layout-landscape.recommend-focused .feed-cinema-exit {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(244, 239, 230, .82);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: color .16s ease, background-color .16s ease, transform .1s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-exit:hover { color: var(--player-paper); background: rgba(244, 239, 230, .08); }
+.layout-landscape.recommend-focused .feed-cinema-exit:active { transform: scale(.97); }
+.layout-landscape.recommend-focused .feed-cinema-exit .material-symbols-outlined { font-size: 17px; }
+.layout-landscape.recommend-focused .feed-cinema-autonext { display: inline-flex; align-items: center; gap: 6px; }
+.layout-landscape.recommend-focused .feed-cinema-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(244, 239, 230, .28);
+  transition: background-color .16s ease, transform .16s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-dot.is-on { background: #e50914; transform: scale(1.1); }
 .layout-landscape.recommend-focused .feed-cinema-crumb { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .layout-landscape.recommend-focused .feed-cinema-crumb strong {
   overflow: hidden;
@@ -262,16 +291,16 @@
 .layout-landscape.recommend-focused .feed-cinema-rate-label { margin-right: 5px; color: var(--player-faint); }
 .layout-landscape.recommend-focused .feed-cinema-volume { display: flex; align-items: center; gap: 2px; }
 .layout-landscape.recommend-focused .feed-cinema-volume-slider {
-  width: 0;
+  width: 64px;
   height: 1px;
   opacity: 0;
   pointer-events: none;
   appearance: none;
   cursor: pointer;
-  transition: width .18s cubic-bezier(.23, 1, .32, 1), opacity .18s ease;
+  transition: opacity .18s ease;
 }
 .layout-landscape.recommend-focused .feed-cinema-volume:hover .feed-cinema-volume-slider,
-.layout-landscape.recommend-focused .feed-cinema-volume:focus-within .feed-cinema-volume-slider { width: 64px; opacity: 1; pointer-events: auto; }
+.layout-landscape.recommend-focused .feed-cinema-volume:focus-within .feed-cinema-volume-slider { opacity: 1; pointer-events: auto; }
 .layout-landscape.recommend-focused .feed-cinema-volume-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 9px;
@@ -292,6 +321,23 @@
 .layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option { color: rgba(244, 239, 230, .62); }
 .layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option:hover { background: rgba(244, 239, 230, .07); color: var(--player-paper); }
 .layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option.is-active { background: rgba(244, 239, 230, .1); color: #fff; }
+
+/* radix DropdownMenu 面板（portal 到 body，故用全局选择器；由 radix 定位，不设 position） */
+.feed-cinema-menu {
+  min-width: 168px;
+  padding: 6px;
+  border: 1px solid rgba(244, 239, 230, .12);
+  border-radius: var(--mm-radius-lg, 12px);
+  background: var(--mm-warm-black, #12100e);
+  color: var(--mm-paper, #F2ECE2);
+  box-shadow: var(--mm-shadow-3, 0 24px 60px -12px rgba(0, 0, 0, .95));
+  z-index: 50;
+}
+.feed-cinema-menu .feed-popover-option { color: rgba(244, 239, 230, .62); }
+.feed-cinema-menu .feed-popover-option[data-highlighted] { background: rgba(244, 239, 230, .07); color: #F2ECE2; outline: none; }
+.feed-cinema-menu .feed-popover-option.is-active { background: rgba(244, 239, 230, .1); color: #fff; }
+.feed-cinema-menu[data-state="open"] { animation: feedMenuFade .14s ease-out; }
+@keyframes feedMenuFade { from { opacity: 0; } to { opacity: 1; } }
 
 /* 右侧互动轨：只有图标与数字 */
 .layout-landscape.recommend-focused .feed-actions { gap: 14px; }
@@ -573,4 +619,34 @@
 .layout-landscape.recommend-focused .player-cinema-dock .cinema-ep:focus-visible {
   outline: 1px solid rgba(244, 239, 230, .6);
   outline-offset: -1px;
+}
+
+/* ===== 放映厅交互下限（按压/缓动/焦点/减动效）===== */
+.layout-landscape.recommend-focused { --ease-out: cubic-bezier(.23,1,.32,1); --ease-inout: cubic-bezier(.77,0,.175,1); --ease-drawer: cubic-bezier(.32,.72,0,1); }
+.layout-landscape.recommend-focused .feed-cinema-icon,
+.layout-landscape.recommend-focused .feed-cinema-exit,
+.layout-landscape.recommend-focused .feed-cinema-text,
+.layout-landscape.recommend-focused .feed-cinema-autonext {
+  transition: color 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .layout-landscape.recommend-focused .feed-cinema-icon:hover,
+  .layout-landscape.recommend-focused .feed-cinema-text:hover { transform: translateY(-1px); }
+}
+.layout-landscape.recommend-focused .feed-cinema-icon:active,
+.layout-landscape.recommend-focused .feed-cinema-exit:active,
+.layout-landscape.recommend-focused .feed-cinema-text:active { transform: scale(.97); }
+.layout-landscape.recommend-focused .feed-cinema-icon:focus-visible,
+.layout-landscape.recommend-focused .feed-cinema-exit:focus-visible,
+.layout-landscape.recommend-focused .feed-cinema-text:focus-visible {
+  outline: 2px solid var(--focus-ring, rgba(229, 9, 20, .42));
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout-landscape.recommend-focused .feed-cinema-icon,
+  .layout-landscape.recommend-focused .feed-cinema-exit,
+  .layout-landscape.recommend-focused .feed-cinema-text,
+  .layout-landscape.recommend-focused .feed-cinema-autonext { transition: color 140ms linear, background-color 140ms linear; }
+  .layout-landscape.recommend-focused .feed-cinema-icon:hover,
+  .layout-landscape.recommend-focused .feed-cinema-text:hover { transform: none; }
 }

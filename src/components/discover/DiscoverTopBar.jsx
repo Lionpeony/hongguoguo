@@ -1,3 +1,4 @@
+import { Msi } from "../msi";
 import React from 'react';
 import { t } from '../../i18n';
 
@@ -28,7 +29,7 @@ export default function DiscoverTopBar({
 
         <form className="hg-header-search discover-top-search" onSubmit={onSearchSubmit} role="search">
           <div className="relative flex items-center group">
-            <span className="material-symbols-outlined absolute left-4 text-white/40 group-focus-within:text-white/80 transition-colors text-[19px]" aria-hidden="true">search</span>
+            <Msi className="material-symbols-outlined absolute left-4 text-white/40 group-focus-within:text-white/80 transition-colors text-[19px]" aria-hidden="true">search</Msi>
             <input
               ref={searchInputRef}
               type="text"
@@ -45,7 +46,7 @@ export default function DiscoverTopBar({
                 aria-label={t('清空搜索')}
                 onClick={onClearQuery}
               >
-                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
+                <Msi className="material-symbols-outlined text-[14px]" aria-hidden="true">close</Msi>
               </button>
             ) : (
               <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 text-[11px] font-display text-white/45 bg-white/[0.06] rounded-lg border border-white/[0.06] absolute right-3 pointer-events-none">{shortcut}</kbd>
@@ -61,7 +62,7 @@ export default function DiscoverTopBar({
             title={t('通知')}
             onClick={() => onNavigate?.('calendar')}
           >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+            <Msi className="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</Msi>
             <span className="discover-top-dot" aria-hidden="true" />
           </button>
           {isWin && (
@@ -75,7 +76,7 @@ export default function DiscoverTopBar({
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5" /></svg>
                 </button>
                 <button type="button" className="glass-win-btn is-close" aria-label={t('关闭')} title={t('关闭')} onClick={() => onWindowControl?.('close')}>
-                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
+                  <Msi className="material-symbols-outlined text-[15px]" aria-hidden="true">close</Msi>
                 </button>
               </div>
             </>

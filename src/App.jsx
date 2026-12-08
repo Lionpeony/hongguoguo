@@ -265,7 +265,7 @@ export default function App({ platformPages = {} }) {
       case 'rankings':
         return <Rankings active={page === id} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} />;
       case 'recommend':
-        return <RecommendFeed active={page === id} theaterMode={feedTheaterMode} onTheaterModeChange={setFeedTheaterMode} onNavigate={navigate} />;
+        return <RecommendFeed active={page === id} theaterMode={feedTheaterMode} onTheaterModeChange={setFeedTheaterMode} onNavigate={navigate} onOpenSearch={() => openSearchOverlayWith(toolbarQuery)} />;
       case 'detail':
         return page === id ? <SeriesDetail onNavigate={navigate} target={detailTarget} /> : null;
       case 'player':
@@ -321,7 +321,7 @@ export default function App({ platformPages = {} }) {
     account: '账号 / 云端同步与观影画像',
     settings: '设置 / 偏好与线路',
   };
-  const showDesktopRail = !mobile && page !== 'player' && page !== 'detail' && !(page === 'recommend' && feedTheaterMode);
+  const showDesktopRail = !mobile && page !== 'player' && page !== 'detail' && page !== 'recommend';
   const glassDiscover = !mobile && page !== 'player' && page !== 'recommend' && page !== 'detail';
   const versionBadge = appInfo?.version ? `v${String(appInfo.version).replace(/^(\d+\.\d+).*/, '$1')} PRO` : 'v8.5 PRO';
 

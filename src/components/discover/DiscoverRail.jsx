@@ -1,3 +1,4 @@
+import { Msi } from "../msi";
 import React from 'react';
 import { t } from '../../i18n';
 
@@ -46,11 +47,11 @@ export default function DiscoverRail({ page, onNavigate, onPrefetch, onCancelPre
               onFocus={() => onPrefetch?.(item.id)}
               onClick={() => onNavigate?.(item.id)}
             >
-              <span
+              <Msi
                 className={`material-symbols-outlined text-[21px] ${active ? '' : 'studio-etch'}`}
                 aria-hidden="true"
                 style={{ fontVariationSettings: active ? "'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24" : "'FILL' 0, 'wght' 350, 'GRAD' 0, 'opsz' 24" }}
-              >{item.icon}</span>
+              >{item.icon}</Msi>
               <span className={tooltipClass}>{t(item.label)}</span>
             </button>
           );
