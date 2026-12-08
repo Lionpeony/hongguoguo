@@ -8,6 +8,7 @@ import { VideoEnhancementControls } from './VideoEnhancement';
 import { DanmakuSettings } from './CommentDanmaku';
 import { formatClock, formatQualityMeta } from '../playerDisplay.mjs';
 import { CONTROLS_IDLE_MS } from './controlsIdle.mjs';
+import { AttachVideo, CinemaTimeProvider, CinemaTimeSlider, CinemaVolumeSlider } from './videojs/CinemaVideo';
 
 const formatTime = seconds => {
   const value = Math.max(0, Math.floor(seconds || 0));
@@ -49,6 +50,8 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
   const idleDeadlineRef = useRef(0);
   const expanded = fullscreen || windowFill;
   const nextEpisode = episodes.find(episode => episode.vid_index > currentIndex && !episode.locked);
+  // Video.js 10 只接管桌面放映厅的时间轴与音量；软件解码与移动/画中画沿用原生控件。
+  const vjsEnabled = cinema && decoderMode !== 'software';
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -364,7 +367,9 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
       : onlineQuality === 'compat' ? t('老电脑') : String(onlineQuality).toUpperCase();
 
   return (
+    <CinemaTimeProvider>
     <div className={`player-controls ${fullscreen ? 'is-fullscreen' : ''} ${controlsHidden ? 'controls-hidden' : ''}`} role="group" aria-label={t("视频播放控制")}>
+      {vjsEnabled && <AttachVideo videoRef={videoRef} source={source} available={available} />}
       <div className="player-mini-progress" aria-hidden="true">
         <div className="player-mini-progress-fill" style={{ width: `${progressPct}%` }} />
       </div>
@@ -375,20 +380,26 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
       </div>}
       <div ref={controlsRef} className={`player-controls-bar${cinema ? ' player-cinema-bar' : ''}`}>
       <div className="player-seek-wrap">
-        {hoverSeek && (
-          <span className="player-seek-tip" style={{ left: `${hoverSeek.pct}%` }}>
-            {formatTime(hoverSeek.time)}
-          </span>
+        {vjsEnabled ? (
+          <CinemaTimeSlider duration={media.duration} disabled={!available || !media.duration} />
+        ) : (
+          <>
+            {hoverSeek && (
+              <span className="player-seek-tip" style={{ left: `${hoverSeek.pct}%` }}>
+                {formatTime(hoverSeek.time)}
+              </span>
+            )}
+            <input className="player-controls-seek" type="range" aria-label={t("播放进度")} aria-valuetext={`${formatTime(media.time)} / ${formatTime(media.duration)}`} min="0" max={media.duration || 0} step="0.1" value={Math.min(media.time, media.duration)} disabled={!available || !media.duration} onChange={seek}
+              onPointerMove={event => {
+                if (!media.duration) return;
+                const rect = event.currentTarget.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
+                setHoverSeek({ pct: ratio * 100, time: ratio * media.duration });
+              }}
+              onPointerLeave={() => setHoverSeek(null)}
+              style={{ '--seek-progress': `${progressPct}%` }} />
+          </>
         )}
-        <input className="player-controls-seek" type="range" aria-label={t("播放进度")} aria-valuetext={`${formatTime(media.time)} / ${formatTime(media.duration)}`} min="0" max={media.duration || 0} step="0.1" value={Math.min(media.time, media.duration)} disabled={!available || !media.duration} onChange={seek}
-          onPointerMove={event => {
-            if (!media.duration) return;
-            const rect = event.currentTarget.getBoundingClientRect();
-            const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
-            setHoverSeek({ pct: ratio * 100, time: ratio * media.duration });
-          }}
-          onPointerLeave={() => setHoverSeek(null)}
-          style={{ '--seek-progress': `${progressPct}%` }} />
       </div>
       <div className={`player-controls-row${cinema ? ' player-cinema-row' : ''}`}>
         {cinema && (
@@ -426,7 +437,9 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
           <button type="button" data-player-control className="player-vol-btn" aria-label={t(media.muted ? '取消静音' : '静音')} onClick={() => { const video = videoRef.current; if (video) video.muted = !video.muted; }}>
             {media.muted ? <VolumeX size={18} strokeWidth={1.75} aria-hidden="true" /> : <Volume2 size={18} strokeWidth={1.75} aria-hidden="true" />}
           </button>
-          <input type="range" className="player-volume-range" style={{ '--volume-progress': `${volumePct}%` }} aria-label={t("音量")} aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume} onChange={changeVolume} />
+          {vjsEnabled ? <CinemaVolumeSlider /> : (
+            <input type="range" className="player-volume-range" style={{ '--volume-progress': `${volumePct}%` }} aria-label={t("音量")} aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume} onChange={changeVolume} />
+          )}
         </div>
         <div className="player-controls-spacer" />
         {onToggleLike && (
@@ -600,5 +613,6 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
       </div>
     </div>
     </div>
+    </CinemaTimeProvider>
   );
 }

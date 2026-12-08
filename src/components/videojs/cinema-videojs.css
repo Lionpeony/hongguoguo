@@ -1,0 +1,123 @@
+/* Video.js 10 控件层 · A · 放映厅皮肤
+   只改写播放页（player-focused）里的时间轴与音量滑杆，沿用 paper / 绯红的视觉语言。
+   Video.js 通过 CSS 变量暴露进度：--media-slider-fill / --media-slider-buffer。 */
+
+.layout-landscape.player-focused .cinema-seek {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 14px;
+  margin: 0 0 12px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.layout-landscape.player-focused .cinema-seek[data-disabled],
+.layout-landscape.player-focused .cinema-vol[data-disabled] {
+  cursor: default;
+  opacity: .55;
+}
+
+.layout-landscape.player-focused .cinema-seek-track {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  margin-top: -0.5px;
+  background: rgba(244, 239, 230, .18);
+}
+
+.layout-landscape.player-focused .cinema-seek-buffer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--media-slider-buffer, 0%);
+  background: rgba(244, 239, 230, .30);
+}
+
+.layout-landscape.player-focused .cinema-seek-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--media-slider-fill, 0%);
+  background: #e50914;
+}
+
+.layout-landscape.player-focused .cinema-seek-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--media-slider-fill, 0%);
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: var(--player-paper);
+  box-shadow: 0 0 0 4px rgba(244, 239, 230, .08);
+  transition: transform .16s ease;
+  z-index: 2;
+}
+
+.layout-landscape.player-focused .cinema-seek:hover .cinema-seek-thumb {
+  transform: scale(1.2);
+}
+
+.layout-landscape.player-focused .cinema-seek-thumb:focus-visible {
+  outline: 1px solid rgba(244, 239, 230, .85);
+  outline-offset: 4px;
+}
+
+.layout-landscape.player-focused .cinema-vol {
+  position: relative;
+  width: 64px;
+  height: 16px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease;
+  touch-action: none;
+  user-select: none;
+}
+
+.layout-landscape.player-focused .player-controls-volume:hover .cinema-vol,
+.layout-landscape.player-focused .player-controls-volume:focus-within .cinema-vol {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.layout-landscape.player-focused .cinema-vol-track {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin-top: -1px;
+  background: rgba(244, 239, 230, .18);
+}
+
+.layout-landscape.player-focused .cinema-vol-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--media-slider-fill, 0%);
+  background: rgba(244, 239, 230, .85);
+}
+
+.layout-landscape.player-focused .cinema-vol-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--media-slider-fill, 0%);
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: var(--player-paper);
+}
+
+.layout-landscape.player-focused .cinema-vol-thumb:focus-visible {
+  outline: 1px solid rgba(244, 239, 230, .85);
+  outline-offset: 4px;
+}
