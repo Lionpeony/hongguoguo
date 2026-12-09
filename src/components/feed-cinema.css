@@ -4,6 +4,14 @@
   --player-muted: rgba(244, 239, 230, .56);
   --player-faint: rgba(244, 239, 230, .32);
   --player-line: rgba(244, 239, 230, .16);
+  /* 金色放映厅：本舞台内 accent 收敛为暖金，不影响全站其它页面 */
+  --cinema-accent: #c9a74d;
+  --cinema-accent-hover: #e7c365;
+  --cinema-accent-deep: #8a6d2c;
+  --cinema-accent-soft: rgba(201, 167, 77, .14);
+  --cinema-accent-text: #e7c365;
+  --cinema-accent-glow: rgba(201, 167, 77, .28);
+  --cinema-btn-bg: #c9a74d;
 }
 .layout-landscape.recommend-focused .recommend-feed #feed-stage { container-type: inline-size; }
 
@@ -58,7 +66,7 @@
   background: rgba(244, 239, 230, .28);
   transition: background-color .16s ease, transform .16s ease;
 }
-.layout-landscape.recommend-focused .feed-cinema-dot.is-on { background: #e50914; transform: scale(1.1); }
+.layout-landscape.recommend-focused .feed-cinema-dot.is-on { background: #c9a74d; transform: scale(1.1); }
 .layout-landscape.recommend-focused .feed-cinema-crumb { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .layout-landscape.recommend-focused .feed-cinema-crumb strong {
   overflow: hidden;
@@ -158,7 +166,7 @@
   background: rgba(244, 239, 230, .18);
 }
 .layout-landscape.recommend-focused .feed-cinema-seek:hover { height: 1px; }
-.layout-landscape.recommend-focused .feed-cinema-seek-fill { background: #e50914; border-radius: 0; }
+.layout-landscape.recommend-focused .feed-cinema-seek-fill { background: #c9a74d; border-radius: 0; }
 .layout-landscape.recommend-focused .feed-cinema-thumb {
   width: 9px;
   height: 9px;
@@ -353,9 +361,9 @@
 .layout-landscape.recommend-focused .feed-action-btn .material-symbols-outlined { font-size: 19px; text-shadow: none; }
 .layout-landscape.recommend-focused .feed-action-count { font-size: 10px; font-weight: 500; letter-spacing: .03em; color: var(--player-muted); text-shadow: none; }
 .layout-landscape.recommend-focused .feed-action-btn.is-active,
-.layout-landscape.recommend-focused .feed-action-btn.is-active .feed-action-count { color: #e50914; }
+.layout-landscape.recommend-focused .feed-action-btn.is-active .feed-action-count { color: #c9a74d; }
 .layout-landscape.recommend-focused .feed-action-btn.is-open { color: var(--player-paper); }
-.layout-landscape.recommend-focused .feed-action-btn.is-saved { color: #e50914; }
+.layout-landscape.recommend-focused .feed-action-btn.is-saved { color: #c9a74d; }
 
 /* 舞台框线：只描视频实际显示区的边缘，让画面像嵌在放映机窗口里 */
 .layout-landscape.recommend-focused .feed-cinema-frame {
@@ -377,11 +385,13 @@
 .layout-landscape.recommend-focused .feed-copy-title {
   margin: 0;
   max-width: 100%;
-  font-size: 18px;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  font-size: 42px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.08;
   letter-spacing: .02em;
   color: var(--player-paper);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, .55);
 }
 .layout-landscape.recommend-focused .feed-copy-title-btn {
   display: block;
@@ -421,9 +431,9 @@
   align-items: baseline;
   gap: 12px;
   max-width: 100%;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: rgba(244, 239, 230, .65);
+  font-size: 14px;
+  line-height: 1.72;
+  color: rgba(244, 239, 230, .72);
 }
 .layout-landscape.recommend-focused .feed-copy-intro p { min-width: 0; margin: 0; }
 .layout-landscape.recommend-focused .feed-copy-more {
@@ -465,8 +475,35 @@
   transition: transform .16s cubic-bezier(.23, 1, .32, 1), opacity .16s ease;
 }
 .layout-landscape.recommend-focused .feed-copy-cta:hover .material-symbols-outlined { transform: translateX(3px); opacity: 1; }
+/* 左下互动行：点赞/收藏/评论（千金归来版编辑式排布，替代右侧竖排） */
+.layout-landscape.recommend-focused .feed-copy-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 2px;
+}
+.layout-landscape.recommend-focused .feed-copy-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(244, 239, 230, .72);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: color .16s ease, transform .12s ease;
+}
+.layout-landscape.recommend-focused .feed-copy-act:hover { color: var(--player-paper); }
+.layout-landscape.recommend-focused .feed-copy-act:active { transform: scale(.96); }
+.layout-landscape.recommend-focused .feed-copy-act.is-on { color: #e7c365; }
+.layout-landscape.recommend-focused .feed-copy-act .material-symbols-outlined { font-size: 18px; }
+.layout-landscape.recommend-focused .feed-copy-act.is-on .material-symbols-outlined { color: #e7c365; }
 .layout-landscape.recommend-focused .feed-cinema-hidden-progress { height: 1px; background: rgba(244, 239, 230, .12); }
-.layout-landscape.recommend-focused .feed-cinema-hidden-progress > div { background: #e50914; }
+.layout-landscape.recommend-focused .feed-cinema-hidden-progress > div { background: #c9a74d; }
 
 /* 键盘可达：所有新媒体控件都有清晰的焦点环 */
 .layout-landscape.recommend-focused :is(
@@ -545,7 +582,7 @@
   right: 0;
   bottom: -1px;
   height: 2px;
-  background: #e50914;
+  background: #c9a74d;
 }
 .layout-landscape.recommend-focused .player-cinema-tab-count { margin-left: 5px; font-variant-numeric: tabular-nums; color: rgba(244, 239, 230, .38); }
 .layout-landscape.recommend-focused .player-cinema-dock-close {
@@ -609,8 +646,8 @@
 .layout-landscape.recommend-focused .player-cinema-dock .cinema-ep.is-watched { color: rgba(244, 239, 230, .3); }
 .layout-landscape.recommend-focused .player-cinema-dock .cinema-ep.is-current {
   color: var(--player-paper);
-  background: rgba(229, 9, 20, .08);
-  box-shadow: inset 0 -2px 0 #e50914;
+  background: rgba(201, 167, 77, .08);
+  box-shadow: inset 0 -2px 0 #c9a74d;
 }
 .layout-landscape.recommend-focused .player-cinema-dock .cinema-ep.is-locked {
   opacity: .26;
@@ -639,7 +676,7 @@
 .layout-landscape.recommend-focused .feed-cinema-icon:focus-visible,
 .layout-landscape.recommend-focused .feed-cinema-exit:focus-visible,
 .layout-landscape.recommend-focused .feed-cinema-text:focus-visible {
-  outline: 2px solid var(--focus-ring, rgba(229, 9, 20, .42));
+  outline: 2px solid var(--focus-ring, rgba(201, 167, 77, .5));
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {

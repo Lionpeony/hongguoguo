@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>鎏金暗厅 · 玻璃放映台（播放页 高保真）</title>
+<style>
+  :root{
+    --gold:#c9a74d; --gold-lt:#e7c365; --gold-hi:#f3d98a;
+    --ice:#6ee7d0;
+    --bg:#0a0906; --panel:#14110c;
+    --txt:#f5f1e8; --txt2:rgba(245,241,232,.72); --txt3:rgba(245,241,232,.46);
+    --line:rgba(245,241,232,.09);
+    --glassbg:rgba(20,17,12,.72);
+    --glassbd:rgba(243,217,138,.13);
+    --serif:"SimSun","宋体",STSong,'Source Han Serif SC','Noto Serif SC',Georgia,serif;
+    --sans:'Public Sans',system-ui,'PingFang SC','Microsoft YaHei',sans-serif;
+    --ease:cubic-bezier(.23,1,.32,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);}
+  body{font-family:var(--sans);color:var(--txt);-webkit-font-smoothing:antialiased;}
+  button{background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:0;}
+  svg{stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+
+  .stage{position:fixed;inset:0;overflow:hidden;isolation:isolate;}
+  /* 顶光 */
+  .stage::before{content:"";position:absolute;inset:0;z-index:0;
+    background:
+      radial-gradient(60% 46% at 50% -4%, rgba(201,167,77,.14), transparent 60%),
+      radial-gradient(120% 120% at 50% 42%, #17120b 0%, #080705 74%);}
+
+  /* 视频：竖屏满高居中 */
+  .video-wrap{position:absolute;inset:0;z-index:1;display:flex;justify-content:center;}
+  .video{position:relative;height:100%;aspect-ratio:9/16;overflow:hidden;box-shadow:0 0 180px 50px rgba(0,0,0,.85);}
+  .video .film{position:absolute;inset:0;background:
+      radial-gradient(60% 40% at 44% 34%, rgba(214,150,86,.30), transparent 62%),
+      radial-gradient(46% 52% at 62% 78%, rgba(120,80,50,.26), transparent 66%),
+      linear-gradient(160deg,#2a1e14,#120e0a 62%,#080706);}
+  .video .vscrim{position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(to top, rgba(8,7,6,.82) 0%, rgba(8,7,6,.30) 20%, transparent 44%);}
+
+  /* 弹幕 */
+  .danmaku{position:absolute;inset:0;z-index:20;overflow:hidden;pointer-events:none;}
+  .dm{position:absolute;font-size:18px;font-weight:600;color:rgba(255,255,255,.92);white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.9);}
+  .dm.g{color:var(--gold-hi);} .dm.dim{color:rgba(245,241,232,.52);font-weight:500;}
+
+  /* 玻璃通用 */
+  .glass{background:var(--glassbg);border:1px solid var(--glassbd);
+    backdrop-filter:blur(20px) saturate(1.2);-webkit-backdrop-filter:blur(20px) saturate(1.2);
+    box-shadow:0 24px 60px -20px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,240,200,.10);}
+
+  /* 顶栏（悬浮玻璃光框） */
+  .topbar{position:absolute;left:14px;right:14px;top:14px;z-index:40;height:52px;border-radius:16px;
+    display:flex;align-items:center;gap:12px;padding:0 14px;}
+  .logo{width:32px;height:32px;border-radius:9px;background:linear-gradient(150deg,var(--gold-hi),#a9822f);display:grid;place-items:center;flex:none;box-shadow:0 2px 12px rgba(201,167,77,.5);}
+  .logo svg{width:16px;height:16px;stroke:#20180a;stroke-width:2.4;}
+  .searchwrap{flex:1;display:flex;justify-content:center;}
+  .search{width:min(460px,52%);display:flex;align-items:center;gap:8px;height:34px;padding:0 8px 0 14px;border-radius:17px;background:rgba(245,241,232,.06);border:1px solid var(--line);color:var(--txt3);font-size:13px;}
+  .search svg{width:15px;height:15px;}
+  .search .go{margin-left:auto;height:26px;padding:0 14px;border-radius:13px;background:linear-gradient(135deg,var(--gold-lt),var(--gold));color:#20180a;font-weight:700;font-size:12px;}
+  .topbar .sp{flex:1;}
+  .ti{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:var(--txt2);transition:color .16s,background .16s;}
+  .ti:hover{color:var(--txt);background:rgba(245,241,232,.07);} .ti svg{width:18px;height:18px;}
+  .login{height:30px;padding:0 16px;border-radius:15px;background:linear-gradient(135deg,var(--gold-hi),var(--gold));color:#20180a;font-weight:800;font-size:12px;}
+
+  /* 左导航（浮动胶囊） */
+  .nav{position:absolute;left:14px;top:78px;bottom:112px;z-index:41;width:80px;border-radius:22px;
+    display:flex;flex-direction:column;align-items:center;padding:14px 8px;gap:4px;overflow:hidden;}
+  .nav .grp{font-size:9.5px;letter-spacing:.18em;color:rgba(245,241,232,.30);padding:8px 0 3px;align-self:center;}
+  .nav .item{width:64px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:9px 0;border-radius:14px;
+    color:var(--txt2);border:1px solid transparent;transition:color .16s var(--ease),background .16s var(--ease),border-color .16s var(--ease),transform .12s var(--ease);}
+  .nav .item:hover{color:var(--txt);background:rgba(245,241,232,.06);border-color:rgba(245,241,232,.06);}
+  .nav .item:active{transform:scale(.96);}
+  .nav .item:focus-visible{outline:2px solid var(--ice);outline-offset:2px;}
+  .nav .item svg{width:21px;height:21px;transition:stroke-width .16s;}
+  .nav .item span{font-size:10.5px;letter-spacing:.04em;font-weight:500;}
+  .nav .item.on{color:var(--gold-lt);background:rgba(201,167,77,.16);border-color:rgba(201,167,77,.40);
+    box-shadow:0 10px 22px -10px rgba(201,167,77,.7);}
+  .nav .item.on svg{stroke:var(--gold-lt);stroke-width:2.1;}
+  .nav .item.on span{font-weight:700;color:var(--gold-hi);}
+  .nav .sp{flex:1;}
+
+  /* 右互动 */
+  .rail{position:absolute;right:20px;top:50%;transform:translateY(-50%);z-index:30;display:flex;flex-direction:column;align-items:center;gap:18px;}
+  .rail .avatar{width:46px;height:46px;border-radius:50%;overflow:hidden;border:1.5px solid rgba(243,217,138,.5);box-shadow:0 0 0 3px rgba(0,0,0,.35),0 0 18px rgba(201,167,77,.35);
+    background:radial-gradient(circle at 40% 30%,#5a4623,#241b0f);display:grid;place-items:center;color:var(--gold-hi);margin-bottom:2px;}
+  .rail .avatar svg{width:22px;height:22px;}
+  .rail .act{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--txt2);}
+  .rail .bi{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;position:relative;
+    background:rgba(20,17,12,.55);border:1px solid var(--glassbd);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    box-shadow:0 10px 24px -14px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,240,200,.10);
+    transition:transform .12s var(--ease),border-color .16s,color .16s,box-shadow .16s;}
+  .rail .act:hover .bi{border-color:rgba(243,217,138,.6);color:var(--gold-hi);box-shadow:0 0 20px -2px rgba(201,167,77,.45),inset 0 1px 0 rgba(255,240,200,.12);}
+  .rail .act:active .bi{transform:scale(.94);}
+  .rail .act svg{width:22px;height:22px;}
+  .rail .act .n{font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--txt2);}
+  .rail .act.on{color:var(--gold-hi);} .rail .act.on .bi{border-color:rgba(243,217,138,.6);} .rail .act.on svg{fill:var(--gold-hi);stroke:var(--gold-hi);}
+
+  /* 信息玻璃卡 */
+  .info{position:absolute;left:114px;bottom:118px;z-index:31;max-width:400px;padding:16px 18px;border-radius:16px;}
+  .info h1{font-family:var(--serif);font-size:22px;font-weight:700;line-height:1.3;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6);
+    white-space:normal;word-break:break-word;overflow-wrap:anywhere;}
+  .info h1 .epb{display:inline-block;vertical-align:middle;margin-left:8px;font-family:var(--sans);font-size:10.5px;font-weight:700;color:#20180a;
+    background:linear-gradient(135deg,var(--gold-hi),var(--gold));border-radius:5px;padding:2px 7px;transform:translateY(-1px);}
+  .info .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}
+  .info .chips span{font-size:11px;color:var(--txt2);background:rgba(245,241,232,.08);border:1px solid var(--line);border-radius:5px;padding:2px 8px;}
+  .info .desc{margin-top:9px;font-size:12.5px;line-height:1.65;color:var(--txt2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+
+  /* 底部控制岛（悬浮玻璃） */
+  .ctrl{position:absolute;left:14px;right:14px;bottom:14px;z-index:42;border-radius:20px;padding:12px 18px 10px;}
+  .progress{position:relative;height:22px;display:flex;align-items:center;cursor:pointer;margin-bottom:6px;}
+  .track{position:relative;width:100%;height:4px;border-radius:3px;background:rgba(245,241,232,.15);overflow:visible;transition:height .16s var(--ease);}
+  .buffered{position:absolute;left:0;top:0;height:100%;width:62%;border-radius:3px;background:rgba(245,241,232,.20);}
+  .fill{position:absolute;left:0;top:0;height:100%;width:38%;border-radius:3px;background:linear-gradient(90deg,var(--gold),var(--gold-hi));box-shadow:0 0 12px rgba(243,217,138,.5);}
+  .spec{position:absolute;top:0;height:100%;left:20%;width:26%;border-radius:3px;
+    background:linear-gradient(90deg,transparent,rgba(255,246,214,.75),transparent);opacity:.8;}
+  .knob{position:absolute;left:38%;top:50%;width:14px;height:14px;border-radius:50%;transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 38% 32%,#fff6d6,var(--gold-hi));box-shadow:0 0 10px rgba(243,217,138,.9),0 0 0 3px rgba(110,231,208,.35);}
+  .knob::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:1px solid rgba(110,231,208,.5);}
+  /* 章回进度：当前集区段 + 集刻度 + 集数提示 */
+  .epband{position:absolute;left:31%;width:17%;top:0;height:100%;border-radius:3px;background:rgba(243,217,138,.12);}
+  .ticks{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);height:12px;pointer-events:none;}
+  .tick{position:absolute;top:1px;width:1px;height:8px;background:rgba(245,241,232,.26);}
+  .tick.hot{top:-1px;height:12px;background:rgba(243,217,138,.75);box-shadow:0 0 6px rgba(243,217,138,.6);}
+  .seek-tip{position:absolute;left:38%;bottom:14px;transform:translateX(-50%);white-space:nowrap;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;
+    color:#20180a;background:linear-gradient(135deg,var(--gold-hi),var(--gold));padding:2px 8px;border-radius:6px;box-shadow:0 6px 16px -6px rgba(0,0,0,.6);z-index:3;}
+  .seek-tip::after{content:"";position:absolute;left:50%;bottom:-3px;transform:translateX(-50%) rotate(45deg);width:7px;height:7px;background:var(--gold);}
+
+  .row{display:flex;align-items:center;gap:8px;}
+  .tb{height:38px;min-width:38px;padding:0 8px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--txt2);
+    transition:color .16s,background .16s,transform .12s var(--ease);}
+  .tb:hover{color:var(--txt);background:rgba(245,241,232,.08);} .tb:active{transform:scale(.96);}
+  .tb svg{width:21px;height:21px;} .tb.txt{font-size:12.5px;font-weight:600;}
+  .play{width:48px;height:48px;min-width:48px;border-radius:11px;background:linear-gradient(150deg,#fbe7a6,var(--gold-hi) 46%,#a9822f);
+    color:#20180a;box-shadow:0 7px 22px -6px rgba(243,217,138,.85), inset 0 0 0 2px rgba(32,24,10,.5);display:grid;place-items:center;position:relative;
+    transition:transform .12s var(--ease),box-shadow .16s;}
+  .play:hover{box-shadow:0 8px 28px -6px rgba(243,217,138,1);} .play:active{transform:scale(.95);}
+  .play svg{width:24px;height:24px;fill:#20180a;stroke:none;}
+  .time{display:flex;align-items:baseline;gap:5px;margin:0 6px;font-size:12.5px;color:var(--txt2);font-variant-numeric:tabular-nums;}
+  .time .c{color:var(--txt);font-weight:700;} .time .sep{color:var(--txt3);}
+  .vol{display:flex;align-items:center;gap:8px;padding:0 6px;}
+  .vs{position:relative;width:72px;height:20px;display:flex;align-items:center;}
+  .vrail{position:absolute;left:0;right:0;top:50%;height:3px;transform:translateY(-50%);border-radius:2px;background:rgba(245,241,232,.22);}
+  .vf{position:absolute;left:0;top:50%;transform:translateY(-50%);height:3px;width:64%;border-radius:2px;background:linear-gradient(90deg,var(--gold),var(--gold-hi));}
+  .vk{position:absolute;left:64%;top:50%;width:9px;height:9px;border-radius:50%;background:var(--gold-hi);transform:translate(-50%,-50%);box-shadow:0 0 8px rgba(243,217,138,.8);}
+  .dm-box{flex:1;max-width:340px;display:flex;align-items:center;height:38px;margin:0 10px;border-radius:10px;background:rgba(245,241,232,.05);border:1px solid var(--line);padding-left:14px;color:var(--txt3);font-size:12.5px;}
+  .dm-send{height:30px;margin-left:auto;margin-right:4px;padding:0 14px;border-radius:8px;background:rgba(201,167,77,.18);border:1px solid rgba(201,167,77,.45);color:var(--gold-hi);font-weight:700;font-size:12px;}
+  .ep-chip{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--txt2);padding:0 8px;height:38px;border-radius:9px;}
+  .ep-chip:hover{background:rgba(245,241,232,.07);color:var(--txt);}
+  .ep-chip b{font-family:var(--serif);font-size:14px;color:var(--txt);font-weight:700;}
+  .sp{flex:1;}
+
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="video-wrap"><div class="video"><div class="film"></div><div class="vscrim"></div></div></div>
+
+    <div class="danmaku" aria-hidden="true">
+      <span class="dm"     style="top:14%;left:5%;">这段绝了</span>
+      <span class="dm g"   style="top:20%;left:44%;">老戏骨了</span>
+      <span class="dm dim" style="top:12%;left:74%;">前方高能</span>
+      <span class="dm"     style="top:28%;left:18%;">这眼神杀我</span>
+      <span class="dm dim" style="top:26%;left:58%;">细节拉满</span>
+      <span class="dm g"   style="top:35%;left:80%;">燃起来了</span>
+      <span class="dm dim" style="top:40%;left:10%;">导演牛啊</span>
+    </div>
+
+    <header class="topbar glass">
+      <div class="logo"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+      <div class="searchwrap">
+        <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span>搜你想看的短剧</span><button class="go">搜索</button></div>
+      </div>
+      <span class="sp"></span>
+      <button class="ti" aria-label="收藏"><svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></button>
+      <button class="ti" aria-label="历史"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+      <button class="login">登录</button>
+    </header>
+
+    <nav class="nav glass">
+      <div class="grp">发现</div>
+      <button class="item on"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M10 9l4 2-4 2z" fill="currentColor" stroke="none"/></svg><span>推荐</span></button>
+      <button class="item"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span>找剧</span></button>
+      <button class="item"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20h-1"/></svg><span>排行</span></button>
+      <button class="item"><svg viewBox="0 0 24 24"><path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 15.4 7.2 17.9l.9-5.4L4.2 8.7l5.4-.8z"/></svg><span>新剧</span></button>
+      <div class="grp">我的</div>
+      <button class="item"><svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg><span>收藏</span></button>
+      <button class="item"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>历史</span></button>
+      <button class="item"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/></svg><span>追更</span></button>
+      <div class="sp"></div>
+      <button class="item"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>设置</span></button>
+    </nav>
+
+    <aside class="rail">
+      <div class="avatar"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
+      <div class="act"><span class="bi"><svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></span><span class="n">2.7万</span></div>
+      <div class="act"><span class="bi"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span class="n">819</span></div>
+      <div class="act"><span class="bi"><svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg></span><span class="n">36.2万</span></div>
+      <div class="act"><span class="bi"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg></span><span class="n">分享</span></div>
+    </aside>
+
+    <section class="info glass">
+      <h1>八零小夫妻，闷声赚大钱第二季<span class="epb">第 1 集</span></h1>
+      <div class="chips"><span>第2季</span><span>年代</span><span>年代创业</span><span>年代爱情</span></div>
+      <p class="desc">新婚的沈长庚与姜梧秋开启八零年代小日子，沈长庚向妻子坦白翻新电器的副业，姜梧秋也亮出作家笔名与高额稿费。</p>
+    </section>
+
+    <footer class="ctrl glass">
+      <div class="progress">
+        <div class="seek-tip">第 62 集 · 00:57</div>
+        <div class="track">
+          <div class="epband"></div>
+          <div class="buffered"></div>
+          <div class="fill"></div>
+          <div class="spec"></div>
+          <div class="knob"></div>
+        </div>
+        <div class="ticks">
+          <span class="tick" style="left:7%"></span>
+          <span class="tick" style="left:15%"></span>
+          <span class="tick" style="left:23%"></span>
+          <span class="tick hot" style="left:31%"></span>
+          <span class="tick hot" style="left:48%"></span>
+          <span class="tick" style="left:56%"></span>
+          <span class="tick" style="left:64%"></span>
+          <span class="tick" style="left:72%"></span>
+          <span class="tick" style="left:80%"></span>
+          <span class="tick" style="left:88%"></span>
+          <span class="tick" style="left:96%"></span>
+        </div>
+      </div>
+      <div class="row">
+        <button class="tb" aria-label="上一集"><svg viewBox="0 0 24 24"><path d="M19 20 9 12l10-8z" fill="currentColor" stroke="none"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
+        <button class="play" aria-label="暂停"><svg viewBox="0 0 24 24"><rect x="7" y="5" width="3.6" height="14" rx="1"/><rect x="13.4" y="5" width="3.6" height="14" rx="1"/></svg></button>
+        <button class="tb" aria-label="下一集"><svg viewBox="0 0 24 24"><path d="M5 4l10 8-10 8z" fill="currentColor" stroke="none"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
+        <div class="vol">
+          <button class="tb" aria-label="音量" style="min-width:32px;padding:0;"><svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+          <div class="vs"><div class="vrail"></div><div class="vf"></div><div class="vk"></div></div>
+        </div>
+        <div class="time"><span class="c">00:57</span><span class="sep">/</span><span>02:30</span></div>
+        <div class="dm-box">发条弹幕…<button class="dm-send">发送</button></div>
+        <span class="sp"></span>
+        <button class="ep-chip"><svg viewBox="0 0 24 24" style="width:16px;height:16px;"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><path d="M4 5l2 1-2 1M4 11l2 1-2 1M4 17l2 1-2 1"/></svg><b>选集</b></button>
+        <button class="tb txt" aria-label="清晰度">1080P</button>
+        <button class="tb txt" aria-label="倍速">1.0×</button>
+        <button class="tb" aria-label="画中画"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg></button>
+        <button class="tb" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

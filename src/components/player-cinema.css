@@ -4,6 +4,14 @@
   --player-muted: rgba(244, 239, 230, .56);
   --player-faint: rgba(244, 239, 230, .32);
   --player-line: rgba(244, 239, 230, .16);
+  /* 金色放映厅：本舞台内 accent 收敛为暖金，不影响全站其它页面 */
+  --cinema-accent: #c9a74d;
+  --cinema-accent-hover: #e7c365;
+  --cinema-accent-deep: #8a6d2c;
+  --cinema-accent-soft: rgba(201, 167, 77, .14);
+  --cinema-accent-text: #e7c365;
+  --cinema-accent-glow: rgba(201, 167, 77, .28);
+  --cinema-btn-bg: #c9a74d;
 }
 
 /* 顶栏：无底色，只有剧名、集数与细线 */
@@ -79,7 +87,7 @@
   background: rgba(244, 239, 230, .28);
   transition: background-color .16s ease, transform .16s ease;
 }
-.layout-landscape.player-focused .player-cinema-dot.is-on { background: #e50914; transform: scale(1.1); }
+.layout-landscape.player-focused .player-cinema-dot.is-on { background: #c9a74d; transform: scale(1.1); }
 .layout-landscape.player-focused .player-cinema-crumb strong {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -181,7 +189,7 @@
 .layout-landscape.player-focused .player-cinema-bar .player-controls-seek::-webkit-slider-runnable-track {
   height: 1px;
   border-radius: 0;
-  background: linear-gradient(90deg, #e50914 0 var(--seek-progress, 0%), rgba(244, 239, 230, .18) var(--seek-progress, 0%) 100%);
+  background: linear-gradient(90deg, #c9a74d 0 var(--seek-progress, 0%), rgba(244, 239, 230, .18) var(--seek-progress, 0%) 100%);
 }
 .layout-landscape.player-focused .player-cinema-bar .player-controls-seek::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -195,7 +203,7 @@
 }
 .layout-landscape.player-focused .player-cinema-bar .player-controls-seek:hover::-webkit-slider-thumb { transform: scale(1.2); }
 .layout-landscape.player-focused .player-cinema-bar .player-controls-seek::-moz-range-track { height: 1px; border-radius: 0; background: rgba(244, 239, 230, .18); }
-.layout-landscape.player-focused .player-cinema-bar .player-controls-seek::-moz-range-progress { height: 1px; border-radius: 0; background: #e50914; }
+.layout-landscape.player-focused .player-cinema-bar .player-controls-seek::-moz-range-progress { height: 1px; border-radius: 0; background: #c9a74d; }
 .layout-landscape.player-focused .player-cinema-bar .player-controls-seek::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--player-paper); }
 
 .layout-landscape.player-focused .player-cinema-row {
@@ -372,11 +380,11 @@
 .layout-landscape.player-focused .player-cinema-social-item b { font-size: 10px; font-weight: 500; letter-spacing: .03em; color: var(--player-muted); }
 .layout-landscape.player-focused .player-cinema-social.is-hidden { opacity: 0; transform: translateX(10px); pointer-events: none; }
 .layout-landscape.player-focused .player-cinema-social-item.is-active,
-.layout-landscape.player-focused .player-cinema-social-item.is-active b { color: #e50914; }
+.layout-landscape.player-focused .player-cinema-social-item.is-active b { color: #c9a74d; }
 
 /* 静止时只留一条 1px 进度线 */
 .layout-landscape.player-focused .player-mini-progress { height: 1px; background: rgba(244, 239, 230, .12); }
-.layout-landscape.player-focused .player-mini-progress-fill { background: #e50914; }
+.layout-landscape.player-focused .player-mini-progress-fill { background: #c9a74d; }
 
 /* 全屏信息块与顶栏重复，桌面交给顶栏 */
 .layout-landscape.player-focused .player-now-playing { display: none; }
@@ -397,7 +405,7 @@
   color: var(--player-paper);
   font-family: inherit;
 }
-.layout-landscape.player-focused .player-quality-option[aria-pressed="true"] { color: #ffb4aa; }
+.layout-landscape.player-focused .player-quality-option[aria-pressed="true"] { color: #e7c365; }
 
 /* 右侧剧场栏：A 的纸白语言，选集已移到放映单 */
 .layout-landscape.player-focused .player-cinema-dock {
@@ -426,7 +434,7 @@
   right: 0;
   bottom: -1px;
   height: 2px;
-  background: #e50914;
+  background: #c9a74d;
 }
 .layout-landscape.player-focused .player-cinema-tab-count { margin-left: 5px; font-variant-numeric: tabular-nums; color: rgba(244, 239, 230, .38); }
 .layout-landscape.player-focused .player-cinema-dock-close {
@@ -491,7 +499,7 @@
 .layout-landscape.player-focused .player-cinema-icon:focus-visible,
 .layout-landscape.player-focused .player-cinema-mini:focus-visible,
 .layout-landscape.player-focused .player-cinema-crumb:focus-visible {
-  outline: 2px solid var(--focus-ring, rgba(229, 9, 20, .42));
+  outline: 2px solid var(--focus-ring, rgba(201, 167, 77, .5));
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -501,4 +509,38 @@
   .layout-landscape.player-focused .player-cinema-autonext { transition: color 140ms linear, background-color 140ms linear; }
   .layout-landscape.player-focused .player-cinema-icon:hover,
   .layout-landscape.player-focused .player-cinema-mini:hover { transform: none; }
+}
+
+/* 左下编辑式标题层（千金归来版）：只读展示，不拦截指针；随控制条显隐 */
+.layout-landscape.player-focused .player-cinema-titleblock {
+  position: absolute;
+  left: 48px;
+  bottom: 190px;
+  max-width: 560px;
+  z-index: 15;
+  pointer-events: none;
+  color: var(--player-paper, #f4efe6);
+}
+.layout-landscape.player-focused .player-cinema-titleblock h2 {
+  margin: 0;
+  font-family: "Noto Serif SC", Georgia, serif;
+  font-size: 46px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  line-height: 1.06;
+  color: var(--player-paper, #f4efe6);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, .55);
+}
+.layout-landscape.player-focused .player-cinema-titleblock p {
+  margin: 12px 0 0;
+  max-width: 470px;
+  font-size: 14px;
+  line-height: 1.72;
+  letter-spacing: .02em;
+  color: rgba(244, 239, 230, .72);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .6);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

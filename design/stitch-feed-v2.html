@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=1920, initial-scale=1.0" name="viewport"/>
+<title>红果短剧 — 八零小夫妻，闷声赚大钱第二季</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Serif+SC:wght@500;600;700&amp;family=Noto+Serif:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "inverse-surface": "#e8e1da", "primary-container": "#c9a74d", "surface-container-highest": "#373430",
+            "tertiary-fixed-dim": "#60dac4", "error": "#ffb4ab", "surface-container": "#221f1b", "surface": "#15130f",
+            "on-secondary-fixed": "#231b00", "inverse-on-surface": "#33302b", "on-tertiary-container": "#00483e",
+            "on-surface-variant": "#d0c5b2", "on-secondary": "#3c2f00", "on-tertiary-fixed": "#00201b",
+            "on-error-container": "#ffdad6", "surface-variant": "#373430", "on-primary": "#3e2e00",
+            "outline-variant": "#4d4637", "secondary-container": "#584704", "surface-container-lowest": "#100e0a",
+            "tertiary-fixed": "#7ff7df", "on-surface": "#e8e1da", "secondary": "#dec578", "on-primary-fixed-variant": "#594400",
+            "on-tertiary-fixed-variant": "#005045", "surface-container-high": "#2c2a25", "error-container": "#93000a",
+            "background": "#15130f", "surface-container-low": "#1e1b17", "surface-tint": "#e7c365",
+            "on-secondary-container": "#cfb76b", "on-secondary-fixed-variant": "#564502", "on-primary-container": "#503d00",
+            "secondary-fixed-dim": "#dec578", "tertiary-container": "#3fbea8", "surface-dim": "#15130f",
+            "on-tertiary": "#00382f", "on-primary-fixed": "#241a00", "primary-fixed": "#ffdf93", "outline": "#99907e",
+            "inverse-primary": "#765b00", "primary": "#e7c365", "surface-bright": "#3c3934", "on-error": "#690005",
+            "tertiary": "#60dac4", "on-background": "#e8e1da", "secondary-fixed": "#fbe191", "primary-fixed-dim": "#e7c365"
+          },
+          "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" },
+          "spacing": { "space-sm": "0.5rem", "gutter": "1.25rem", "space-md": "1rem", "space-xs": "0.25rem", "space-lg": "1.5rem", "margin": "2rem", "space-xl": "2.5rem" },
+          "fontFamily": {
+            "headline-sm": ["Noto Serif", "Noto Serif SC", "serif"], "display-lg": ["Noto Serif", "Noto Serif SC", "serif"],
+            "headline-lg": ["Noto Serif", "Noto Serif SC", "serif"], "display-lg-mobile": ["Noto Serif", "Noto Serif SC", "serif"],
+            "label-lg": ["Inter", "sans-serif"], "headline-md": ["Noto Serif", "Noto Serif SC", "serif"], "body-sm": ["Inter", "sans-serif"],
+            "label-md": ["Inter", "sans-serif"], "label-sm": ["Inter", "sans-serif"], "body-lg": ["Inter", "sans-serif"], "body-md": ["Inter", "sans-serif"]
+          },
+          "fontSize": {
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "0em", "fontWeight": "600" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "0em", "fontWeight": "500" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.03em", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "500" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 350, 'GRAD' 0, 'opsz' 24; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    @keyframes ambilight-pulse { 0%, 100% { opacity: 0.9; transform: scale(1); } 50% { opacity: 1; transform: scale(1.02); } }
+    .animate-ambilight { animation: ambilight-pulse 7s ease-in-out infinite; }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface antialiased overflow-hidden select-none" style="width: 1920px; height: 1080px;">
+<div class="relative w-[1920px] h-[1080px] bg-surface-container-lowest overflow-hidden">
+
+<!-- 1. AMBIENT LIGHT: full-width warm ambilight filling both side areas (strengthened) -->
+<div class="pointer-events-none absolute inset-0 z-0 flex items-center justify-center">
+<div class="animate-ambilight w-[1900px] h-[1040px]" style="background: radial-gradient(ellipse 60% 62% at 50% 46%, rgba(201, 167, 77, 0.30) 0%, rgba(155, 58, 32, 0.26) 42%, rgba(88, 34, 18, 0.14) 72%, rgba(16, 14, 10, 0) 88%); filter: blur(90px);">
+</div>
+</div>
+
+<!-- CENTER: Portrait 9:16 Video Container -->
+<main class="relative z-10 w-full h-full flex items-center justify-center">
+<div class="relative h-full aspect-[9/16] bg-surface overflow-hidden shadow-2xl">
+<img alt="八零小夫妻，闷声赚大钱第二季" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDNT0IM-3jd_biQDx6KxviUwmvoZGdyvvIfinOe0sMzT40nIfHISff7o-fVq8hZP-qgh7UsRSncvDKjwmZr5bNIa5Fc2VIjumZunIdpWr8lGzogZ-oUbG8TFHm5cYSyhom20YCj26JVIESs53hmcjIhzSODd86q-EJ3Opilt57E1g9_Te_kGNO5daWKMWFepKLbKrP3of71wDdhUSQiTd1MjJwcUQNI2fhIzm7UspPEjTRNOrsa2yTSdAZXOFN90OM"/>
+<div class="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-surface-container-lowest/70 to-transparent"></div>
+<div class="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-surface-container-lowest/90 via-surface-container-lowest/40 to-transparent"></div>
+</div>
+</main>
+
+<!-- 3. DANMAKU: full-width, 3 clean lanes, 16px, no overlap, below top bar -->
+<div class="pointer-events-none absolute inset-x-0 top-[104px] z-10 pl-[224px] pr-[150px] select-none">
+  <div class="flex items-center justify-between whitespace-nowrap mb-7">
+    <span class="font-body-md text-[16px] text-on-surface/90 drop-shadow">这夫妻俩太会过日子了，越看越上头</span>
+    <span class="font-body-md text-[16px] text-primary font-medium drop-shadow">名场面预定！这段账本反转绝了</span>
+    <span class="font-body-md text-[16px] text-on-surface/80 drop-shadow">八零年代服化道好真实</span>
+  </div>
+  <div class="flex items-center justify-between whitespace-nowrap mb-7">
+    <span class="font-body-md text-[16px] text-on-surface/85 drop-shadow">闷声发大财才是真爽剧</span>
+    <span class="font-body-md text-[16px] text-primary font-medium drop-shadow">第62集封神！</span>
+    <span class="font-body-md text-[16px] text-on-surface/80 drop-shadow">男女主眼神戏好细腻</span>
+  </div>
+  <div class="flex items-center justify-between whitespace-nowrap">
+    <span class="font-body-md text-[16px] text-on-surface/75 drop-shadow">追了六十多集根本停不下来</span>
+    <span class="font-body-md text-[16px] text-on-surface/70 drop-shadow">BGM一响鸡皮疙瘩起来了</span>
+    <span class="font-body-md text-[16px] text-on-surface/70 drop-shadow">这剧太上头了根本追不完</span>
+  </div>
+</div>
+
+<!-- TOP BAR -->
+<header class="absolute top-0 inset-x-0 z-30 h-20 bg-gradient-to-b from-surface-container-lowest/90 via-surface-container-lowest/50 to-transparent flex justify-between items-center w-full px-8">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-lg bg-primary-container/15 border border-primary/40 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings: 'FILL' 1;">nutrition</span>
+</div>
+<span class="text-headline-md font-headline-md text-primary tracking-tight font-bold">红果短剧</span>
+</div>
+<nav class="flex items-center gap-7" aria-label="推荐分类">
+<button class="font-label-lg text-label-lg text-on-surface-variant/70 hover:text-on-surface transition-colors">关注</button>
+<button class="font-label-lg text-label-lg text-on-surface-variant/70 hover:text-on-surface transition-colors">漫剧</button>
+<button class="font-label-lg text-label-lg text-on-surface-variant/70 hover:text-on-surface transition-colors">真人剧</button>
+<button class="flex flex-col items-center font-label-lg text-label-lg text-primary font-bold"><span>推荐</span><span class="mt-1 w-6 h-[2px] rounded-full bg-primary"></span></button>
+</nav>
+<div class="flex items-center gap-5">
+<button class="px-5 py-1.5 rounded-full bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg font-semibold transition-all duration-200 active:scale-[0.98]">登录</button>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button aria-label="minimize" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-container-high hover:text-on-surface transition-all duration-200"><span class="material-symbols-outlined text-[18px]">minimize</span></button>
+<button aria-label="crop_square" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-container-high hover:text-on-surface transition-all duration-200"><span class="material-symbols-outlined text-[16px]">crop_square</span></button>
+<button aria-label="close" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-container-high hover:text-on-surface transition-all duration-200"><span class="material-symbols-outlined text-[18px]">close</span></button>
+</div>
+</div>
+</header>
+
+<!-- LEFT NAV -->
+<aside class="absolute left-0 top-20 bottom-44 z-20 w-44 flex flex-col justify-between py-6 px-6">
+<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-1.5">
+<span class="px-3 mb-1 font-label-sm text-label-sm text-on-surface-variant/45 tracking-widest">发现</span>
+<a class="flex items-center gap-3 px-3 py-2 rounded-full bg-primary-container/15 text-primary font-bold transition-all duration-200 active:scale-[0.98]" href="#"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">explore</span><span class="font-label-lg text-label-lg">推荐</span></a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200 active:scale-[0.98]" href="#"><span class="material-symbols-outlined text-[20px]">movie_filter</span><span class="font-label-lg text-label-lg">找剧</span></a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200 active:scale-[0.98]" href="#"><span class="material-symbols-outlined text-[20px]">leaderboard</span><span class="font-label-lg text-label-lg">排行</span></a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200 active:scale-[0.98]" href="#"><span class="material-symbols-outlined text-[20px]">new_releases</span><span class="font-label-lg text-label-lg">新剧</span></a>
+</div>
+<div class="flex flex-col gap-1.5">
+<span class="px-3 mb-1 font-label-sm text-label-sm text-on-surface-variant/45 tracking-widest">我的</span>
+<a class="flex items-center gap-3 px-3 py-2 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200 active:scale-[0.98]" href="#"><span class="material-symbols-outlined text-[20px]">bookmark</span><span class="font-label-lg text-label-lg">收藏</span></a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200 active:scale-[0.98]" href="#"><span class="material-symbols-outlined text-[20px]">history</span><span class="font-label-lg text-label-lg">历史</span></a>
+</div>
+</div>
+<div>
+<a class="flex items-center gap-3 px-3 py-2 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200 active:scale-[0.98]" href="#"><span class="material-symbols-outlined text-[20px]">settings</span><span class="font-label-lg text-label-lg">设置</span></a>
+</div>
+</aside>
+
+<!-- RIGHT RAIL -->
+<div class="absolute right-24 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-none select-none">
+<span class="material-symbols-outlined text-on-surface-variant/30 text-[20px]">expand_less</span>
+<span class="text-on-surface-variant/40 text-[11px] text-center leading-tight">上下滑动<br/>换下一条</span>
+<span class="material-symbols-outlined text-on-surface-variant/30 text-[20px]">expand_more</span>
+</div>
+<div class="absolute right-10 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-7">
+<!-- 头像已移除（无头像/用户名） -->
+<button class="flex flex-col items-center gap-1 text-on-surface hover:text-primary transition-colors group"><span class="material-symbols-outlined text-[28px] group-hover:scale-110 transition-transform" style="font-variation-settings: 'FILL' 1;">favorite</span><span class="font-label-md text-label-md text-on-surface-variant tabular-nums">2.7万</span></button>
+<button class="flex flex-col items-center gap-1 text-on-surface hover:text-primary transition-colors group"><span class="material-symbols-outlined text-[28px] group-hover:scale-110 transition-transform">chat_bubble</span><span class="font-label-md text-label-md text-on-surface-variant tabular-nums">819</span></button>
+<button class="flex flex-col items-center gap-1 text-on-surface hover:text-primary transition-colors group"><span class="material-symbols-outlined text-[28px] group-hover:scale-110 transition-transform" style="font-variation-settings: 'FILL' 1;">bookmark</span><span class="font-label-md text-label-md text-on-surface-variant tabular-nums">36.2万</span></button>
+<button class="flex flex-col items-center gap-1 text-on-surface hover:text-primary transition-colors group"><span class="material-symbols-outlined text-[28px] group-hover:scale-110 transition-transform">share</span><span class="font-label-md text-label-md text-on-surface-variant">分享</span></button>
+</div>
+
+<!-- BOTTOM OVERLAY -->
+<section class="absolute bottom-0 inset-x-0 z-30 pt-24 pb-6 px-8 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/90 to-transparent">
+<div class="max-w-xl mb-6">
+<h1 class="font-headline-lg text-[30px] leading-[38px] font-headline-lg text-on-surface tracking-tight mb-1.5">八零小夫妻，闷声赚大钱第二季</h1>
+<p class="font-label-md text-[13px] text-on-surface-variant/70 tabular-nums mb-2">第1集 · 年代 · 追剧81.5万</p>
+<p class="font-body-sm text-[13px] text-on-surface-variant/55 line-clamp-2 leading-relaxed">八十年代风云际会，林晚与陈默携手创业，从街角小摊到实业兴邦，在烟火人间里写就一段温情与智慧并存的致富传奇。</p>
+</div>
+
+<!-- 2. SERIES RIBBON: 118 episodes + anchors + highlighted current + corner label -->
+<div class="relative w-full mb-5">
+<div class="absolute -top-8 left-[54.5%] -translate-x-1/2 px-2.5 py-0.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold tabular-nums shadow">第62集 · 00:57</div>
+<div class="absolute -top-7 right-0 font-label-sm text-label-sm text-on-surface-variant/70 tabular-nums">第62 / 118 集</div>
+<div class="w-full h-5 flex items-center gap-[3px]">
+<div class="flex-1 h-2 flex items-center justify-between gap-[2px]">
+<span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span>
+<span class="w-2 h-2 bg-primary rounded-full shadow-[0_0_8px_rgba(231,195,101,0.9)]"></span>
+<span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span>
+<span class="w-2 h-2 bg-primary rounded-full shadow-[0_0_8px_rgba(231,195,101,0.9)]"></span>
+<span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span>
+</div>
+<div class="relative w-56 h-3 px-1.5 mx-1 rounded-full bg-primary-container/15 border border-primary/45 flex items-center">
+<div class="relative w-full h-1 bg-on-surface/20 rounded-full flex items-center">
+<div class="h-full w-[38%] bg-gradient-to-r from-primary-container to-primary rounded-full"></div>
+<div class="absolute left-[38%] -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-surface-container-lowest ring-2 ring-tertiary shadow-[0_0_10px_rgba(96,218,196,0.7)] cursor-pointer"></div>
+</div>
+</div>
+<div class="flex-1 h-2 flex items-center justify-between gap-[2px]">
+<span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span>
+<span class="w-2 h-2 bg-primary rounded-full shadow-[0_0_8px_rgba(231,195,101,0.9)]"></span>
+<span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span>
+<span class="w-2 h-2 bg-primary rounded-full shadow-[0_0_8px_rgba(231,195,101,0.9)]"></span>
+<span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span><span class="w-[2px] h-1.5 bg-on-surface/20 rounded-full"></span>
+</div>
+</div>
+<div class="flex items-center justify-between w-full mt-1.5 font-label-sm text-[11px] text-on-surface-variant/45 tabular-nums">
+<span>第1集</span><span>第30集</span><span>第60集</span><span>第90集</span><span>第118集</span>
+</div>
+</div>
+
+<!-- CONTROL ROW -->
+<div class="flex items-center justify-between w-full">
+<div class="flex items-center gap-5">
+<button aria-label="skip_previous" class="text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[24px]">skip_previous</span></button>
+<button aria-label="pause" class="w-[52px] h-[52px] rounded-xl bg-primary-container hover:bg-primary p-1 flex items-center justify-center transition-all duration-200 active:scale-[0.98] shadow">
+<div class="w-full h-full rounded-lg border border-on-primary/40 flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[26px]" style="font-variation-settings: 'FILL' 1;">pause</span></div>
+</button>
+<button aria-label="skip_next" class="text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[24px]">skip_next</span></button>
+<div class="flex items-center gap-2 ml-2">
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">volume_up</span>
+<div class="w-20 h-1 bg-on-surface/20 rounded-full overflow-hidden"><div class="w-2/3 h-full bg-on-surface/75 rounded-full"></div></div>
+</div>
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums ml-2">00:57 / 02:30</span>
+<div class="flex items-center bg-surface-container/80 border border-outline-variant/50 rounded-full pl-4 pr-1.5 py-1 ml-3 focus-within:border-primary transition-colors">
+<input class="w-44 bg-transparent border-0 p-0 font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant/50 focus:ring-0 focus:outline-none" placeholder="发条弹幕" type="text"/>
+<button class="px-3 py-1 rounded-full bg-surface-container-high hover:bg-primary-container hover:text-on-primary text-on-surface-variant font-label-sm text-label-sm transition-colors">发送</button>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2">
+<button class="px-3 py-1 rounded-lg bg-surface-container/70 hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors">选集</button>
+<button class="px-3 py-1 rounded-lg bg-surface-container/70 hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md tabular-nums transition-colors">1080P</button>
+<button class="px-3 py-1 rounded-lg bg-surface-container/70 hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md tabular-nums transition-colors">1.0×</button>
+</div>
+<div class="w-px h-4 bg-outline-variant/50"></div>
+<div class="flex items-center gap-2">
+<button aria-label="picture_in_picture_alt" class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">picture_in_picture_alt</span></button>
+<button aria-label="fullscreen" class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[22px]">fullscreen</span></button>
+</div>
+</div>
+</div>
+</section>
+</div>
+</body></html>

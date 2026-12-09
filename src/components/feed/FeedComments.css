@@ -99,7 +99,7 @@
   height: 28px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--cinema-accent) 20%, transparent);
-  color: #ffb4aa;
+  color: #e7c365;
   font-size: 11px;
   font-weight: 700;
 }
@@ -111,7 +111,7 @@
 .feed-comment-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .feed-comment-meta strong { font-size: 13px; font-weight: 600; color: #e5e2e1; }
 .feed-comment-meta time { font-size: 11px; color: #c8c6c5; }
-.feed-comment-rating { margin-left: auto; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--cinema-accent) 15%, transparent); color: #ffb4aa; font-size: 11px; font-weight: 700; }
+.feed-comment-rating { margin-left: auto; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--cinema-accent) 15%, transparent); color: #e7c365; font-size: 11px; font-weight: 700; }
 .feed-comment-content { margin: 6px 0 8px; font-size: 14px; line-height: 1.6; color: rgba(229, 226, 225, .9); white-space: pre-wrap; word-break: break-word; }
 .feed-comment-actions { display: flex; align-items: center; gap: 16px; font-size: 11.5px; font-weight: 600; color: #c8c6c5; }
 .feed-comment-actions span { display: inline-flex; align-items: center; gap: 4px; }
@@ -226,7 +226,7 @@
   white-space: nowrap;
 }
 .feed-account-compact { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, .05); }
-.feed-account-name { font-weight: 600; color: #ffb4aa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.feed-account-name { font-weight: 600; color: #e7c365; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
 .feed-account-warn { color: #fbbf24; font-size: 11px; white-space: nowrap; }
 .feed-account-note { color: rgba(255, 255, 255, .48); font-size: 11px; white-space: nowrap; }
 .feed-account-link {
@@ -270,7 +270,7 @@
   transition: color .14s, background-color .14s;
 }
 .feed-composer-target button:hover { color: #e5e2e1; }
-.feed-composer-target button.is-active { background: color-mix(in srgb, var(--cinema-accent) 20%, transparent); color: #ffb4aa; font-weight: 600; }
+.feed-composer-target button.is-active { background: color-mix(in srgb, var(--cinema-accent) 20%, transparent); color: #e7c365; font-weight: 600; }
 .feed-composer-account-box { margin-bottom: 10px; }
 .feed-composer-account-pill {
   margin-left: auto;
@@ -285,7 +285,7 @@
   font-size: 11px !important;
 }
 .feed-composer-account-pill:hover { color: #e5e2e1 !important; background: #2a2a2a !important; }
-.feed-composer-account-pill.is-authed { color: #ffb4aa !important; }
+.feed-composer-account-pill.is-authed { color: #e7c365 !important; }
 .feed-composer-time { color: #c8c6c5; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; font-variant-numeric: tabular-nums; }
 .feed-composer-row { display: flex; align-items: flex-end; gap: 8px; }
 .feed-composer-row textarea {

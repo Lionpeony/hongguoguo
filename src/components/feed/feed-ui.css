@@ -677,7 +677,7 @@
   color: #e5e2e1; backdrop-filter: blur(12px);
 }
 .recommend-feed .feed-rail-circle:hover:not(:disabled) { background: rgba(30, 30, 30, .9); transform: none; }
-.recommend-feed .feed-rail-circle.is-active { background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); border-color: color-mix(in srgb, var(--cinema-accent) 50%, transparent); color: #ffb4aa; }
+.recommend-feed .feed-rail-circle.is-active { background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); border-color: color-mix(in srgb, var(--cinema-accent) 50%, transparent); color: #e7c365; }
 .recommend-feed .feed-rail-label { font-size: 11px; color: rgba(229, 226, 225, .7); text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
 
 /* 5) 底部控制条：贴底全宽细条（取代居中红色胶囊坞） */
@@ -699,9 +699,9 @@
 }
 .recommend-feed .feed-control-pill:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
 .recommend-feed .feed-control-pill.is-active,
-.recommend-feed .feed-control-pill.is-set { background: color-mix(in srgb, var(--cinema-accent) 14%, transparent); border-color: color-mix(in srgb, var(--cinema-accent) 40%, transparent); color: #ffb4aa; }
+.recommend-feed .feed-control-pill.is-set { background: color-mix(in srgb, var(--cinema-accent) 14%, transparent); border-color: color-mix(in srgb, var(--cinema-accent) 40%, transparent); color: #e7c365; }
 .recommend-feed .feed-control-pill.is-dm.is-active {
-  background: color-mix(in srgb, var(--cinema-accent) 16%, transparent) !important; color: #ffb4aa !important; border-color: color-mix(in srgb, var(--cinema-accent) 42%, transparent) !important;
+  background: color-mix(in srgb, var(--cinema-accent) 16%, transparent) !important; color: #e7c365 !important; border-color: color-mix(in srgb, var(--cinema-accent) 42%, transparent) !important;
 }
 .recommend-feed .feed-icon-circle { width: 30px; height: 30px; background: transparent; border-color: rgba(255, 255, 255, .12); }
 

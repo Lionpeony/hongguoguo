@@ -75,7 +75,7 @@
   font-weight: 700;
   letter-spacing: .08em;
   text-transform: uppercase;
-  color: #ffb4aa;
+  color: #e7c365;
 }
 .feed-eyebrow-dot {
   width: 7px;
@@ -136,7 +136,7 @@
   transition: background-color .15s ease, border-color .15s ease, transform .15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .feed-cta-secondary:hover:not(:disabled) { background: rgba(38, 37, 37, .95); border-color: rgba(255, 255, 255, .22); transform: scale(1.03); }
-.feed-cta-secondary.is-active { border-color: color-mix(in srgb, var(--cinema-accent) 50%, transparent); color: #ffb4aa; background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); }
+.feed-cta-secondary.is-active { border-color: color-mix(in srgb, var(--cinema-accent) 50%, transparent); color: #e7c365; background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); }
 .feed-cta-secondary:active:not(:disabled) { transform: scale(0.97); }
 .feed-inline-btn {
   display: inline-flex;
@@ -493,8 +493,8 @@
 }
 .feed-preparing-orb .core {
   inset: 30%;
-  background: radial-gradient(circle at 35% 30%, #ff5a61, #e50914 58%, #8f060d);
-  box-shadow: 0 0 24px rgba(229, 9, 20, 0.45);
+  background: radial-gradient(circle at 35% 30%, #e7c365, #c9a74d 58%, #8a6d2c);
+  box-shadow: 0 0 24px rgba(201, 167, 77, 0.45);
 }
 .feed-preparing-orb .ring {
   border: 1px solid rgba(255, 255, 255, 0.18);

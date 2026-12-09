@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>推荐页 · 千金归来语言</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;600;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --gold:#c9a74d; --gold-lt:#e7c365;
+    --txt:#f5f1e8; --txt2:rgba(245,241,232,.70); --txt3:rgba(245,241,232,.46);
+    --serif:"SimSun","宋体",STSong,'Source Han Serif SC','Noto Serif SC',Georgia,serif;
+    --sans:'Public Sans',system-ui,'PingFang SC','Microsoft YaHei',sans-serif;
+    --ease:cubic-bezier(.23,1,.32,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{width:1600px;height:900px;overflow:hidden;background:#0b0c0e;}
+  body{font-family:var(--sans);-webkit-font-smoothing:antialiased;color:var(--txt);}
+  button{background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:0;}
+  svg{stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+
+  .stage{position:relative;width:1600px;height:900px;overflow:hidden;}
+
+  /* 画面：竖屏视频居中，两侧暖黑 */
+  .media{position:absolute;inset:0;display:flex;justify-content:center;
+    background:radial-gradient(120% 130% at 50% 40%, #1a120c 0%, #0b0c0e 72%);}
+  .vframe{position:relative;height:900px;width:506px;
+    background:linear-gradient(160deg,#2a1e14,#120e0a 60%,#0b0c0e);
+    box-shadow:0 0 120px rgba(0,0,0,.8);}
+  .vframe .grain{position:absolute;inset:0;opacity:.6;background:
+    radial-gradient(60% 50% at 40% 30%, rgba(214,150,86,.30), transparent 60%),
+    radial-gradient(50% 60% at 62% 70%, rgba(120,80,50,.26), transparent 65%);}
+  .vframe .vcap{position:absolute;left:50%;top:64px;transform:translateX(-50%);
+    writing-mode:vertical-rl;font-family:var(--serif);font-size:34px;font-weight:600;
+    letter-spacing:.16em;color:rgba(245,241,232,.92);text-shadow:0 2px 12px rgba(0,0,0,.8);}
+
+  .scrim{position:absolute;inset:0;pointer-events:none;background:
+    linear-gradient(to top, rgba(11,12,14,.95) 0%, rgba(11,12,14,.68) 18%, rgba(11,12,14,.18) 42%, rgba(11,12,14,0) 62%),
+    linear-gradient(to bottom, rgba(11,12,14,.60) 0%, rgba(11,12,14,0) 108px),
+    linear-gradient(to right, rgba(11,12,14,.72) 0%, rgba(11,12,14,.10) 26%, rgba(11,12,14,0) 50%, rgba(11,12,14,.10) 74%, rgba(11,12,14,.72) 100%);}
+
+  /* 顶栏 */
+  .top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:20px 40px;}
+  .top .lead{display:flex;align-items:center;gap:22px;}
+  .exit{display:flex;align-items:center;gap:8px;color:var(--txt2);font-size:14px;transition:color .16s;}
+  .exit:hover{color:var(--txt);} .exit svg{width:20px;height:20px;}
+  .lead-sep{width:1px;height:18px;background:rgba(245,241,232,.14);}
+  .tabs{display:flex;align-items:center;gap:22px;}
+  .tabs .tab{position:relative;font-size:15px;color:var(--txt3);letter-spacing:.03em;transition:color .16s;padding-bottom:5px;}
+  .tabs .tab:hover{color:var(--txt2);}
+  .tabs .tab.on{color:var(--txt);font-weight:600;}
+  .tabs .tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--gold);box-shadow:0 0 8px rgba(201,167,77,.5);}
+  .top .trail{display:flex;align-items:center;gap:4px;color:var(--txt2);}
+  .ic{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;transition:color .16s,background .16s;}
+  .ic:hover{color:var(--txt);background:rgba(245,241,232,.08);}
+  .ic svg{width:19px;height:19px;}
+  .win-sep{width:1px;height:16px;background:rgba(245,241,232,.14);margin:0 8px;}
+  .win{display:flex;opacity:.55;transition:opacity .16s;} .win:hover{opacity:1;}
+  .win .ic{width:32px;height:32px;} .win .ic svg{width:15px;height:15px;}
+  .win .close:hover{background:rgba(220,60,60,.85);color:#fff;}
+
+  /* 右侧：上下切 + 点赞 */
+  .rail{position:absolute;right:46px;bottom:180px;display:flex;flex-direction:column;align-items:center;gap:20px;}
+  .rail .step{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--txt2);}
+  .rail .step button{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;transition:background .15s,color .15s;}
+  .rail .step button:hover{background:rgba(245,241,232,.10);color:var(--txt);}
+  .rail .step svg{width:22px;height:22px;}
+  .rail .step .ln{width:1px;height:12px;background:rgba(245,241,232,.14);}
+  .rail .like{display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--txt2);}
+  .rail .like .bi{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+    background:rgba(20,18,15,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    transition:transform .12s var(--ease),background .15s;}
+  .rail .like:hover .bi{background:rgba(201,167,77,.18);} .rail .like:active .bi{transform:scale(.94);}
+  .rail .like svg{width:24px;height:24px;}
+  .rail .like .num{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--txt2);}
+
+  /* 左下信息 */
+  .copy{position:absolute;left:48px;bottom:158px;max-width:620px;}
+  .copy h1{font-family:var(--serif);font-size:42px;font-weight:600;letter-spacing:.015em;line-height:1.2;color:var(--txt);text-shadow:0 2px 18px rgba(0,0,0,.55);white-space:normal;word-break:break-word;overflow-wrap:anywhere;max-width:600px;}
+  .copy .meta{margin-top:14px;display:flex;align-items:baseline;gap:10px;}
+  .copy .num{font-family:var(--serif);font-size:30px;line-height:.9;color:var(--txt);font-variant-numeric:tabular-nums;}
+  .copy .ep{font-size:12px;letter-spacing:.06em;color:var(--txt2);}
+  .copy .tag{padding-left:10px;border-left:1px solid rgba(245,241,232,.16);font-size:12px;letter-spacing:.06em;color:var(--txt3);}
+  .copy .kicker{display:flex;align-items:center;gap:9px;margin-bottom:12px;font-size:12.5px;letter-spacing:.05em;color:var(--txt2);}
+  .copy .kind{font-size:11px;font-weight:600;letter-spacing:.1em;color:var(--gold-lt);border:1px solid rgba(201,167,77,.5);border-radius:3px;padding:1px 7px;}
+  .copy .more{display:block;margin-top:6px;margin-bottom:2px;font-size:12px;letter-spacing:.05em;color:var(--txt2);transition:color .16s;}
+  .copy .more:hover{color:var(--txt);}
+  .copy .intro{margin-top:12px;font-size:14px;line-height:1.72;color:var(--txt2);max-width:470px;text-shadow:0 1px 10px rgba(0,0,0,.6);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .copy .acts{margin-top:16px;display:flex;align-items:center;gap:24px;}
+  .copy .acts .a{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:var(--txt2);transition:color .16s,transform .12s;}
+  .copy .acts .a:hover{color:var(--txt);} .copy .acts .a:active{transform:scale(.96);}
+  .copy .acts .a.on{color:var(--gold-lt);} .copy .acts .a.on svg{fill:var(--gold-lt);stroke:var(--gold-lt);}
+  .copy .acts svg{width:18px;height:18px;}
+  .copy .acts .n{color:rgba(245,241,232,.62);font-variant-numeric:tabular-nums;}
+  .copy .cta{margin-top:18px;display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:500;letter-spacing:.04em;
+    color:var(--txt);border-bottom:1px solid rgba(201,167,77,.5);padding-bottom:3px;transition:color .16s,border-color .16s;}
+  .copy .cta:hover{color:var(--gold-lt);border-color:var(--gold-lt);}
+  .copy .cta svg{width:16px;height:16px;transition:transform .16s var(--ease);}
+  .copy .cta:hover svg{transform:translateX(3px);}
+
+  /* 底栏 */
+  .bottom{position:absolute;left:0;right:0;bottom:0;padding:0 48px 24px;}
+  .timeline{position:relative;height:24px;display:flex;align-items:center;cursor:pointer;}
+  .timeline .ttip{position:absolute;left:12%;bottom:20px;transform:translateX(-50%);font-size:11px;font-weight:600;letter-spacing:.04em;color:#fff;background:rgba(11,12,14,.9);padding:3px 8px;border-radius:5px;font-variant-numeric:tabular-nums;border:1px solid rgba(201,167,77,.4);opacity:0;transition:opacity .15s;}
+  .timeline:hover .ttip{opacity:1;}
+  .track{position:relative;width:100%;height:2px;border-radius:2px;background:rgba(245,241,232,.20);}
+  .buffered{position:absolute;left:0;top:0;height:100%;width:54%;border-radius:2px;background:rgba(245,241,232,.28);}
+  .fill{position:absolute;left:0;top:0;height:100%;width:12%;border-radius:2px;background:var(--gold);}
+  .dot{position:absolute;left:12%;top:50%;width:10px;height:10px;border-radius:50%;background:var(--gold-lt);transform:translate(-50%,-50%);box-shadow:0 0 8px rgba(201,167,77,.7);}
+  .tools{display:flex;align-items:center;gap:6px;margin-top:8px;}
+  .tools .left{display:flex;align-items:center;gap:3px;}
+  .tools .sp{flex:1;}
+  .tools .right{display:flex;align-items:center;gap:3px;}
+  .tb{height:40px;min-width:40px;padding:0 9px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--txt2);transition:color .16s,background .16s;}
+  .tb:hover{color:var(--txt);background:rgba(245,241,232,.10);}
+  .tb svg{width:22px;height:22px;}
+  .tb.txt{font-size:13px;font-weight:500;letter-spacing:.03em;}
+  .play{color:var(--gold-lt);} .play:hover{background:rgba(201,167,77,.14);}
+  .play svg{width:26px;height:26px;fill:var(--gold-lt);stroke:none;}
+  .time{display:flex;align-items:baseline;gap:4px;margin-left:8px;font-size:13px;color:var(--txt2);font-variant-numeric:tabular-nums;}
+  .time .c{color:var(--txt);font-weight:600;} .time .sep{color:var(--txt3);}
+  .vol{display:flex;align-items:center;gap:8px;padding:0 6px;}
+  .vs{position:relative;width:64px;height:24px;display:flex;align-items:center;}
+  .vrail{position:absolute;left:0;right:0;top:50%;height:2px;transform:translateY(-50%);border-radius:2px;background:rgba(245,241,232,.22);}
+  .vf{position:absolute;left:0;top:50%;transform:translateY(-50%);height:2px;width:60%;border-radius:2px;background:var(--gold);}
+  .vk{position:absolute;left:60%;top:50%;width:9px;height:9px;border-radius:50%;background:var(--gold-lt);transform:translate(-50%,-50%);box-shadow:0 0 6px rgba(201,167,77,.6);}
+</style>
+</head>
+<body>
+  <main class="stage">
+    <div class="media">
+      <div class="vframe"><div class="grain"></div><div class="vcap">前情回顾</div></div>
+    </div>
+    <div class="scrim"></div>
+
+    <!-- 顶栏：退出 + 分类 tab（推荐页结构） -->
+    <header class="top">
+      <div class="lead">
+        <button class="exit" aria-label="退出沉浸">
+          <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+          <span>退出沉浸</span>
+        </button>
+        <span class="lead-sep" aria-hidden="true"></span>
+        <nav class="tabs" aria-label="推荐分类">
+          <button class="tab on">推荐</button>
+          <button class="tab">真人剧</button>
+          <button class="tab">漫剧</button>
+          <button class="tab">AI剧</button>
+        </nav>
+      </div>
+      <div class="trail">
+        <button class="ic" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+        <button class="ic" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg></button>
+        <span class="win-sep"></span>
+        <div class="win">
+          <button class="ic" aria-label="最小化"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button class="ic" aria-label="最大化"><svg viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg></button>
+          <button class="ic close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 右侧：上下切 + 点赞 -->
+    <aside class="rail" aria-label="推荐操作">
+      <div class="step">
+        <button type="button" aria-label="上一条推荐"><svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
+        <span class="ln" aria-hidden="true"></span>
+        <button type="button" aria-label="下一条推荐"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="like">
+        <span class="bi"><svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></span>
+        <span class="num">13万</span>
+      </div>
+      <div class="like">
+        <span class="bi"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="num">308</span>
+      </div>
+      <div class="like">
+        <span class="bi"><svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg></span>
+        <span class="num">5.8万</span>
+      </div>
+      <div class="like">
+        <span class="bi"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg></span>
+        <span class="num">分享</span>
+      </div>
+    </aside>
+
+    <!-- 左下信息：大标题 + 元信息 + 简介 + 互动 + 观看完整剧情 -->
+    <section class="copy" aria-label="剧集信息">
+      <div class="kicker"><span class="kind">短剧</span><span>逆袭 · 都市 · 现代</span></div>
+      <h1>风起 2004：微风刺痛青春七季之商场风云再起</h1>
+      <div class="meta">
+        <span class="num">01</span>
+        <span class="ep">第 01 集</span>
+        <span class="tag">追剧 81.5 万</span>
+      </div>
+      <p class="intro">第七季里陈立川协助曹三优化丰谷经营，齐宏志承担更重要职务，一场家族风暴就此掀起。</p>
+      <button class="more">展开</button>
+      <button class="cta">
+        <span>观看完整剧情　全 118 集</span>
+        <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </section>
+
+    <!-- 底栏 -->
+    <footer class="bottom" aria-label="播控栏">
+      <div class="timeline" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="12" tabindex="0">
+        <div class="track"><div class="buffered"></div><div class="fill"></div><div class="dot"></div></div>
+      </div>
+      <div class="tools">
+        <div class="left">
+          <button class="tb play" aria-label="暂停"><svg viewBox="0 0 24 24"><rect x="7" y="5" width="3.6" height="14" rx="1"/><rect x="13.4" y="5" width="3.6" height="14" rx="1"/></svg></button>
+          <div class="vol">
+            <button class="tb" aria-label="音量" style="min-width:34px;padding:0;"><svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+            <div class="vs"><div class="vrail"></div><div class="vf"></div><div class="vk"></div></div>
+          </div>
+          <div class="time"><span class="c">00:01</span><span class="sep">/</span><span>02:30</span></div>
+        </div>
+        <div class="sp"></div>
+        <div class="right">
+          <button class="tb txt" aria-label="倍速">1.0×</button>
+          <button class="tb txt" aria-label="清晰度">1080P</button>
+          <button class="tb" aria-label="弹幕"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M7 11h5M14 11h3M7 14h3M12 14h5"/></svg></button>
+          <button class="tb" aria-label="更多"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
+          <button class="tb" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+        </div>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1728,7 +1728,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         </div>
 
         {/* 左下剧集信息：推荐流刷剧态不提供选集，点击「观看完整剧情」进入窗口全集沉浸观看 */}
-        {!immersiveView && (
         <section aria-label={t('剧集信息')} className="feed-copy absolute left-9 bottom-32 z-20 max-w-md">
           <h1 title={current?.series_title || ''} className="feed-copy-title">
             <button
@@ -1756,6 +1755,21 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               </button>
             </div>
           )}
+          <div className="feed-copy-actions">
+            <button type="button" className={`feed-copy-act${likedNow ? ' is-on' : ''}`} aria-pressed={likedNow} aria-label={t('点赞')} onClick={toggleLike}>
+              <Msi className="material-symbols-outlined" style={{ fontVariationSettings: likedNow ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }} aria-hidden="true">favorite</Msi>
+              {likeCount > 0 && <span>{formatCount(likeCount)}</span>}
+            </button>
+            <button type="button" className={`feed-copy-act${favorite ? ' is-on' : ''}`} aria-pressed={favorite} aria-label={t('收藏')} onClick={toggleFavorite} disabled={cloudFav.busy}>
+              <Msi className="material-symbols-outlined" style={{ fontVariationSettings: favorite ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }} aria-hidden="true">bookmark</Msi>
+              {favoriteCount > 0 && <span>{formatCount(favoriteCount)}</span>}
+            </button>
+            <button type="button" className={`feed-copy-act${commentsOpen ? ' is-on' : ''}`} aria-pressed={commentsOpen} aria-label={t('评论')} onClick={() => openComments('episode')}>
+              <Msi className="material-symbols-outlined" aria-hidden="true">comment</Msi>
+              {commentCount > 0 && <span>{formatCount(commentCount)}</span>}
+            </button>
+          </div>
+          {!immersiveView && (
           <button type="button"
             className="feed-cta-link feed-copy-cta"
             onMouseEnter={() => { if (currentId) window.electronAPI?.getSeriesEpisodes?.(currentId)?.catch?.(() => {}); }}
@@ -1763,11 +1777,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             <span>{t(total > 0 ? `观看完整剧情　全 ${total} 集` : '观看完整剧情')}</span>
             <Msi className="material-symbols-outlined" aria-hidden="true">arrow_forward</Msi>
           </button>
+          )}
         </section>
-        )}
 
         {/* 右侧互动栏：推荐流与全集播放态统一保留在右侧（仅在展开右侧抽屉或空闲渐隐时收起） */}
-        {!episodesOpen && !commentsOpen && (
+        {!immersiveView && !episodesOpen && !commentsOpen && (
         <aside aria-label={t('推荐操作')} className={`feed-actions absolute right-9 bottom-24 z-20 flex flex-col items-center gap-0.5 transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
           {!immersiveView && (
             <div className="feed-actions-step flex flex-col items-center mb-1.5">
@@ -1785,6 +1799,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             </div>
           )}
 
+          {immersiveView && (<>
           <button type="button" className={`feed-action-btn group ${likedNow ? 'is-active' : ''}`} aria-pressed={likedNow}
             aria-label={t('点赞')} title={t('点赞')} onClick={toggleLike}>
             <span className="feed-like-glyph">
@@ -1816,6 +1831,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             <Msi className="material-symbols-outlined studio-etch" style={{ fontVariationSettings: favorite ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }}>bookmark</Msi>
             {favoriteCount > 0 && <span className="feed-action-count">{formatCount(favoriteCount)}</span>}
           </button>
+          </>)}
 
           {!immersiveView && (
             <button type="button" className="feed-action-btn group opacity-60 hover:opacity-100 transition-opacity" aria-label={t('不感兴趣')} title={t('不感兴趣')} onClick={dismissCurrent}>
@@ -1947,6 +1963,21 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                   <Msi className="material-symbols-outlined" aria-hidden="true">skip_next</Msi>
                 </button>
               )}
+              <div className="feed-cinema-volume group/vol">
+                <button type="button" aria-label={t(muted ? '取消静音' : '静音')}
+                  className="feed-cinema-icon"
+                  onClick={toggleMuted}>
+                  <Msi className="material-symbols-outlined" aria-hidden="true">{muted || volume === 0 ? 'volume_off' : 'volume_up'}</Msi>
+                </button>
+                <input
+                  type="range" min="0" max="100" step="1"
+                  aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+                  value={Math.round((muted ? 0 : volume) * 100)}
+                  className="feed-cinema-volume-slider"
+                  style={{ background: `linear-gradient(to right, rgba(244,239,230,.85) ${Math.round((muted ? 0 : volume) * 100)}%, rgba(244,239,230,.18) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
+                  onChange={event => changeVolume(event.target.value)}
+                />
+              </div>
               <div className="feed-cinema-time">
                 <span>{formatTime(displayTime)}</span>
                 <span className="feed-cinema-sep">/</span>
@@ -1961,12 +1992,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                   {t('选集')}
                 </button>
               )}
-              <button type="button" role="switch" aria-checked={autoNext} aria-label={t('自动连播')} title={t('播完自动连播下一集')}
-                className={`feed-cinema-text feed-cinema-autonext${autoNext ? ' is-active' : ''}`}
-                onClick={toggleAutoNext}>
-                <span className={`feed-cinema-dot${autoNext ? ' is-on' : ''}`} aria-hidden="true" />
-                <span>{t('连播')}</span>
-              </button>
               <DropdownMenu.Root open={rateOpen} onOpenChange={(o) => { setRateOpen(o); if (o) setQualityOpen(false); }}>
                 <DropdownMenu.Trigger asChild>
                   <button type="button" title={t('播放速度')} className="feed-cinema-text">
@@ -2005,21 +2030,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
-              <div className="feed-cinema-volume group/vol">
-                <button type="button" aria-label={t(muted ? '取消静音' : '静音')}
-                  className="feed-cinema-icon"
-                  onClick={toggleMuted}>
-                  <Msi className="material-symbols-outlined" aria-hidden="true">{muted || volume === 0 ? 'volume_off' : 'volume_up'}</Msi>
-                </button>
-                <input
-                  type="range" min="0" max="100" step="1"
-                  aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
-                  value={Math.round((muted ? 0 : volume) * 100)}
-                  className="feed-cinema-volume-slider"
-                  style={{ background: `linear-gradient(to right, rgba(244,239,230,.85) ${Math.round((muted ? 0 : volume) * 100)}%, rgba(244,239,230,.18) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
-                  onChange={event => changeVolume(event.target.value)}
-                />
-              </div>
               <button type="button" aria-pressed={Boolean(danmaku?.enabled)} aria-label={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')} title={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')}
                 className={`feed-cinema-icon feed-cinema-danmaku${danmaku?.enabled ? ' is-on' : ''}`}
                 onClick={() => { if (danmaku?.toggle) danmaku.toggle(); else danmaku?.setEnabled?.(!danmaku?.enabled); }}>
@@ -2044,6 +2054,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
                   <DropdownMenu.Content className="feed-cinema-menu" side="top" align="end" sideOffset={12} aria-label={t('更多设置')}>
+                    <DropdownMenu.CheckboxItem className={`feed-popover-option${autoNext ? ' is-active' : ''}`}
+                      checked={autoNext} onCheckedChange={() => toggleAutoNext()}>
+                      <span>{t('自动连播')}</span>
+                      <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">{autoNext ? 'check' : 'repeat'}</Msi>
+                    </DropdownMenu.CheckboxItem>
                     <DropdownMenu.CheckboxItem className={`feed-popover-option${loudness.enabled ? ' is-active' : ''}`}
                       checked={loudness.enabled} onCheckedChange={() => loudness.toggle()}>
                       <span>{t('响度均衡')}</span>

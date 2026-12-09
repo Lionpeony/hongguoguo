@@ -332,12 +332,12 @@
   .layout-landscape .player-controls .player-danmaku-pill {
     border-color: color-mix(in srgb, var(--cinema-accent) 42%, transparent);
     background: color-mix(in srgb, var(--cinema-accent) 10%, transparent);
-    color: #ff8c84;
+    color: #e7c365;
   }
   .layout-landscape .player-controls .player-danmaku-pill:hover:not(:disabled) {
     border-color: color-mix(in srgb, var(--cinema-accent) 60%, transparent);
     background: color-mix(in srgb, var(--cinema-accent) 18%, transparent);
-    color: #ffb4aa;
+    color: #e7c365;
   }
   .layout-landscape .player-controls .player-danmaku-pill.is-active {
     background: color-mix(in srgb, var(--cinema-accent) 24%, transparent);
@@ -386,7 +386,7 @@
 .player-quality-popover .player-quality-option:hover { background: rgba(255, 255, 255, .09); color: #fff; }
 .player-quality-popover .player-quality-option[aria-pressed="true"] {
   background: color-mix(in srgb, var(--cinema-accent) 16%, transparent);
-  color: #ffb4aa;
+  color: #e7c365;
   font-weight: 600;
 }
 

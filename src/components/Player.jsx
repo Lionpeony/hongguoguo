@@ -2606,6 +2606,14 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           favorite={favorite} favoriteLabel={t(favorite ? '已收藏' : '收藏')} onToggleFavorite={mobile ? toggleFavorite : undefined}
           commentsOpen={commentsOpen} commentCount={commentCount} onToggleComments={mobile ? () => toggleTheater('comments') : undefined}
           onOpenProgram={mobile || floatingPlayer.floating ? undefined : openProgram} programOpen={programOpen} programButtonRef={programButtonRef} />
+        {!mobile && !floatingPlayer.floating && !actionsHidden && !controlsHidden && (detail?.series_title || infoDetail?.description || detail?.description) && (
+          <div className="player-cinema-titleblock" aria-hidden="true">
+            {detail?.series_title && <h2>{detail.series_title}</h2>}
+            {(infoDetail?.description || detail?.description) && (
+              <p>{infoDetail?.description || detail?.description}</p>
+            )}
+          </div>
+        )}
         {!mobile && !floatingPlayer.floating && <ProgramSheet
           open={programOpen}
           onClose={() => setProgramOpen(false)}

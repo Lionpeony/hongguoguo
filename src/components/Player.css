@@ -1118,14 +1118,14 @@
 .layout-landscape .player-episode-panel .player-now-title { color: #f4f4f5; }
 .layout-landscape .player-episode-panel .player-now-sub { color: rgba(255,255,255,.55); }
 .layout-landscape .player-episode-panel .player-now-status { background: rgba(255,255,255,.08); color: rgba(255,255,255,.65); }
-.layout-landscape .player-episode-panel .player-now-status.status-downloading { background: color-mix(in srgb, var(--cinema-accent) 16%, transparent); color: #ffb4aa; }
+.layout-landscape .player-episode-panel .player-now-status.status-downloading { background: color-mix(in srgb, var(--cinema-accent) 16%, transparent); color: #e7c365; }
 .layout-landscape .player-episode-panel .player-now-status.status-completed { background: rgba(52,211,153,.14); color: #86efac; }
 .layout-landscape .player-episode-panel .ep-chip { background: rgba(255,255,255,.055); border-color: rgba(255,255,255,.08); color: rgba(255,255,255,.78); }
 .layout-landscape .player-episode-panel .ep-chip:hover:not(:disabled) { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.16); color: #fff; }
 .layout-landscape .player-episode-panel .ep-chip.ep-current { background: var(--primary); color: #fff; border-color: transparent; box-shadow: var(--shadow-accent); }
 .layout-landscape .player-episode-panel .ep-chip.ep-lock-label { color: rgba(255,255,255,.42); }
 .layout-landscape .player-episode-panel .episode-autonext-pill { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.1); color: rgba(255,255,255,.7); }
-.layout-landscape .player-episode-panel .episode-autonext-pill.is-on { background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); color: #ffb4aa; border-color: color-mix(in srgb, var(--cinema-accent) 35%, transparent); }
+.layout-landscape .player-episode-panel .episode-autonext-pill.is-on { background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); color: #e7c365; border-color: color-mix(in srgb, var(--cinema-accent) 35%, transparent); }
 .layout-landscape .player-episode-panel .player-tips { color: rgba(255,255,255,.45); }
 .layout-landscape .player-episode-panel .player-shortcuts-tip { border-top-color: rgba(255,255,255,.08); color: rgba(255,255,255,.4); }
 .layout-landscape .player-episode-panel .player-shortcuts-tip summary { color: rgba(255,255,255,.58); }
@@ -1198,7 +1198,7 @@
 }
 
 .ep-row-item.ep-current {
-  background: linear-gradient(135deg, #ffb4aa 0%, #b80710 100%);
+  background: linear-gradient(135deg, #e7c365 0%, #8a6d2c 100%);
   border-color: rgba(255, 245, 220, 0.35);
   color: #ffffff;
   box-shadow: 0 8px 20px color-mix(in srgb, var(--cinema-accent) 24%, transparent);
@@ -1260,7 +1260,7 @@
 
 .ep-row-item.ep-current .ep-row-action {
   background: #ffffff;
-  color: #b80710;
+  color: #8a6d2c;
 }
 
 .ep-row-item.ep-completed:not(.ep-current) .ep-row-action {
@@ -1532,7 +1532,7 @@
   transition: background 150ms ease, color 150ms ease;
 }
 .player-rail-btn:hover { background: rgba(255, 255, 255, .12); color: #fff; }
-.player-rail-btn.is-active { color: #ffb4aa; }
+.player-rail-btn.is-active { color: #e7c365; }
 .player-rail-btn:disabled { opacity: .4; }
 .player-rail-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
@@ -1696,7 +1696,7 @@
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .06em;
-  color: #ffb4aa;
+  color: #e7c365;
 }
 .player-dossier-dot {
   width: 7px;
@@ -1750,7 +1750,7 @@
   transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
 }
 .player-dossier-secondary:hover { background: rgba(38, 37, 37, .92); border-color: rgba(255, 255, 255, .24); transform: scale(1.03); }
-.player-dossier-secondary.is-active { border-color: color-mix(in srgb, var(--cinema-accent) 50%, transparent); color: #ffb4aa; background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); }
+.player-dossier-secondary.is-active { border-color: color-mix(in srgb, var(--cinema-accent) 50%, transparent); color: #e7c365; background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); }
 
 .player-seasons-popover {
   margin-top: 8px;
@@ -1775,7 +1775,7 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   font-size: 12px;
   font-weight: 700;
-  color: #ffb4aa;
+  color: #e7c365;
 }
 .player-seasons-close {
   width: 24px;
@@ -1858,7 +1858,7 @@
 .player-season-now {
   padding: 1px 6px;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #ffb4aa 0%, #b80710 100%);
+  background: linear-gradient(135deg, #e7c365 0%, #8a6d2c 100%);
   color: #ffffff;
   font-size: 10px;
   font-weight: 700;
@@ -1926,7 +1926,7 @@
 .layout-landscape.player-focused .player-tools-copy em { display: none; }
 .layout-landscape.player-focused .player-tools-summary:hover { background: rgba(255, 255, 255, .06); }
 .layout-landscape.player-focused .player-tools[open] .player-tools-summary { border-bottom-color: rgba(255, 255, 255, .08); }
-.layout-landscape.player-focused .player-tools-icon { background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); color: #ffb4aa; }
+.layout-landscape.player-focused .player-tools-icon { background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); color: #e7c365; }
 .layout-landscape.player-focused .player-tools-copy b { color: #f4f4f5; }
 .layout-landscape.player-focused .player-tools-copy em { color: rgba(255, 255, 255, .45); }
 .layout-landscape.player-focused .player-tools-chevron { color: rgba(255, 255, 255, .5); }
@@ -1956,12 +1956,12 @@
 .layout-landscape.player-focused .player-tools .dock-quality-seg button { color: rgba(255, 255, 255, .6); }
 .layout-landscape.player-focused .player-tools .dock-quality-seg button.active {
   background: color-mix(in srgb, var(--cinema-accent) 20%, transparent);
-  color: #ffb4aa;
+  color: #e7c365;
   box-shadow: none;
 }
 .layout-landscape.player-focused .player-tools .community-switch button { color: rgba(255, 255, 255, .6); }
 .layout-landscape.player-focused .player-tools .community-switch button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
-.layout-landscape.player-focused .player-tools .community-switch button[aria-pressed="true"] { background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); color: #ffb4aa; }
+.layout-landscape.player-focused .player-tools .community-switch button[aria-pressed="true"] { background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); color: #e7c365; }
 .layout-landscape.player-focused .player-tools .community-reviews li,
 .layout-landscape.player-focused .player-tools .dock-nas-section,
 .layout-landscape.player-focused .player-tools .cast-panel { border-color: rgba(255, 255, 255, .08); }
