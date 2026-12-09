@@ -365,6 +365,40 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
     : onlineQuality === 'auto'
       ? t(supportsOnlineQuality ? '自动' : '片源')
       : onlineQuality === 'compat' ? t('老电脑') : String(onlineQuality).toUpperCase();
+  const volumeControl = (
+    <div className="player-controls-volume">
+      <button type="button" data-player-control className="player-vol-btn" aria-label={t(media.muted ? '取消静音' : '静音')} onClick={() => { const video = videoRef.current; if (video) video.muted = !video.muted; }}>
+        {media.muted ? <VolumeX size={18} strokeWidth={1.75} aria-hidden="true" /> : <Volume2 size={18} strokeWidth={1.75} aria-hidden="true" />}
+      </button>
+      {vjsEnabled ? <CinemaVolumeSlider /> : (
+        <input type="range" className="player-volume-range" style={{ '--volume-progress': `${volumePct}%` }} aria-label={t("音量")} aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume} onChange={changeVolume} />
+      )}
+    </div>
+  );
+  const seekControl = vjsEnabled ? (
+    <CinemaTimeSlider duration={media.duration} disabled={!available || !media.duration} />
+  ) : (
+    <>
+      {hoverSeek && (
+        <span className="player-seek-tip" style={{ left: `${hoverSeek.pct}%` }}>
+          {formatTime(hoverSeek.time)}
+        </span>
+      )}
+      <input className="player-controls-seek" type="range" aria-label={t("播放进度")} aria-valuetext={`${formatTime(media.time)} / ${formatTime(media.duration)}`} min="0" max={media.duration || 0} step="0.1" value={Math.min(media.time, media.duration)} disabled={!available || !media.duration} onChange={seek}
+        onPointerMove={event => {
+          if (!media.duration) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
+          setHoverSeek({ pct: ratio * 100, time: ratio * media.duration });
+        }}
+        onPointerLeave={() => setHoverSeek(null)}
+        style={{ '--seek-progress': `${progressPct}%` }} />
+    </>
+  );
+  const filmTotal = episodes.length;
+  const filmLabels = filmTotal > 0
+    ? [...new Set([1, Math.round(filmTotal * .3), Math.round(filmTotal * .6), Math.round(filmTotal * .9), filmTotal])]
+    : [];
 
   return (
     <CinemaTimeProvider>
@@ -380,40 +414,16 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
       </div>}
       <div ref={controlsRef} className={`player-controls-bar${cinema ? ' player-cinema-bar' : ''}`}>
       <div className="player-seek-wrap">
-        {vjsEnabled ? (
-          <CinemaTimeSlider duration={media.duration} disabled={!available || !media.duration} />
-        ) : (
-          <>
-            {hoverSeek && (
-              <span className="player-seek-tip" style={{ left: `${hoverSeek.pct}%` }}>
-                {formatTime(hoverSeek.time)}
-              </span>
-            )}
-            <input className="player-controls-seek" type="range" aria-label={t("播放进度")} aria-valuetext={`${formatTime(media.time)} / ${formatTime(media.duration)}`} min="0" max={media.duration || 0} step="0.1" value={Math.min(media.time, media.duration)} disabled={!available || !media.duration} onChange={seek}
-              onPointerMove={event => {
-                if (!media.duration) return;
-                const rect = event.currentTarget.getBoundingClientRect();
-                const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
-                setHoverSeek({ pct: ratio * 100, time: ratio * media.duration });
-              }}
-              onPointerLeave={() => setHoverSeek(null)}
-              style={{ '--seek-progress': `${progressPct}%` }} />
-          </>
-        )}
+        {cinema ? (
+          <div className="player-cinema-seek-row">
+            <span className="player-cinema-seek-time">{formatTime(media.time)}</span>
+            <div className="player-cinema-seek-track">{seekControl}</div>
+            <span className="player-cinema-seek-time is-total">{formatTime(media.duration)}</span>
+          </div>
+        ) : seekControl}
       </div>
       <div className={`player-controls-row${cinema ? ' player-cinema-row' : ''}`}>
-        {cinema && (
-          <button type="button" data-player-control className="player-cinema-card" ref={programButtonRef}
-            aria-label={t('选集')} aria-haspopup="dialog" aria-expanded={programOpen} title={t('选集')}
-            onClick={() => onOpenProgram?.()}>
-            <span className="player-cinema-num">{String(currentIndex).padStart(2, '0')}</span>
-            <span className="player-cinema-rule" aria-hidden="true" />
-            <span className="player-cinema-meta">
-              <b>{t('第 {0} 集', [String(currentIndex)])}</b>
-              <em>{episodes.length ? t('共 {0} 集', [String(episodes.length)]) : t('正在播放')}</em>
-            </span>
-          </button>
-        )}
+        {cinema && <div className="player-cinema-vol">{volumeControl}</div>}
         <div className="player-controls-transport">
         <button type="button" data-player-control className="player-next-btn" aria-label={t('上一集')} title={t('上一集')}
           disabled={!available || currentIndex <= 1}
@@ -426,21 +436,16 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
           onClick={() => onEpisodeChange?.(Math.min(episodes.length, currentIndex + 1))}>
           <SkipForward size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
+        {!cinema && (
         <span className="player-controls-time">
           <span>{t(formatTime(media.time))}</span>
           <span className="player-time-sep"> / </span>
           <span>{t(formatTime(media.duration))}</span>
         </span>
+        )}
         </div>
         <div className="player-controls-tools">
-        <div className="player-controls-volume">
-          <button type="button" data-player-control className="player-vol-btn" aria-label={t(media.muted ? '取消静音' : '静音')} onClick={() => { const video = videoRef.current; if (video) video.muted = !video.muted; }}>
-            {media.muted ? <VolumeX size={18} strokeWidth={1.75} aria-hidden="true" /> : <Volume2 size={18} strokeWidth={1.75} aria-hidden="true" />}
-          </button>
-          {vjsEnabled ? <CinemaVolumeSlider /> : (
-            <input type="range" className="player-volume-range" style={{ '--volume-progress': `${volumePct}%` }} aria-label={t("音量")} aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume} onChange={changeVolume} />
-          )}
-        </div>
+        {!cinema && volumeControl}
         <div className="player-controls-spacer" />
         {onToggleLike && (
           <button type="button" data-player-control className={`player-social-btn ${liked ? 'is-active' : ''}`} aria-pressed={liked} aria-label={t('点赞')} title={t(liked ? '取消点赞' : '点赞')} onClick={onToggleLike}>
@@ -462,13 +467,15 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
         )}
         {(onToggleLike || onToggleFavorite || onToggleComments) && <div className="player-controls-divider" aria-hidden="true" />}
         {danmaku && (
-          <div className="player-controls-danmaku flex items-center gap-2">
+          <div className="player-controls-danmaku player-cinema-danmaku flex items-center gap-2">
             <button type="button" data-player-control className={`player-circle-control player-danmaku-toggle ${danmaku.enabled ? 'is-on' : ''}`}
               aria-label={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} aria-pressed={danmaku.enabled}
               title={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} onClick={() => danmaku.toggle()}>
               <Captions size={18} strokeWidth={1.75} aria-hidden="true" />
+              <span className="player-danmaku-label">{t('弹幕')}</span>
               <span className={`player-danmaku-state ${danmaku.enabled ? 'is-on' : ''}`} aria-hidden="true" />
             </button>
+            <span className="player-cinema-danmaku-sep" aria-hidden="true" />
             <button type="button" data-player-menu ref={danmakuButtonRef} className={`player-circle-control ${danmakuOpen ? 'is-active' : ''}`}
               aria-label={t("弹幕设置")} title={t("弹幕设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
               onClick={() => { setMenuOpen(false); setSelectionPanel(null); setDanmakuOpen(open => !open); }}>
@@ -611,6 +618,22 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
         </div>
         </div>
       </div>
+      {cinema && filmTotal > 0 && (
+        <div className="player-cinema-filmstrip">
+          <div className="player-cinema-filmstrip-band" role="group" aria-label={t('剧集索引')}>
+            {episodes.map(episode => (
+              <button key={episode.vid_index} type="button" disabled={episode.locked}
+                className={`player-cinema-tick${episode.vid_index < currentIndex ? ' is-watched' : ''}${episode.vid_index === currentIndex ? ' is-current' : ''}`}
+                aria-label={t(`播放第 ${episode.vid_index} 集`)} aria-current={episode.vid_index === currentIndex ? 'true' : undefined}
+                title={t(episode.locked ? '来源未开放本集' : `第 ${episode.vid_index} 集`)}
+                onClick={() => onEpisodeChange?.(episode.vid_index)} />
+            ))}
+          </div>
+          <div className="player-cinema-filmstrip-legend" aria-hidden="true">
+            {filmLabels.map(value => <span key={value}>{t('第 {0} 集', [String(value)])}</span>)}
+          </div>
+        </div>
+      )}
     </div>
     </div>
     </CinemaTimeProvider>

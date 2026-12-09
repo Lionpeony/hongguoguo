@@ -181,6 +181,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentsTab, setCommentsTab] = useState('episode');
   const [dockCommentCount, setDockCommentCount] = useState(0);
+  const [hotComment, setHotComment] = useState({ status: 'idle', item: null, error: '' });
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [epDockRange, setEpDockRange] = useState(0);
   const [watchedVids, setWatchedVids] = useState(() => new Set());
@@ -331,10 +332,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   overlayOpenRef.current = anyOverlayOpen;
   const playingRef = useRef(false);
   playingRef.current = playing;
-  const fullscreenRef = useRef(false);
-  fullscreenRef.current = fullscreen;
-  const immersiveViewRef = useRef(false);
-  immersiveViewRef.current = Boolean(theaterMode || fullscreen);
   const clearHideTimer = useCallback(() => { clearTimeout(hideTimer.current); hideTimer.current = null; }, []);
   const showChrome = useCallback(() => {
     clearHideTimer();
@@ -343,15 +340,18 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const hideChrome = useCallback(() => {
     if (anyOverlayOpen) return;
     clearHideTimer();
-    if (immersiveViewRef.current) setChromeVisible(false);
+    setChromeVisible(false);
   }, [anyOverlayOpen, clearHideTimer]);
-  // 沉浸模式（窗口全集或系统全屏）下鼠标静止自动隐藏顶/底栏，避免遮挡字幕
+  // 播放中静止 3 秒后收起播控（首页与沉浸态一致）；暂停/悬停控件/菜单打开时不收起
   const hideChromeSoon = useCallback((ms = CONTROLS_IDLE_MS) => {
     clearHideTimer();
-    if (!immersiveViewRef.current) return;
+    if (!playingRef.current) return;
     hideTimer.current = setTimeout(() => {
       hideTimer.current = null;
-      if (overlayOpenRef.current || !playingRef.current || !immersiveViewRef.current) return;
+      if (overlayOpenRef.current || !playingRef.current) return;
+      const active = document.activeElement;
+      if (active?.matches?.(':focus-visible') && active.closest?.('.feed-cinema-footer, .feed-cinema-top, .feed-actions, [role="dialog"], .feed-pop')) return;
+      if (document.querySelector('.feed-cinema-footer:hover, .feed-cinema-top:hover, .feed-actions:hover')) return;
       setChromeVisible(false);
     }, ms);
   }, [clearHideTimer]);
@@ -365,7 +365,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   useEffect(() => {
     clearHideTimer();
     setChromeVisible(true);
-    if ((theaterMode || fullscreen) && playing && !anyOverlayOpen) hideChromeSoon();
+    if (playing && !anyOverlayOpen) hideChromeSoon();
   }, [anyOverlayOpen, loading, activeState.status, playing, fullscreen, theaterMode, clearHideTimer, hideChromeSoon]);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -432,7 +432,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   useEffect(() => {
     const onChange = () => {
       const on = Boolean(document.fullscreenElement);
-      fullscreenRef.current = on;
       setFullscreen(on);
       setChromeVisible(true);
       if (on) hideChromeSoon();
@@ -473,9 +472,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [quality]);
   useEffect(() => {
     try { window.localStorage.setItem(FIT_KEY, fit); } catch {}
-    const cinematic = commentsOpen && videoAspect >= 1.2 && fit === 'contain';
-    if (videoRef.current) videoRef.current.style.objectFit = cinematic ? 'cover' : fit;
-  }, [fit, commentsOpen, videoAspect]);
+    if (videoRef.current) videoRef.current.style.objectFit = episodesOpen || commentsOpen ? 'contain' : fit;
+  }, [fit, episodesOpen, commentsOpen]);
   useEffect(() => { writeJson(DISMISS_KEY, [...dismissed]); }, [dismissed]);
   useEffect(() => { writeJson(LIKE_KEY, [...liked]); }, [liked]);
 
@@ -1087,6 +1085,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [showNotice]);
 
   const episodesList = detail?.episodes || [];
+  const filmTotal = episodesList.length;
+  const filmLabels = filmTotal > 0
+    ? [...new Set([1, Math.round(filmTotal * .3), Math.round(filmTotal * .6), Math.round(filmTotal * .9), filmTotal])]
+    : [];
   const currentEpPos = episodesList.findIndex(ep => String(ep.vid) === String(episode?.vid || ''));
   const nextEpisode = currentEpPos >= 0 ? episodesList.slice(currentEpPos + 1).find(playable) : null;
   const prevEpisode = currentEpPos > 0 ? [...episodesList.slice(0, currentEpPos)].reverse().find(playable) : null;
@@ -1407,6 +1409,42 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     setCommentsOpen(true);
   };
 
+  // 右下热评预览：取本集第一条公开评论；无公开数据时进入明确空态，不伪造内容。
+  useEffect(() => {
+    if (!active || !currentId || !episode?.vid) {
+      setHotComment({ status: 'idle', item: null, error: '' });
+      return undefined;
+    }
+    let cancelled = false;
+    setHotComment({ status: 'loading', item: null, error: '' });
+    (async () => {
+      const seriesId = currentId;
+      const videoId = episode.vid;
+      const episodeIndex = episode.vid_index || 1;
+      const pc = await window.electronAPI.getPcComments?.({ seriesId, groupId: videoId, scope: 'episode', offset: 0, count: 1, episodeIndex });
+      if (cancelled) return;
+      if (pc?.success && pc.items?.length) {
+        setHotComment({ status: 'ready', item: pc.items[0], error: '' });
+        return;
+      }
+      const fallback = await window.electronAPI.getEpisodeComments?.({ seriesId, episodeId: videoId, cursor: null, limit: 1, episodeIndex });
+      if (cancelled) return;
+      if (fallback?.success && fallback.items?.length) {
+        const item = fallback.items[0];
+        setHotComment({ status: 'ready', item: { id: item.id, content: item.content, author: item.author || '红果用户', avatar: '', likes: item.likes || 0 }, error: '' });
+        return;
+      }
+      if (pc?.source_limited || fallback?.source_limited) {
+        setHotComment({ status: 'empty', item: null, error: '' });
+        return;
+      }
+      setHotComment({ status: 'error', item: null, error: pc?.error || fallback?.error || '热评加载失败' });
+    })().catch(() => {
+      if (!cancelled) setHotComment({ status: 'error', item: null, error: '热评加载失败' });
+    });
+    return () => { cancelled = true; };
+  }, [active, currentId, episode?.vid, episode?.vid_index]);
+
   const openInLibrary = useCallback(async () => {
     if (!current) return;
     const watched = Number(videoRef.current?.currentTime) || 0;
@@ -1469,15 +1507,16 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   };
 
   const immersiveView = theaterMode || fullscreen;
+  const dockOpen = episodesOpen || commentsOpen;
+  const effectiveFit = dockOpen ? 'contain' : fit;
   const qualityLabel = QUALITY_OPTIONS.find(option => option.id === quality)?.label || t('自动');
   const epRangesCount = Math.max(1, Math.ceil(episodesList.length / 20));
-  const upNextRemain = theaterMode && autoNext && nextEpisode && !upNextDismissed && activeState.status === 'ready' && duration >= 15 && duration - displayTime > 0 && duration - displayTime <= 5
+  const upNextRemain = theaterMode && autoNext && nextEpisode && !upNextDismissed && playing && activeState.status === 'ready' && duration >= 15 && duration - displayTime > 0 && duration - displayTime <= 5
     ? Math.max(1, Math.ceil(duration - displayTime))
     : null;
-  const showAmbientBackdrop = Boolean(currentCover && videoAspect > 0 && videoAspect < 1.15 && fit === 'contain');
+  const showAmbientBackdrop = Boolean(currentCover && videoAspect > 0 && videoAspect < 1.15 && effectiveFit === 'contain');
   const videoFrame = useMemo(() => {
-    const cineCover = commentsOpen && videoAspect >= 1.2 && fit === 'contain';
-    if (fit !== 'contain' || cineCover || !videoAspect || !stageBox.w || !stageBox.h) return null;
+    if (effectiveFit !== 'contain' || !videoAspect || !stageBox.w || !stageBox.h) return null;
     const stageAspect = stageBox.w / stageBox.h;
     if (videoAspect >= stageAspect) {
       const height = stageBox.w / videoAspect;
@@ -1485,16 +1524,23 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     }
     const width = stageBox.h * videoAspect;
     return { left: (stageBox.w - width) / 2, top: 0, width, height: stageBox.h };
-  }, [fit, commentsOpen, videoAspect, stageBox]);
+  }, [effectiveFit, videoAspect, stageBox]);
 
   return (
     <div
       ref={feedRef}
-      className={`recommend-feed studio-feed ${fullscreen ? 'is-fullscreen' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'} ${immersiveView && !chromeVisible ? 'cursor-none' : ''}`}
+      className={`recommend-feed studio-feed ${fullscreen ? 'is-fullscreen' : ''} ${immersiveView ? 'is-immersive' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'} ${immersiveView && !chromeVisible ? 'cursor-none' : ''}`}
       aria-label={t('推荐视频')}
-      onPointerEnter={event => { showChrome(); if (event.pointerType !== 'touch') hideChromeSoon(); }}
-      onPointerMove={event => { if (event.pointerType !== 'touch') { showChrome(); hideChromeSoon(); } }}
-      onPointerLeave={() => { if (fullscreenRef.current) hideChromeSoon(600); }}
+      onPointerEnter={event => {
+        showChrome();
+        if (event.pointerType !== 'touch' && !event.target.closest?.('.feed-cinema-top, .feed-cinema-footer, .feed-actions, [role="dialog"], .feed-pop')) hideChromeSoon();
+      }}
+      onPointerMove={event => {
+        if (event.pointerType === 'touch') return;
+        showChrome();
+        if (!event.target.closest?.('.feed-cinema-top, .feed-cinema-footer, .feed-actions, [role="dialog"], .feed-pop')) hideChromeSoon();
+      }}
+      onPointerLeave={() => hideChromeSoon(600)}
       onWheel={event => {
         if (anyOverlayOpen) return;
         if (event.target.closest?.('input, textarea, [role="dialog"], .feed-pop, .feed-comments, .theater-dock')) return;
@@ -1536,7 +1582,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         <header
           onPointerEnter={showChrome}
           onPointerMove={showChrome}
-          className={`feed-cinema-top studio-drag-region absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-4 transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
+          className={`feed-cinema-top ${immersiveView ? 'is-immersive' : 'is-home'} studio-drag-region absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-4 transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
           {immersiveView ? (
             <div className="feed-cinema-left min-w-0">
               <button
@@ -1547,62 +1593,96 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 className="feed-cinema-back studio-no-drag"
               >
                 <Msi className="material-symbols-outlined" aria-hidden="true">arrow_back</Msi>
+                <span>{t('返回')}</span>
               </button>
-              <div className="feed-cinema-crumb">
-                <strong title={current?.series_title || ''}>{current?.series_title || t('正在播放')}</strong>
-                <span>
-                  {t('第 {0} 集', [String(episode?.vid_index || 1).padStart(2, '0')])}
-                  {total > 0 ? ` / ${total}` : episodesList.length ? ` / ${episodesList.length}` : ''}
-                </span>
-              </div>
             </div>
           ) : (
-            <div className="feed-cinema-left min-w-0">
-              <button
-                type="button"
-                aria-label={t('退出沉浸模式')}
-                title={t('退出沉浸模式，返回片库')}
-                onClick={() => onNavigate?.('browse')}
-                className="feed-cinema-exit studio-no-drag"
-              >
-                <Msi className="material-symbols-outlined" aria-hidden="true">arrow_back</Msi>
-                <span>{t('退出沉浸')}</span>
-              </button>
-              <span className="feed-cinema-divider" aria-hidden="true" />
-              <nav ref={tabNavRef} aria-label={t('推荐分类')} className="feed-tab-line studio-no-drag" onKeyDown={tabKeyboard}>
-                {FEED_TABS.map(entry => (
-                  <button key={entry.id} type="button"
-                    ref={el => { tabBtnRefs.current[entry.id] = el; }}
-                    aria-current={tab === entry.id ? 'true' : undefined}
-                    className="channel-tab cursor-pointer"
-                    onClick={() => setTab(entry.id)}>
-                    {t(entry.label)}
-                  </button>
-                ))}
-                <span className="feed-tab-indicator" style={{ transform: `translateX(${tabIndicator.left}px)`, width: `${tabIndicator.width}px` }} aria-hidden="true">
-                  <span key={tab} className="feed-tab-indicator-bar" />
-                </span>
-              </nav>
+            <div className="feed-cinema-brand">
+              <Msi className="material-symbols-outlined" aria-hidden="true">eco</Msi>
+              <span>{t('红果短剧')}</span>
             </div>
           )}
 
+          {immersiveView ? (
+            <div className="feed-cinema-crumb feed-cinema-crumb-center studio-no-drag">
+              <strong title={current?.series_title || ''}>{current?.series_title || t('正在播放')}</strong>
+              <span className="feed-cinema-sep-dot" aria-hidden="true" />
+              <span className="feed-cinema-ep">
+                {t('第 {0} 集', [String(episode?.vid_index || 1).padStart(2, '0')])}
+              </span>
+            </div>
+          ) : (
+            <nav ref={tabNavRef} aria-label={t('推荐分类')} className="feed-tab-line feed-cinema-tabs studio-no-drag" onKeyDown={tabKeyboard}>
+              {FEED_TABS.map(entry => (
+                <button key={entry.id} type="button"
+                  ref={el => { tabBtnRefs.current[entry.id] = el; }}
+                  aria-current={tab === entry.id ? 'true' : undefined}
+                  className="channel-tab cursor-pointer"
+                  onClick={() => setTab(entry.id)}>
+                  {t(entry.label)}
+                </button>
+              ))}
+              <span className="feed-tab-indicator" style={{ transform: `translateX(${tabIndicator.left}px)`, width: `${tabIndicator.width}px` }} aria-hidden="true">
+                <span key={tab} className="feed-tab-indicator-bar" />
+              </span>
+            </nav>
+          )}
+
           <div className="feed-cinema-actions shrink-0 studio-no-drag">
-            {onOpenSearch && (
+            {!immersiveView && onOpenSearch && (
               <button type="button" aria-label={t('全局搜索 (Ctrl+K)')} title={t('全局搜索 (Ctrl+K)')}
                 className="feed-cinema-icon"
                 onClick={() => onOpenSearch()}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">search</Msi>
               </button>
             )}
-            <button type="button" aria-label={t('刷新推荐')} title={t('刷新推荐')}
-              className="feed-cinema-icon"
-              onClick={() => loadTab(tab, { force: true })}>
-              <Msi className={`material-symbols-outlined${loading ? ' animate-spin' : ''}`} aria-hidden="true">refresh</Msi>
-            </button>
-            <span className="feed-cinema-divider" aria-hidden="true" />
+            {!immersiveView && (
+              <button type="button" aria-label={t('刷新推荐')} title={t('刷新推荐')}
+                className="feed-cinema-icon"
+                onClick={() => loadTab(tab, { force: true })}>
+                <Msi className={`material-symbols-outlined${loading ? ' animate-spin' : ''}`} aria-hidden="true">refresh</Msi>
+              </button>
+            )}
+            {!immersiveView && <span className="feed-cinema-divider" aria-hidden="true" />}
             <StudioWindowControls />
           </div>
         </header>
+
+        {!immersiveView && (
+          <aside aria-label={t('主导航')} className="feed-cinema-nav studio-no-drag">
+            <div className="feed-cinema-nav-group">
+              <button type="button" className="feed-cinema-nav-item is-active" aria-current="page" aria-label={t('首页')} title={t('首页')}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">explore</Msi>
+              </button>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('片库')} title={t('片库')} onClick={() => onNavigate?.('browse')}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">movie_filter</Msi>
+              </button>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('榜单')} title={t('榜单')} onClick={() => onNavigate?.('rankings')}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">leaderboard</Msi>
+              </button>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('新剧')} title={t('新剧')} onClick={() => onNavigate?.('calendar')}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">new_releases</Msi>
+              </button>
+            </div>
+            <span className="feed-cinema-nav-divider" aria-hidden="true" />
+            <div className="feed-cinema-nav-group">
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('收藏')} title={t('收藏')} onClick={() => onNavigate?.('calendar', { followTab: 'favorites' })}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">bookmark</Msi>
+              </button>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('追剧')} title={t('追剧')} onClick={() => onNavigate?.('history')}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">history</Msi>
+              </button>
+            </div>
+            <div className="feed-cinema-nav-group feed-cinema-nav-foot">
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('账号')} title={t('账号')} onClick={() => onNavigate?.('account')}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">person</Msi>
+              </button>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('设置')} title={t('设置')} onClick={() => onNavigate?.('settings')}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">settings</Msi>
+              </button>
+            </div>
+          </aside>
+        )}
 
         {/* 满屏无边框视频舞台 */}
         <div className="feed-media bg-[#09090b]">
@@ -1629,7 +1709,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             ref={videoRef}
             crossOrigin="anonymous"
             className={`feed-video${videoEnhance ? ' is-enhanced' : ''} transition-opacity duration-200 ${activeState.status === 'ready' ? 'opacity-100' : theaterMode && activeState.status !== 'error' ? 'opacity-45' : 'opacity-0'}`}
-            style={{ objectFit: commentsOpen && videoAspect >= 1.2 && fit === 'contain' ? 'cover' : fit }}
+            style={{ objectFit: effectiveFit }}
             playsInline
             muted={muted}
             onPlay={() => setPlaying(true)}
@@ -1650,7 +1730,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               video.volume = volumeRef.current;
               video.muted = mutedRef.current || volumeRef.current === 0;
               video.playbackRate = rateRef.current;
-              video.style.objectFit = commentsOpen && aspect >= 1.2 && fit === 'contain' ? 'cover' : fit;
+              video.style.objectFit = episodesOpen || commentsOpen ? 'contain' : fit;
             }}
             onEnded={() => {
               reportProgress(videoRef.current, episode, true);
@@ -1691,6 +1771,23 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               setActiveState({ status: 'error', error: '播放失败，请重试本集' });
             }}
           />
+          {activeState.status === 'ready' && !playing && !loading && !anyOverlayOpen && (
+            <div className="feed-cinema-paused">
+              <button
+                type="button"
+                className="feed-cinema-paused-play"
+                aria-label={t('继续播放')}
+                title={t('继续播放')}
+                onClick={togglePlay}
+              >
+                <Msi className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1, 'wght' 400" }} aria-hidden="true">play_arrow</Msi>
+              </button>
+              <div className="feed-cinema-paused-copy" role="status">
+                <strong>{t('已暂停')}</strong>
+                <span>{t(immersiveView ? '空格继续 · Esc 退出' : '空格继续播放')}</span>
+              </div>
+            </div>
+          )}
           {videoFrame && <div className="feed-cinema-frame" style={videoFrame} aria-hidden="true" />}
           <div className="feed-copy-scrim" aria-hidden="true" />
           <VideoEnhancement
@@ -1728,7 +1825,13 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         </div>
 
         {/* 左下剧集信息：推荐流刷剧态不提供选集，点击「观看完整剧情」进入窗口全集沉浸观看 */}
+        {!immersiveView && (
         <section aria-label={t('剧集信息')} className="feed-copy absolute left-9 bottom-32 z-20 max-w-md">
+          <div className="feed-cinema-kicker">
+            <span>{t('短剧')}</span>
+            <span className="feed-cinema-kicker-dot" aria-hidden="true" />
+            <span>{t('第 {0} 集', [String(episode?.vid_index || 1)])}</span>
+          </div>
           <h1 title={current?.series_title || ''} className="feed-copy-title">
             <button
               type="button"
@@ -1739,9 +1842,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             </button>
           </h1>
           <div className="feed-copy-meta">
-            <span className="feed-copy-num">{String(episode?.vid_index || 1).padStart(2, '0')}</span>
-            <span className="feed-copy-ep">{t('第 {0} 集', [String(episode?.vid_index || 1)])}</span>
-            {tags[0] && <span className="feed-copy-tag">{String(tags[0]).replace(/^#/, '')}</span>}
+            {tags.slice(0, 4).map(tag => String(tag).replace(/^#/, '')).join(' · ')}
           </div>
           {introText && (
             <div className="feed-copy-intro">
@@ -1755,20 +1856,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               </button>
             </div>
           )}
-          <div className="feed-copy-actions">
-            <button type="button" className={`feed-copy-act${likedNow ? ' is-on' : ''}`} aria-pressed={likedNow} aria-label={t('点赞')} onClick={toggleLike}>
-              <Msi className="material-symbols-outlined" style={{ fontVariationSettings: likedNow ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }} aria-hidden="true">favorite</Msi>
-              {likeCount > 0 && <span>{formatCount(likeCount)}</span>}
-            </button>
-            <button type="button" className={`feed-copy-act${favorite ? ' is-on' : ''}`} aria-pressed={favorite} aria-label={t('收藏')} onClick={toggleFavorite} disabled={cloudFav.busy}>
-              <Msi className="material-symbols-outlined" style={{ fontVariationSettings: favorite ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }} aria-hidden="true">bookmark</Msi>
-              {favoriteCount > 0 && <span>{formatCount(favoriteCount)}</span>}
-            </button>
-            <button type="button" className={`feed-copy-act${commentsOpen ? ' is-on' : ''}`} aria-pressed={commentsOpen} aria-label={t('评论')} onClick={() => openComments('episode')}>
-              <Msi className="material-symbols-outlined" aria-hidden="true">comment</Msi>
-              {commentCount > 0 && <span>{formatCount(commentCount)}</span>}
-            </button>
-          </div>
           {!immersiveView && (
           <button type="button"
             className="feed-cta-link feed-copy-cta"
@@ -1779,27 +1866,12 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           </button>
           )}
         </section>
+        )}
 
         {/* 右侧互动栏：推荐流与全集播放态统一保留在右侧（仅在展开右侧抽屉或空闲渐隐时收起） */}
-        {!immersiveView && !episodesOpen && !commentsOpen && (
-        <aside aria-label={t('推荐操作')} className={`feed-actions absolute right-9 bottom-24 z-20 flex flex-col items-center gap-0.5 transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
-          {!immersiveView && (
-            <div className="feed-actions-step flex flex-col items-center mb-1.5">
-              <button type="button" aria-label={t('上一条推荐')} title={t('上一条推荐')}
-                className="w-7 h-7 rounded-full hover:bg-white/10 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                onClick={() => goTo(Math.max(0, index - 1))}>
-                <Msi className="material-symbols-outlined text-[18px]">keyboard_arrow_up</Msi>
-              </button>
-              <span className="w-3 h-px bg-white/10" aria-hidden="true" />
-              <button type="button" aria-label={t('下一条推荐')} title={t('下一条推荐')}
-                className="w-7 h-7 rounded-full hover:bg-white/10 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                onClick={() => goTo(index + 1)}>
-                <Msi className="material-symbols-outlined text-[18px]">keyboard_arrow_down</Msi>
-              </button>
-            </div>
-          )}
-
-          {immersiveView && (<>
+        {!episodesOpen && !commentsOpen && (
+        <aside aria-label={t('推荐操作')} className={`feed-actions feed-cinema-rail absolute right-9 bottom-24 z-20 flex flex-col items-center gap-0.5 transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
+          <div className="feed-cinema-rail-actions">
           <button type="button" className={`feed-action-btn group ${likedNow ? 'is-active' : ''}`} aria-pressed={likedNow}
             aria-label={t('点赞')} title={t('点赞')} onClick={toggleLike}>
             <span className="feed-like-glyph">
@@ -1831,11 +1903,45 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             <Msi className="material-symbols-outlined studio-etch" style={{ fontVariationSettings: favorite ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }}>bookmark</Msi>
             {favoriteCount > 0 && <span className="feed-action-count">{formatCount(favoriteCount)}</span>}
           </button>
-          </>)}
+          </div>
+
+          {immersiveView && (
+            <div className="feed-cinema-rail-step">
+              <span className="feed-cinema-rail-divider" aria-hidden="true" />
+              <button type="button" aria-label={t('上一集')} title={t('上一集')}
+                className="feed-cinema-rail-arrow"
+                disabled={!prevEpisode}
+                onClick={playPrevEpisode}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</Msi>
+              </button>
+              <button type="button" aria-label={t('下一集')} title={t('下一集')}
+                className="feed-cinema-rail-arrow"
+                disabled={!nextEpisode}
+                onClick={playNextEpisode}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</Msi>
+              </button>
+            </div>
+          )}
 
           {!immersiveView && (
-            <button type="button" className="feed-action-btn group opacity-60 hover:opacity-100 transition-opacity" aria-label={t('不感兴趣')} title={t('不感兴趣')} onClick={dismissCurrent}>
-              <Msi className="material-symbols-outlined studio-etch">heart_broken</Msi>
+            <div className="feed-cinema-rail-step">
+              <span className="feed-cinema-rail-divider" aria-hidden="true" />
+              <button type="button" aria-label={t('上一条推荐')} title={t('上一条推荐')}
+                className="feed-cinema-rail-arrow"
+                onClick={() => goTo(Math.max(0, index - 1))}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</Msi>
+              </button>
+              <button type="button" aria-label={t('下一条推荐')} title={t('下一条推荐')}
+                className="feed-cinema-rail-arrow"
+                onClick={() => goTo(index + 1)}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</Msi>
+              </button>
+            </div>
+          )}
+
+          {!immersiveView && (
+            <button type="button" className="feed-cinema-rail-skip" aria-label={t('不感兴趣')} title={t('不感兴趣')} onClick={dismissCurrent}>
+              <Msi className="material-symbols-outlined" aria-hidden="true">heart_broken</Msi>
             </button>
           )}
         </aside>
@@ -1848,18 +1954,85 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           </div>
         )}
 
+        {/* 右下：热门评论预览（整块可点）+ 弹幕状态（开关只在底栏） */}
+        {!immersiveView && (
+          <aside aria-label={t('热门评论')} className="feed-cinema-hotcomments absolute right-24 bottom-9 z-20">
+            <div
+              className="feed-cinema-hotcomments-card"
+              role="button"
+              tabIndex={0}
+              aria-label={t('查看本集热门评论')}
+              onClick={() => openComments('episode')}
+              onKeyDown={event => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                openComments('episode');
+              }}
+            >
+              <div className="feed-cinema-hotcomments-head">
+                <span className="feed-cinema-hotcomments-title">{t('热门评论')}{commentCount > 0 ? ` · ${formatCount(commentCount)}` : ''}</span>
+                <span className="feed-cinema-hotcomments-ep">{t('第 {0} 集', [String(episode?.vid_index || 1)])}</span>
+                <span className="feed-cinema-hotcomments-more" aria-hidden="true">
+                  <Msi className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</Msi>
+                </span>
+              </div>
+              {hotComment.status === 'loading' && (
+                <div className="feed-cinema-hotcomment-skeleton" aria-hidden="true">
+                  <span /><span />
+                </div>
+              )}
+              {hotComment.status === 'ready' && hotComment.item && (
+                <div className="feed-cinema-hotcomment">
+                  {hotComment.item.avatar
+                    ? <img className="feed-cinema-hotcomment-avatar" src={hotComment.item.avatar} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    : <span className="feed-cinema-hotcomment-avatar" aria-hidden="true">{String(hotComment.item.author || '红')[0]}</span>}
+                  <div className="feed-cinema-hotcomment-body">
+                    <span className="feed-cinema-hotcomment-author">{hotComment.item.author || t('红果用户')}</span>
+                    <p className="feed-cinema-hotcomment-text">{hotComment.item.content}</p>
+                  </div>
+                  {Number(hotComment.item.likes) > 0 && (
+                    <span className="feed-cinema-hotcomment-likes">
+                      <Msi className="material-symbols-outlined" aria-hidden="true">thumb_up</Msi>
+                      {formatCount(hotComment.item.likes)}
+                    </span>
+                  )}
+                </div>
+              )}
+              {hotComment.status === 'empty' && (
+                <p className="feed-cinema-hotcomments-summary">{t('本集还没有公开热评，点击查看全部')}</p>
+              )}
+              {hotComment.status === 'error' && (
+                <p className="feed-cinema-hotcomments-summary is-error" title={hotComment.error}>{t('热评加载失败，点击查看评论')}</p>
+              )}
+              {hotComment.status === 'idle' && (
+                <p className="feed-cinema-hotcomments-summary">{t('点击查看本集评论')}</p>
+              )}
+            </div>
+            {danmaku && (
+              <span className={`feed-cinema-danmaku-pill${danmaku.enabled ? ' is-on' : ''}`} role="status" aria-live="polite">
+                <span>{t('弹幕')}</span>
+                <span className="feed-cinema-danmaku-dot" aria-hidden="true" />
+                <span className="feed-cinema-danmaku-state">{t(danmaku.enabled ? '开' : '关')}</span>
+              </span>
+            )}
+          </aside>
+        )}
+
         {/* 底部悬浮渐变播控台：无边框自然融入画面，悬停底栏时不自动隐藏 */}
         <footer
           aria-label={t('播控栏')}
           onPointerEnter={showChrome}
           onPointerMove={showChrome}
-          className={`feed-footer feed-cinema-footer absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 translate-y-3 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
+          onPointerLeave={() => hideChromeSoon(700)}
+          className={`feed-footer feed-cinema-footer${immersiveView ? ' is-immersive' : ''} absolute inset-x-0 bottom-0 z-20 flex flex-col${immersiveView ? '' : ' gap-3'} transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 translate-y-3 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
           {(qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen) && (
             <div className="fixed inset-0 z-30" aria-hidden="true"
               onPointerDown={() => { setQualityOpen(false); setRateOpen(false); setMoreOpen(false); setDanmakuSettingsOpen(false); }} />
           )}
-          <div
-            className="feed-cinema-seek-wrap relative w-full py-1.5 -my-1.5 cursor-pointer group select-none"
+          <div className={`feed-cinema-seek-main${immersiveView ? ' is-immersive' : ''}`}>
+            {immersiveView && <span className="feed-cinema-seek-time">{formatTime(displayTime)}</span>}
+            <div
+              className="feed-cinema-seek-wrap relative w-full py-1.5 -my-1.5 cursor-pointer group select-none"
             role="slider" tabIndex={0} aria-label={t('播放进度')} aria-valuemin={0} aria-valuemax={Math.round(duration) || 0} aria-valuenow={Math.round(displayTime) || 0}
             onKeyDown={event => {
               if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -1924,19 +2097,28 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               />
             </div>
           </div>
+            {immersiveView && <span className="feed-cinema-seek-time is-total">{formatTime(duration)}</span>}
+          </div>
 
-          <div className={`feed-cinema-row${immersiveView ? '' : ' is-home'}`}>
+          <div className={`feed-cinema-row${immersiveView ? ' is-immersive' : ' is-home'}`}>
             {immersiveView ? (
-              <button type="button" className="feed-cinema-card" aria-label={t('选集')} aria-expanded={episodesOpen}
-                title={t('选集')}
-                onClick={() => { setCommentsOpen(false); setEpisodesOpen(v => !v); setQualityOpen(false); setRateOpen(false); setMoreOpen(false); setDanmakuSettingsOpen(false); }}>
-                <span className="feed-cinema-num">{String(episode?.vid_index || 1).padStart(2, '0')}</span>
-                <span className="feed-cinema-rule" aria-hidden="true" />
-                <span className="feed-cinema-meta">
-                  <b>{t('第 {0} 集', [String(episode?.vid_index || 1).padStart(2, '0')])}</b>
-                  <em>{total > 0 ? t('共 {0} 集', [String(total)]) : episodesList.length ? t('共 {0} 集', [String(episodesList.length)]) : t('正在播放')}</em>
-                </span>
-              </button>
+              <div className="feed-cinema-vol">
+                <div className="feed-cinema-volume group/vol">
+                  <button type="button" aria-label={t(muted ? '取消静音' : '静音')}
+                    className="feed-cinema-icon"
+                    onClick={toggleMuted}>
+                    <Msi className="material-symbols-outlined" aria-hidden="true">{muted || volume === 0 ? 'volume_off' : 'volume_up'}</Msi>
+                  </button>
+                  <input
+                    type="range" min="0" max="100" step="1"
+                    aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+                    value={Math.round((muted ? 0 : volume) * 100)}
+                    className="feed-cinema-volume-slider"
+                    style={{ background: `linear-gradient(to right, rgba(244,239,230,.85) ${Math.round((muted ? 0 : volume) * 100)}%, rgba(244,239,230,.18) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
+                    onChange={event => changeVolume(event.target.value)}
+                  />
+                </div>
+              </div>
             ) : <span className="feed-cinema-card-hold" aria-hidden="true" />}
 
             <div className="feed-cinema-transport">
@@ -1963,38 +2145,42 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                   <Msi className="material-symbols-outlined" aria-hidden="true">skip_next</Msi>
                 </button>
               )}
-              <div className="feed-cinema-volume group/vol">
-                <button type="button" aria-label={t(muted ? '取消静音' : '静音')}
-                  className="feed-cinema-icon"
-                  onClick={toggleMuted}>
-                  <Msi className="material-symbols-outlined" aria-hidden="true">{muted || volume === 0 ? 'volume_off' : 'volume_up'}</Msi>
-                </button>
-                <input
-                  type="range" min="0" max="100" step="1"
-                  aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
-                  value={Math.round((muted ? 0 : volume) * 100)}
-                  className="feed-cinema-volume-slider"
-                  style={{ background: `linear-gradient(to right, rgba(244,239,230,.85) ${Math.round((muted ? 0 : volume) * 100)}%, rgba(244,239,230,.18) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
-                  onChange={event => changeVolume(event.target.value)}
-                />
-              </div>
-              <div className="feed-cinema-time">
-                <span>{formatTime(displayTime)}</span>
-                <span className="feed-cinema-sep">/</span>
-                <span>{formatTime(duration)}</span>
-              </div>
+              {!immersiveView && (
+                <>
+                  <div className="feed-cinema-volume group/vol">
+                    <button type="button" aria-label={t(muted ? '取消静音' : '静音')}
+                      className="feed-cinema-icon"
+                      onClick={toggleMuted}>
+                      <Msi className="material-symbols-outlined" aria-hidden="true">{muted || volume === 0 ? 'volume_off' : 'volume_up'}</Msi>
+                    </button>
+                    <input
+                      type="range" min="0" max="100" step="1"
+                      aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+                      value={Math.round((muted ? 0 : volume) * 100)}
+                      className="feed-cinema-volume-slider"
+                      style={{ background: `linear-gradient(to right, rgba(244,239,230,.85) ${Math.round((muted ? 0 : volume) * 100)}%, rgba(244,239,230,.18) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
+                      onChange={event => changeVolume(event.target.value)}
+                    />
+                  </div>
+                  <div className="feed-cinema-time">
+                    <span>{formatTime(displayTime)}</span>
+                    <span className="feed-cinema-sep">/</span>
+                    <span>{formatTime(duration)}</span>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="feed-cinema-tools">
               {theaterMode && (
-                <button type="button" className={`feed-cinema-text${episodesOpen ? ' is-active' : ''}`} aria-label={t('选集')} title={t('选集')} aria-expanded={episodesOpen}
+                <button type="button" className={`feed-cinema-text feed-cinema-episodes-toggle${episodesOpen ? ' is-active' : ''}`} aria-label={t('选集')} title={t('选集')} aria-expanded={episodesOpen}
                   onClick={() => { setCommentsOpen(false); setEpisodesOpen(v => !v); setQualityOpen(false); setRateOpen(false); setMoreOpen(false); setDanmakuSettingsOpen(false); }}>
                   {t('选集')}
                 </button>
               )}
               <DropdownMenu.Root open={rateOpen} onOpenChange={(o) => { setRateOpen(o); if (o) setQualityOpen(false); }}>
                 <DropdownMenu.Trigger asChild>
-                  <button type="button" title={t('播放速度')} className="feed-cinema-text">
+                  <button type="button" title={t('播放速度')} className="feed-cinema-text feed-cinema-rate">
                     <span className="feed-cinema-rate-label">{t('倍速')}</span>{formatRateLabel(rate).replace('x', '×')}
                   </button>
                 </DropdownMenu.Trigger>
@@ -2034,6 +2220,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 className={`feed-cinema-icon feed-cinema-danmaku${danmaku?.enabled ? ' is-on' : ''}`}
                 onClick={() => { if (danmaku?.toggle) danmaku.toggle(); else danmaku?.setEnabled?.(!danmaku?.enabled); }}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">subtitles</Msi>
+                <span className="feed-cinema-danmaku-label">{t('弹幕')}</span>
                 <span className={`feed-danmaku-state ${danmaku?.enabled ? 'is-on' : ''}`} aria-hidden="true" />
               </button>
               <div className="relative feed-danmaku-settings">
@@ -2073,12 +2260,38 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
               <button type="button" aria-label={t(fullscreen ? '退出全屏' : '全屏')} title={t(fullscreen ? '退出全屏' : '全屏')}
-                className="feed-cinema-icon"
+                className="feed-cinema-icon feed-cinema-fullscreen"
                 onClick={toggleFullscreen}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">{fullscreen ? 'fullscreen_exit' : 'fullscreen'}</Msi>
               </button>
             </div>
           </div>
+
+          {immersiveView && episodesList.length > 0 && (
+            <div className="feed-cinema-filmstrip">
+              <div className="feed-cinema-filmstrip-band" role="group" aria-label={t('剧集索引')}>
+                {episodesList.map(item => {
+                  const isCurrent = String(item.vid) === String(episode?.vid || '');
+                  const isWatched = watchedVids.has(`${currentId}:${item.vid}`);
+                  return (
+                    <button
+                      key={item.vid || item.vid_index}
+                      type="button"
+                      disabled={item.locked === true}
+                      className={`feed-cinema-tick${isWatched ? ' is-watched' : ''}${isCurrent ? ' is-current' : ''}`}
+                      aria-label={t('播放第 {0} 集', [String(item.vid_index)])}
+                      aria-current={isCurrent ? 'true' : undefined}
+                      title={t(item.locked === true ? '来源未开放本集' : '第 {0} 集', [String(item.vid_index)])}
+                      onClick={() => setSelectedVid(String(item.vid))}
+                    />
+                  );
+                })}
+              </div>
+              <div className="feed-cinema-filmstrip-legend" aria-hidden="true">
+                {filmLabels.map(value => <span key={value}>{t('第 {0} 集', [String(value)])}</span>)}
+              </div>
+            </div>
+          )}
         </footer>
 
         {upNextRemain !== null && (
@@ -2176,13 +2389,13 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         </div>
 
         {episodesOpen && !commentsOpen ? (
-          <div className="flex-1 flex flex-col min-h-0 p-4 gap-3">
-            <div className="flex items-center justify-between gap-2 text-xs text-white/50">
+          <div className="feed-dock-episodes">
+            <div className="feed-dock-episodes-head">
               <span>{t('共 {0} 集', [String(episodesList.length || 0)])}</span>
-              <span className="text-white/85 font-medium tabular-nums">{t('当前：第 {0} 集', [String(episode?.vid_index || 1).padStart(2, '0')])}</span>
+              <span className="feed-dock-current">{t('当前：第 {0} 集', [String(episode?.vid_index || 1).padStart(2, '0')])}</span>
             </div>
             {epRangesCount > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto studio-x-scroll pb-1 shrink-0 text-[11px] font-display tabular-nums">
+              <div className="feed-dock-ranges" role="tablist" aria-label={t('选集区间')}>
                 {Array.from({ length: epRangesCount }, (_, i) => {
                   const start = i * 20 + 1;
                   const end = Math.min((i + 1) * 20, episodesList.length);
@@ -2191,16 +2404,18 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                     <button
                       key={start}
                       type="button"
+                      role="tab"
+                      aria-selected={isActiveRange}
                       onClick={() => setEpDockRange(i)}
                       className={`cinema-range${isActiveRange ? ' is-active' : ''}`}
                     >
-                      {start}-{end}
+                      {start === end ? start : `${start}-${end}`}
                     </button>
                   );
                 })}
               </div>
             )}
-            <div className="grid grid-cols-4 gap-2 overflow-y-auto pr-1 flex-1 content-start studio-artboard-scroll">
+            <div className="feed-dock-grid studio-artboard-scroll">
               {episodesList.slice(epDockRange * 20, epDockRange * 20 + 20).map((ep) => {
                 const isCurrent = String(ep.vid) === String(episode?.vid || '');
                 const isWatched = watchedVids.has(`${currentId}:${ep.vid}`);
@@ -2214,17 +2429,18 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                     }}
                     className={`cinema-ep${isCurrent ? ' is-current' : ''}${isWatched ? ' is-watched' : ''}${ep.locked === true ? ' is-locked' : ''}`}
                     aria-current={isCurrent ? 'true' : undefined}
+                    aria-label={t('第 {0} 集', [String(ep.vid_index)])}
                   >
                     {String(ep.vid_index).padStart(2, '0')}
                   </button>
                 );
               })}
             </div>
-            <div className="pt-3 border-t border-white/[0.07] flex items-center justify-between text-xs shrink-0">
-              <span className="text-white/70">{t('自动连播下一集')}</span>
+            <div className="feed-dock-autonext">
+              <span>{t('自动连播下一集')}</span>
               <Switch.Root checked={autoNext} onCheckedChange={toggleAutoNext} aria-label={t('自动连播下一集')}
-                className={`relative w-9 h-5 rounded-[9999px] transition-colors cursor-pointer ${autoNext ? 'bg-white/90' : 'bg-white/20'}`}>
-                <Switch.Thumb className={`block w-3.5 h-3.5 rounded-[9999px] transition-transform ${autoNext ? 'bg-[#111113] translate-x-[18px]' : 'bg-white translate-x-[2px]'}`} />
+                className={`feed-dock-switch${autoNext ? ' is-on' : ''}`}>
+                <Switch.Thumb className="feed-dock-switch-thumb" />
               </Switch.Root>
             </div>
           </div>

@@ -418,48 +418,53 @@ export default function FeedComments({
       )}
 
         {studio ? (
-          <div className="flex-1 flex flex-col min-h-0 p-4 gap-3">
-            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 pr-1 studio-dock-scroll">
-              {loading && !items.length && <p className="py-6 text-center text-xs text-white/50">{t('正在加载评论…')}</p>}
+          <div className="feed-dock-comments">
+            <div className="feed-dock-summary">
+              <span>{t('本集评论')}</span>
+              <span className="feed-dock-summary-value">{activePage.loaded ? t('共 {0} 条', [formatCount(activePage.total)]) : t('加载中…')}</span>
+            </div>
+            <div className="feed-dock-scroll studio-dock-scroll">
+              {loading && !items.length && <p className="feed-dock-state" role="status">{t('正在加载评论…')}</p>}
               {error && !items.length && (
-                <p className="py-6 text-center text-xs text-white/60" role="alert">
+                <p className="feed-dock-state is-error" role="alert">
                   {error}
-                  <button type="button" className="ml-1 text-white/85 underline" onClick={() => (panel === 'reviews' ? loadReviews(0, false) : loadEpisode())}>{t('重试')}</button>
+                  <button type="button" className="feed-dock-retry" onClick={() => (panel === 'reviews' ? loadReviews(0, false) : loadEpisode())}>{t('重试')}</button>
                 </p>
               )}
-              {!loading && !error && !items.length && <p className="py-6 text-center text-xs text-white/45">{t(panel === 'reviews' ? '暂无剧评' : '本集暂无公开评论')}</p>}
+              {!loading && !error && !items.length && <p className="feed-dock-state">{t(panel === 'reviews' ? '暂无剧评' : '本集暂无公开评论')}</p>}
               {items.map(item => (
-                <article key={item.id} className="p-3 rounded-[14px] bg-white/[0.035] border border-white/[0.06]">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="truncate text-xs font-semibold text-white/90">{item.author || t('红果用户')}</span>
-                    {item.createdAt && <span className="shrink-0 text-[11px] font-display text-white/40">{formatRelative(item.createdAt)}</span>}
-                  </div>
-                  <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-white/70">{item.content}</p>
-                  <div className="mt-2 flex items-center gap-3 text-[11px] font-display text-white/45">
-                    <span className="inline-flex items-center gap-1"><Msi className="material-symbols-outlined text-[13px]">thumb_up</Msi>{formatCount(item.likes) || 0}</span>
+                <article key={item.id} className="feed-dock-comment">
+                  <header className="feed-dock-comment-head">
+                    <span className="feed-dock-comment-author">{item.author || t('红果用户')}</span>
+                    {item.createdAt && <time className="feed-dock-comment-time">{formatRelative(item.createdAt)}</time>}
+                  </header>
+                  <p className="feed-dock-comment-text">{item.content}</p>
+                  <div className="feed-dock-comment-actions">
+                    <span><Msi size={16} aria-hidden="true">thumb_up</Msi>{formatCount(item.likes) || 0}</span>
                     <span>{t('回复 {0}', [String(formatCount(item.replies) || 0)])}</span>
                     {item.mine && (
-                      <button type="button" className="ml-auto transition-colors hover:text-white/80" onClick={() => askDelete(panel === 'reviews' ? 'reviews' : 'comments', item)}>{t('删除')}</button>
+                      <button type="button" className="feed-dock-comment-delete" onClick={() => askDelete(panel === 'reviews' ? 'reviews' : 'comments', item)}>{t('删除')}</button>
                     )}
                   </div>
                 </article>
               ))}
               {activePage.hasMore && !activePage.sourceLimited && (
-                <button type="button" className="py-2 text-xs text-white/55 transition-colors hover:text-white" disabled={loading}
+                <button type="button" className="feed-dock-more" disabled={loading}
                   onClick={() => (panel === 'reviews' ? loadReviews(activePage.next, true) : loadEpisode(activePage.next, true))}>
                   {t(loading ? '加载中…' : '加载更多')}
                 </button>
               )}
             </div>
-            <div className="shrink-0 border-t border-white/[0.07] pt-2.5 flex flex-col gap-2">
-              <div className="flex items-center gap-2">
+            <div className="feed-dock-composer">
+              <div className="feed-dock-compose-row">
                 <input type="text" value={text} maxLength={limit}
                   placeholder={t(target === 'reviews' ? '留下你的精彩剧评…' : '留下你的精彩评论…')}
-                  className="min-w-0 flex-1 rounded-[9999px] border border-white/[0.1] bg-white/[0.05] px-3.5 py-1.5 text-xs text-white placeholder:text-white/40 focus:border-[var(--cinema-accent)]/60 focus:outline-none"
+                  className="feed-dock-input"
+                  aria-label={t('评论内容')}
                   onChange={event => { setText(event.target.value); setFormError(''); setConfirming(false); }}
                   onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent?.isComposing) { event.preventDefault(); submit(); } }} />
                 <button type="button" disabled={!canSend || confirming} onClick={submit}
-                  className="shrink-0 rounded-[9999px] bg-[var(--cinema-accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--cinema-accent-hover)] disabled:opacity-45">
+                  className="feed-dock-send">
                   {t('发送')}
                 </button>
               </div>
@@ -481,7 +486,7 @@ export default function FeedComments({
                   </div>
                 </div>
               )}
-              {formError && <p className="text-[11px] text-[var(--cinema-accent-text)]" role="alert">{formError}</p>}
+              {formError && <p className="feed-dock-error" role="alert">{formError}</p>}
             </div>
             <div hidden aria-hidden="true"><FeedAccount compact onStatus={setAccount} /></div>
           </div>

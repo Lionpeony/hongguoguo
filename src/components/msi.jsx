@@ -8,6 +8,7 @@ import {
   PictureInPicture, Heart, HeartCrack, Bookmark, SkipBack, SkipForward, VolumeX, Volume2,
   Captions, MoreHorizontal, AudioLines, Activity, Maximize, Minimize, FastForward,
   LayoutGrid, List, Star, Film, Square, Sparkles, Compass, Flame, History, User, Settings, Gauge,
+  Clapperboard, BarChart3, Leaf, Apple,
 } from 'lucide-react';
 
 const MAP = {
@@ -25,6 +26,8 @@ const MAP = {
   fullscreen: Maximize, fullscreen_exit: Minimize, fast_forward: FastForward,
   grid_view: LayoutGrid, format_list_bulleted: List, star: Star, crop_square: Square,
   recommend: Sparkles, explore: Compass, local_fire_department: Flame, history: History, person: User, settings: Settings, speed: Gauge,
+  movie_filter: Clapperboard, leaderboard: BarChart3, new_releases: Sparkles,
+  eco: Leaf, nutrition: Apple,
 };
 
 export function Msi({ className = '', style, children, size, strokeWidth = 1.75, ...rest }) {

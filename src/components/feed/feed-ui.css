@@ -114,7 +114,7 @@
   padding: 76px 88px 120px 28px;
   transition: opacity .25s ease, padding-bottom .26s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.recommend-feed.is-chrome-hidden .feed-slide {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-slide {
   padding-bottom: 42px;
 }
 
@@ -167,30 +167,30 @@
 .feed-top, .feed-rail, .feed-controls, .feed-slide-copy, .feed-copy-scrim, .feed-quality-badge {
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
-.recommend-feed.is-chrome-hidden,
-.recommend-feed.is-chrome-hidden .recommend-stage,
-.recommend-feed.is-chrome-hidden .feed-video { cursor: none; }
-.recommend-feed.is-chrome-hidden .feed-top,
-.recommend-feed.is-chrome-hidden .feed-controls {
+.recommend-feed.is-immersive.is-chrome-hidden,
+.recommend-feed.is-immersive.is-chrome-hidden .recommend-stage,
+.recommend-feed.is-immersive.is-chrome-hidden .feed-video { cursor: none; }
+.recommend-feed.is-immersive.is-chrome-hidden .feed-top,
+.recommend-feed.is-immersive.is-chrome-hidden .feed-controls {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
 }
-.recommend-feed.is-chrome-hidden .feed-top { transform: translateY(-8px); }
-.recommend-feed.is-chrome-hidden .feed-controls { transform: translateY(14px); }
-.recommend-feed.is-chrome-hidden .feed-quality-badge { transform: translateY(-38px); }
-.recommend-feed.is-chrome-hidden .feed-rail {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-top { transform: translateY(-8px); }
+.recommend-feed.is-immersive.is-chrome-hidden .feed-controls { transform: translateY(14px); }
+.recommend-feed.is-immersive.is-chrome-hidden .feed-quality-badge { transform: translateY(-38px); }
+.recommend-feed.is-immersive.is-chrome-hidden .feed-rail {
   opacity: .25;
   transform: translateY(58px);
   visibility: visible;
   pointer-events: auto;
 }
-.recommend-feed.is-chrome-hidden .feed-rail:hover,
-.recommend-feed.is-chrome-hidden .feed-slide-copy:hover {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-rail:hover,
+.recommend-feed.is-immersive.is-chrome-hidden .feed-slide-copy:hover {
   opacity: 1;
 }
-.recommend-feed.is-chrome-hidden .feed-slide-copy {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-slide-copy {
   opacity: .30;
   transform: none;
   visibility: visible;
@@ -209,15 +209,15 @@
 .recommend-feed .feed-actions {
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
-.recommend-feed.is-chrome-hidden header.studio-drag-region,
-.recommend-feed.is-chrome-hidden .feed-footer {
+.recommend-feed.is-immersive.is-chrome-hidden header.studio-drag-region,
+.recommend-feed.is-immersive.is-chrome-hidden .feed-footer {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
 }
-.recommend-feed.is-chrome-hidden .feed-copy,
-.recommend-feed.is-chrome-hidden .feed-actions { opacity: .3; }
+.recommend-feed.is-immersive.is-chrome-hidden .feed-copy,
+.recommend-feed.is-immersive.is-chrome-hidden .feed-actions { opacity: .3; }
 /* 全屏是纯沉浸观看：静止后标题/互动栏一并完全退场，不留半透明残影。 */
 .recommend-feed.is-fullscreen.is-chrome-hidden .feed-copy,
 .recommend-feed.is-fullscreen.is-chrome-hidden .feed-actions {
@@ -617,7 +617,7 @@
   font-weight: 700;
   letter-spacing: -.02em;
 }
-.recommend-feed.is-chrome-hidden .feed-rail {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-rail {
   transform: translateY(calc(-50% + 58px));
 }
 @media (min-width: 768px) {
@@ -775,7 +775,7 @@
 .recommend-feed .feed-shortcuts kbd { padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, .1); color: #e5e2e1; font-size: 11px; }
 
 /* 自动隐藏：信息块也随 HUD 淡出 */
-.recommend-feed.is-chrome-hidden .feed-title-block {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-title-block {
   opacity: .3; visibility: visible; pointer-events: auto;
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }

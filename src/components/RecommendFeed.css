@@ -416,7 +416,7 @@
   opacity: 0;
   transition: opacity .26s ease;
 }
-.recommend-feed.is-chrome-hidden .feed-mini-progress {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-mini-progress {
   opacity: 1;
 }
 .feed-mini-progress-fill {
@@ -591,12 +591,12 @@
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 
-.recommend-feed.is-chrome-hidden .recommend-stage,
-.recommend-feed.is-chrome-hidden .feed-video {
+.recommend-feed.is-immersive.is-chrome-hidden .recommend-stage,
+.recommend-feed.is-immersive.is-chrome-hidden .feed-video {
   cursor: none;
 }
 
-.recommend-feed.is-chrome-hidden .feed-top {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-top {
   opacity: 0;
   transform: translateY(-8px);
   visibility: hidden;
@@ -604,7 +604,7 @@
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
 }
 
-.recommend-feed.is-chrome-hidden .feed-rail {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-rail {
   opacity: 0;
   transform: translateX(12px);
   visibility: hidden;
@@ -612,7 +612,7 @@
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
 }
 
-.recommend-feed.is-chrome-hidden .feed-controls {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-controls {
   opacity: 0;
   transform: translateY(12px);
   visibility: hidden;
@@ -620,8 +620,8 @@
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
 }
 
-.recommend-feed.is-chrome-hidden .feed-nav,
-.recommend-feed.is-chrome-hidden .feed-slide-copy {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-nav,
+.recommend-feed.is-immersive.is-chrome-hidden .feed-slide-copy {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

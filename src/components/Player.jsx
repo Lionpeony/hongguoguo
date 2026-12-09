@@ -2330,6 +2330,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           <button type="button" className="player-cinema-back studio-no-drag"
             aria-label={t(backLabel)} title={t(backLabel)} onClick={() => onNavigate?.(backTo || 'browse')}>
             <Msi className="material-symbols-outlined" aria-hidden="true">arrow_back</Msi>
+            <span>{t('返回')}</span>
           </button>
           {!mobile && !floatingPlayer.floating && (
             <button type="button" className="player-cinema-mini studio-no-drag"
@@ -2343,13 +2344,14 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
               <span>{t('小窗')}</span>
             </button>
           )}
-          <button type="button" className="player-cinema-crumb studio-no-drag"
-            title={t('查看剧集详情')}
-            onClick={() => activeSeriesId && onNavigate?.('detail', { seriesId: activeSeriesId, detail })}>
-            <strong>{detail?.series_title || t('正在播放')}</strong>
-            <span>{t('第 {0} 集', [String(currentIndex).padStart(2, '0')])}</span>
-          </button>
         </div>
+        <button type="button" className="player-cinema-crumb studio-no-drag"
+          title={t('查看剧集详情')}
+          onClick={() => activeSeriesId && onNavigate?.('detail', { seriesId: activeSeriesId, detail })}>
+          <strong>{detail?.series_title || t('正在播放')}</strong>
+          <span className="player-cinema-sep-dot" aria-hidden="true" />
+          <span className="player-cinema-ep">{t('第 {0} 集', [String(currentIndex).padStart(2, '0')])}</span>
+        </button>
         <div className="player-cinema-actions studio-no-drag">
             <details className="player-settings-menu" onPointerDown={e => e.stopPropagation()} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
               <summary className="player-cinema-icon" aria-label={t("播放设置")} title={t("播放设置")}>
@@ -2606,14 +2608,6 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           favorite={favorite} favoriteLabel={t(favorite ? '已收藏' : '收藏')} onToggleFavorite={mobile ? toggleFavorite : undefined}
           commentsOpen={commentsOpen} commentCount={commentCount} onToggleComments={mobile ? () => toggleTheater('comments') : undefined}
           onOpenProgram={mobile || floatingPlayer.floating ? undefined : openProgram} programOpen={programOpen} programButtonRef={programButtonRef} />
-        {!mobile && !floatingPlayer.floating && !actionsHidden && !controlsHidden && (detail?.series_title || infoDetail?.description || detail?.description) && (
-          <div className="player-cinema-titleblock" aria-hidden="true">
-            {detail?.series_title && <h2>{detail.series_title}</h2>}
-            {(infoDetail?.description || detail?.description) && (
-              <p>{infoDetail?.description || detail?.description}</p>
-            )}
-          </div>
-        )}
         {!mobile && !floatingPlayer.floating && <ProgramSheet
           open={programOpen}
           onClose={() => setProgramOpen(false)}
@@ -2652,6 +2646,19 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
               <Msi className="material-symbols-outlined" style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }} aria-hidden="true">bookmark</Msi>
               <b>{t(favorite ? '已收藏' : '收藏')}</b>
             </button>
+
+            <div className="player-cinema-social-step">
+              <button type="button" className="player-cinema-social-arrow" aria-label={t('上一集')} title={t('上一集')}
+                disabled={currentIndex <= 1}
+                onClick={() => goToEpisode(Math.max(1, currentIndex - 1))}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</Msi>
+              </button>
+              <button type="button" className="player-cinema-social-arrow" aria-label={t('下一集')} title={t('下一集')}
+                disabled={!episodes.length || currentIndex >= episodes.length}
+                onClick={() => goToEpisode(Math.min(episodes.length, currentIndex + 1))}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</Msi>
+              </button>
+            </div>
           </aside>
         )}
         {!canPlay && (

@@ -6052,7 +6052,28 @@ function createWindow() {
   const page = process.platform === 'darwin' ? mainWindow.webContents : mainWindow;
   bootMark('loadFile start');
   if (devUrl) {
-    page.loadURL(devUrl);
+    // Vite 刚监听端口时可能仍在预构建依赖，首次导航会偶发被重置而停在黑屏。
+    // 开发模式对主框架失败做有限重试，避免必须手动 Ctrl+R。
+    let devRetryTimer = null;
+    let devRetryCount = 0;
+    const scheduleDevRetry = (reason) => {
+      if (devRetryTimer || !mainWindow || mainWindow.isDestroyed() || devRetryCount >= 30) return;
+      devRetryCount += 1;
+      console.warn(`[Boot] dev load retry ${devRetryCount}: ${reason}`);
+      devRetryTimer = setTimeout(() => {
+        devRetryTimer = null;
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        page.loadURL(devUrl).catch(() => {});
+      }, 500);
+    };
+    mainWindow.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+      if (isMainFrame && code !== -3) scheduleDevRetry(`${code} ${description}`);
+    });
+    mainWindow.webContents.on('did-finish-load', () => { devRetryCount = 0; });
+    page.loadURL(devUrl).catch((error) => {
+      if (error && error.code === 'ERR_ABORTED') return;
+      scheduleDevRetry(error?.message || 'loadURL rejected');
+    });
   } else {
     page.loadFile(path.join(__dirname, 'dist-react', 'index.html'));
   }

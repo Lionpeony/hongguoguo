@@ -26,7 +26,13 @@
   right: 0;
   height: 1px;
   margin-top: -0.5px;
-  background: rgba(244, 239, 230, .18);
+  background: rgba(247, 243, 234, .15);
+  transition: height .14s cubic-bezier(.23, 1, .32, 1), margin-top .14s cubic-bezier(.23, 1, .32, 1);
+}
+
+.layout-landscape.player-focused .cinema-seek:hover .cinema-seek-track {
+  height: 3px;
+  margin-top: -1.5px;
 }
 
 .layout-landscape.player-focused .cinema-seek-buffer {
@@ -35,7 +41,7 @@
   bottom: 0;
   left: 0;
   width: var(--media-slider-buffer, 0%);
-  background: rgba(244, 239, 230, .30);
+  background: rgba(247, 243, 234, .25);
 }
 
 .layout-landscape.player-focused .cinema-seek-fill {
@@ -44,7 +50,7 @@
   bottom: 0;
   left: 0;
   width: var(--media-slider-fill, 0%);
-  background: #e50914;
+  background: linear-gradient(90deg, #c9a74d 0%, #e7c365 75%, #ffdf93 100%);
 }
 
 .layout-landscape.player-focused .cinema-seek-thumb {
@@ -55,8 +61,8 @@
   height: 9px;
   margin: -4.5px 0 0 -4.5px;
   border-radius: 50%;
-  background: var(--player-paper);
-  box-shadow: 0 0 0 4px rgba(244, 239, 230, .08);
+  background: #f7f3ea;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .45);
   transition: transform .16s ease;
   z-index: 2;
 }
@@ -72,19 +78,13 @@
 
 .layout-landscape.player-focused .cinema-vol {
   position: relative;
-  width: 64px;
+  width: 80px;
   height: 16px;
-  opacity: 0;
-  pointer-events: none;
+  opacity: 1;
+  pointer-events: auto;
   transition: opacity .18s ease;
   touch-action: none;
   user-select: none;
-}
-
-.layout-landscape.player-focused .player-controls-volume:hover .cinema-vol,
-.layout-landscape.player-focused .player-controls-volume:focus-within .cinema-vol {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 .layout-landscape.player-focused .cinema-vol-track {
@@ -92,9 +92,10 @@
   top: 50%;
   left: 0;
   right: 0;
-  height: 2px;
-  margin-top: -1px;
-  background: rgba(244, 239, 230, .18);
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 9999px;
+  background: rgba(247, 243, 234, .2);
 }
 
 .layout-landscape.player-focused .cinema-vol-fill {
@@ -102,19 +103,21 @@
   top: 0;
   bottom: 0;
   left: 0;
+  border-radius: 9999px;
   width: var(--media-slider-fill, 0%);
-  background: rgba(244, 239, 230, .85);
+  background: rgba(247, 243, 234, .85);
 }
 
 .layout-landscape.player-focused .cinema-vol-thumb {
   position: absolute;
   top: 50%;
   left: var(--media-slider-fill, 0%);
-  width: 9px;
-  height: 9px;
-  margin: -4.5px 0 0 -4.5px;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
   border-radius: 50%;
-  background: var(--player-paper);
+  background: #f7f3ea;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .55);
 }
 
 .layout-landscape.player-focused .cinema-vol-thumb:focus-visible {
