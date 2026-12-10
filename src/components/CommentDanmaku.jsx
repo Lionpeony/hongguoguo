@@ -121,7 +121,7 @@ export default function CommentDanmaku({ videoRef, source, available, danmaku })
     let height = layer.clientHeight;
     const controls = layer.parentElement?.querySelector('.player-controls-bar');
     let bottomInset = Math.max(76, (controls?.clientHeight || 0) + 8);
-    const options = () => ({ width, height, settings: settingsRef.current, reducedMotion, bottomInset });
+    const options = () => ({ width, height, settings: settingsRef.current, reducedMotion, bottomInset, maxLanes: 3 });
     const paint = () => {
       const currentSettings = settingsRef.current;
       renderDanmakuCanvas(canvasRef.current, state.items, {

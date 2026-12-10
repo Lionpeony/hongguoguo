@@ -112,11 +112,12 @@ export function appendCommentPage(feed, data, settings) {
   if (feed.pages >= 500) { feed.hasMore = false; feed.notice = '已达到本次评论加载上限'; }
 }
 
-export function danmakuLayout({ height, settings, reducedMotion, bottomInset = 76 }) {
+export function danmakuLayout({ height, settings, reducedMotion, bottomInset = 76, maxLanes = Infinity }) {
   const top = 12;
   const lineHeight = settings.fontSize + 12;
   const bottom = Math.min(height - bottomInset, height * ({ quarter: 0.25, half: 0.5, full: 1 }[settings.area] ?? 0.5));
-  return { top, lineHeight, lanes: reducedMotion ? 1 : Math.max(1, Math.floor((bottom - top) / lineHeight)) };
+  const lanes = Math.max(1, Math.min(maxLanes, Math.floor((bottom - top) / lineHeight)));
+  return { top, lineHeight, lanes: reducedMotion ? 1 : lanes };
 }
 
 export function resizeDanmaku(state, before, after) {
@@ -158,10 +159,10 @@ export function takeDanmakuReplay(state, options, pending = 0, currentTime = Inf
 }
 
 // One comment per lane prevents long comments catching shorter ones; all lanes share one clock.
-export function advanceDanmaku(state, comments, elapsed, { width, height, settings, reducedMotion, bottomInset = 76 }) {
+export function advanceDanmaku(state, comments, elapsed, { width, height, settings, reducedMotion, bottomInset = 76, maxLanes = Infinity }) {
   if (!(elapsed > 0) || !comments.length || width < 40 || height < 60) return false;
   const delta = Math.min(elapsed, 0.25);
-  const { lineHeight, top, lanes } = danmakuLayout({ height, settings, reducedMotion, bottomInset });
+  const { lineHeight, top, lanes } = danmakuLayout({ height, settings, reducedMotion, bottomInset, maxLanes });
   const before = state.items.length;
   for (const item of state.items) { item.age += delta; if (!reducedMotion) item.x -= 85 * settings.speed * delta; }
   retireDanmaku(state, reducedMotion);

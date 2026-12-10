@@ -48,6 +48,13 @@ function isSameSeriesFamily(candidateTitle, targetTitle) {
   return candBase === targetBase;
 }
 
+// 去掉末尾的「第X季/部」，得到用于搜索的基础标题
+function seasonSearchKeyword(title = '') {
+  return String(title || '')
+    .replace(/[\s（(]*第[零一二三四五六七八九十百千万\d]+[季部][)）]?\s*$/, '')
+    .trim();
+}
+
 function collectSeasonList(payload, targetTitle = '') {
   const official = payload?.officialRelated === true;
   const cands = Array.isArray(payload?.candidates) ? payload.candidates : [];
@@ -59,6 +66,7 @@ function collectSeasonList(payload, targetTitle = '') {
     merged.set(String(item.series_id), item);
   });
   return [...merged.values()].sort((a, b) => {
+    // 官方数据自带 seasonNumber / seasonBadge，优先用它们；标题正则只在缺失时兜底
     const sa = Number(a?.seasonNumber) || extractSeasonNumber(a?.series_title);
     const sb = Number(b?.seasonNumber) || extractSeasonNumber(b?.series_title);
     if (sa && sb && sa !== sb) return sa - sb;
@@ -112,8 +120,30 @@ export default function useSeriesSeasons(seriesId, { autoRemote = true, seriesTi
         [...localList, ...remoteList].forEach((item) => {
           if (item?.series_id) merged.set(String(item.series_id), item);
         });
-        finalList = collectSeasonList({ results: [...merged.values()] }, seriesTitle);
+        // 只保留真正带季号的条目，避免把「系列 #4」这类无季号关联作品当成一季
+        const numbered = [...merged.values()].filter(item =>
+          Number(item?.seasonNumber) > 0 || extractSeasonNumber(item?.series_title) > 0);
+        finalList = collectSeasonList({ results: numbered }, seriesTitle);
       }
+
+      // 关联接口常缺季（例如缺第一季）或混入无季号条目：用基础标题搜索补齐
+      const seasonNums = finalList.map(item => Number(item.seasonNumber) || extractSeasonNumber(item.series_title));
+      const needsSearch = finalList.length === 0 || !seasonNums.includes(1) || seasonNums.some(n => !n);
+      if (needsSearch) {
+        const keyword = seasonSearchKeyword(seriesTitle);
+        if (keyword && window.electronAPI?.searchSeries) {
+          try {
+            const searched = await window.electronAPI.searchSeries(keyword);
+            const searchedList = Array.isArray(searched) ? searched : (searched?.results || []);
+            const merged = new Map();
+            [...finalList, ...searchedList].forEach((item) => {
+              if (item?.series_id && item?.series_title) merged.set(String(item.series_id), item);
+            });
+            finalList = collectSeasonList({ results: [...merged.values()] }, seriesTitle);
+          } catch { /* 搜索失败时保留原列表 */ }
+        }
+      }
+
       seasonsCache.set(sid, { seasons: finalList, sameIpWorks: nextSameIp });
       setSeasons(finalList);
       setSameIpWorks(nextSameIp);

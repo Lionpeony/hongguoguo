@@ -2,6 +2,7 @@ import { Msi } from "../msi";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../i18n';
 import { formatCount, formatTime } from './feedModel.mjs';
+import { sortComments, pickFeatured } from './commentRanking.mjs';
 import FeedAccount from './FeedAccount';
 import { X, MessageSquare, Danmaku, RefreshCw, ThumbsUp } from '../icons';
 import './FeedComments.css';
@@ -53,9 +54,10 @@ const formatRelative = value => {
 
 export default function FeedComments({
   open, docked = false, initialTab = 'reviews', onClose, seriesId, videoId, episodeIndex = 1, title,
-  duration = 0, currentTime = 0, danmaku, onSeek, onNotice, hideHeader = false, onCounts, variant = 'default',
+  duration = 0, currentTime = 0, danmaku, onSeek, onNotice, hideHeader = false, hideTabs = false, onCounts, variant = 'default',
 }) {
   const [panel, setPanel] = useState(initialTab);
+  const [sortMode, setSortMode] = useState('hot');
   const [account, setAccount] = useState(null);
   const [accountExpanded, setAccountExpanded] = useState(false);
   const [reviews, setReviews] = useState(emptyPage);
@@ -420,7 +422,7 @@ export default function FeedComments({
         {studio ? (
           <div className="feed-dock-comments">
             <div className="feed-dock-summary">
-              <span>{t('本集评论')}</span>
+              <span>{t(panel === 'reviews' ? '剧评' : '本集评论')}</span>
               <span className="feed-dock-summary-value">{activePage.loaded ? t('共 {0} 条', [formatCount(activePage.total)]) : t('加载中…')}</span>
             </div>
             <div className="feed-dock-scroll studio-dock-scroll">
@@ -492,6 +494,7 @@ export default function FeedComments({
           </div>
         ) : (
           <>
+        {!hideTabs && (
         <div className="feed-comments-tabs" role="tablist" aria-label={t('评论分类')}>
           <button type="button" role="tab" aria-selected={panel === 'reviews'} className={panel === 'reviews' ? 'is-active' : ''} onClick={() => changePanel('reviews')}>
             {t('剧评')}{reviews.loaded ? ` ${formatCount(reviews.total)}` : ''}
@@ -503,6 +506,19 @@ export default function FeedComments({
             {t('弹幕')}
           </button>
         </div>
+        )}
+
+        {panel !== 'danmaku' && (
+          <div className="feed-comment-sortbar">
+            <div className="feed-comment-sort-tabs" role="tablist" aria-label={t('排序')}>
+              <button type="button" role="tab" aria-selected={sortMode === 'hot'}
+                className={sortMode === 'hot' ? 'is-active' : ''} onClick={() => setSortMode('hot')}>{t('最热')}</button>
+              <button type="button" role="tab" aria-selected={sortMode === 'new'}
+                className={sortMode === 'new' ? 'is-active' : ''} onClick={() => setSortMode('new')}>{t('最新')}</button>
+            </div>
+            <span className="feed-comment-sort-count">{formatCount(activePage.total) || 0}</span>
+          </div>
+        )}
 
         <div className="feed-comments-body" ref={bodyRef}>
           {panel === 'danmaku' ? (
@@ -527,26 +543,37 @@ export default function FeedComments({
               {error && !items.length && <p className="feed-comments-state is-error" role="alert">{error}<button type="button" className="feed-account-link" onClick={() => (panel === 'reviews' ? loadReviews(0, false) : loadEpisode())}>{t('重试')}</button></p>}
               {activePage.notice && <p className="feed-comments-note">{activePage.notice}</p>}
               {!loading && !error && !items.length && !activePage.notice && <p className="feed-comments-state">{t(panel === 'reviews' ? '暂无剧评' : '本集暂无公开评论')}</p>}
-              {items.length > 0 && <ul className="feed-comment-list">
-                {items.map(item => (
-                  <li className="feed-comment" key={item.id}>
-                    <span className="feed-comment-avatar">{(item.author || '红').slice(0, 1)}</span>
-                    <div className="feed-comment-main">
-                      <div className="feed-comment-meta">
-                        <strong>{item.author || '红果用户'}</strong>
-                        {item.createdAt && <time>{formatDate(item.createdAt)}</time>}
-                        {item.rating ? <span className="feed-comment-rating">{t('评分')} {item.rating}</span> : null}
-                      </div>
-                      <p className="feed-comment-content">{item.content}</p>
-                      <div className="feed-comment-actions">
-                        <span><ThumbsUp size={13} />{formatCount(item.likes) || 0}</span>
-                        <span><MessageSquare size={13} />{formatCount(item.replies) || 0}</span>
-                        {item.mine && <button type="button" className="feed-comment-delete" onClick={() => askDelete(panel === 'reviews' ? 'reviews' : 'comments', item)}>{t('删除')}</button>}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>}
+              {items.length > 0 && (() => {
+                const ordered = sortComments(items, sortMode);
+                const featured = pickFeatured(items);
+                const rows = featured ? [featured, ...ordered.filter(entry => entry.id !== featured.id)] : ordered;
+                return (
+                  <ul className="feed-comment-list">
+                    {rows.map(item => {
+                      const isFeatured = Boolean(featured) && item.id === featured.id;
+                      return (
+                        <li className={`feed-comment${isFeatured ? ' is-featured' : ''}`} key={item.id}>
+                          {isFeatured && <span className="feed-comment-featured-badge">{t('神评')}</span>}
+                          <span className="feed-comment-avatar">{(item.author || '红').slice(0, 1)}</span>
+                          <div className="feed-comment-main">
+                            <div className="feed-comment-meta">
+                              <strong>{item.author || '红果用户'}</strong>
+                              {item.createdAt && <time>{formatDate(item.createdAt)}</time>}
+                              {item.rating ? <span className="feed-comment-rating">{t('评分')} {item.rating}</span> : null}
+                            </div>
+                            <p className="feed-comment-content">{item.content}</p>
+                            <div className="feed-comment-actions">
+                              <span><ThumbsUp size={13} />{formatCount(item.likes) || 0}</span>
+                              <span><MessageSquare size={13} />{formatCount(item.replies) || 0}</span>
+                              {item.mine && <button type="button" className="feed-comment-delete" onClick={() => askDelete(panel === 'reviews' ? 'reviews' : 'comments', item)}>{t('删除')}</button>}
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()}
               {activePage.hasMore && !activePage.sourceLimited && (
                 <button type="button" className="feed-comments-more" disabled={loading} onClick={() => (panel === 'reviews' ? loadReviews(activePage.next, true) : loadEpisode(activePage.next, true))}>
                   {t(loading ? '加载中…' : '加载更多')}

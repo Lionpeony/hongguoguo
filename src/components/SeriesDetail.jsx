@@ -2,7 +2,7 @@ import { Msi } from "./msi";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import pageCss from './design/detail.css?raw';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
-import useSeriesSeasons, { extractSeasonBadge, extractSeasonNumber } from './useSeriesSeasons';
+import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
 import { StudioWindowControls, StudioToast } from './studio/StudioUi';
 import { normalizeCover } from './coverUrl.mjs';
 import './studio/studio.css';
@@ -163,18 +163,25 @@ export default function SeriesDetail({ onNavigate, target }) {
   const heat = publicInfo?.heat || publicInfo?.hot || '';
   const isFollowed = following.has(String(seriesId));
   const seasonNumber = useMemo(() => {
-    const own = extractSeasonNumber(title);
-    if (own) return own;
-    const index = seasons.findIndex((s) => String(s?.series_id) === String(seriesId));
-    return index >= 0 ? index + 1 : 1;
+    const self = seasons.find((s) => String(s?.series_id) === String(seriesId));
+    const official = Number(self?.seasonNumber);
+    if (official > 0) return official;
+    return extractSeasonNumber(title) || 0; // 0 = 未知，不编造季号
   }, [title, seasons, seriesId]);
   const seasonTabs = useMemo(() => {
     const map = new Map();
-    if (seriesId) map.set(String(seriesId), { series_id: seriesId, series_title: title });
+    if (seriesId) {
+      const ownNumber = extractSeasonNumber(title);
+      map.set(String(seriesId), {
+        series_id: seriesId,
+        series_title: title,
+        ...(ownNumber > 0 ? { seasonNumber: ownNumber, seasonBadge: `第${ownNumber}季` } : {}),
+      });
+    }
     for (const s of seasons) if (s?.series_id) map.set(String(s.series_id), s);
     return [...map.values()].sort((a, b) => {
-      const na = extractSeasonNumber(a.series_title);
-      const nb = extractSeasonNumber(b.series_title);
+      const na = Number(a.seasonNumber) || extractSeasonNumber(a.series_title);
+      const nb = Number(b.seasonNumber) || extractSeasonNumber(b.series_title);
       if (na && nb && na !== nb) return na - nb;
       if (na && !nb) return -1;
       if (!na && nb) return 1;
@@ -183,7 +190,7 @@ export default function SeriesDetail({ onNavigate, target }) {
   }, [seasons, seriesId, title]);
 
   const heroMeta = [
-    `第${seasonNumber}季`,
+    seasonNumber > 0 ? `第${seasonNumber}季` : '',
     total > 0 ? `全${total}集` : '',
     heat ? `热度${String(heat).replace(/\s*热度\s*$/, '')}` : '',
     `当前第${pad(currentEpisode)}集`,
@@ -373,13 +380,13 @@ export default function SeriesDetail({ onNavigate, target }) {
                       <h2 className="shrink-0 whitespace-nowrap font-display text-lg font-bold text-white">选集</h2>
                       <div className="studio-x-scroll min-w-0 flex-1 py-0.5" role="tablist" aria-label="季">
                         <div className="inline-flex items-center gap-1 p-1 rounded-[9999px] bg-white/[0.05] border border-white/[0.06]">
-                          {seasonTabs.map((s, idx) => {
+                          {seasonTabs.map((s) => {
                             const active = String(s.series_id) === String(seriesId);
                             return (
                               <button key={s.series_id} type="button"
                                 onClick={() => { const sid = String(s.series_id); if (sid && sid !== seriesId) setSeriesId(sid); }}
                                 className={`sd-season-tab studio-press shrink-0 whitespace-nowrap px-3.5 py-1 rounded-[9999px] text-xs cursor-pointer ${active ? 'is-active font-semibold' : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'}`}>
-                                {extractSeasonBadge(s.series_title, idx)}
+                                {s.seasonBadge || (extractSeasonNumber(s.series_title) > 0 ? `第${extractSeasonNumber(s.series_title)}季` : s.series_title)}
                               </button>
                             );
                           })}

@@ -219,7 +219,7 @@
 .player-controls-count { margin-left: 4px; font-size: 11px; font-variant-numeric: tabular-nums; opacity: .66; }
 .player-controls-selection > button[aria-expanded="true"] { background: rgba(255, 255, 255, .18); }
 .player-controls-popover { position: absolute; right: 84px; bottom: calc(100% + 12px); z-index: 30; width: min(340px, calc(100% - 104px)); padding: 16px; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; border: 1px solid rgba(255, 255, 255, .10); border-radius: 16px; background: rgba(19, 19, 24, .96); backdrop-filter: blur(24px); color: #ececf2; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .95); scrollbar-color: rgba(255, 255, 255, .2) transparent; scrollbar-width: thin; }
-.player-popover-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 14px; font-weight: 700; color: #fff; }
+.player-popover-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 14px; font-weight: 600; color: #fff; }
 .player-episode-popover { display: flex; flex-direction: column; overflow: hidden; }
 .player-episode-popover .player-popover-heading { flex-shrink: 0; }
 .player-popover-heading > span { color: rgba(255, 255, 255, .50); font-size: 11px; font-variant-numeric: tabular-nums; }

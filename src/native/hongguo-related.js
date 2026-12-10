@@ -70,6 +70,7 @@ function parseRelatedPayload(root, currentId) {
         cover: catalogCover(String(row?.cover || row?.series_cover || '')),
         description: cleanTitle(row?.video_desc || row?.series_intro || ''),
         episode_count: episodes,
+        play_count: Number(row?.play_count || row?.play_cnt || row?.social_info?.play_count || 0) || 0,
         seasonBadge,
         seasonNumber,
         upcoming,

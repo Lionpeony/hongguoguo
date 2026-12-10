@@ -26,6 +26,19 @@
   --shadow-md: 0 10px 24px -8px rgba(0, 0, 0, 0.12);
   --shadow-lg: 0 22px 50px -12px rgba(0, 0, 0, 0.20);
   --shadow-accent: 0 4px 14px -2px rgba(229, 9, 20, 0.35);
+  /* 字体层级令牌：推荐流 / 播放页 / 抽屉共用（只放中性值，颜色在影院作用域内定义） */
+  --font-sans: "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Songti SC", "SimSun", serif;
+  --type-display: 32px; --type-title: 20px; --type-heading: 16px;
+  --type-subtitle: 14px; --type-body: 14px; --type-label: 12px; --type-caption: 11px;
+  --lh-display: 1.25; --lh-title: 1.3; --lh-heading: 1.4; --lh-body: 1.6; --lh-label: 1.4;
+  --w-regular: 400; --w-medium: 500; --w-semibold: 600;
+  /* 影院文本令牌放根作用域：FeedComments 也会在 Player 页使用，不能只依赖 recommend-focused */
+  --cinema-text-primary: #f7f3ea;
+  --cinema-text-secondary: rgba(247, 243, 234, .72);
+  --cinema-text-tertiary: rgba(247, 243, 234, .55);
+  --cinema-text-accent: #e7c365;
+  --cinema-text-danger: #fda4af;
 }
 :root[data-poster-size="small"] { --poster-scale: .8; }
 :root[data-poster-size="large"] { --poster-scale: 1.3; }
@@ -67,7 +80,7 @@
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body, #root { height: 100%; }
-body { font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; user-select: none; }
+body { font-family: var(--font-sans); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; user-select: none; }
 input, textarea, p, .series-description, .drama-feed-intro { user-select: text; }
 button, input, select, textarea { font: inherit; }
 /* preflight 已关闭：复位浏览器默认按钮外观，避免 2px outset 白边与 ButtonFace 灰底 */
@@ -972,7 +985,7 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
 /* Stitch 设计稿字体：全局 UI 使用 DM Sans，中文回退 Noto Sans SC。 */
 .app-layout.glass-discover-mode,
 .player-stage {
-  font-family: "DM Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-sans);
 }
 
 /* 项目关闭了 Tailwind preflight，border 工具类只给宽度不给样式；

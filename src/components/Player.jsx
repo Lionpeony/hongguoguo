@@ -378,6 +378,17 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       { duration: media.element.duration, ended: ended || media.element.ended === true }).catch(() => {});
   }, []);
 
+  // 切后台/最小化时暂停并落盘；画中画或悬浮播放时不打断。
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden || document.pictureInPictureElement || floatingPlayer.floating) return;
+      persistPosition(true);
+      videoRef.current?.pause();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [persistPosition, floatingPlayer.floating]);
+
   useEffect(() => window.electronAPI.onWatchHistoryUpdated?.(payload => {
     const media = loadedMediaRef.current;
     // A retained hidden player must not recreate a record removed on the history page.
@@ -1746,7 +1757,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     setAutoAdvancing(false);
     const video = videoRef.current;
     video?.pause();
-  }, [playbackActive, persistPosition]);
+    // 离开播放页时释放下一集等预取流，保留当前在线流以便返回续播。
+    releasePrefetch();
+  }, [playbackActive, persistPosition, releasePrefetch]);
 
   const handleMetadata = (event) => {
     const v = event.currentTarget;
@@ -2199,6 +2212,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     });
   }, [active, portrait, episodesOpen, loading, showToast]);
   useEffect(() => () => { window.electronAPI.setEpisodePanelOpen?.(false).catch(() => {}); }, []);
+  // 必须放在任何提前 return 之前：否则 loading 由 true→false 时会多渲染一个 hook
+  useEffect(() => { if (floatingPlayer.floating) setProgramOpen(false); }, [floatingPlayer.floating]);
 
   // ===== 渲染 =====
   if (loading) {
@@ -2253,7 +2268,6 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     setProgramOpen(true);
     if (!seriesSeasons.length) reloadSeasons();
   };
-  useEffect(() => { if (floatingPlayer.floating) setProgramOpen(false); }, [floatingPlayer.floating]);
   const closeTheater = () => { setEpisodesRailOpen(false); setCommentsOpen(false); };
   const toggleTheater = tab => {
     if (episodesRailOpen && theaterTab === tab) closeTheater();

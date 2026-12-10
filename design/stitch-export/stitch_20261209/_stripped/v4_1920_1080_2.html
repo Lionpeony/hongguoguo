@@ -1,0 +1,675 @@
+<!DOCTYPE html><html class="dark h-full" lang="zh-CN"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>红果短剧 · 推荐流 v4</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Noto+Serif+SC:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            ground: '#0B0906',
+            'warm-white': '#F7F3EA',
+            'warm-muted': '#B8AFA0',
+            'gold-deep': '#C9A74D',
+            'gold-bright': '#E7C365',
+            'surface-card': '#17140F',
+            'border-warm': '#2E281F'
+          },
+          fontFamily: {
+            serif: ['Noto Serif SC', 'serif'],
+            sans: ['Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 350, 'GRAD' 0, 'opsz' 24;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .danmaku-stroke {
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+    }
+    @keyframes danmaku-scroll-1 {
+      0% { transform: translateX(100%); }
+      100% { transform: translateX(-100%); }
+    }
+    @keyframes danmaku-scroll-2 {
+      0% { transform: translateX(100%); }
+      100% { transform: translateX(-100%); }
+    }
+    @keyframes ambilight-pulse {
+      0%, 100% { opacity: 0.22; transform: scale(1); }
+      50% { opacity: 0.30; transform: scale(1.015); }
+    }
+    .animate-danmaku-1 {
+      animation: danmaku-scroll-1 22s linear infinite;
+    }
+    .animate-danmaku-2 {
+      animation: danmaku-scroll-2 26s linear infinite;
+    }
+    .animate-ambilight {
+      animation: ambilight-pulse 8s ease-in-out infinite;
+    }
+    .paused-motion .animate-ambilight,
+    .paused-motion .animate-danmaku-1,
+    .paused-motion .animate-danmaku-2 {
+      animation-play-state: paused !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-ambilight,
+      .animate-danmaku-1,
+      .animate-danmaku-2 {
+        animation: none !important;
+      }
+    }
+    a:focus-visible, button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
+      outline: 2px solid #6EE7D0;
+      outline-offset: 2px;
+    }
+    .min-window-guard { display: none; }
+    @media (max-width: 1199px), (max-height: 674px) {
+      .min-window-guard { display: flex; }
+    }
+    @media (max-width: 1599px) {
+      .nav-label-text { display: none; }
+      .left-nav-rail { width: 64px; }
+      .feed-info-block { max-width: 380px; }
+      .feed-rail-group { gap: 16px; }
+    }
+    @media (max-width: 1279px) {
+      .left-nav-rail { display: none; }
+      .feed-title-h1 { font-size: 24px; }
+    }
+  </style>
+</head>
+<body class="bg-ground text-warm-white font-sans antialiased overflow-hidden select-none w-full h-full m-0 p-0">
+  <div id="app-shell" class="relative w-full h-full bg-ground overflow-hidden">
+    <!-- Restrained Ambient Cinema Halo (Tightened around 608x1080 stage) -->
+    <div class="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+      <div class="animate-ambilight w-[720px] h-[1040px] rounded-full blur-[110px]" style="background: radial-gradient(ellipse at 50% 48%, rgba(231, 195, 101, 0.26) 0%, rgba(185, 78, 38, 0.14) 42%, rgba(11, 9, 6, 0) 76%);">
+      </div>
+    </div>
+
+    <!-- Center HUD Feedback Toast -->
+    <div id="hud-toast" role="status" aria-live="polite" class="pointer-events-none opacity-0 transition-opacity duration-200 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 px-4 py-2 rounded-xl bg-surface-card/90 backdrop-blur-md border border-gold-bright/45 text-gold-bright text-[13px] font-medium tabular-nums shadow-2xl">
+      已暂停
+    </div>
+
+    <!-- CENTER: Full-Height 9:16 Portrait Video (608x1080) + 3-Scrim Contrast System + Restrained Danmaku -->
+    <main class="relative z-10 w-full h-full flex items-center justify-center">
+      <div class="relative h-full aspect-[9/16] bg-[#120F0B] ring-1 ring-gold-bright/20 overflow-hidden shadow-[0_0_90px_rgba(231,195,101,0.08),0_0_80px_rgba(0,0,0,0.9)]">
+        <img src="IMG" alt="八零小夫妻，闷声赚大钱第二季" class="w-full h-full object-cover object-center">
+      </div>
+
+      <!-- 3-Scrim Contrast System: Top 120px, Bottom 320px, Right 180px -->
+      <div class="pointer-events-none absolute inset-x-0 top-0 h-[120px] z-20" style="background: linear-gradient(to bottom, rgba(11,9,6,0.82), transparent);"></div>
+      <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[320px] z-20" style="background: linear-gradient(to top, rgba(11,9,6,0.96) 0%, rgba(11,9,6,0.78) 38%, rgba(11,9,6,0.35) 68%, transparent 100%);"></div>
+      <div class="pointer-events-none absolute inset-y-0 right-0 w-[180px] z-20" style="background: linear-gradient(to left, rgba(11,9,6,0.62), transparent);"></div>
+
+      <!-- 3-Track Danmaku (Centered over 9:16 video stage, 16px / weight 500 / 0.78 opacity / top:80px) -->
+      <div id="danmaku-layer" aria-hidden="true" style="-webkit-mask-image: linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%); mask-image: linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%);" class="pointer-events-none absolute left-1/2 -translate-x-1/2 w-[min(608px,calc(100%-320px))] top-20 h-[84px] z-20 overflow-hidden transition-opacity duration-200">
+        <div class="absolute top-0 left-0 whitespace-nowrap animate-danmaku-1 flex items-center gap-24 text-[16px] font-medium leading-[28px] danmaku-stroke text-[#F7F3EA]/[0.78]">
+          <span>第一集开局就这么高能</span>
+          <span class="text-[#F3D98A]/90">八零年代质感绝了，直接入坑</span>
+          <span>男女主眼神戏太带感</span>
+        </div>
+        <div class="absolute top-[28px] left-0 whitespace-nowrap animate-danmaku-2 flex items-center gap-28 text-[16px] font-medium leading-[28px] danmaku-stroke text-[#F7F3EA]/[0.78]" style="animation-delay: -8s;">
+          <span>一口气追完第一季来刷第二季</span>
+          <span class="text-[#F3D98A]/90">这反转太解气了</span>
+          <span>求更新快点</span>
+        </div>
+        <div class="absolute top-[56px] left-0 whitespace-nowrap animate-danmaku-1 flex items-center gap-28 text-[16px] font-medium leading-[28px] danmaku-stroke text-[#F7F3EA]/[0.78]" style="animation-delay: -14s;">
+          <span>BGM一响鸡皮疙瘩起来了</span>
+          <span>冲着全132集直接开追</span>
+        </div>
+      </div>
+      <div id="danmaku-live-region" class="sr-only" aria-live="polite"></div>
+    </main>
+
+    <!-- TOP BAR: Minimal Brand Mark + 4 Tabs + Isolated Window Controls -->
+    <header class="absolute top-0 inset-x-0 z-30 h-[80px] px-7 pt-5 flex items-start justify-between">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 h-10">
+        <span class="material-symbols-outlined text-gold-bright text-[20px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">nutrition</span>
+        <span class="font-serif text-[20px] font-bold tracking-tight text-gold-bright">红果短剧</span>
+      </div>
+
+      <!-- 4 Category Tabs (Unified Tab Active Language: gold text + 2px underline) -->
+      <nav aria-label="频道分类" class="flex items-center gap-9 h-10">
+        <a href="#" class="py-2 text-[14px] font-medium text-warm-muted hover:text-[#F7F3EA] transition-colors">关注</a>
+        <a href="#" class="py-2 text-[14px] font-medium text-warm-muted hover:text-[#F7F3EA] transition-colors">漫剧</a>
+        <a href="#" class="py-2 text-[14px] font-medium text-warm-muted hover:text-[#F7F3EA] transition-colors">真人剧</a>
+        <a href="#" aria-current="page" class="relative py-2 text-[14px] font-semibold text-gold-bright">
+          推荐
+          <span class="absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-[2px] rounded-full bg-gold-bright shadow-[0_0_8px_rgba(231,195,101,0.85)]"></span>
+        </a>
+      </nav>
+
+      <!-- Window 3 Controls (Isolated from video watermark) -->
+      <div class="flex items-center justify-end gap-1 text-warm-muted h-10 pr-2 z-50 bg-[#0B0906]/35 rounded-[10px] px-1">
+        <button aria-label="最小化" class="w-10 h-10 rounded-[10px] flex items-center justify-center hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] active:scale-[0.97] transition-all">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">minimize</span>
+        </button>
+        <button aria-label="最大化" class="w-10 h-10 rounded-[10px] flex items-center justify-center hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] active:scale-[0.97] transition-all">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">crop_square</span>
+        </button>
+        <button aria-label="关闭" class="w-10 h-10 rounded-[10px] flex items-center justify-center hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] active:scale-[0.97] transition-all">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- LEFT NARROW NAV: Semantic <nav>, Group Labels (发现 / 我的), Uniform 20px Icons, Unified Nav Active Language -->
+    <nav aria-label="主导航" class="left-nav-rail absolute left-0 top-20 bottom-7 z-30 w-[104px] py-3 px-2.5 flex flex-col items-center justify-between">
+      <div class="flex flex-col items-center gap-3 w-full">
+        <span class="nav-label-text whitespace-nowrap text-[11px] font-medium tracking-[0.2em] text-[#F7F3EA]/[0.28] self-start pl-2.5">发现</span>
+        <div class="flex flex-col items-center gap-1 w-full">
+          <button type="button" aria-current="page" aria-label="推荐" class="w-full h-11 px-2.5 rounded-[10px] bg-[#C9A74D]/[0.12] text-gold-bright flex items-center justify-start gap-2.5 transition-all active:scale-[0.97]">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">explore</span>
+            <span class="nav-label-text whitespace-nowrap text-[12px] font-medium">推荐</span>
+          </button>
+          <button type="button" aria-label="找剧" class="w-full h-11 px-2.5 rounded-[10px] text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] flex items-center justify-start gap-2.5 transition-all active:scale-[0.97]">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">movie_filter</span>
+            <span class="nav-label-text whitespace-nowrap text-[12px] font-medium">找剧</span>
+          </button>
+          <button type="button" aria-label="排行" class="w-full h-11 px-2.5 rounded-[10px] text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] flex items-center justify-start gap-2.5 transition-all active:scale-[0.97]">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">leaderboard</span>
+            <span class="nav-label-text whitespace-nowrap text-[12px] font-medium">排行</span>
+          </button>
+          <button type="button" aria-label="新剧" class="w-full h-11 px-2.5 rounded-[10px] text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] flex items-center justify-start gap-2.5 transition-all active:scale-[0.97]">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">new_releases</span>
+            <span class="nav-label-text whitespace-nowrap text-[12px] font-medium">新剧</span>
+          </button>
+        </div>
+
+        <div class="w-10 h-px bg-[#F7F3EA]/[0.08] my-1"></div>
+        <span class="nav-label-text whitespace-nowrap text-[11px] font-medium tracking-[0.2em] text-[#F7F3EA]/[0.28] self-start pl-2.5">我的</span>
+        <div class="flex flex-col items-center gap-1 w-full">
+          <button type="button" aria-label="收藏" class="w-full h-11 px-2.5 rounded-[10px] text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] flex items-center justify-start gap-2.5 transition-all active:scale-[0.97]">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">bookmark</span>
+            <span class="nav-label-text whitespace-nowrap text-[12px] font-medium">收藏</span>
+          </button>
+          <button type="button" aria-label="历史" class="w-full h-11 px-2.5 rounded-[10px] text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] flex items-center justify-start gap-2.5 transition-all active:scale-[0.97]">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">history</span>
+            <span class="nav-label-text whitespace-nowrap text-[12px] font-medium">历史</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col items-center gap-1 w-full">
+        <button type="button" aria-label="账号" class="w-full h-11 px-2.5 rounded-[10px] text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] flex items-center justify-start gap-2.5 transition-all active:scale-[0.97]">
+          <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">account_circle</span>
+          <span class="nav-label-text whitespace-nowrap text-[12px] font-medium">账号</span>
+        </button>
+        <button type="button" aria-label="设置" class="w-full h-11 px-2.5 rounded-[10px] text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] flex items-center justify-start gap-2.5 transition-all active:scale-[0.97]">
+          <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">settings</span>
+          <span class="nav-label-text whitespace-nowrap text-[12px] font-medium">设置</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- RIGHT EDGE: 3 Interaction Actions (赞/评/藏, gap:20px, 26px icons, 40x40 hit targets) -->
+    <div class="feed-rail-group absolute right-5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-5">
+      <button id="feed-like-btn" aria-pressed="false" aria-label="点赞" class="w-10 min-h-10 rounded-[10px] flex flex-col items-center justify-center gap-1 text-warm-white hover:text-gold-bright hover:bg-[#F7F3EA]/[0.08] active:scale-[0.97] transition-all group">
+        <span class="material-symbols-outlined text-[26px] group-hover:scale-110 transition-transform" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 0;">favorite</span>
+        <span id="feed-like-count" class="text-[12px] font-semibold text-[#F7F3EA]/[0.92] tabular-nums" style="text-shadow: 0 1px 2px rgba(0,0,0,0.8);">2.7万</span>
+      </button>
+      <button id="feed-comment-rail-btn" aria-label="查看热门评论" class="w-10 min-h-10 rounded-[10px] flex flex-col items-center justify-center gap-1 text-warm-white hover:text-gold-bright hover:bg-[#F7F3EA]/[0.08] active:scale-[0.97] transition-all group">
+        <span class="material-symbols-outlined text-[26px] group-hover:scale-110 transition-transform" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 0;">chat_bubble</span>
+        <span class="text-[12px] font-semibold text-[#F7F3EA]/[0.92] tabular-nums" style="text-shadow: 0 1px 2px rgba(0,0,0,0.8);">819</span>
+      </button>
+      <button id="feed-collect-btn" aria-pressed="false" aria-label="收藏" class="w-10 min-h-10 rounded-[10px] flex flex-col items-center justify-center gap-1 text-warm-white hover:text-gold-bright hover:bg-[#F7F3EA]/[0.08] active:scale-[0.97] transition-all group">
+        <span class="material-symbols-outlined text-[26px] group-hover:scale-110 transition-transform" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 0;">bookmark</span>
+        <span id="feed-collect-count" class="text-[12px] font-semibold text-[#F7F3EA]/[0.92] tabular-nums" style="text-shadow: 0 1px 2px rgba(0,0,0,0.8);">36.2万</span>
+      </button>
+    </div>
+
+    <!-- BOTTOM-LEFT: Editorial Typography + Sole Gold CTA (24px above bottom control line) -->
+    <section class="feed-info-block absolute left-[max(128px,7.5vw)] bottom-14 z-30 w-[440px] max-w-[36vw] flex flex-col items-start">
+      <div class="flex items-center gap-2 mb-2.5 text-[12px] font-medium tracking-wider tabular-nums">
+        <span class="text-gold-bright/95">短剧</span>
+        <span class="w-1 h-1 rounded-full bg-gold-bright/50"></span>
+        <span class="text-warm-white/90">第1集</span>
+      </div>
+
+      <h1 class="feed-title-h1 font-serif text-[clamp(24px,2.1vw,32px)] leading-[1.25] font-bold text-[#F7F3EA] tracking-tight line-clamp-3" style="text-shadow: 0 2px 18px rgba(0,0,0,0.7);">
+        八零小夫妻，闷声赚大钱第二季
+      </h1>
+
+      <!-- Borderless 12px Metadata (10px below title) -->
+      <p class="text-[12px] text-warm-muted tracking-wide mt-2.5 tabular-nums">
+        第1季 · 重生 · 异界 · 求生
+      </p>
+
+      <!-- 14px Synopsis (8px below meta) + Muted 12px 展开 -->
+      <div class="mt-2">
+        <p id="synopsis-text" class="text-[14px] leading-relaxed text-[#F7F3EA]/[0.68] line-clamp-2">
+          八十年代风云际会，林晚与陈默携手创业，从街角小摊到实业兴邦，在烟火人间里写就一段温情与智慧并存的致富传奇。
+        </p>
+        <button id="expand-btn" aria-expanded="false" class="mt-1.5 text-[12px] font-medium text-warm-muted hover:text-[#F7F3EA] transition-colors cursor-pointer">展开</button>
+      </div>
+
+      <!-- Single Solid Gold CTA (16px below synopsis, inline SVG chevron_right) -->
+      <a href="../player-episode-v4/index.html" class="mt-4 inline-flex items-center justify-center gap-1.5 px-6 py-3 rounded-xl bg-gold-bright hover:bg-gold-bright/90 active:scale-[0.97] text-ground font-semibold text-[14px] tracking-wide shadow-[0_8px_24px_rgba(231,195,101,0.3)] transition-all tabular-nums">
+        <span>观看完整短剧 · 全132集</span>
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg>
+      </a>
+    </section>
+
+    <!-- BOTTOM-RIGHT: On-Demand Hot Comments Drawer + Danmaku Input + Preview Mute/Fullscreen + Up/Down Switcher -->
+    <aside aria-label="互动与预览控制" class="absolute right-7 bottom-14 z-30 flex flex-col items-end gap-3">
+      <!-- On-Demand Hot Comments Drawer (max-w-320px, frosted dark glass, hidden until toggled) -->
+      <div id="comments-drawer" class="hidden w-[320px] rounded-xl bg-[#14110C]/[0.88] backdrop-blur-md border border-[#F7F3EA]/[0.08] p-3.5 shadow-2xl flex-col gap-2">
+        <div class="flex items-center justify-between border-b border-[#F7F3EA]/[0.08] pb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-[12px] font-semibold text-[#F7F3EA] tabular-nums">热门评论 · 819</span>
+            <span class="text-[12px] text-gold-bright tabular-nums">第1集</span>
+          </div>
+          <button id="comments-close-btn" aria-label="关闭热门评论" class="w-8 h-8 rounded-[10px] flex items-center justify-center text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <p class="text-[12px] leading-relaxed text-[#F7F3EA]/85 line-clamp-2"><span class="text-gold-bright font-medium">热评：</span>开局摊位反杀太解气了，八十年代的服化道质感真好。</p>
+        <p class="text-[12px] leading-relaxed text-[#F7F3EA]/85 line-clamp-2"><span class="text-warm-muted font-medium">剧迷：</span>林晚和陈默配合越来越默契，直接点进全集开追。</p>
+      </div>
+
+      <!-- Quick Danmaku Chips (shown on input focus) -->
+      <div id="feed-danmaku-chips" class="hidden items-center gap-1.5 flex-wrap justify-end">
+        <button type="button" class="quick-danmaku-chip px-2.5 py-1 rounded-full bg-surface-card/95 border border-border-warm hover:border-gold-bright/50 text-warm-white/85 hover:text-gold-bright text-[12px] transition-colors">高能名场面</button>
+        <button type="button" class="quick-danmaku-chip px-2.5 py-1 rounded-full bg-surface-card/95 border border-border-warm hover:border-gold-bright/50 text-warm-white/85 hover:text-gold-bright text-[12px] transition-colors">太解气了</button>
+        <button type="button" class="quick-danmaku-chip px-2.5 py-1 rounded-full bg-surface-card/95 border border-border-warm hover:border-gold-bright/50 text-warm-white/85 hover:text-gold-bright text-[12px] transition-colors">求更新</button>
+      </div>
+
+      <!-- Unified Control Row: Danmaku Capsule + Input + Preview Mute/Fullscreen + Up/Down Switcher -->
+      <div class="flex items-center gap-2.5">
+        <!-- Unified Danmaku Switch Capsule (h:32px, rounded-lg, inline SVG) -->
+        <button id="feed-danmaku-toggle" role="switch" aria-checked="true" aria-label="弹幕开关" class="h-8 px-3 rounded-lg flex items-center gap-1.5 bg-[#C9A74D]/[0.12] border border-[#E7C365]/50 text-gold-bright text-[12px] font-medium whitespace-nowrap transition-all active:scale-[0.97] shrink-0">
+          <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M7 10h6M7 14h4M16 10h1M14 14h3"></path></svg>
+          <span>弹幕</span>
+        </button>
+
+        <div id="feed-danmaku-compose" class="w-[220px] flex items-center bg-surface-card/85 border border-border-warm rounded-full pl-3.5 pr-1.5 py-1 focus-within:border-gold-bright transition-all duration-200">
+          <input id="danmaku-input" type="text" placeholder="发条弹幕" class="flex-1 min-w-0 bg-transparent border-0 p-0 text-[12px] text-warm-white placeholder:text-warm-muted/80 focus:ring-0 focus:outline-none">
+          <button id="danmaku-send" class="px-3 py-1 rounded-full bg-gold-bright/20 hover:bg-gold-bright text-gold-bright hover:text-ground text-[12px] font-medium transition-colors shrink-0">
+            发送
+          </button>
+        </div>
+
+        <!-- Preview Controls Only: Volume (Click Popover) + Fullscreen (Inline SVGs, 36x36 hit targets) -->
+        <div class="relative flex items-center">
+          <button id="feed-mute-btn" aria-label="音量调节" aria-expanded="false" class="w-9 h-9 rounded-[10px] flex items-center justify-center text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] active:scale-[0.97] transition-all">
+            <svg id="feed-mute-svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+          </button>
+          <div id="feed-volume-popover" role="dialog" aria-label="音量调节" class="hidden absolute bottom-12 left-1/2 -translate-x-1/2 z-50 w-11 py-3 rounded-xl bg-[#14110C]/[0.95] backdrop-blur-xl border border-[#F7F3EA]/[0.09] shadow-2xl flex-col items-center gap-2.5">
+            <span id="feed-volume-tooltip" class="text-[11px] font-medium text-warm-white tabular-nums">67%</span>
+            <div id="feed-volume-slider" role="slider" aria-label="音量" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="67" aria-valuetext="67%" tabindex="0" class="group/vs relative w-5 h-24 flex justify-center cursor-pointer">
+              <div class="relative w-[4px] h-full bg-[#F7F3EA]/20 rounded-full">
+                <div id="feed-volume-fill" class="absolute bottom-0 inset-x-0 bg-gold-bright rounded-full" style="height: 67%"></div>
+                <div id="feed-volume-thumb" class="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-3 h-3 rounded-full bg-[#F7F3EA] shadow" style="bottom: 67%"></div>
+              </div>
+            </div>
+            <button id="feed-volume-popover-mute" type="button" aria-label="静音切换" aria-pressed="false" class="w-7 h-7 rounded-lg flex items-center justify-center text-warm-muted hover:text-[#F7F3EA] hover:bg-[#F7F3EA]/[0.08] transition-colors">
+              <svg id="feed-volume-popover-svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+            </button>
+          </div>
+        </div>
+        <button id="feed-fullscreen-btn" aria-label="全屏播放" class="w-9 h-9 rounded-[10px] flex items-center justify-center text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-[#F7F3EA] active:scale-[0.97] transition-all">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+        </button>
+
+        <!-- Up/Down Feed Switcher (Moved out of interaction rail) -->
+        <div class="flex items-center gap-1 pl-2 border-l border-[#F7F3EA]/[0.12]">
+          <button id="feed-prev-btn" aria-label="上一条推荐" class="w-9 h-9 rounded-[10px] flex items-center justify-center text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-gold-bright active:scale-[0.97] transition-all">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6"></path></svg>
+          </button>
+          <button id="feed-next-btn" aria-label="下一条推荐" class="w-9 h-9 rounded-[10px] flex items-center justify-center text-warm-muted hover:bg-[#F7F3EA]/[0.08] hover:text-gold-bright active:scale-[0.97] transition-all">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+          </button>
+          <span class="text-[12px] text-[#F7F3EA]/55 ml-0.5 hidden xl:inline">上下滑</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- BOTTOM: Full-Width Red Signature Preview Progress Bar (4px track, #E5322D -> #FF5A52, 14px thumb, 20px hit target) -->
+    <div id="feed-progress-hit" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="36" aria-valuetext="00:57 / 02:38" tabindex="0" class="group absolute bottom-1 inset-x-7 z-40 h-5 flex items-center cursor-pointer">
+      <!-- Hover / Scrub Preview Bubble -->
+      <div id="feed-scrub-preview" class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-6 left-[36%] -translate-x-1/2 flex flex-col items-center gap-1">
+        <div class="w-16 h-24 rounded-lg overflow-hidden border border-[#F7F3EA]/30 bg-surface-card shadow-2xl relative">
+          <img src="IMG" alt="预览帧" class="w-full h-full object-cover opacity-90">
+          <div class="absolute inset-x-0 bottom-0 bg-ground/85 py-0.5 text-center text-[12px] font-semibold text-warm-white tabular-nums">
+            <span id="feed-scrub-time">00:57</span>
+          </div>
+        </div>
+      </div>
+      <!-- 4px -> 6px Visual Track -->
+      <div class="relative w-full h-[4px] group-hover:h-[6px] transition-all bg-[#F7F3EA]/[0.14] rounded-full">
+        <div class="absolute inset-y-0 left-0 w-[62%] bg-[#F7F3EA]/[0.18] rounded-full"></div>
+        <div id="feed-played-bar" class="absolute inset-y-0 left-0 w-[36%] rounded-full" style="background: linear-gradient(90deg, #E5322D, #FF5A52); box-shadow: 0 0 10px rgba(229,50,45,0.55);">
+        </div>
+        <!-- 14px -> 18px Signature Red-Ringed Thumb -->
+        <div id="feed-thumb" class="absolute top-1/2 left-[36%] -translate-x-1/2 -translate-y-1/2 w-[14px] h-[14px] group-hover:w-[18px] group-hover:h-[18px] rounded-full bg-[#0B0906] ring-2 ring-[#FF6A5E] shadow-[0_0_12px_rgba(229,50,45,0.7)] transition-all"></div>
+      </div>
+    </div>
+
+    <!-- Minimum Window Guard (< 1200x675) -->
+    <div class="min-window-guard fixed inset-0 z-[100] bg-ground/95 backdrop-blur-md items-center justify-center text-center p-6">
+      <div class="flex flex-col items-center gap-3">
+        <span class="font-serif text-[20px] text-gold-bright">红果短剧</span>
+        <p class="text-[14px] text-warm-muted">请放大窗口以获得最佳观看体验（建议 ≥ 1200×675）</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const appShell = document.getElementById('app-shell');
+    const hudToast = document.getElementById('hud-toast');
+    let toastTimer = null;
+    function showToast(msg) {
+      hudToast.textContent = msg;
+      hudToast.classList.remove('opacity-0');
+      hudToast.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        hudToast.classList.remove('opacity-100');
+        hudToast.classList.add('opacity-0');
+      }, 1300);
+    }
+
+    const expandBtn = document.getElementById('expand-btn');
+    const synopsisText = document.getElementById('synopsis-text');
+    let expanded = false;
+    expandBtn.addEventListener('click', () => {
+      expanded = !expanded;
+      synopsisText.classList.toggle('line-clamp-2', !expanded);
+      expandBtn.textContent = expanded ? '收起' : '展开';
+      expandBtn.setAttribute('aria-expanded', String(expanded));
+    });
+
+    const commentsDrawer = document.getElementById('comments-drawer');
+    const commentsCloseBtn = document.getElementById('comments-close-btn');
+    const feedCommentRailBtn = document.getElementById('feed-comment-rail-btn');
+    let commentsOpen = false;
+    function setCommentsOpen(next) {
+      commentsOpen = next;
+      commentsDrawer.classList.toggle('hidden', !commentsOpen);
+      commentsDrawer.classList.toggle('flex', commentsOpen);
+      feedCommentRailBtn.classList.toggle('text-gold-bright', commentsOpen);
+      feedCommentRailBtn.classList.toggle('text-warm-white', !commentsOpen);
+    }
+    feedCommentRailBtn.addEventListener('click', () => setCommentsOpen(!commentsOpen));
+    commentsCloseBtn.addEventListener('click', () => setCommentsOpen(false));
+
+    const feedLikeBtn = document.getElementById('feed-like-btn');
+    const feedCollectBtn = document.getElementById('feed-collect-btn');
+    feedLikeBtn.addEventListener('click', () => {
+      const next = feedLikeBtn.getAttribute('aria-pressed') !== 'true';
+      feedLikeBtn.setAttribute('aria-pressed', String(next));
+      feedLikeBtn.classList.toggle('text-gold-bright', next);
+      feedLikeBtn.classList.toggle('text-warm-white', !next);
+      feedLikeBtn.firstElementChild.style.fontVariationSettings = next ? "'FILL' 1" : "'FILL' 0";
+      showToast(next ? '已点赞' : '已取消点赞');
+    });
+    feedCollectBtn.addEventListener('click', () => {
+      const next = feedCollectBtn.getAttribute('aria-pressed') !== 'true';
+      feedCollectBtn.setAttribute('aria-pressed', String(next));
+      feedCollectBtn.classList.toggle('text-gold-bright', next);
+      feedCollectBtn.classList.toggle('text-warm-white', !next);
+      feedCollectBtn.firstElementChild.style.fontVariationSettings = next ? "'FILL' 1" : "'FILL' 0";
+      showToast(next ? '已加入收藏' : '已取消收藏');
+    });
+
+    document.getElementById('feed-prev-btn').addEventListener('click', () => showToast('已切换上一条推荐'));
+    document.getElementById('feed-next-btn').addEventListener('click', () => showToast('已切换下一条推荐'));
+
+    const danmakuLayer = document.getElementById('danmaku-layer');
+    const feedDanmakuCompose = document.getElementById('feed-danmaku-compose');
+    const danmakuLiveRegion = document.getElementById('danmaku-live-region');
+    const feedDanmakuToggle = document.getElementById('feed-danmaku-toggle');
+    let feedDanmakuOn = true;
+    function toggleDanmaku() {
+      feedDanmakuOn = !feedDanmakuOn;
+      feedDanmakuToggle.setAttribute('aria-checked', String(feedDanmakuOn));
+      danmakuLayer.classList.toggle('opacity-0', !feedDanmakuOn);
+      if (feedDanmakuCompose) {
+        feedDanmakuCompose.classList.toggle('w-[220px]', feedDanmakuOn);
+        feedDanmakuCompose.classList.toggle('pl-3.5', feedDanmakuOn);
+        feedDanmakuCompose.classList.toggle('pr-1.5', feedDanmakuOn);
+        feedDanmakuCompose.classList.toggle('py-1', feedDanmakuOn);
+        feedDanmakuCompose.classList.toggle('border', feedDanmakuOn);
+        feedDanmakuCompose.classList.toggle('w-0', !feedDanmakuOn);
+        feedDanmakuCompose.classList.toggle('opacity-0', !feedDanmakuOn);
+        feedDanmakuCompose.classList.toggle('pointer-events-none', !feedDanmakuOn);
+        feedDanmakuCompose.classList.toggle('overflow-hidden', !feedDanmakuOn);
+      }
+      feedDanmakuToggle.classList.toggle('text-gold-bright', feedDanmakuOn);
+      feedDanmakuToggle.classList.toggle('border-[#E7C365]/50', feedDanmakuOn);
+      feedDanmakuToggle.classList.toggle('bg-[#C9A74D]/[0.12]', feedDanmakuOn);
+      feedDanmakuToggle.classList.toggle('text-[#F7F3EA]/[0.45]', !feedDanmakuOn);
+      feedDanmakuToggle.classList.toggle('border-transparent', !feedDanmakuOn);
+      feedDanmakuToggle.classList.toggle('bg-transparent', !feedDanmakuOn);
+      danmakuLiveRegion.textContent = feedDanmakuOn ? '弹幕已开启' : '弹幕已关闭';
+      showToast(feedDanmakuOn ? '弹幕已开启' : '弹幕已关闭');
+    }
+    feedDanmakuToggle.addEventListener('click', toggleDanmaku);
+
+    const danmakuInput = document.getElementById('danmaku-input');
+    const danmakuSend = document.getElementById('danmaku-send');
+    const danmakuChips = document.getElementById('feed-danmaku-chips');
+    danmakuInput.addEventListener('focus', () => {
+      danmakuChips.classList.remove('hidden');
+      danmakuChips.classList.add('flex');
+    });
+    danmakuInput.addEventListener('blur', () => {
+      setTimeout(() => {
+        danmakuChips.classList.add('hidden');
+        danmakuChips.classList.remove('flex');
+      }, 150);
+    });
+    document.querySelectorAll('.quick-danmaku-chip').forEach((chip) => {
+      chip.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        danmakuInput.value = chip.textContent;
+        sendDanmaku();
+      });
+    });
+    function sendDanmaku() {
+      const val = danmakuInput.value.trim();
+      if (!val) return;
+      const span = document.createElement('span');
+      span.className = 'text-gold-bright font-medium danmaku-stroke';
+      span.textContent = val;
+      danmakuLayer.firstElementChild.appendChild(span);
+      danmakuInput.value = '';
+      danmakuInput.blur();
+      showToast('弹幕已发送');
+    }
+    danmakuSend.addEventListener('click', sendDanmaku);
+    danmakuInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendDanmaku();
+      if (e.key === 'Escape') danmakuInput.blur();
+    });
+
+    const feedProgressHit = document.getElementById('feed-progress-hit');
+    const feedScrubPreview = document.getElementById('feed-scrub-preview');
+    const feedScrubTime = document.getElementById('feed-scrub-time');
+    const feedPlayedBar = document.getElementById('feed-played-bar');
+    const feedThumb = document.getElementById('feed-thumb');
+    const totalSec = 158;
+    let currentPct = 0.36;
+    let isDraggingProgress = false;
+    let isPlaying = true;
+    let isMuted = false;
+
+    function formatSec(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(Math.floor(sec % 60)).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+    function setProgress(pct) {
+      currentPct = Math.min(1, Math.max(0, pct));
+      const pctStr = `${(currentPct * 100).toFixed(1)}%`;
+      const timeStr = formatSec(currentPct * totalSec);
+      feedPlayedBar.style.width = pctStr;
+      feedThumb.style.left = pctStr;
+      feedScrubPreview.style.left = pctStr;
+      feedScrubTime.textContent = timeStr;
+      feedProgressHit.setAttribute('aria-valuenow', String(Math.round(currentPct * 100)));
+      feedProgressHit.setAttribute('aria-valuetext', `${timeStr} / 02:38`);
+    }
+    function pctFromEvent(e) {
+      const rect = feedProgressHit.getBoundingClientRect();
+      return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    }
+    feedProgressHit.addEventListener('pointerdown', (e) => {
+      isDraggingProgress = true;
+      feedProgressHit.setPointerCapture(e.pointerId);
+      setProgress(pctFromEvent(e));
+    });
+    feedProgressHit.addEventListener('pointermove', (e) => {
+      const pct = pctFromEvent(e);
+      feedScrubPreview.style.left = `${(pct * 100).toFixed(1)}%`;
+      feedScrubTime.textContent = formatSec(pct * totalSec);
+      if (isDraggingProgress) setProgress(pct);
+    });
+    feedProgressHit.addEventListener('pointerup', (e) => {
+      if (isDraggingProgress) {
+        isDraggingProgress = false;
+        feedProgressHit.releasePointerCapture(e.pointerId);
+      }
+    });
+    feedProgressHit.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); setProgress(currentPct - 5 / totalSec); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); setProgress(currentPct + 5 / totalSec); }
+      if (e.key === 'Home') { e.preventDefault(); setProgress(0); }
+      if (e.key === 'End') { e.preventDefault(); setProgress(1); }
+    });
+
+    const feedMuteBtn = document.getElementById('feed-mute-btn');
+    const feedMuteSvg = document.getElementById('feed-mute-svg');
+    const feedVolumePopover = document.getElementById('feed-volume-popover');
+    const feedVolumePopoverMute = document.getElementById('feed-volume-popover-mute');
+    const feedVolumePopoverSvg = document.getElementById('feed-volume-popover-svg');
+    const feedVolumeSlider = document.getElementById('feed-volume-slider');
+    const feedVolumeFill = document.getElementById('feed-volume-fill');
+    const feedVolumeThumb = document.getElementById('feed-volume-thumb');
+    const feedVolumeTooltip = document.getElementById('feed-volume-tooltip');
+    let volumePct = 67;
+    let isDraggingVol = false;
+
+    function renderVolume() {
+      const pct = isMuted ? 0 : volumePct;
+      feedVolumeFill.style.height = `${pct}%`;
+      feedVolumeThumb.style.bottom = `${pct}%`;
+      feedVolumeTooltip.textContent = isMuted ? '静音' : `${pct}%`;
+      feedVolumeSlider.setAttribute('aria-valuenow', String(pct));
+      feedVolumeSlider.setAttribute('aria-valuetext', isMuted ? '静音' : `${pct}%`);
+      if (feedVolumePopoverMute) feedVolumePopoverMute.setAttribute('aria-pressed', String(isMuted));
+      const iconMarkup = isMuted || pct === 0
+        ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'
+        : pct < 45
+          ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'
+          : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
+      feedMuteSvg.innerHTML = iconMarkup;
+      if (feedVolumePopoverSvg) feedVolumePopoverSvg.innerHTML = iconMarkup;
+    }
+    function toggleMute() {
+      isMuted = !isMuted;
+      renderVolume();
+      showToast(isMuted ? '已静音' : `音量 ${volumePct}%`);
+    }
+    function setVolumeFromEvent(e) {
+      const rect = feedVolumeSlider.getBoundingClientRect();
+      volumePct = Math.round(Math.min(1, Math.max(0, (rect.bottom - e.clientY) / rect.height)) * 100);
+      isMuted = volumePct === 0;
+      renderVolume();
+    }
+    feedMuteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = feedVolumePopover.classList.contains('hidden');
+      feedVolumePopover.classList.toggle('hidden', !isHidden);
+      feedVolumePopover.classList.toggle('flex', isHidden);
+      feedMuteBtn.setAttribute('aria-expanded', String(isHidden));
+    });
+    if (feedVolumePopoverMute) {
+      feedVolumePopoverMute.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleMute();
+      });
+    }
+    feedVolumePopover.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('click', () => {
+      if (!feedVolumePopover.classList.contains('hidden')) {
+        feedVolumePopover.classList.add('hidden');
+        feedVolumePopover.classList.remove('flex');
+        feedMuteBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+    feedVolumeSlider.addEventListener('pointerdown', (e) => {
+      isDraggingVol = true;
+      feedVolumeSlider.setPointerCapture(e.pointerId);
+      setVolumeFromEvent(e);
+    });
+    feedVolumeSlider.addEventListener('pointermove', (e) => {
+      if (isDraggingVol) setVolumeFromEvent(e);
+    });
+    feedVolumeSlider.addEventListener('pointerup', (e) => {
+      if (isDraggingVol) {
+        isDraggingVol = false;
+        feedVolumeSlider.releasePointerCapture(e.pointerId);
+        showToast(isMuted ? '已静音' : `音量 ${volumePct}%`);
+      }
+    });
+    feedVolumeSlider.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); volumePct = Math.max(0, volumePct - 5); isMuted = volumePct === 0; renderVolume(); showToast(`音量 ${volumePct}%`); }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); volumePct = Math.min(100, volumePct + 5); isMuted = false; renderVolume(); showToast(`音量 ${volumePct}%`); }
+    });
+    document.getElementById('feed-fullscreen-btn').addEventListener('click', () => showToast('全屏切换'));
+
+    document.addEventListener('keydown', (e) => {
+      if (document.activeElement === danmakuInput) return;
+      if (e.key === 'Escape' && commentsOpen) {
+        e.preventDefault();
+        setCommentsOpen(false);
+        return;
+      }
+      if (e.code === 'Space' || e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        appShell.classList.toggle('paused-motion', !isPlaying);
+        showToast(isPlaying ? '继续播放' : '已暂停');
+      } else if (e.key === 'ArrowLeft' && document.activeElement !== feedProgressHit) {
+        e.preventDefault();
+        setProgress(currentPct - 5 / totalSec);
+        showToast('快退 5 秒');
+      } else if (e.key === 'ArrowRight' && document.activeElement !== feedProgressHit) {
+        e.preventDefault();
+        setProgress(currentPct + 5 / totalSec);
+        showToast('快进 5 秒');
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        showToast('已切换上一条推荐');
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        showToast('已切换下一条推荐');
+      } else if (e.key.toLowerCase() === 'm') {
+        toggleMute();
+      } else if (e.key.toLowerCase() === 'd') {
+        toggleDanmaku();
+      } else if (e.key.toLowerCase() === 'f') {
+        showToast('全屏切换');
+      }
+    });
+  </script>
+
+
+</body></html>

@@ -72,7 +72,7 @@
   align-items: center;
   gap: 7px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: .08em;
   text-transform: uppercase;
   color: #e7c365;
@@ -90,10 +90,10 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-.feed-title { margin: 0; font-size: 30px; font-weight: 750; line-height: 1.16; letter-spacing: -.03em; color: #ececf2; }
+.feed-title { margin: 0; font-size: 30px; font-weight: 600; line-height: 1.16; letter-spacing: -.03em; color: #ececf2; }
 .feed-score {
   font-size: 19px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--cinema-accent);
   text-shadow: 0 0 12px color-mix(in srgb, var(--cinema-accent) 55%, transparent);
   font-variant-numeric: tabular-nums;
@@ -111,7 +111,7 @@
   background: #ececf2;
   color: #0e0e0e;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   box-shadow: 0 4px 16px rgba(255, 255, 255, .22);
   transition: background-color .15s ease, transform .15s cubic-bezier(0.22, 1, 0.36, 1);
@@ -203,7 +203,7 @@
 }
 .feed-back:hover, .feed-refresh:hover { background: rgba(255, 255, 255, .1); color: #ececf2; }
 .feed-top-center { display: flex; align-items: baseline; gap: 8px; }
-.feed-top-center strong { font-size: 13px; font-weight: 650; letter-spacing: .02em; color: #fff; }
+.feed-top-center strong { font-size: 13px; font-weight: 600; letter-spacing: .02em; color: #fff; }
 .feed-top-center span { font-size: 11.5px; color: rgba(255, 255, 255, .5); font-variant-numeric: tabular-nums; }
 
 .feed-rail {
@@ -395,7 +395,7 @@
   color: #d4d4dc;
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: .04em;
   pointer-events: none;
   transition: opacity .26s ease;
@@ -532,10 +532,10 @@
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .9);
 }
 .feed-info-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.feed-info-head h3 { margin: 0; font-size: 18px; font-weight: 700; color: #fff; }
+.feed-info-head h3 { margin: 0; font-size: 18px; font-weight: 600; color: #fff; }
 .feed-info-head .icon-btn { color: rgba(255, 255, 255, .6); }
 .feed-info-meta { margin: 8px 0 0; font-size: 12px; color: rgba(255, 255, 255, .55); }
-.feed-info-text { margin: 14px 0 0; font-size: 13.5px; line-height: 1.7; color: rgba(255, 255, 255, .78); white-space: pre-wrap; }
+.feed-info-text { margin: 14px 0 0; font-size: 13.5px; line-height: 1.6; color: rgba(255, 255, 255, .78); white-space: pre-wrap; }
 .feed-info-sub { margin: 14px 0 0; font-size: 12px; color: rgba(255, 255, 255, .5); }
 
 .feed-toast { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); z-index: 8; }
@@ -556,7 +556,7 @@
   color: #ffffff;
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.04em;
   pointer-events: none;
   box-shadow: 0 4px 18px color-mix(in srgb, var(--cinema-accent) 35%, transparent);

@@ -14,7 +14,7 @@ function getMeasureContext() {
 }
 
 function fontSpec(fontSize) {
-  return `600 ${fontSize}px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif`;
+  return `500 ${fontSize}px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif`;
 }
 
 export function measureDanmakuWidth(text, fontSize) {
@@ -56,8 +56,8 @@ export function renderDanmakuCanvas(canvas, items, { width, height, fontSize, op
   ctx.font = fontSpec(fontSize);
   ctx.textBaseline = 'top';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(2, Math.round(fontSize * 0.14));
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.82)';
+  ctx.lineWidth = Math.max(1.6, Math.round(fontSize * 0.10));
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
 
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i];
