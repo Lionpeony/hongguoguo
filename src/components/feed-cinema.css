@@ -2036,12 +2036,12 @@
   pointer-events: none;
 }
 .layout-landscape.recommend-focused .feed-cinema-buffering i {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 2px solid rgba(231, 195, 101, .22);
   border-top-color: #e7c365;
-  animation: feed-buffer-spin 1s linear infinite;
+  animation: feed-buffer-spin 1.2s linear infinite;
 }
 @keyframes feed-buffer-spin {
   to { transform: rotate(360deg); }
@@ -2745,22 +2745,76 @@
 }
 
 /* ============================================================
-   方案 A：控制栏常驻底部安全区，视频区在其之上，不遮挡画面与字幕
-   --controls-h 由 RecommendFeed 的 ResizeObserver 实测写入
+   控制栏覆盖层：视频始终满屏，画面比例不随控件显隐变化
    ============================================================ */
-.layout-landscape.recommend-focused .feed-media {
-  bottom: var(--controls-h, 0px);
-  transition: bottom .22s cubic-bezier(.23, 1, .32, 1);
-}
-/* 控制栏隐藏（沉浸态空闲）时，安全区归零，视频铺满全屏 */
-.layout-landscape.recommend-focused .recommend-feed.is-immersive.is-chrome-hidden .feed-media { bottom: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .layout-landscape.recommend-focused .feed-media { transition: none; }
-}
-.layout-landscape.recommend-focused .feed-copy { bottom: calc(var(--controls-h, 0px) + 24px); }
-.layout-landscape.recommend-focused .feed-cinema-bottom-cluster { bottom: calc(var(--controls-h, 0px) + 16px); }
+.layout-landscape.recommend-focused .feed-copy { bottom: 56px; }
+.layout-landscape.recommend-focused .feed-cinema-bottom-cluster { bottom: 56px; }
 /* 控制栏已不在视频上方，压暗层只需薄薄一条过渡 */
 .layout-landscape.recommend-focused .feed-cinema-footer::before { inset: -120px 0 0; }
+
+/* 公开数据未到时用骨架占位，避免计数"迟到"造成的突兀 */
+.layout-landscape.recommend-focused .feed-action-count.is-skeleton {
+  display: block;
+  width: 26px;
+  height: 9px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(247, 243, 234, .08), rgba(247, 243, 234, .18), rgba(247, 243, 234, .08));
+  background-size: 200% 100%;
+  animation: feed-count-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes feed-count-shimmer {
+  0% { background-position: 0 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout-landscape.recommend-focused .feed-action-count.is-skeleton { animation: none; }
+}
+
+/* ============================================================
+   方向一：剧集带降级为进度条下方 6px 微刻度
+   ============================================================ */
+.layout-landscape.recommend-focused .feed-cinema-filmstrip {
+  order: 4;
+  margin: 2px 0 0;
+  padding: 0;
+  border-top: 0;
+}
+.layout-landscape.recommend-focused .feed-cinema-filmstrip-band {
+  height: 6px;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  background: none;
+}
+.layout-landscape.recommend-focused .feed-cinema-filmstrip-band::before,
+.layout-landscape.recommend-focused .feed-cinema-filmstrip-band::after { display: none; }
+.layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick { height: 6px; padding: 0; border-radius: 0; }
+.layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick::before { width: 1.5px; height: 6px; background: rgba(247, 243, 234, .22); }
+.layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick.is-watched::before { background: rgba(231, 195, 101, .3); }
+.layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick.is-current::before {
+  height: 10px;
+  background: #e7c365;
+  box-shadow: 0 0 6px rgba(231, 195, 101, .8);
+}
+/* 红线不再用负边距贴底：下方已让位给微刻度 */
+.layout-landscape.recommend-focused .feed-cinema-seek-main.is-immersive { margin: 0; }
+
+/* 压薄控制栏垂直厚度：只动高度/间距，不改内部排版与配色 */
+.layout-landscape.recommend-focused .feed-cinema-footer.is-immersive {
+  gap: 2px;
+  padding-bottom: 2px;
+}
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive {
+  height: 46px;
+  min-height: 46px;
+}
+.layout-landscape.recommend-focused .feed-cinema-seek-main.is-immersive,
+.layout-landscape.recommend-focused .feed-cinema-seek-main.is-immersive .feed-cinema-seek-wrap {
+  height: 14px;
+}
+.layout-landscape.recommend-focused .feed-cinema-filmstrip {
+  margin-top: 0;
+}
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-state {
   grid-column: 1 / -1;
   margin: 12px 0;

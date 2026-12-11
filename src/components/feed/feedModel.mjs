@@ -56,6 +56,29 @@ export function filterDismissed(items, dismissed) {
   return (Array.isArray(items) ? items : []).filter(item => item && !hidden.has(String(item.series_id)));
 }
 
+// 同 IP 系列合并：仅当两边标题都带季号且基础标题相同时才合并，
+// 保留集数更多的一条，避免把不同剧误并成一部。
+const SEASON_MARK = /(第[一二三四五六七八九十百\d]+[季部]|[一二三四五六七八九十\d]+季)$/;
+function seriesFamilyKey(title) {
+  const raw = String(title || '').replace(/\s+/g, '');
+  if (!SEASON_MARK.test(raw)) return '';
+  return raw.replace(SEASON_MARK, '');
+}
+export function collapseSeriesFamilies(items) {
+  const list = Array.isArray(items) ? items : [];
+  const out = [];
+  const at = new Map();
+  for (const item of list) {
+    const key = seriesFamilyKey(item?.series_title);
+    if (!key) { out.push(item); continue; }
+    const index = at.get(key);
+    if (index == null) { at.set(key, out.length); out.push(item); continue; }
+    const prev = out[index];
+    if ((Number(item.episode_count) || 0) > (Number(prev.episode_count) || 0)) out[index] = item;
+  }
+  return out;
+}
+
 export function guessFeed({ history = [], favorites = [], local = [], browsePages = [] } = {}) {
   const known = mergeFeedItems(history, favorites, local);
   const fresh = mergeFeedItems(...browsePages);

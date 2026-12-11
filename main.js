@@ -108,6 +108,7 @@ function getCasting() { return castingService || (castingService = require('./sr
 const BOOT_T0 = Date.now();
 function bootMark(label) { try { console.log(`[Boot] +${Date.now() - BOOT_T0}ms (uptime ${Math.round(process.uptime() * 1000)}ms) ${label}`); } catch (_) {} }
 bootMark('modules loaded');
+console.log(`[Boot] env=${process.env.VITE_DEV_SERVER_URL ? 'dev' : 'prod'}`);
 const castFileRefs = new Map();
 const localFileReaders = new Map();
 let castBusy = false;
@@ -193,10 +194,17 @@ function onlineCacheTotal() {
 
 function trimOnlineCache() {
   let total = onlineCacheTotal();
+  // 正在播放/预取的条目不能被挤出，否则回滑会重新取源
+  const pinned = new Set();
+  for (const session of onlineSessions.values()) {
+    if (session.cacheKey) pinned.add(session.cacheKey);
+    if (session.vid) pinned.add(session.vid);
+  }
   while (total > ONLINE_MAX_BYTES && onlineCache.size > 1) {
     let oldestKey = null;
     let oldest = Infinity;
     for (const [k, e] of onlineCache) {
+      if (pinned.has(k)) continue;
       if (e.lastUsed < oldest) { oldest = e.lastUsed; oldestKey = k; }
     }
     if (!oldestKey) break;
@@ -3452,13 +3460,22 @@ async function withMediaRecovery(vid, seriesId, options, consume) {
         info = !round && options.playInfo;
         if (!info) {
           lookup = boundedSignal(controller.signal, 30000);
+          const resolveStart = Date.now();
+          // 重试轮次换源：把第 round 个源提到最前，而不是重复打同一个源
+          const baseOrder = playbackSourceOrder.getSourceOrder();
+          const retryOrder = round && baseOrder.length > 1
+            ? [...baseOrder.slice(round % baseOrder.length), ...baseOrder.slice(0, round % baseOrder.length)]
+            : undefined;
           info = await awaitMediaOperation(hongguo.fetchPlayUrlSingle(vid, seriesId,
             { quality: options.quality, allowLowerQuality: options.allowLowerQuality,
               hevcSupported: options.hevcSupported !== false,
               sdkPriority: options.sdkPriority === true,
               content_type: options.content_type,
               sdkBatchVids: !round ? options.sdkBatchVids : undefined, sdkFresh: round > 0,
+              sourceOrder: retryOrder,
               force: options.force || round > 0, signal: lookup.signal }), lookup.signal);
+          console.log('[Prepare]', vid, 'stage=resolve', `${Date.now() - resolveStart}ms`,
+            `src=${info?.sourceProvider || info?.source || '?'}`, `round=${round}`);
           throwIfAborted(lookup.signal);
         }
       } catch (error) {
@@ -4013,6 +4030,7 @@ async function prepareHlsEntry(playInfo,entry,signal,onProgress) {
 ipcMain.handle('prepare-online-play', async (event, payload) => {
   const { vid, seriesId, vidIndex, requestId, prefetch = false, force = false, allowLowerQuality = false, contentType = '' } = payload || {};
   if (!vid) return { success: false, error: '缺少 vid' };
+  const prepStart = Date.now();
   let quality;
   try { quality = playbackQuality(payload.quality, vid); } catch (error) { return { success: false, error: error.message }; }
   // SDK 批量取源：把后续几集的 vid 一起带给冷启动较慢的 SDK，切集时直接命中其缓存。
@@ -4032,6 +4050,7 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
       ? await hongguo.fetchPlayUrlSingle(sourceVid, seriesId, { force, quality }) : null;
     if (!onlineSessions.has(streamId)) throw new Error('已取消播放');
     if (checkedPlayInfo && !checkedPlayInfo.url) throw new Error(checkedPlayInfo.error || '来源未开放该集');
+    if (prefixedSource) console.log('[Prepare]', sourceVid, 'stage=fetchPlayUrl', `${Date.now() - prepStart}ms`, `hit=${Boolean(cachedBefore)}`);
     if (force) deleteOnlineCacheEntry(key);
     let entry = onlineCache.get(key), cached = !!entry;
     if (!entry) {
@@ -4061,8 +4080,9 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
               vidIndex: Number(vidIndex) || 0,
             };
             if (playInfo.format === 'hls') await prepareHlsEntry(playInfo,entry,controller.signal,received => progress(received,0));
-            else if (!prefetch && !playInfo.spadeA && !playInfo.contentKey && playInfo.codec !== 'bytevc2') return {...entry,playInfo};
-            else if (!prefetch && (playInfo.spadeA || playInfo.contentKey) && playInfo.codec !== 'bytevc2') {
+            // 预取也走流式：只解析出 playInfo 供切换时立即开播，不再完整下载整集
+            else if (!playInfo.spadeA && !playInfo.contentKey && playInfo.codec !== 'bytevc2') return {...entry,playInfo};
+            else if ((playInfo.spadeA || playInfo.contentKey) && playInfo.codec !== 'bytevc2') {
               const streamDecrypt = await prepareStreamingEncryptedEntry(playInfo, controller.signal);
               if (streamDecrypt) return { ...entry, playInfo, streamDecrypt, size: streamDecrypt.totalOutSize };
               entry.buffer = await fetchDecryptedEpisodeOnce(sourceVid,progress,seriesId,playInfo,controller.signal);
@@ -4080,6 +4100,8 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
           // Every waiter owns the finished file before eviction can remove its cache entry.
           for (const active of onlineSessions.values()) if (active.job === job) active.entry = {...prepared};
           if (prepared.complete && onlinePreparing.get(key) === job) { onlineCache.set(key,prepared); trimOnlineCache(); }
+          // 流式（预取）条目同样要进缓存，否则下次切换会重新解析片源
+          else if (onlinePreparing.get(key) === job && prepared.playInfo) { onlineCache.set(key,prepared); trimOnlineCache(); }
           return prepared;
         })().finally(() => { if (onlinePreparing.get(key) === job) onlinePreparing.delete(key); }));
         onlinePreparing.set(key, job);
@@ -4090,6 +4112,7 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
     }
     if (!onlineSessions.has(streamId)) throw new Error('已取消播放');
     session.entry = { ...entry }; entry.lastUsed = Date.now();
+    console.log('[Prepare]', sourceVid, 'stage=media', `${Date.now() - prepStart}ms`, `cached=${cached} streaming=${Boolean(entry.playInfo)}`);
     return { success: true, url: `${STREAM_SCHEME}://play/${streamId}`, streamId, size: entry.size,
       cached, streaming: !!entry.playInfo, codec: entry.codec || '',
       sourceProvider: entry.sourceProvider || '', quality: entry.quality || quality,
@@ -6044,7 +6067,7 @@ function createWindow() {
   // 把渲染侧的 [BootR] 计时转发到终端，定位"启动后到首屏内容"的网络耗时。
   mainWindow.webContents.on('console-message', (_event, _level, message) => {
     const msg = typeof message === 'string' ? message : (_event && _event.message) || '';
-    if (msg.startsWith('[BootR]')) { try { console.log(msg); } catch (_) {} }
+    if (msg.startsWith('[BootR]') || msg.startsWith('[Prepare]')) { try { console.log(msg); } catch (_) {} }
   });
 
   // 开发模式加载 vite dev server，生产模式加载打包产物

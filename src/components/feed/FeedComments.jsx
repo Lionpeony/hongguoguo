@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../../i18n';
 import { formatCount, formatTime } from './feedModel.mjs';
 import { sortComments, pickFeatured } from './commentRanking.mjs';
+import { danmakuDisplayText } from '../danmakuModel.mjs';
 import FeedAccount from './FeedAccount';
 import { X, MessageSquare, Danmaku, RefreshCw, ThumbsUp } from '../icons';
 import './FeedComments.css';
@@ -440,7 +441,7 @@ export default function FeedComments({
                     <span className="feed-dock-comment-author">{item.author || t('红果用户')}</span>
                     {item.createdAt && <time className="feed-dock-comment-time">{formatRelative(item.createdAt)}</time>}
                   </header>
-                  <p className="feed-dock-comment-text">{item.content}</p>
+                  <p className="feed-dock-comment-text">{danmakuDisplayText(item.content)}</p>
                   <div className="feed-dock-comment-actions">
                     <span><Msi size={16} aria-hidden="true">thumb_up</Msi>{formatCount(item.likes) || 0}</span>
                     <span>{t('回复 {0}', [String(formatCount(item.replies) || 0)])}</span>
@@ -561,7 +562,7 @@ export default function FeedComments({
                               {item.createdAt && <time>{formatDate(item.createdAt)}</time>}
                               {item.rating ? <span className="feed-comment-rating">{t('评分')} {item.rating}</span> : null}
                             </div>
-                            <p className="feed-comment-content">{item.content}</p>
+                            <p className="feed-comment-content">{danmakuDisplayText(item.content)}</p>
                             <div className="feed-comment-actions">
                               <span><ThumbsUp size={13} />{formatCount(item.likes) || 0}</span>
                               <span><MessageSquare size={13} />{formatCount(item.replies) || 0}</span>

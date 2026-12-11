@@ -7,7 +7,7 @@ import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import { SHORTCUT_ACTIONS, adjustPlaybackRate, ignoresPlaybackShortcut, readShortcuts, shortcutKey, subscribeShortcuts } from '../shortcuts';
 import {
-  FEED_TABS, filterDismissed, formatCount, formatTime, guessFeed, mergeFeedItems,
+  FEED_TABS, filterDismissed, collapseSeriesFamilies, formatCount, formatTime, guessFeed, mergeFeedItems,
   normalizeFeedItem, rankRecommendedFeed, tabLabel,
 } from './feed/feedModel.mjs';
 const FeedComments = lazy(() => import('./feed/FeedComments'));
@@ -16,6 +16,7 @@ import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
 import { normalizeCover } from './coverUrl.mjs';
 import { CONTROLS_IDLE_MS } from './controlsIdle.mjs';
 import { writeWatchAnchor } from './watchAnchor.mjs';
+import { track } from '../lib/telemetry.mjs';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
 import VideoEnhancement, { useVideoFps } from './VideoEnhancement';
@@ -127,6 +128,9 @@ const withTimeout = (promise, ms, message) => {
   ]).finally(() => clearTimeout(timer));
 };
 const itemKey = item => String(item?.series_id || '');
+// 数据源熔断：命中限流/拒绝后 60s 内不再请求，避免并发扇出继续打
+const blockedSources = new Map();
+const SOURCE_BLOCK_MS = 60 * 1000;
 const playable = episode => episode && !episode.locked && episode.vid
   && Number.isSafeInteger(episode.vid_index) && episode.vid_index > 0;
 
@@ -297,21 +301,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const lastProgressRef = useRef({ key: '', at: 0 });
   const errorFallbackRef = useRef('');
   const feedRef = useRef(null);
-  const controlsRef = useRef(null);
-  // 方案 A：控制栏常驻底部安全区——实测高度写入 --controls-h，视频区据此让位
-  useLayoutEffect(() => {
-    const el = controlsRef.current;
-    const root = feedRef.current;
-    if (!el || !root) return undefined;
-    const apply = () => { const h = el.offsetHeight; root.style.setProperty('--controls-h', `${h}px`); setControlsH(h); };
-    apply();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
-    observer?.observe(el);
-    return () => observer?.disconnect();
-  }, []);
   const feedStageRef = useRef(null);
   const [stageBox, setStageBox] = useState({ w: 0, h: 0 });
-  const [controlsH, setControlsH] = useState(0);
   const detailCache = useRef(new Map());
   const pendingDetailRef = useRef(new Map());
   const streamCache = useRef(new Map());
@@ -337,7 +328,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const publicVersion = useRef(0);
   const mounted = useRef(true);
   const activeRef = useRef(active);
-  const prevActiveRef = useRef(false);
+  const prevActiveRef = useRef(true);
+  const loadedTabRef = useRef('');
   const wasPlayingRef = useRef(false);
   indexRef.current = index;
   itemsRef.current = items;
@@ -348,8 +340,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const current = items[index] || null;
   const currentCover = normalizeCover(current?.cover || (publicInfo && String(publicInfo.series_id) === String(current?.series_id) ? publicInfo.cover : ''));
   const currentId = current ? String(current.series_id) : '';
-  // 与详情页/搜索同源：共享分季 hook（缓存 + 网络兜底）
-  const { seasons: rawSeasons } = useSeriesSeasons(currentId, { autoRemote: true, seriesTitle: current?.series_title || '' });
+  // 只在打开选集面板时才拉分季，避免每换一部剧就打一次搜索（444 放大源）
+  const { seasons: rawSeasons } = useSeriesSeasons(episodesOpen ? currentId : '', { autoRemote: true, seriesTitle: current?.series_title || '' });
   const seasons = useMemo(
     () => (Array.isArray(rawSeasons) ? rawSeasons : [])
       .filter(item => item?.series_id && String(item.series_id) !== currentId)
@@ -360,8 +352,13 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const favorite = cloudFav.signedIn ? cloudFav.ids.has(currentId) : localFavorite;
   const likedNow = liked.has(currentId);
   useEffect(() => { clearTimeout(likeBurstTimer.current); setLikeBurst(0); }, [currentId]);
-  // 本集评论与全剧剧评是两套独立数据，标题必须按当前范围取对应计数
-  const commentCount = (commentsTab === 'reviews' ? dockReviewCount : dockCommentCount) || publicInfo?.reviews?.total || 0;
+  // 本集评论与全剧剧评是两套独立数据：本集范围只用本集计数，
+  // 全剧的剧评数不能跨口径兜底，否则会出现"标题 211 / 列表为空"
+  const commentCount = commentsTab === 'reviews'
+    ? (dockReviewCount || publicInfo?.reviews?.total || 0)
+    : dockCommentCount;
+  // 右轨是"这部剧有多少讨论"，与面板内当前范围无关
+  const railCommentCount = dockReviewCount || publicInfo?.reviews?.total || dockCommentCount || 0;
   const likeCount = (publicInfo?.like_count || 0) + (likedNow ? 1 : 0);
   const favoriteCount = (publicInfo?.favorite_count || 0) + (favorite ? 1 : 0);
   const total = Number(detail?.total) || Number(current?.episode_count) || 0;
@@ -414,6 +411,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     hideTimer.current = setTimeout(() => {
       hideTimer.current = null;
       if (overlayOpenRef.current || !playingRef.current) return;
+      if (seekingRef.current) return; // 拖动进度条时不收起
       const active = document.activeElement;
       if (active?.matches?.(':focus-visible') && active.closest?.('.feed-cinema-footer, .feed-cinema-top, .feed-actions, [role="dialog"], .feed-pop')) return;
       if (document.querySelector('.feed-cinema-footer:hover, .feed-cinema-top:hover, .feed-actions:hover')) return;
@@ -436,7 +434,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   // 诊断：打印首屏数据/片源就绪时间（[BootR] 会被主进程转发到终端）。
   useEffect(() => {
-    try { console.log('[BootR] feed items', items.length, 'status', activeState.status, Math.round(performance.now())); } catch (_) {}
+    try { console.log('[BootR] feed items', items.length, 'status', activeState.status, Math.round(performance.now()), 'index', index, 'id', currentId); } catch (_) {}
   }, [items.length, activeState.status]);
   // 离开推荐流时暂停播放（不清空片源/进度），返回时恢复原播放状态，避免重建刷新。
   useEffect(() => {
@@ -612,6 +610,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
   const prepare = useCallback(async (item, options = {}) => {
     const id = itemKey(item);
+    const startedAt = performance.now();
     const chosenQuality = options.quality || qualityRef.current;
     const cachedEp = !options.vid && !options.episode && !detailCache.current.has(id) ? readEpCache()[id] : null;
 
@@ -621,6 +620,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       if (existingFast && detailCache.current.has(id)) {
         const data = detailCache.current.get(id);
         const chosen = (data.episodes || []).find(ep => String(ep.vid) === String(cachedEp.vid)) || cachedEp;
+        console.info('[Prepare]', id, 'path=cache', `${Math.round(performance.now() - startedAt)}ms`);
         return { detail: data, episode: chosen, entry: existingFast };
       }
       if (!pendingPrepareRef.current.has(fastKey)) {
@@ -649,6 +649,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 cached: prepared.cached === true, streaming: prepared.streaming === true,
               };
               streamCache.current.set(fastKey, entry);
+              console.info('[Prepare]', id, 'path=online', `${Math.round(performance.now() - startedAt)}ms`,
+                `cached=${entry.cached} streaming=${entry.streaming} q=${entry.resolvedQuality || entry.quality}`);
               return { detail: data, episode: chosen, entry };
             }
           } catch {}
@@ -762,7 +764,24 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     } catch {}
   }, []);
 
+  // 预取下一部剧的公开数据（只写缓存，不改当前展示），切换时计数立即命中
+  const prefetchPublic = useCallback(async (item) => {
+    const id = itemKey(item);
+    if (!id) return;
+    const key = `${id}:series`;
+    const cached = publicCache.current.get(key);
+    if (cached && cached.expires > Date.now()) return;
+    try {
+      const value = await window.electronAPI.getPublicDetails(id);
+      if (value?.success) {
+        publicCache.current.set(key, { expires: Date.now() + 30000, value });
+        if (publicCache.current.size > 60) publicCache.current.delete(publicCache.current.keys().next().value);
+      }
+    } catch {}
+  }, []);
+
   const fetchBrowse = useCallback(async (source, categories, page, force = false) => {
+    if ((blockedSources.get(source.id) || 0) > Date.now()) return [];
     for (const category of categories) {
       try {
         const result = await withTimeout(window.electronAPI.browseList({
@@ -770,6 +789,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         }), 9000, '推荐加载超时');
         if (result?.success && Array.isArray(result.results) && result.results.length) {
           return result.results.map(item => normalizeFeedItem({ ...item, source: source.id }, source.id)).filter(Boolean);
+        }
+        if (result?.success === false && /444|429|频繁|限流/.test(String(result.error || ''))) {
+          blockedSources.set(source.id, Date.now() + SOURCE_BLOCK_MS);
+          break;
         }
       } catch { /* try the next category/source */ }
     }
@@ -790,8 +813,9 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, []);
 
   const loadTab = useCallback(async (nextTab, options = {}) => {
+    try { console.log('[BootR] loadTab', nextTab, 'force', Boolean(options.force), 'items', itemsRef.current.length, 'index', indexRef.current); } catch (_) {}
     const cached = tabCache.current.get(nextTab);
-    if (!options.force && cached && cached.revision === revision) {
+    if (!options.force && !options.advance && cached && cached.revision === revision) {
       if (indexRef.current === 0 && items.length && items[0]?.series_id === cached.items[0]?.series_id) {
         return cached.items;
       }
@@ -843,7 +867,9 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       } else {
         if (nextTab === 'recommended') {
           // 优先走官方「猜你喜欢」流：服务端个性化排序，会话游标跨批次续刷。
-          const official = await fetchOfficialFeed(12, Boolean(options.force));
+          // 10% 探索：跳过官方游标，用分类池换一批新内容（避免长期只看同质推荐）
+          const exploreBatch = !options.force && Math.random() < 0.1;
+          const official = exploreBatch ? null : await fetchOfficialFeed(12, Boolean(options.resetFeed));
           if (version !== loadVersion.current) return [];
           if (official && official.length) {
             // 看过的排后面：首屏优先显示没看过的，避免每次打开都是同一部。
@@ -891,7 +917,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         }
       }
       if (version !== loadVersion.current) return [];
-      next = filterDismissed(next, dismissed).slice(0, 30);
+      // 同标签刷新时不允许"越刷越少"：源失败导致的缩水用旧列表补齐
+      if (nextTab === tabRef.current && next.length < itemsRef.current.length) {
+        next = mergeFeedItems(next, itemsRef.current);
+      }
+      next = collapseSeriesFamilies(filterDismissed(next, dismissed)).slice(0, 30);
       const state = {
         revision, items: next, page: 1,
         done: nextTab === 'recommended' ? false : next.length === 0 || nextTab === 'following' || nextTab === 'guess',
@@ -914,6 +944,38 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       if (version === loadVersion.current) setLoading(false);
     }
   }, [dismissed, fetchBrowse, fetchOfficialFeed, library.items, releaseAll, revision, sources]);
+
+  // 本地指标：曝光 / 起播耗时 / 失败 / 切换 / 收藏（只落 localStorage，不上报）
+  const impressionAtRef = useRef(0);
+  const trackedStatusRef = useRef('');
+  useEffect(() => {
+    const next = activeState.status;
+    if (next === trackedStatusRef.current) return;
+    trackedStatusRef.current = next;
+    if (next === 'preparing') {
+      impressionAtRef.current = performance.now();
+      track('feed_impression', { id: currentId, index });
+    } else if (next === 'ready') {
+      track('play_start', {
+        id: currentId, index, ms: Math.round(performance.now() - impressionAtRef.current),
+        codec: streamMeta.codec || '', streaming: streamMeta.streaming === true,
+      });
+    } else if (next === 'error') {
+      track('play_fail', { id: currentId, index, error: String(activeState.error || '').slice(0, 80) });
+    }
+  }, [activeState.status, activeState.error, currentId, index, streamMeta]);
+
+  // 离开推荐页时预取下一批并写入快照：下次打开快照本身已是新内容，不用"先旧后新"闪一次
+  const prevActiveForPrefetch = useRef(active);
+  useEffect(() => {
+    if (prevActiveForPrefetch.current && !active) {
+      prevActiveForPrefetch.current = active;
+      const timer = setTimeout(() => { loadTab('recommended', { advance: true }).catch(() => {}); }, 800);
+      return () => clearTimeout(timer);
+    }
+    prevActiveForPrefetch.current = active;
+    return undefined;
+  }, [active, loadTab]);
 
   const loadMore = useCallback(async () => {
     const state = tabCache.current.get(tab);
@@ -967,13 +1029,20 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   useEffect(() => {
     if (!active) { prevActiveRef.current = false; return; }
     if (sourcesLoading) return;
+    // 唯一硬规则：同一标签且已有内容时，本 effect 永不重载。
+    // 重载只允许三种来源：切换标签、首次无内容、显式刷新(force)。
+    if (loadedTabRef.current === tab && itemsRef.current.length > 0) return;
     const wasInactive = !prevActiveRef.current;
     prevActiveRef.current = true;
+    // 从详情页返回时：已有列表就保持原样，不重新拉取、不重置位置
+    if (wasInactive && itemsRef.current.length) return;
     if (loadedRevision.current !== revision) {
       loadedRevision.current = revision;
       const sigChanged = loadedSourceSig.current !== sourceSig;
       loadedSourceSig.current = sourceSig;
       if (sigChanged) {
+        // 已有内容时，数据源列表变化也不重载，避免看剧中途换列表
+        if (itemsRef.current.length) return;
         tabCache.current.clear();
         loadTab(tab, { force: true });
         return;
@@ -983,6 +1052,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       const cached = tabCache.current.get(tab);
       if (cached && Array.isArray(cached.items) && cached.items.length) return;
     }
+    // 同一标签且已有内容时已在函数开头拦截，这里只需记录已加载的标签
+    loadedTabRef.current = tab;
     // 仍显示"原始快照"时，挂载/返回不自动替换，避免刷新回更少条目造成跳动；新内容走滚动续刷或点「刷新」。
     if (tab === 'recommended' && initialFeed && itemsRef.current.length === initialFeed.length
       && itemKey(itemsRef.current[0]) === itemKey(initialFeed[0])) {
@@ -990,6 +1061,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       if (!tabCache.current.has('recommended')) {
         tabCache.current.set('recommended', { revision, items: initialFeed, page: 1, done: false, tab: 'recommended' });
       }
+      // 快照只负责秒开：随后按持久化游标推进一批（不 reset），用户还没滑动时静默替换，
+      // 否则每次打开都停在同一批
+      setTimeout(() => {
+        if (indexRef.current === 0) loadTab('recommended', { advance: true }).catch(() => {});
+      }, 0);
       return;
     }
     loadTab(tab);
@@ -997,8 +1073,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [active, sourcesLoading, revision, sourceSig, tab]);
 
   useEffect(() => {
-    if (!activeRef.current || !current) return undefined;
-    let cancelled = false;
+    if (!activeRef.current || !current) return undefined;    let cancelled = false;
     const video = videoRef.current;
     video?.pause();
     video?.removeAttribute('src');
@@ -1016,6 +1091,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     if (!sameItem) setSelectedVid('');
     preparedFromRef.current = currentId;
     const next = items[index + 1];
+    if (next) prefetchPublic(next);
+    // 只与当前并行预热下一条；再往后等当前就绪后再补，避免抢带宽把可见条目拖慢
+    const firstUpcoming = items[index + 1];
+    if (firstUpcoming) prepare(firstUpcoming, { quality: qualityRef.current, prefetch: true }).catch(() => {});
     const resume = resumeRef.current;
     resumeRef.current = { time: 0, playing: false };
     (async () => {
@@ -1032,6 +1111,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           width: prepared.entry.width || 0,
           height: prepared.entry.height || 0,
           cached: prepared.entry.cached === true,
+          streaming: prepared.entry.streaming === true,
           streaming: prepared.entry.streaming === true,
         });
         recordSeenId(current.series_id);
@@ -1074,9 +1154,14 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           image.src = src;
         });
         nextTwo.forEach((upcoming, offset) => {
-          prepare(upcoming, { quality: qualityRef.current, prefetch: offset === 0 })
-            .then(res => { if (offset === 0 && !cancelled && res?.entry?.url) warmVideoUrl(res.entry.url); })
-            .catch(() => {});
+          if (offset === 0) {
+            const cachedEntry = streamCache.current.get(`${itemKey(upcoming)}:${firstPlayable(detailCache.current.get(itemKey(upcoming)) || { episodes: [] })?.vid || ''}:${qualityRef.current}`);
+            if (cachedEntry?.url) warmVideoUrl(cachedEntry.url);
+          }
+        });
+        // 当前就绪后再补更远的预取，错峰避免与可见条目抢带宽
+        [items[index + 2], items[index + 3]].filter(Boolean).forEach(upcoming => {
+          prepare(upcoming, { quality: qualityRef.current }).catch(() => {});
         });
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
         const neighborItems = [items[index - 1], ...nextTwo].filter(Boolean);
@@ -1205,11 +1290,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [dmText, dmSending, currentId, episode?.vid, displayTime, duration, showNotice]);
 
   const episodesList = detail?.episodes || [];
-  const filmTotal = episodesList.length;
-  const filmLabels = filmTotal > 0
-    ? [...new Set([1, ...[0.2, 0.4, 0.6, 0.8].map(ratio => Math.round(filmTotal * ratio)), filmTotal])]
-      .filter(value => value >= 1 && value <= filmTotal)
-    : [];
   const currentEpPos = episodesList.findIndex(ep => String(ep.vid) === String(episode?.vid || ''));
   const nextEpisode = currentEpPos >= 0 ? episodesList.slice(currentEpPos + 1).find(playable) : null;
   const prevEpisode = currentEpPos > 0 ? [...episodesList.slice(0, currentEpPos)].reverse().find(playable) : null;
@@ -1282,6 +1362,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     const element = scrollRef.current;
     if (!element || !items.length) return;
     const target = Math.max(0, Math.min(items.length - 1, next));
+    track('switch', { from: indexRef.current, to: target });
     scrollAnimUntilRef.current = Date.now() + 450;
     element.scrollTo({ top: target * element.clientHeight, behavior: 'smooth' });
     setIndex(target);
@@ -1291,6 +1372,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
   const handleScroll = useCallback(() => {
     if (Date.now() < scrollAnimUntilRef.current) return;
+    // 弹层打开会改变布局并触发 scroll 事件，那不是用户在切条，不能当成换集
+    if (overlayOpenRef.current) return;
     const element = scrollRef.current;
     if (!element || !items.length) return;
     const next = Math.round(element.scrollTop / Math.max(1, element.clientHeight));
@@ -1299,6 +1382,30 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       indexRef.current = next;
     }
   }, [items.length]);
+
+  // 滚轮切条：必须用原生非 passive 监听，React 的 onWheel 是 passive，preventDefault 无效
+  useEffect(() => {
+    const el = feedRef.current;
+    if (!el) return undefined;
+    const onWheel = event => {
+      if (anyOverlayOpen) return;
+      if (event.target.closest?.('input, textarea, [role="dialog"], .feed-pop, .feed-comments, .theater-dock')) return;
+      const dy = event.deltaY;
+      if (Math.abs(dy) < 12) return;
+      event.preventDefault();
+      const now = Date.now();
+      if (now - wheelLockRef.current < 360) return;
+      wheelLockRef.current = now;
+      if (theaterMode) {
+        if (dy > 0) playNextEpisode();
+        else playPrevEpisode();
+      } else {
+        goTo(indexRef.current + (dy > 0 ? 1 : -1));
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [anyOverlayOpen, theaterMode, playNextEpisode, playPrevEpisode, goTo]);
 
   useEffect(() => {
     if (items.length && index >= items.length - 4) loadMore();
@@ -1349,6 +1456,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [showNotice]);
 
   const toggleFavorite = async () => {
+    track('favorite', { id: currentId, on: !favorite });
     if (!current || !currentId) return;
     const wantAdd = !favorite;
     if (cloudFav.signedIn && typeof window.electronAPI?.setAccountFavorite === 'function') {
@@ -1662,8 +1770,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   useFitTitle(crumbTitleRef, { maxLines: 2, sizes: CRUMB_TITLE_SIZES, fitKey: copyTitleText });
   const dockOpen = episodesOpen || commentsOpen;
   const effectiveFit = dockOpen ? 'contain' : fit;
-  // 控制栏隐藏时收回底部安全区，让视频铺满全屏
-  const chromeHidden = !chromeVisible && (theaterMode || fullscreen);
   const qualityLabel = QUALITY_OPTIONS.find(option => option.id === quality)?.label || t('自动');
   const epRangesCount = Math.max(1, Math.ceil(episodesList.length / 20));
   const epInRange = episodesList.slice(epDockRange * 20, epDockRange * 20 + 20);
@@ -1678,7 +1784,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     : null;
   const showAmbientBackdrop = Boolean(currentCover && videoAspect > 0 && videoAspect < 1.15 && effectiveFit === 'contain');
   const videoFrame = useMemo(() => {
-    const availH = Math.max(0, stageBox.h - (chromeHidden ? 0 : controlsH));
+    const availH = stageBox.h;
     if (effectiveFit !== 'contain' || !videoAspect || !stageBox.w || !availH) return null;
     const stageAspect = stageBox.w / availH;
     if (videoAspect >= stageAspect) {
@@ -1687,7 +1793,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     }
     const width = availH * videoAspect;
     return { left: (stageBox.w - width) / 2, top: 0, width, height: availH };
-  }, [effectiveFit, videoAspect, stageBox, controlsH, chromeHidden]);
+  }, [effectiveFit, videoAspect, stageBox]);
 
   return (
     <div
@@ -1704,22 +1810,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         if (!event.target.closest?.('.feed-cinema-top, .feed-cinema-footer, .feed-actions, [role="dialog"], .feed-pop')) hideChromeSoon();
       }}
       onPointerLeave={() => hideChromeSoon(600)}
-      onWheel={event => {
-        if (anyOverlayOpen) return;
-        if (event.target.closest?.('input, textarea, [role="dialog"], .feed-pop, .feed-comments, .theater-dock')) return;
-        const dy = event.deltaY;
-        if (Math.abs(dy) < 12) return;
-        event.preventDefault();
-        const now = Date.now();
-        if (now - wheelLockRef.current < 360) return;
-        wheelLockRef.current = now;
-        if (theaterMode) {
-          if (dy > 0) playNextEpisode();
-          else playPrevEpisode();
-        } else {
-          goTo(indexRef.current + (dy > 0 ? 1 : -1));
-        }
-      }}
     >
       <div
         className="relative flex-1 h-full min-w-0 overflow-hidden transition-all duration-300 ease-out"
@@ -1918,6 +2008,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           <video
             ref={videoRef}
             crossOrigin="anonymous"
+            preload="auto"
             className={`feed-video${videoEnhance ? ' is-enhanced' : ''} transition-opacity duration-200 ${activeState.status === 'ready' ? 'opacity-100' : theaterMode && activeState.status !== 'error' ? 'opacity-45' : 'opacity-0'}`}
             style={{ objectFit: effectiveFit }}
             playsInline
@@ -2114,19 +2205,23 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               )}
               <Msi key={likeBurst} className={`material-symbols-outlined ${likeBurst > 0 ? 'is-bursting' : 'studio-etch'}`} style={{ fontVariationSettings: likedNow ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }}>favorite</Msi>
             </span>
-            {likeCount > 0 && <span key={likeCount} className={`feed-action-count${likeBurst > 0 ? ' feed-count-roll' : ''}`}>{formatCount(likeCount)}</span>}
+            {publicInfo
+              ? (likeCount > 0 && <span key={likeCount} className={`feed-action-count${likeBurst > 0 ? ' feed-count-roll' : ''}`}>{formatCount(likeCount)}</span>)
+              : <span className="feed-action-count is-skeleton" aria-hidden="true" />}
           </button>
 
           <button type="button" className={`feed-action-btn group ${commentsOpen ? 'is-open' : ''}`} aria-pressed={commentsOpen}
             aria-label={t('评论')} title={t('评论')} onClick={() => openComments('episode')}>
             <Msi className="material-symbols-outlined studio-etch">comment</Msi>
-            {commentCount > 0 && <span className="feed-action-count">{formatCount(commentCount)}</span>}
+            {railCommentCount > 0 && <span className="feed-action-count">{formatCount(railCommentCount)}</span>}
           </button>
 
           <button type="button" className={`feed-action-btn group ${favorite ? 'is-saved' : ''}`} aria-pressed={favorite}
             aria-label={t('收藏')} title={t('收藏')} onClick={toggleFavorite} disabled={cloudFav.busy}>
             <Msi className="material-symbols-outlined studio-etch" style={{ fontVariationSettings: favorite ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }}>bookmark</Msi>
-            {favoriteCount > 0 && <span className="feed-action-count">{formatCount(favoriteCount)}</span>}
+            {publicInfo
+              ? (favoriteCount > 0 && <span className="feed-action-count">{formatCount(favoriteCount)}</span>)
+              : <span className="feed-action-count is-skeleton" aria-hidden="true" />}
           </button>
           </div>
 
@@ -2173,7 +2268,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
         {/* 底部悬浮渐变播控台：无边框自然融入画面，悬停底栏时不自动隐藏 */}
         <footer
-          ref={controlsRef}
           aria-label={t('播控栏')}
           onPointerEnter={showChrome}
           onPointerMove={showChrome}
@@ -2374,11 +2468,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
           {immersiveView && episodesList.length > 0 && (
             <div className="feed-cinema-filmstrip">
-              <div className="feed-cinema-filmstrip-head">
-                <span className="feed-cinema-filmstrip-meta">
-                  {t('第 {0} / {1} 集', [String((currentEpPos >= 0 ? currentEpPos : (episode?.vid_index || 1) - 1) + 1), String(filmTotal)])}
-                </span>
-              </div>
               <div className="feed-cinema-filmstrip-band" role="group" aria-label={t('剧集索引')}>
                 {episodesList.map(item => {
                   const isCurrent = String(item.vid) === String(episode?.vid || '');
@@ -2396,9 +2485,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                     />
                   );
                 })}
-              </div>
-              <div className="feed-cinema-filmstrip-legend" aria-hidden="true">
-                {filmLabels.map(value => <span key={value}>{t('第 {0} 集', [String(value)])}</span>)}
               </div>
             </div>
           )}
@@ -2448,9 +2534,9 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         {(loading || activeState.status === 'preparing') && !error && (
           <div className="feed-preparing" role="status">
             <div className="feed-preparing-orb" aria-hidden="true">
+              <span className="track" />
+              <span className="arc" />
               <span className="core" />
-              <span className="ring" />
-              <span className="ring ring-2" />
             </div>
             <strong>{t(loading && !items.length ? '正在加载推荐' : '正在准备片源')}</strong>
             <span>{t(loading && !items.length ? tabLabel(tab) : '稍候，马上播放')}</span>
@@ -2754,7 +2840,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 return (
                   <button key={ep.vid || ep.vid_index} type="button" disabled={ep.locked === true}
                     onClick={() => {
-                      if (isOtherSeason) { onNavigate?.('detail', { seriesId: seasonTab, title: current?.series_title || '', cover: current?.cover || '' }); return; }
+                      if (isOtherSeason) {
+                        // 其他季直接进播放页播这一集，不再跳详情页
+                        onNavigate?.('player', { seriesId: seasonTab, vidIndex: ep.vid_index, autoplay: true, resume: false });
+                        return;
+                      }
                       setSelectedVid(String(ep.vid));
                     }}
                     className={`feed-ep-cell${isCurrent ? ' is-current' : ''}${isWatched ? ' is-watched' : ''}${ep.locked === true ? ' is-locked' : ''}`}

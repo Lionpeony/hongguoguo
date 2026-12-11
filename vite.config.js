@@ -31,7 +31,7 @@ export default defineConfig({
           if (id.includes('node_modules/@react-spring/')) return 'vendor-motion';
           if (id.includes('node_modules/gsap/')) return 'vendor-gsap';
           if (id.includes('node_modules/@headlessui/')) return 'vendor-headlessui';
-          if (id.includes('node_modules/@radix-ui/')) return 'vendor-radix';
+          if (id.includes('node_modules/@radix-ui/') && !id.endsWith('.css')) return 'vendor-radix';
           if (id.includes('/src/i18n/')) return 'i18n';
           return undefined;
         },

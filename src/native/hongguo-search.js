@@ -141,8 +141,12 @@ function classifyRequestError(error) {
   if (status === 408) {
     return new HongguoSearchError('搜索超时，请稍后重试', 'timeout', { cause: error });
   }
+  if (status === 444) {
+    // 444 = 服务器拒绝响应/主动断开，通常是限流或反爬，不是接口结构变化
+    return new HongguoSearchError('搜索请求被拒绝（HTTP 444，疑似限流）', 'upstream', { fallback: true, cause: error });
+  }
   if (status === 429) {
-    return new HongguoSearchError('搜索请求过于频繁，请稍后重试', 'upstream', { cause: error });
+    return new HongguoSearchError('搜索请求过于频繁，请稍后重试', 'upstream', { fallback: true, cause: error });
   }
   if (status >= 500) {
     return new HongguoSearchError(`搜索服务暂不可用（HTTP ${status}）`, 'upstream', { cause: error });

@@ -9,8 +9,8 @@ import AppUpdateNotice from './components/AppUpdateNotice';
 import AnnouncementNotice from './components/AnnouncementNotice';
 import DiscoverRail from './components/discover/DiscoverRail';
 import DiscoverTopBar from './components/discover/DiscoverTopBar';
-import RecommendFeed from './components/RecommendFeed';
 
+const RecommendFeed = lazy(() => import('./components/RecommendFeed'));
 const HongguoDownload = lazy(() => import('./components/HongguoDownload'));
 const SettingsPage = lazy(() => import('./components/Settings'));
 const Player = lazy(() => import('./components/Player'));
@@ -210,6 +210,10 @@ export default function App({ platformPages = {} }) {
     if (nextPage === 'player' && pageRef.current && pageRef.current !== 'player') {
       setPlayerBackTo(pageRef.current);
     }
+    // 带 payload 跳播放页时传给 Player，支持直接播指定剧/集
+    if (nextPage === 'player' && payload && (payload.seriesId || payload.id)) {
+      setPlayerTarget({ ...payload, ts: Date.now() });
+    }
     if (nextPage !== 'recommend') setFeedTheaterMode(false);
     setMoreOpen(false);
     if (nextPage !== pageRef.current) playPageTransition(pageRef.current, nextPage);
@@ -251,6 +255,17 @@ export default function App({ platformPages = {} }) {
     };
     return () => { delete window.appBack; };
   }, [mobile, moreOpen, episodesOpen]);
+
+  // 首屏渲染完后再预热推荐页 chunk，既不拖慢启动，又让首次进入推荐页免等待
+  useEffect(() => {
+    const run = () => { import('./components/RecommendFeed').catch(() => {}); };
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+    const handle = idle(run);
+    return () => {
+      if (window.cancelIdleCallback) window.cancelIdleCallback(handle);
+      else clearTimeout(handle);
+    };
+  }, []);
 
   const renderPage = (id) => {
     switch (id) {

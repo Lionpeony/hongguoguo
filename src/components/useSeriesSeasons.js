@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const seasonsCache = new Map();
+// 每部剧的"搜索补齐"尝试时间，5 分钟内不重复打搜索接口
+const searchAttempted = new Map();
 
 export function extractSeasonNumber(title = '') {
   const raw = String(title || '').trim();
@@ -127,9 +129,12 @@ export default function useSeriesSeasons(seriesId, { autoRemote = true, seriesTi
       }
 
       // 关联接口常缺季（例如缺第一季）或混入无季号条目：用基础标题搜索补齐
+      // 同一部剧 5 分钟内只补一次，避免搜索接口被限流后反复重试放大 444
       const seasonNums = finalList.map(item => Number(item.seasonNumber) || extractSeasonNumber(item.series_title));
       const needsSearch = finalList.length === 0 || !seasonNums.includes(1) || seasonNums.some(n => !n);
-      if (needsSearch) {
+      const searchedAt = searchAttempted.get(sid) || 0;
+      if (needsSearch && Date.now() - searchedAt > 5 * 60 * 1000) {
+        searchAttempted.set(sid, Date.now());
         const keyword = seasonSearchKeyword(seriesTitle);
         if (keyword && window.electronAPI?.searchSeries) {
           try {

@@ -485,29 +485,29 @@
 .feed-preparing strong { font-size: 15px; font-weight: 600; }
 .feed-preparing span { font-size: 12px; color: rgba(255, 255, 255, .55); }
 .feed-preparing-orb { position: relative; width: 56px; height: 56px; display: grid; place-items: center; }
-.feed-preparing-orb span {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  animation: feedOrbBreathe 5s ease-in-out infinite;
+/* 鎏金放映光圈：静态底环 + 金色转弧 + 方印中心 */
+.feed-preparing-orb .track,
+.feed-preparing-orb .arc { position: absolute; inset: 0; border-radius: 50%; }
+.feed-preparing-orb .track { border: 1px solid rgba(201, 167, 77, .18); }
+.feed-preparing-orb .arc {
+  border: 2px solid transparent;
+  border-top-color: #E7C365;
+  border-right-color: rgba(231, 195, 101, .5);
+  animation: feedSpin 1.2s linear infinite;
 }
 .feed-preparing-orb .core {
-  inset: 30%;
-  background: radial-gradient(circle at 35% 30%, #e7c365, #c9a74d 58%, #8a6d2c);
-  box-shadow: 0 0 24px rgba(201, 167, 77, 0.45);
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: linear-gradient(150deg, #F3D98A, #E7C365 52%, #A9822F);
+  box-shadow: 0 0 18px rgba(201, 167, 77, .45), inset 0 0 0 1px rgba(11, 9, 6, .55);
+  animation: feedCoreGlow 2.4s ease-in-out infinite;
 }
-.feed-preparing-orb .ring {
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  animation-delay: -0.3s;
-}
-.feed-preparing-orb .ring-2 {
-  inset: -12%;
-  border-color: rgba(255, 255, 255, 0.08);
-  animation-delay: -0.6s;
-}
-@keyframes feedOrbBreathe {
-  0%, 100% { transform: scale(0.62); opacity: 0.55; }
-  50% { transform: scale(1); opacity: 1; }
+@keyframes feedSpin { to { transform: rotate(360deg); } }
+@keyframes feedCoreGlow {
+  0%, 100% { box-shadow: 0 0 14px rgba(201, 167, 77, .30), inset 0 0 0 1px rgba(11, 9, 6, .55); }
+  50% { box-shadow: 0 0 22px rgba(201, 167, 77, .55), inset 0 0 0 1px rgba(11, 9, 6, .55); }
 }
 
 .feed-info-backdrop {
@@ -640,7 +640,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .feed-slide { transition: none; }
-  .feed-preparing-orb span { animation: none; transform: scale(0.82); opacity: 0.8; }
+  .feed-preparing-orb .arc { animation: none; transform: rotate(45deg); }
+  .feed-preparing-orb .core { animation: none; }
 }
 
 /* === Stitch 8ef18007 推荐流 1:1 精确对齐 === */

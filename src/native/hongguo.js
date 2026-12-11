@@ -931,10 +931,12 @@ async function fetchPlayUrlSingle(vid, sid, options = {}) {
     const sdkBatchVids = Array.isArray(options.sdkBatchVids) ? options.sdkBatchVids : undefined;
     const sdkFresh = options.sdkFresh === true;
     const sourceOrder = playbackSourceOrder.getSourceOrder();
-    const cacheKey = `play:${sid || ''}:${vid}${quality === 'auto' ? '' : `:${quality}`}${contentType === '1004' ? '' : `:type-${contentType}`}${skipWeb ? ':fallback' : ''}${allowLowerQuality ? ':lower-quality' : ''}:order-${sourceOrder.join('-')}`;
+    // 调用方可按次覆盖源顺序（重试换源用），默认沿用全局顺序
+    const orderForCall = Array.isArray(options.sourceOrder) && options.sourceOrder.length ? options.sourceOrder : sourceOrder;
+    const cacheKey = `play:${sid || ''}:${vid}${quality === 'auto' ? '' : `:${quality}`}${contentType === '1004' ? '' : `:type-${contentType}`}${skipWeb ? ':fallback' : ''}${allowLowerQuality ? ':lower-quality' : ''}:order-${orderForCall.join('-')}`;
     const result = await cachedRequest(cacheKey, 30000, signal => fetchPlayUrlFresh(
       vid, sid, skipWeb, signal, quality, allowLowerQuality, contentType,
-      options.sdkPriority === true, sdkBatchVids, sdkFresh,
+      options.sdkPriority === true, sdkBatchVids, sdkFresh, orderForCall,
     ), options);
     throwIfAborted(options.signal);
     // Last-resort web recovery must not replace App priority during the penalty window.
@@ -1016,10 +1018,10 @@ function unavailableSources(sources, quality = 'auto') {
 }
 
 async function fetchPlayUrlFresh(vid, sid, skipWeb = false, signal, quality = 'auto', allowLowerQuality = false,
-  contentType = '1004', sdkPriority = false, sdkBatchVids = undefined, sdkFresh = false) {
+  contentType = '1004', sdkPriority = false, sdkBatchVids = undefined, sdkFresh = false, orderOverride = undefined) {
   throwIfAborted(signal);
   const sources = [];
-  const requestedOrder = playbackSourceOrder.getSourceOrder();
+  const requestedOrder = Array.isArray(orderOverride) && orderOverride.length ? orderOverride : playbackSourceOrder.getSourceOrder();
   let order = skipWeb
     ? [...requestedOrder.filter(item => item !== 'web'), 'web']
     : requestedOrder;
