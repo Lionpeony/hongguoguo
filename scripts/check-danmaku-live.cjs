@@ -19,6 +19,8 @@ if (process.argv[2] === '--renderer-test') {
     require(path.join(modules, 'esbuild')).buildSync({
       entryPoints: [path.join(__dirname, 'danmaku-live.fixture.jsx')], bundle: true,
       outfile: path.join(temp, 'test.js'), nodePaths: [modules], loader: { '.css': 'empty' },
+      // 源码依赖 Vite 的 automatic JSX runtime，esbuild 默认 classic 会要求全局 React。
+      jsx: 'automatic',
       define: { 'process.env.NODE_ENV': '"development"' },
     });
     fs.writeFileSync(path.join(temp, 'index.html'), '<div id="root"></div><script src="test.js"></script>');

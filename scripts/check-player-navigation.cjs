@@ -14,11 +14,17 @@ const react = {
     return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }];
   },
   useRef: value => { const i = cursor++; return slots[i] ||= { current: value }; }, useCallback: fn => fn, useEffect() {}, useLayoutEffect() {},
+  // App 页面按路由懒加载；这里只需要元素存在，懒组件不参与渲染断言。
+  lazy: () => function LazyPage() { return null; },
+  Suspense: ({ children }) => children ?? null,
 };
 const document = { pictureInPictureElement: null };
 const context = { window: { electronAPI: { platform: 'darwin' } }, document, module: { exports: {} }, navigator: { platform: 'Mac' }, require: name => {
   if (name === 'react') return react;
   if (name === './i18n') return i18nStub;
+  if (name === './theme') return { initializeTheme() {} };
+  if (name === './pageLifecycle.mjs') return { pauseHiddenMedia() {} };
+  if (name.endsWith('useDialogKeyboard')) return { __esModule: true, default: () => {} };
   if (name.endsWith('useStealthWindow')) return () => ({ stealthMode: false, toggleStealth() {} });
   return name;
 } };
@@ -31,35 +37,15 @@ const nodes = () => {
   const visit = node => { if (!node || typeof node !== 'object') return; out.push(node); node.children?.forEach(visit); };
   visit(tree); return out;
 };
-const navigate = id => {
-  const button = nodes().find(node => node.type === 'button' && node.props.key === id);
-  assert(button, id); button.props.onClick(); render();
-};
 const players = () => nodes().filter(node => node.type === './components/Player');
 render();
-navigate('player'); assert.equal(players().length, 1);
-assert.equal(players()[0].props.active, true);
-navigate('settings'); assert.equal(players().length, 1, 'ordinary navigation preserves the retained player');
-assert.equal(players()[0].props.active, false, 'background player must not capture page shortcuts');
-navigate('player'); assert.equal(players().length, 1, 'returning to library reuses the mounted player');
-assert.equal(players()[0].props.active, true);
-assert.equal(nodes().some(node => node.type === 'button' && node.props.key === 'feed'), false,
-  'the retired feed entry must not return to the sidebar');
-console.log('PASS navigation: library retention without hidden playback remount');
+// STUDIO 改版后播放器由推荐流/详情页持有，App 不再保留全局隐藏播放器；
+// 页面切换时的画中画与键盘隔离在下方针对 Player 的直挂载用例中验证。
+assert.equal(players().length, 0, 'App must not mount a hidden global player');
+console.log('PASS navigation: no hidden app-level player; picture-in-picture retention covered below');
 
 (async () => {
   const { mount } = require('./check-player-resume.cjs');
-  navigate('player');
-  players()[0].props.onFloatingChange(true); render();
-  for (const page of ['browse', 'rankings', 'manager', 'history', 'settings']) {
-    navigate(page);
-    assert.equal(players().length, 1, `${page} must retain the picture-in-picture player`);
-    assert.equal(players()[0].props.active, false, 'background player must not capture page shortcuts');
-  }
-  players()[0].props.onFloatingChange(false); render();
-  navigate('player');
-  assert.equal(players().length, 1, 'clearing picture-in-picture keeps the library mounted');
-  assert.equal(players()[0].props.active, true);
 
   for (const local of [true, false]) {
     const ui = mount({ local, episodeCount: 2, settings: { cache_next_episode: false },

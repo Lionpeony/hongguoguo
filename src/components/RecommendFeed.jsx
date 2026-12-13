@@ -20,7 +20,9 @@ import { CONTROLS_IDLE_MS } from './controlsIdle.mjs';
 import { writeWatchAnchor } from './watchAnchor.mjs';
 import { track } from '../lib/telemetry.mjs';
 import { readJsonPreference, readStringPreference, writeJsonPreference, writeStringPreference } from '../lib/preferences.mjs';
+import { shouldPersistQualityFallback } from '../playbackQualityPolicy.mjs';
 import useFeedPrepare from './feed/useFeedPrepare';
+import { FEED_INACTIVE_RELEASE_MS } from './feed/feedLifecycle.mjs';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
 import VideoEnhancement, { useVideoFps } from './VideoEnhancement';
@@ -165,7 +167,7 @@ function useFitTitle(ref, { maxLines = 3, sizes = FEED_TITLE_SIZES, fitKey = '' 
   }, [ref, maxLines, sizes, fitKey]);
 }
 
-export default function RecommendFeed({ active = true, theaterMode = false, theaterTarget = null, onTheaterModeChange, onNavigate, onOpenSearch }) {
+export default function RecommendFeed({ active = true, theaterMode = false, theaterTarget = null, onTheaterModeChange, onNavigate, onOpenSearch, inactiveReleaseMs = FEED_INACTIVE_RELEASE_MS }) {
   const language = useLanguage();
   const { sources, revision, loading: sourcesLoading } = useMediaSources();
   const [library, setLibrary] = useState(() => {
@@ -327,6 +329,11 @@ function readWatchedVids() {
   const publicVersion = useRef(0);
   const mounted = useRef(true);
   const activeRef = useRef(active);
+  const activeStateRef = useRef(activeState);
+  const errorRef = useRef(error);
+  const retryRef = useRef(null);
+  const suspendTimerRef = useRef(null);
+  const [suspended, setSuspended] = useState(false);
   const prevActiveRef = useRef(true);
   const loadedTabRef = useRef('');
   const wasPlayingRef = useRef(false);
@@ -334,6 +341,8 @@ function readWatchedVids() {
   itemsRef.current = items;
   selectedVidRef.current = selectedVid;
   activeRef.current = active;
+  activeStateRef.current = activeState;
+  errorRef.current = error;
   tabRef.current = tab;
 
   const [externalItem, setExternalItem] = useState(null);
@@ -545,7 +554,10 @@ function readWatchedVids() {
     writeJson(PREF_KEY, { volume: volumeRef.current, muted: mutedRef.current, rate: rateRef.current });
   }, []);
 
+  // 自动降级只在解码类错误时写入偏好；网络抖动只做本次会话降级。
+  const qualityPersistRef = useRef(true);
   useEffect(() => {
+    if (!qualityPersistRef.current) { qualityPersistRef.current = true; return; }
     writeStringPreference(QUALITY_KEY, quality);
   }, [quality]);
   useEffect(() => {
@@ -1850,6 +1862,42 @@ function readWatchedVids() {
     if (entry) { releaseEntry(entry); streamCache.current.delete(key); }
     setRetryTick(value => value + 1);
   };
+  retryRef.current = retry;
+
+  // 恢复网络：当前页轻量恢复——列表为空时整页重载，播放失败时只重试本集。
+  useEffect(() => {
+    if (!active) return undefined;
+    const onOnline = () => {
+      if (!itemsRef.current.length || errorRef.current) {
+        loadTab(tabRef.current, { force: true }).catch(() => {});
+        return;
+      }
+      if (activeStateRef.current?.status === 'error') retryRef.current?.();
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [active, loadTab]);
+
+  // 隐藏页资源释放：离开推荐页超过该时长后停掉解码、释放流会话与分集缓存，
+  // 保留列表与滚动状态；返回时由准备逻辑按需重新取源并续到原位置。
+  useEffect(() => {
+    setSuspended(false);
+    clearTimeout(suspendTimerRef.current);
+    if (active) return undefined;
+    suspendTimerRef.current = setTimeout(() => {
+      const v = videoRef.current;
+      if (v && episodeRef.current) reportProgress(v, episodeRef.current, true);
+      if (v && Number.isFinite(v.currentTime) && v.currentTime > 0) {
+        resumeRef.current = { time: v.currentTime, playing: false };
+      }
+      try { v?.pause(); v?.removeAttribute('src'); v?.load(); } catch {}
+      releaseAll();
+      detailCache.current.clear();
+      setActiveState({ status: 'idle', error: '' });
+      setSuspended(true);
+    }, inactiveReleaseMs);
+    return () => clearTimeout(suspendTimerRef.current);
+  }, [active, inactiveReleaseMs, releaseAll, reportProgress]);
 
   const danmakuSource = useDanmakuSource();
   const episodeDanmaku = useCommentDanmaku({
@@ -2000,15 +2048,21 @@ function readWatchedVids() {
         showHud('favorite', t('已点赞'));
       }
     },
-    onError: () => {
+    onError: (event) => {
       const epKey = `${currentId}:${episode?.vid || ''}`;
       if (qualityRef.current !== '720p' && errorFallbackRef.current !== epKey && !softwareSrc) {
         errorFallbackRef.current = epKey;
         const v = videoRef.current;
         resumeRef.current = { time: v?.currentTime || 0, playing: true };
+        const vError = event?.currentTarget?.error?.code;
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        // 只有解码失败/格式不支持才记住 720P；网络错误只在本次会话降级，断网恢复后仍是用户原清晰度。
+        const persist = shouldPersistQualityFallback(vError, { offline });
+        qualityPersistRef.current = persist;
         setQuality('720p');
-        writeStringPreference(QUALITY_KEY, '720p');
-        showNotice('当前清晰度播放异常，已自动切换 720P 重试');
+        showNotice(persist
+          ? '当前清晰度解码异常，已切换 720P 并记住该偏好'
+          : '当前清晰度播放异常，已临时切换 720P 重试');
         return;
       }
       const v = videoRef.current;
@@ -2047,6 +2101,7 @@ function readWatchedVids() {
     <div
       ref={feedRef}
       className={`recommend-feed studio-feed ${fullscreen ? 'is-fullscreen' : ''} ${immersiveView ? 'is-immersive' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'} ${immersiveView && !chromeVisible ? 'cursor-none' : ''}`}
+      data-feed-suspended={suspended ? 'true' : undefined}
       aria-label={t('推荐视频')}
       onPointerEnter={event => {
         showChrome();

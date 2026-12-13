@@ -155,9 +155,11 @@ export default function WatchHistory({
   const completedCount = memo(() => rows.filter(row => row.completed === true).length, [rows]);
 
   const combinedQuery = (historyQuery || liveQuery || '').trim().toLowerCase();
+  // “已完结”筛选必须能看到已完成记录；其余视图只展示未看完的追剧行。
+  const filterBase = filter === 'completed' ? listedRows : watchingRows;
   const searchedFollowing = combinedQuery
-    ? watchingRows.filter(row => String(row.series_title || '').toLowerCase().includes(combinedQuery))
-    : watchingRows;
+    ? filterBase.filter(row => String(row.series_title || '').toLowerCase().includes(combinedQuery))
+    : filterBase;
   const visibleRows = searchedFollowing.filter(row => {
     if (filter === 'all') return true;
     if (filter === 'updated') return rowHasUpdates(row);

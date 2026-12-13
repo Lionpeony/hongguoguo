@@ -6,6 +6,7 @@ const localFiles = require('../src/native/media-access').createMediaAccess();
 const poll = async ui => { await [...ui.timers.values()].find(t => t.delay === 2000).fn(); await ui.flush(); };
 const select = ui => ui.find(n => n.type === 'select' && n.props['aria-label'] === '在线播放清晰度');
 const alert = ui => ui.find(n => n.props.role === 'alert');
+const toast = ui => ui.find(n => n.type === 'StudioToast')?.props?.text || '';
 const text = n => typeof n === 'string' ? n : n?.children?.map(text).join('') || '';
 function localChoiceFixture({ waited = false, actualQuality = '720p', prepare } = {}) {
   let finished, refresh;
@@ -110,48 +111,54 @@ if (process.argv[2] !== 'main') {
       assert.ok(alert(ui));
     } finally { ui.unmount(); }
   });
-  await check('automatic playback requests 1080 first and prepares the next episode at 1080', async () => {
+  await check('automatic playback requests one automatic source and prefetches the next at auto', async () => {
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } } });
     try {
-      await ui.flush(); assert.equal(ui.prepares[0].quality, '1080p');
-      assert.match(text(select(ui)), /1080[Pp]/);
+      await ui.flush(); assert.deepEqual(ui.prepares.map(p => p.quality), ['auto']);
+      assert.equal(select(ui).props.value, 'auto');
       ui.metadata(); await ui.flush();
-      assert(ui.prepares.some(p => p.prefetch && p.quality === '1080p'));
+      assert(ui.prepares.some(p => p.prefetch && p.quality === 'auto'));
     } finally { ui.unmount(); }
   });
-  for (const failure of ['response', 'throw']) await check(`${failure} 1080 preparation failure automatically selects 720 without downloading`, async () => {
+  for (const failure of ['response', 'throw']) await check(`${failure} automatic preparation failure goes straight to the download fallback`, async () => {
     const downloads = [];
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } },
-      prepare: async p => {
-        if (p.quality === '1080p') {
-          if (failure === 'throw') throw Error('1080 unavailable');
-          return { success: false, error: '1080 unavailable' };
-        }
-        return { success: true, url: 'hongguo-stream://720' };
-      }, apiOverrides: { downloadSingleEpisode: async (...args) => { downloads.push(args); return { success: true }; } } });
+      prepare: async () => {
+        if (failure === 'throw') throw Error('source unavailable');
+        return { success: false, error: 'source unavailable' };
+      }, apiOverrides: { downloadSingleEpisode: async (...args) => { downloads.push(args); return { success: true, count: 1 }; } } });
     try {
-      await ui.flush(); assert.deepEqual(ui.prepares.map(p => p.quality), ['1080p', '720p']);
-      assert.equal(downloads.length, 0); assert.equal(ui.find(n => n.type === 'video').props.src, 'hongguo-stream://720');
+      await ui.flush();
+      assert.deepEqual(ui.prepares.map(p => p.quality), ['auto'], 'automatic quality must not ladder through fixed tiers');
+      assert.equal(downloads.length, 1, 'one download fallback only');
+      assert(ui.button('取消等待'));
       assert.equal(select(ui).props.value, 'auto', 'fallback must not overwrite the saved automatic choice');
+      assert.equal(ui.find(n => n.type === 'video').props.src, undefined);
     } finally { ui.unmount(); }
   });
-  for (const code of [2, 3, 4]) await check(`automatic runtime media error ${code} advances quality and preserves paused position`, async () => {
+  for (const code of [2, 4]) await check(`automatic runtime media error ${code} falls back to one download`, async () => {
     const downloads = [];
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } }, settings: { cache_next_episode: false },
-      transcode: async () => ({ success: false, error: 'decoder cannot recover this quality' }),
       apiOverrides: { downloadSingleEpisode: async (...args) => { downloads.push(args); return { success: false, error: 'No source' }; } } });
     try {
-      await ui.flush(); ui.metadata(); ui.media.currentTime = 31; ui.media.pause();
-      ui.error(code); await ui.flush(); assert.equal(ui.prepares.at(-1).quality, '720p');
-      ui.metadata(); assert.equal(ui.media.currentTime, 31); assert.equal(ui.media.paused, true);
-      ui.error(code); await ui.flush(); assert.equal(ui.prepares.at(-1).quality, 'auto');
-      ui.metadata(); assert.equal(ui.media.currentTime, 31); assert.equal(ui.media.paused, true);
-      assert.deepEqual(ui.prepares.map(p => p.quality), ['1080p', '720p', 'auto']);
-      if (code !== 3) { ui.error(code); await ui.flush(); assert.equal(downloads.length, 1); }
-      assert.equal(ui.prepares.length, 3, 'exhaustion must not restart the 1080 ladder');
+      await ui.flush(); ui.metadata(); ui.media.currentTime = 31;
+      ui.error(code); await ui.flush();
+      assert.deepEqual(ui.prepares.map(p => p.quality), ['auto'], 'automatic quality must not reconnect through fixed tiers');
+      assert.equal(downloads.length, 1, 'the failed source must fall back to one download');
+      assert.equal(downloads[0][2], '1080p', 'download fallback keeps its 1080P priority');
+      assert(alert(ui)); assert(ui.button('重试本集'));
+      assert.equal(ui.media.paused, true);
     } finally { ui.unmount(); }
   });
-  await check('late automatic quality failure cannot affect a newly selected episode', async () => {
+  await check('automatic runtime decoding error keeps the automatic source and offers compatibility', async () => {
+    const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } }, settings: { cache_next_episode: false } });
+    try {
+      await ui.flush(); ui.metadata(); ui.error(3); await ui.flush();
+      assert.deepEqual(ui.prepares.map(p => p.quality), ['auto']);
+      assert.equal(ui.transcodes.length, 1); assert.equal(ui.transcodes[0].quality, 'auto');
+    } finally { ui.unmount(); }
+  });
+  await check('late automatic failure cannot affect a newly selected episode', async () => {
     let failFirst;
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } },
       prepare: p => p.vidIndex === 1 ? new Promise(resolve => { failFirst = resolve; })
@@ -161,45 +168,48 @@ if (process.argv[2] !== 'main') {
       failFirst({ success: false, error: 'late failure' }); await ui.flush();
       assert.equal(ui.find(n => n.type === 'video').props.src, 'hongguo-stream://second');
       assert.equal(ui.prepares.filter(p => p.vidIndex === 1).length, 1);
-      assert.equal(ui.prepares.at(-1).quality, '1080p');
+      assert.equal(ui.prepares.at(-1).quality, 'auto');
     } finally { ui.unmount(); }
   });
-  await check('automatic exhaustion submits one 1080-priority download and explicit retry restarts at 1080', async () => {
+  await check('automatic exhaustion submits one download and explicit retry starts a fresh automatic source', async () => {
     const downloads = [];
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } },
       prepare: async () => ({ success: false, error: 'No source' }),
       apiOverrides: { downloadSingleEpisode: async (...args) => { downloads.push(args); return { success: false, error: 'No download' }; } } });
     try {
-      await ui.flush(); assert.deepEqual(ui.prepares.map(p => p.quality), ['1080p', '720p', 'auto']);
+      await ui.flush(); assert.deepEqual(ui.prepares.map(p => p.quality), ['auto']);
       assert.equal(downloads.length, 1); assert.equal(downloads[0][2], '1080p');
       await ui.button('重试本集').props.onClick(); await ui.flush();
-      assert.deepEqual(ui.prepares.slice(3).map(p => p.quality), ['1080p', '720p', 'auto']);
+      assert.deepEqual(ui.prepares.slice(1).map(p => p.quality), ['auto']);
       assert.equal(downloads.length, 2);
     } finally { ui.unmount(); }
   });
-  await check('automatic quality handoff retains autoplay and restarting an episode prefers 1080 again', async () => {
-    const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } }, settings: { cache_next_episode: false } });
+  await check('automatic failure waits for the download fallback and a later episode starts at auto', async () => {
+    const downloads = [];
+    const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } }, settings: { cache_next_episode: false },
+      apiOverrides: { downloadSingleEpisode: async (...args) => { downloads.push(args); return { success: true, count: 1 }; } } });
     try {
       await ui.flush(); ui.metadata(); ui.media.currentTime = 19;
-      ui.error(2); await ui.flush(); ui.metadata();
-      assert.equal(ui.media.currentTime, 19); assert.equal(ui.media.paused, false);
-      ui.episode(2); await ui.flush(); assert.equal(ui.prepares.at(-1).quality, '1080p');
+      ui.error(2); await ui.flush();
+      assert(ui.button('取消等待'), 'the download fallback owns the pending playback intent');
+      assert.equal(downloads.length, 1);
+      ui.episode(2); await ui.flush(); assert.equal(ui.prepares.at(-1).quality, 'auto');
     } finally { ui.unmount(); }
   });
   await check('late automatic failure cannot downgrade a new manual quality choice', async () => {
     let failAutomatic;
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } },
-      prepare: p => p.quality === '1080p' ? new Promise(resolve => { failAutomatic = resolve; })
+      prepare: p => p.quality === 'auto' ? new Promise(resolve => { failAutomatic = resolve; })
         : Promise.resolve({ success: true, url: 'hongguo-stream://manual-720' }) });
     try {
       await ui.flush(); select(ui).props.onChange({ target: { value: '720p' } }); await ui.flush();
-      failAutomatic({ success: false, error: 'late 1080 failure' }); await ui.flush();
+      failAutomatic({ success: false, error: 'late automatic failure' }); await ui.flush();
       assert.equal(select(ui).props.value, '720p');
       assert.equal(ui.find(n => n.type === 'video').props.src, 'hongguo-stream://manual-720');
-      assert.deepEqual(ui.prepares.map(p => p.quality), ['1080p', '720p']);
+      assert.deepEqual(ui.prepares.map(p => p.quality), ['auto', '720p']);
     } finally { ui.unmount(); }
   });
-  await check('decoder exhaustion reaches one download after all automatic quality steps', async () => {
+  await check('automatic decoder exhaustion reaches one download without a fixed-tier ladder', async () => {
     let downloads = 0;
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } }, settings: { cache_next_episode: false },
       transcode: async () => ({ success: false, error: 'decoder unavailable' }),
@@ -207,31 +217,31 @@ if (process.argv[2] !== 'main') {
     try {
       await ui.flush();
       for (let i = 0; i < 3; i++) { ui.metadata(); ui.error(3); await ui.flush(); }
-      assert.deepEqual(ui.prepares.map(p => p.quality), ['1080p', '720p', 'auto']);
+      assert(ui.prepares.every(p => p.quality === 'auto'), 'automatic decoding must never request a fixed tier');
       assert.equal(downloads, 1); assert(alert(ui));
     } finally { ui.unmount(); }
   });
-  await check('automatic 1080 decoding can retain quality through compatibility before downgrading', async () => {
+  await check('automatic decoding can retain quality through compatibility without downgrading', async () => {
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } }, settings: { cache_next_episode: false } });
     try {
       await ui.flush(); ui.metadata(); ui.media.currentTime = 21; ui.error(3); await ui.flush();
-      assert.equal(ui.transcodes.length, 1); assert.equal(ui.transcodes[0].quality, '1080p');
-      assert.deepEqual(ui.prepares.map(p => p.quality), ['1080p']);
+      assert.equal(ui.transcodes.length, 1); assert.equal(ui.transcodes[0].quality, 'auto');
+      assert.deepEqual(ui.prepares.map(p => p.quality), ['auto']);
       ui.metadata(); assert.equal(ui.media.currentTime, 21);
       ui.error(3); await ui.flush(); ui.metadata(); ui.error(3); await ui.flush();
       assert.equal(ui.transcodes.length, 2, 'one compatibility rebuild is retained');
-      assert.equal(ui.prepares.at(-1).quality, '720p', 'exhausted compatibility must still advance quality');
+      assert(ui.prepares.every(p => p.quality === 'auto'), 'exhausted compatibility must not choose a fixed tier');
     } finally { ui.unmount(); }
   });
-  await check('automatic decoder failure changes quality when compatibility is disabled', async () => {
+  await check('automatic decoder failure keeps the automatic source when compatibility is disabled', async () => {
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } },
       settings: { cache_next_episode: false, compat_mode: false } });
     try {
       await ui.flush(); ui.metadata(); ui.error(3); await ui.flush();
-      assert.equal(ui.prepares.at(-1).quality, '720p'); assert.equal(ui.transcodes.length, 0);
+      assert(ui.prepares.every(p => p.quality === 'auto')); assert.equal(ui.transcodes.length, 0);
     } finally { ui.unmount(); }
   });
-  for (const local of [false, true]) await check(`compatible media keeps its quality step and exhausts recovery once (${local ? 'local first' : 'online'})`, async () => {
+  for (const local of [false, true]) await check(`compatible media keeps the automatic source and exhausts recovery once (${local ? 'local first' : 'online'})`, async () => {
     let downloads = 0;
     const ui = mount({ local, props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } }, settings: { cache_next_episode: false },
       apiOverrides: { downloadSingleEpisode: async () => { downloads++; return { success: false, error: 'download unavailable' }; } } });
@@ -240,8 +250,9 @@ if (process.argv[2] !== 'main') {
       for (let attempt = 0; attempt < 18; attempt++) {
         ui.error(3); await ui.flush(); ui.metadata();
       }
-      assert.deepEqual(ui.prepares.map(p => p.quality), ['1080p', '720p', 'auto'], 'decoder recovery must reach the final tier without repeating 720P');
-      assert.deepEqual(ui.transcodes.map(p => p.quality), [...(local ? ['auto', 'auto'] : []), '1080p', '1080p', '720p', '720p', 'auto', 'auto'], 'a forced compatibility rebuild must retain the selected tier');
+      assert(ui.prepares.every(p => p.quality === 'auto'), 'decoder recovery must never request a fixed tier');
+      assert(ui.prepares.length <= 2, 'automatic recovery must stay bounded');
+      assert(ui.transcodes.every(p => p.quality === 'auto'), 'compatibility rebuilds retain the automatic source');
       assert.equal(downloads, 0, 'a persistent decoder failure must stop for explicit recovery');
       assert(ui.button('重试本集'));
       assert.equal(ui.media.paused, true);
@@ -314,7 +325,7 @@ if (process.argv[2] !== 'main') {
         Object.assign(f.episode, change);
         await choose.props.onClick(); await ui.flush();
         assert(alert(ui), JSON.stringify(change));
-        assert.match(ui.text(), /本地文件状态已变化/);
+        assert.match(toast(ui), /本地文件状态已变化/);
         assert(!ui.find(n => n.props.available === true), 'changed or incomplete file must not be played');
         assert.equal(f.downloads.length, 0);
       } finally { ui.unmount(); }
@@ -351,7 +362,7 @@ if (process.argv[2] !== 'main') {
         await ui.flush(); const prepares = ui.prepares.length;
         complete(f.detail('A')); await choosing; await ui.flush();
         assert.equal(ui.prepares.length, prepares);
-        assert(!ui.text().includes('已选择播放本集已有本地文件'), action);
+        assert(!toast(ui).includes('已选择播放本集已有本地文件'), action);
         if (action === 'quality') assert.equal(select(ui).props.value, '720p');
         else assert(!ui.find(n => n.props.available === true), action);
       } finally { ui.unmount(); }
@@ -430,7 +441,7 @@ if (process.argv[2] !== 'main') {
         assert.equal(ui.prepares.length, before); assert.equal(f.downloads.length, 0);
         assert(!ui.find(n => n.props.available === true), 'revoked pending consent must not grant playback');
         assert.notEqual(ui.find(n => n.type === 'video')?.props.src, f.episode.fileUrl);
-        assert(!ui.text().includes('已选择播放本集已有本地文件'), 'revoked consent must not show success');
+        assert(!toast(ui).includes('已选择播放本集已有本地文件'), 'revoked consent must not show success');
       } finally { ui.unmount(); }
     });
   }
@@ -443,7 +454,7 @@ if (process.argv[2] !== 'main') {
       complete(snapshot); await choosing; await ui.flush();
       assert(ui.find(n => n.props.available === true));
       assert.equal(ui.find(n => n.type === 'video')?.props.src, f.episode.fileUrl);
-      assert(ui.text().includes('已选择播放本集已有本地文件'));
+      assert(toast(ui).includes('已选择播放本集已有本地文件'));
       assert.equal(select(ui).props.value, '1080p');
       assert.equal(f.downloads.length, 0); assert.equal(ui.prepares.length, 1);
     } finally { ui.unmount(); }

@@ -4,6 +4,7 @@ const { mount } = require('./check-player-resume.cjs');
 const decoder = ui => ui.find(node => node.type === 'select' && node.props['aria-label'] === '解码方式');
 const choose = (ui, value) => decoder(ui).props.onChange({ target: { value } });
 const video = ui => ui.find(node => node.type === 'video');
+const toast = ui => ui.find(node => node.type === 'StudioToast')?.props?.text || '';
 const ready = async options => {
   const ui = mount({ local: true, ...options });
   await ui.flush(); ui.metadata(); await ui.flush();
@@ -74,7 +75,7 @@ const ready = async options => {
         assert.equal(video(ui).props.src, src); assert.deepEqual(ui.mediaCalls, calls);
         assert.equal(ui.media.currentTime, 42); assert.equal(ui.media.paused, true);
         assert.equal(storage.get('hongguo:software-decode'), 'true');
-        assert.match(ui.text(), /设置未更改：disk unavailable/);
+        assert.match(toast(ui), /设置未更改：disk unavailable/);
       } finally { ui.unmount(); }
     }
   });
@@ -156,9 +157,9 @@ const ready = async options => {
     await online.flush();
     try {
       online.onlineProgress({ requestId: 'obsolete', notice: 'stale GPU notice' }); await online.flush();
-      assert.ok(!online.text().includes('stale GPU notice'));
+      assert.ok(!toast(online).includes('stale GPU notice'));
       online.onlineProgress({ ...online.prepares[0], vid: 'v1', phase: 'transcoding', notice: 'GPU unavailable; using CPU' }); await online.flush();
-      assert.match(online.text(), /GPU unavailable; using CPU/);
+      assert.match(toast(online), /GPU unavailable; using CPU/);
       const timers = [...online.timers.keys()];
       online.onlineProgress({ ...online.prepares[0], vid: 'v1', phase: 'transcoding', percent: 10, notice: 'GPU unavailable; using CPU' }); await online.flush();
       assert.deepEqual([...online.timers.keys()], timers, 'repeated notice must not restart its toast timer');
@@ -169,7 +170,7 @@ const ready = async options => {
     try {
       compat.error(3); await compat.flush();
       compat.transcodeProgress({ ...compat.transcodes[0], notice: 'GPU conversion failed; using CPU', done: true }); await compat.flush();
-      assert.match(compat.text(), /GPU conversion failed; using CPU/);
+      assert.match(toast(compat), /GPU conversion failed; using CPU/);
       const timers = [...compat.timers.keys()];
       compat.transcodeProgress({ ...compat.transcodes[0], notice: 'GPU conversion failed; using CPU', done: true }); await compat.flush();
       assert.deepEqual([...compat.timers.keys()], timers, 'compatibility progress must deduplicate the same notice');

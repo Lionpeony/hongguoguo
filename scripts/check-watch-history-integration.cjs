@@ -211,8 +211,9 @@ async function check(name, fn) {
   });
   await check('background refresh preserves a longer dismissed registry until explicit resume', async () => {
     await ipc('save-playback-position', sid, 2, 31);
-    store.getSeries().forEach(item => { item.dismissed = true; });
-    store.saveSeries(store.getSeries());
+    // 走真实 remove-series IPC：主进程以内存 seriesRegistry 为准，直接改 store 不会生效。
+    assert.equal((await ipc('remove-series', sid)).success, true);
+    assert.equal((await ipc('remove-series', '1000003')).success, true);
     fetchDetail = async () => series(2);
     assert.equal((await ipc('refresh-watch-history')).checked, 1);
     const saved = store.getSeries().find(item => item.series_id === sid);

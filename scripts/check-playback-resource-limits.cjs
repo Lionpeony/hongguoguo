@@ -52,14 +52,14 @@ test('decrypted file is checked before loading it into memory and its temporary 
   assert.deepEqual(fs.readdirSync(h.root), []);
 });
 
-test('online preparation returns actionable oversized error without caching bytes', async t => {
+test('online preparation streams plain media without buffering or caching bytes', async t => {
   const h = fixture(t);
   h.media(['123456789'], { 'content-length': '9' });
   const result = await h.handlers['prepare-online-play']({}, { vid: '11', seriesId: '1', prefetch: true });
-  assert.equal(result.success, false);
-  assert.equal(result.code, 'MEDIA_TOO_LARGE');
-  assert.match(result.error, /本集过大，请下载后播放/);
-  assert.equal(h.run('onlineCache.size'), 0);
+  assert.equal(result.success, true);
+  assert.equal(result.streaming, true, 'plain sources stream through the custom protocol instead of buffering');
+  assert.equal(h.run('Array.from(onlineCache.values()).every(entry => !entry.buffer && !entry.complete)'), true,
+    'streaming preparation must not hold media bytes in memory');
 });
 
 test('a streaming source switching to oversized encrypted media notifies its matching player request', async t => {
@@ -110,7 +110,7 @@ test('idle player avoids repeated directory scans while download events and page
       assert.equal(calls, ++before, name);
     }
     episodeCount = 2; listeners.get('onWatchHistoryUpdated')?.(); await poll();
-    assert.ok(ui.find(node => node.props['aria-label'] === '第 2 集'), 'newly published episode must appear without reopening playback');
+    assert.equal(ui.find(node => node.type === 'ProgramSheet')?.props.episodes.length, 2, 'newly published episode must appear without reopening playback');
     status = 'pending'; listeners.get('onDownloadTaskAdded')?.(); await poll(); before = calls;
     await poll(); assert.equal(calls, before, 'pending download waits for events without scanning');
     status = 'failed'; retryAt = Date.now() + 60000; listeners.get('onDownloadFailed')?.(); await poll(); before = calls;
@@ -129,9 +129,9 @@ test('oversized prepare and protocol errors remain visible while automatic downl
   const tooLarge = { success: false, code: 'MEDIA_TOO_LARGE', error: '本集过大，请下载后播放' };
   const ui = mount({ prepare: async () => tooLarge, props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } },
     apiOverrides: { downloadSingleEpisode: async () => { downloads++; return { success: true }; } } });
-  const text = node => typeof node === 'string' ? node : node?.children?.map(text).join('') || '';
+  const toast = target => target.find(n => n.type === 'StudioToast')?.props?.text || '';
   try {
-    await ui.flush(); assert.match(text(ui.find(n => n.props.className?.includes('dm-toast'))), /本集过大，请下载后播放/);
+    await ui.flush(); assert.match(toast(ui), /本集过大，请下载后播放/);
     assert.equal(downloads, 1); assert.ok(ui.button('取消等待'));
   }
   finally { ui.unmount(); }
@@ -141,6 +141,6 @@ test('oversized prepare and protocol errors remain visible while automatic downl
   try {
     await streaming.flush();
     progress({ ...tooLarge, requestId: streaming.prepares.at(-1).requestId }); await streaming.flush();
-    assert.match(text(streaming.find(n => n.props.className?.includes('dm-toast'))), /本集过大，请下载后播放/);
+    assert.match(toast(streaming), /本集过大，请下载后播放/);
   } finally { streaming.unmount(); }
 });

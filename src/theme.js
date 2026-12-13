@@ -1,4 +1,4 @@
-import { readStringPreference } from './lib/preferences.mjs';
+import { readStringPreference, writeStringPreference } from './lib/preferences.mjs';
 
 const PREFERENCES = ['dark'];
 const POSTER_SIZE_KEY = 'hongguo-experience-preview:poster-size';

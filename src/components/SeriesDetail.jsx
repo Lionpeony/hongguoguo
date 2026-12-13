@@ -205,6 +205,17 @@ export default function SeriesDetail({ onNavigate, target }) {
     return () => { alive = false; };
   }, [seriesId, reloadTick, retryTick, syncPublicInfo]);
 
+  // 断网恢复后自动重试：分集失败先重取分集，公开信息缺失再整页轻量重载。
+  useEffect(() => {
+    const onOnline = () => {
+      if (!seriesId) return;
+      if (episodeError) setRetryTick((t) => t + 1);
+      else if (!publicInfo) setReloadTick((t) => t + 1);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [seriesId, episodeError, publicInfo]);
+
   // 收藏与追更态与本机库实时同步（操作后能在「收藏与上新/追剧与历史」看到）。
   useEffect(() => {
     const read = () => {

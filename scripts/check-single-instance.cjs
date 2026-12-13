@@ -28,6 +28,8 @@ function load(ownsLock, preview = false, options = {}) {
     commandLine: { appendSwitch() {}, hasSwitch: name => { assert.equal(name, 'user-data-dir'); return options.explicitProfile === true; } },
     requestSingleInstanceLock: () => { events.push(['lock', userData]); return ownsLock; },
     quit: () => events.push(['quit']),
+    exit: code => events.push(['exit', code]),
+    isReady: () => true,
     whenReady: () => { events.push(['ready']); return { then: callback => ready.push(callback) }; },
   });
   const store = { getTasks: () => options.tasks || [], setErrorHandler() {}, init: file => { events.push(['store', file]); if (options.storeFailure) throw Error('fixture private path'); } };
@@ -47,7 +49,10 @@ function load(ownsLock, preview = false, options = {}) {
   });
   vm.runInContext(fs.readFileSync(source, 'utf8'), context, { filename: source });
   for (const name of ['loadDownloadTasks', 'loadSeriesRegistry', 'rebuildSeriesRegistryFromTasks', 'rescanDownloadsFromDisk', 'loadMergeTasks', 'registerStreamProtocol', 'registerLocalProtocol']) if ((name !== 'rescanDownloadsFromDisk' || !options.slowDisk) && (name !== 'loadDownloadTasks' || !options.tasks)) context[name] = () => {};
-  context.getCurrentSettings = () => options.slowDisk ? { root: '/isolated-slow-downloads' } : {};
+  context.getCurrentSettings = () => options.slowDisk ? { root: '/isolated-slow-downloads' }
+    : (options.proxyPending || options.proxyReject)
+      ? { proxy_enabled: true, proxy_mode: 'custom', proxy_host: '127.0.0.1', proxy_port: 7890 }
+      : {};
   if (options.slowDisk) vm.runInContext("seriesRegistry = [{ series_id: 'slow', series_title: 'fixture', episodes: [] }]", context);
   if (!options.tasks) context.enqueuePendingTasks = () => { events.push(['queue']); return 0; };
   const window = {
@@ -64,7 +69,7 @@ function load(ownsLock, preview = false, options = {}) {
 test('second process quits before readiness, data load, queued jobs or a window', async () => {
   const h = load(false);
   for (const callback of h.ready) await callback();
-  assert.deepEqual(h.events.map(event => event[0]), ['lock', 'quit']);
+  assert.deepEqual(h.events.map(event => event[0]), ['lock', 'quit', 'exit']);
 });
 
 test('lock owner starts once; repeated launches restore its existing window', async () => {
@@ -160,6 +165,8 @@ test('pending proxy initialization is bounded and opens the window without auto-
 test('successful startup clears its deadline and opens exactly one window', async () => {
   const h = load(true);
   await h.ready[0]();
+  // 直连模式不再等待代理：后台 apply 的 15s 兜底必须在它落地后释放。
+  for (let i = 0; i < 10; i += 1) await new Promise(setImmediate);
   assert.equal([...h.timers.values()].filter(timer => timer.ms === 15000).length, 0);
   assert.equal(h.events.filter(event => event[0] === 'window').length, 1);
   assert.equal(h.events.filter(event => event[0] === 'error' || event[0] === 'quit').length, 0);

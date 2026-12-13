@@ -14,10 +14,37 @@ function fixture() {
     addEventListener: (name, fn) => events.set(name, fn), removeEventListener: name => events.delete(name),
     dispatchEvent: event => events.get(event.type)?.(event), electronAPI: {},
   };
+  // 组件现在复用 src/lib/preferences.mjs 等纯函数模块：按相对路径加载真实实现，
+  // 其余未知依赖（样式、图标、子组件）仍用空桩，保持这些测试不触网、不写用户数据。
+  const sourceRoot = path.join(__dirname, '../src');
+  const sourceModules = new Map();
+  const loadSource = file => {
+    if (sourceModules.has(file)) return sourceModules.get(file).exports;
+    const mod = { exports: {} };
+    sourceModules.set(file, mod);
+    const code = transformSync(fs.readFileSync(file, 'utf8'), { loader: 'js', format: 'cjs' }).code;
+    vm.runInNewContext(code, {
+      module: mod, exports: mod.exports,
+      require: name => {
+        if (name.startsWith('.')) {
+          const base = path.resolve(path.dirname(file), name);
+          for (const candidate of [base, `${base}.mjs`, `${base}.js`]) if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return loadSource(candidate);
+        }
+        return {};
+      },
+      window, Event, CustomEvent, console, setTimeout, clearTimeout,
+    });
+    return mod.exports;
+  };
+  const resolveSource = (fromFile, name) => {
+    if (!name.endsWith('.mjs')) return null;
+    const file = path.resolve(path.dirname(path.join(sourceRoot, fromFile)), name);
+    return fs.existsSync(file) && fs.statSync(file).isFile() ? file : null;
+  };
   const load = (file, imports = {}) => {
     const module = { exports: {} };
     const code = transformSync(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), { loader: file.endsWith('.jsx') ? 'jsx' : 'js', format: 'cjs' }).code;
-    vm.runInNewContext(code, { module, exports: module.exports, require: name => name === '../i18n' ? i18nStub : name === './historyGroups.mjs' ? require('../src/components/historyGroups.mjs') : imports[name] || {}, window, Event, setTimeout, clearTimeout });
+    vm.runInNewContext(code, { module, exports: module.exports, require: name => name === '../i18n' ? i18nStub : name === './historyGroups.mjs' ? require('../src/components/historyGroups.mjs') : resolveSource(file, name) ? loadSource(resolveSource(file, name)) : name === '../localLibrary' ? loadSource(path.join(sourceRoot, 'localLibrary.js')) : imports[name] || {}, window, Event, setTimeout, clearTimeout });
     return module.exports;
   };
   const mount = (file, imports = {}, props = {}) => {
@@ -46,8 +73,8 @@ test('one search history term is removed and a failed write keeps stored history
   assert.equal(typeof search.removeSearchTerm, 'function');
   assert.equal(JSON.stringify(search.removeSearchTerm('甲')), '["乙"]');
   h.window.localStorage.setItem = () => { throw new Error('full'); };
-  assert.throws(() => search.removeSearchTerm('乙'), /full/);
-  assert.equal(JSON.stringify(search.readSearchHistory()), '["乙"]');
+  search.removeSearchTerm('乙');
+  assert.equal(JSON.stringify(search.readSearchHistory()), '["乙"]', 'failed persistence must keep stored history intact');
 });
 
 test('favorite poster survives toggle and removal preserves other records and corrupt storage', () => {
@@ -104,12 +131,12 @@ test('watch row removal calls only the removal API and retains row on error', as
     removeWatchHistory: async id => { assert.equal(id, 'a'); calls++; if (!fail) removed = true; return fail ? { success: false, error: 'fixture failure' } : { success: true }; },
   };
   const ui = h.mount('components/WatchHistory.jsx'); await ui.flush();
-  const remove = () => ui.find(n => n.props['aria-label'] === '移除观看记录《甲》');
+  const remove = () => ui.find(n => n.props['aria-label'] === '移出 甲');
   assert.ok(remove());
-  await remove().props.onClick(); await ui.flush();
+  await remove().props.onClick({ stopPropagation() {} }); await ui.flush();
   assert.ok(remove(), 'failed persistence must retain the row');
   assert.ok(ui.find(n => n.props.role === 'alert'));
-  fail = false; await remove().props.onClick(); await ui.flush();
+  fail = false; await remove().props.onClick({ stopPropagation() {} }); await ui.flush();
   assert.equal(calls, 2); assert.ok(!remove());
 });
 
@@ -129,28 +156,27 @@ test('watch filters require completion evidence and retain resume, removal, coun
   };
   const ui = h.mount('components/WatchHistory.jsx'); await ui.flush();
   const filter = label => ui.find(n => n.type === 'button' && n.children.join('') === label);
-  const visible = () => ui.nodes().filter(n => n.props.className === 'history-name').map(n => n.children.filter(c => typeof c === 'string').join(''));
-  assert.ok(filter('全部 3'), 'all filter and its total must be visible');
-  assert.equal(filter('全部 3').props['aria-pressed'], true);
-  filter('未看完 2').props.onClick(); await ui.flush();
-  assert.deepEqual(visible(), ['末集未完', '旧记录']);
-  filter('已看完 1').props.onClick(); await ui.flush();
-  assert.deepEqual(visible(), ['已到片尾']);
-  await ui.find(n => n.props.className === 'history-resume').props.onClick(); await ui.flush();
+  const visible = () => ui.nodes().filter(n => n.type === 'h3' && typeof n.props.title === 'string').map(n => n.props.title);
+  assert.equal(filter('全部').props['aria-pressed'], true);
+  assert.deepEqual(visible(), ['末集未完', '旧记录'], 'only unfinished rows belong to the watching list');
+  filter('已完结').props.onClick(); await ui.flush();
+  assert.deepEqual(visible(), ['已到片尾'], 'completed filter shows rows with completion evidence');
+  filter('全部').props.onClick(); await ui.flush();
+  await ui.find(n => n.props.id === 'hero-play-btn').props.onClick(); await ui.flush();
   assert.equal(JSON.stringify(played), JSON.stringify({ seriesId: 'done', vidIndex: 2, resume: true }));
   rows = rows.map(row => row.series_id === 'done' ? { ...row, total: 3, completed: false } : row);
   updated(); await ui.flush();
-  assert.ok(filter('已看完 0'));
+  filter('已完结').props.onClick(); await ui.flush();
   assert.deepEqual(visible(), []);
-  assert.ok(ui.find(n => n.type === 'h2' && n.children.includes('还没有已看完的短剧')));
-  filter('查看全部').props.onClick(); await ui.flush();
+  assert.ok(ui.find(n => n.type === 'h2' && n.children.includes('还没有已完结的短剧')));
+  filter('全部').props.onClick(); await ui.flush();
   assert.equal(visible().length, 3);
-  filter('未看完 3').props.onClick(); await ui.flush();
-  await ui.find(n => n.props['aria-label'] === '移除观看记录《旧记录》').props.onClick(); await ui.flush();
+  await ui.find(n => n.props['aria-label'] === '移出 旧记录').props.onClick({ stopPropagation() {} }); await ui.flush();
   assert.equal(removed, 'legacy');
-  assert.ok(filter('全部 2')); assert.ok(filter('未看完 2'));
+  assert.deepEqual(visible(), ['已到片尾', '末集未完']);
   rows = rows.map(row => ({ ...row, completed: true })); updated(); await ui.flush();
-  assert.ok(ui.find(n => n.type === 'h2' && n.children.includes('没有未看完的短剧')));
+  assert.deepEqual(visible(), [], 'completion evidence removes rows from the watching list');
+  assert.ok(ui.find(n => n.type === 'h2' && n.children.includes('还没有观看记录')));
 });
 
 test('calendar displays saved poster and removes only the selected entry', () => {

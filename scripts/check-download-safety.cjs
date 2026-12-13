@@ -1168,6 +1168,9 @@ async function crashedTemporary(overrides = {}) {
     h.set('downloadTasks', [one]);
 
     fs.writeFileSync(one.savePath, Buffer.alloc(120000, 1));
+    // NTFS 允许连续两次写入拿到相同的 100ns 时间戳（本机实测约 40%），
+    // 而产品在时间戳完全不变时按“同一文件”走快路径；测试显式推进 mtime，避免把文件系统抖动当成产品失败。
+    fs.utimesSync(one.savePath, new Date(), new Date(Date.now() + 2000));
     const tasks = await h.handlers['get-download-tasks']();
     assert.equal(tasks[0].status, 'failed');
     const detail = await h.handlers['get-series-episodes']({}, 'S');

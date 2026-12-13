@@ -86,8 +86,16 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
     if (toggle && toggle.props['aria-expanded'] !== true) { toggle.props.onClick(); render(); }
   };
   props.shortcuts = { ...shortcutModule.exports.DEFAULT_SHORTCUTS, play: 'shift+j', fullscreen: 'g' }; render();
-  assert.equal(find('播放').props.title, '播放/暂停（Shift + J）');
-  assert.equal(find('全屏').props.title, '全屏（G）');
+  // 提示已从原生 title 改为 PlayerHint 浮层：断言 aria-label 旁的提示文案与快捷键。
+  const hintFor = label => {
+    const control = find(label);
+    return nodes().find(node => node.children?.includes(control) && typeof node.props?.label === 'string');
+  };
+  assert.equal(find('播放').props['aria-label'], '播放');
+  assert.equal(hintFor('播放').props.label, '播放/暂停');
+  assert.equal(hintFor('播放').props.shortcut, 'Shift + J');
+  assert.equal(hintFor('全屏').props.label, '全屏');
+  assert.equal(hintFor('全屏').props.shortcut, 'G');
   props.shortcuts = shortcutModule.exports.DEFAULT_SHORTCUTS; render();
   const beforeWindowFill = { time: media.currentTime, paused: media.paused };
   find('更多播放选项').props.onClick(); render();

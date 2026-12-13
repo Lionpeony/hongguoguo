@@ -49,11 +49,11 @@ const prepareOk = async payload => ({ success: true, url: `hongguo-stream://${pa
       await ui.flush(); ui.metadata(); ui.media.paused = false; ui.media.currentTime = 1;
       ui.find(node => node.type === 'video').props.onTimeUpdate({ currentTarget: ui.media });
       await ui.flush();
-      assert.equal(failed, 3, 'first automatic prefetch must exhaust three qualities');
+      assert.equal(failed, 1, 'first automatic prefetch attempts the single automatic source once');
       clock += 16000;
       ui.find(node => node.type === 'video').props.onTimeUpdate({ currentTarget: ui.media });
       await ui.flush();
-      assert.equal(failed, 6, 'failed automatic prefetch must retry three qualities after the retry window');
+      assert.equal(failed, 2, 'failed automatic prefetch must retry once after the retry window');
       ui.episode(2);
       await ui.flush(); ui.metadata(); ui.media.paused = false; ui.media.currentTime = 1;
       ui.find(node => node.type === 'video').props.onTimeUpdate({ currentTarget: ui.media });
@@ -73,9 +73,10 @@ const prepareOk = async payload => ({ success: true, url: `hongguo-stream://${pa
     });
     try {
       await ui.flush(); ui.metadata();
-      const chip = ui.find(node => node.type === 'button' && node.props['aria-label'] === '第 5 集');
-      assert(chip, 'episode chip must exist');
-      chip.props.onPointerEnter();
+      // 桌面端选集在放映单（ProgramSheet）里，悬停预取通过它的 onPrefetch 触发。
+      const program = ui.find(node => node.type === 'ProgramSheet');
+      assert(program, 'program sheet must exist');
+      program.props.onPrefetch({ vid: 'v5', vid_index: 5 });
       await ui.flush();
       const hover = ui.prepares.find(item => item.prefetch === true && item.vidIndex === 5);
       assert(hover, 'hover must start a prefetch: ' + JSON.stringify(ui.prepares));

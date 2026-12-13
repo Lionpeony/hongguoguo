@@ -92,11 +92,18 @@ function load(fetchPlayUrlSingle, overrides = {}) {
     const r=await h.protocols['hongguo-stream'](new Request(p.url,{headers:{Range:'bytes=2-5'}}));
     assert.equal(r.status,206); assert.equal(await r.text(),'mple');
   });
-  await check('broken prefetch body retries complete transfer and caches only final bytes',async()=>{
+  await check('broken prefetch stream surfaces the failure and a forced refresh re-resolves the source',async()=>{
     let lookups=0; const h=harness(async()=>++lookups===1?info('/broken'):info('/ok'));
     const p=await h.handlers['prepare-online-play']({}, {vid:'11',seriesId:'1',prefetch:true});
     assert.equal(p.success,true,p.error);
-    const r=await h.protocols['hongguo-stream'](new Request(p.url)); assert.equal(await r.text(),'complete-media');
+    const first=await h.protocols['hongguo-stream'](new Request(p.url));
+    await assert.rejects(first.text(),'an interrupted upstream body must surface as a failed stream');
+    assert.equal(lookups,1,'a plain stream cannot switch representations after headers were sent');
+    const p2=await h.handlers['prepare-online-play']({}, {vid:'11',seriesId:'1',prefetch:true,force:true});
+    assert.equal(p2.success,true,p2.error);
+    const second=await h.protocols['hongguo-stream'](new Request(p2.url));
+    assert.equal(await second.text(),'complete-media','an explicit refresh must retry the lookup and stream the complete media');
+    assert.equal(lookups,2);
   });
   await check('broken download retries without keeping partial bytes',async()=>{
     let lookups=0; const h=harness(async()=>++lookups===1?info('/broken'):info('/ok')), t=task('broken');
@@ -190,11 +197,11 @@ function load(fetchPlayUrlSingle, overrides = {}) {
     // Several scaled retries run here; Windows CI timer granularity is not the source timeout.
     const result=await Promise.race([pending,sleep(2000).then(()=>({unbounded:true}))]);
     await h.handlers['release-online-play']({}, {requestId:'timeout'});await pending;
-    assert.ok(deadlines.includes(30000),`source lookup must retain its 30-second deadline: ${deadlines.join(',')}`);
+    assert.ok(deadlines.includes(25000),`source lookup must retain its 25-second interactive deadline: ${deadlines.join(',')}`);
     assert.ok(!result.unbounded,'source lookup never settled within its time budget');assert.equal(result.success,false);assert.match(result.error,/超时/);
   });
   for(const h of harnesses) {
-    h.context.clearOnlineCache();
+    h.run('clearOnlineCache()');
     h.run('for (const timer of sourceRetryTimers.values()) clearTimeout(timer); sourceRetryTimers.clear();');
   }
   server.closeAllConnections(); await new Promise(r=>server.close(r));

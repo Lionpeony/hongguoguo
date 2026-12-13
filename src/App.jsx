@@ -647,7 +647,7 @@ export default function App({ platformPages = {} }) {
         </div></div>}
         {stealthError && <div className="app-storage-error" role="alert">{t(stealthError)}</div>}
         {storageError && <div className="app-storage-error" role="alert"><span>{t(storageError)}</span><button className="btn btn-outline btn-sm" onClick={() => setStorageError('')}>{t("关闭提示")}</button></div>}
-        {!online && <div className="app-offline-banner" role="status"><span className="app-offline-dot" aria-hidden="true" /><span>{t('网络连接已断开，当前展示本机缓存内容；恢复后会自动重试。')}</span></div>}
+        {!online && <div className="app-offline-banner" role="status"><span className="app-offline-dot" aria-hidden="true" /><span>{t('网络连接已断开，当前展示本机缓存内容；恢复后推荐流与详情会自动重试。')}</span></div>}
         {(page === 'history' || (page === 'calendar' && followTab !== 'new')) && !mobile && (
           <div className="w-full max-w-[1680px] mx-auto px-4 md:px-6 lg:px-7 pt-2 pb-2 shrink-0">
             <FollowHubHeader

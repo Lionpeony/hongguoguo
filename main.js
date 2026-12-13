@@ -2896,12 +2896,31 @@ function seriesEpisodeBase(seriesId, entry, tasks) {
       }));
 }
 
+/**
+ * 缓存命中时用一次 stat 复核扫描目录是否仍是同一目录。
+ * 目录被替换/重新挂载后缓存必须失效，否则会继续报告文件“已完成”。
+ */
+function seriesViewDirectoryCurrent(view) {
+  const identity = view?.scan?.dirIdentity;
+  if (!identity) return true;
+  try {
+    const current = readDirectoryIdentity(identity.directory);
+    return current.device === identity.device && current.ino === identity.ino;
+  } catch (_) {
+    return false;
+  }
+}
+
 function getSeriesView(seriesId) {
   const revision = seriesProgressRevision;
   // 同一 revision 内复用扫描结果；二次打开/切集不再重扫 118 个文件。
   const cachedView = seriesViewCache.get(seriesId);
   if (cachedView && cachedView.revision === revision && Date.now() - cachedView.at < SERIES_VIEW_TTL_MS) {
-    return cachedView.promise;
+    return cachedView.promise.then(view => {
+      if (seriesViewDirectoryCurrent(view)) return view;
+      if (seriesViewCache.get(seriesId) === cachedView) seriesViewCache.delete(seriesId);
+      return getSeriesView(seriesId);
+    });
   }
   const existing = seriesEpisodeJobs.get(seriesId);
   if (existing?.revision === revision) return existing.promise;

@@ -1,29 +1,9 @@
-// Component behavior via the existing in-memory hook/media harness; no app, network or user data.
+// App navigation behavior for player requests; no app, network or user data.
 const i18nStub = { t: require('../src/i18n/translator.mjs').formatMessage, useLanguage() {}, getLanguage: () => 'zh-CN' };
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const { transformSync } = require('esbuild');
-const { mount } = require('./check-player-resume.cjs');
-
-function fixture() {
-  const saved = new Map();
-  return {
-    apiOverrides: {
-      getSeriesList: async () => [{ series_id: 'A', updatedAt: 2 }, { series_id: 'B', updatedAt: 1 }],
-      getSeriesEpisodes: async seriesId => ({ success: true, data: {
-        series_id: seriesId, series_title: seriesId, total: 2,
-        episodes: [1, 2].map(vid_index => ({ vid_index, vid: `${seriesId}-${vid_index}`, status: 'missing' })),
-      } }),
-      savePlaybackPosition: async (seriesId, vid_index, currentTime) => saved.set(seriesId, { vid_index, currentTime }),
-      getPlaybackPosition: async seriesId => saved.get(seriesId),
-    },
-  };
-}
-const start = async (f, props = {}) => {
-  const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 }, ...props }, apiOverrides: f.apiOverrides });
-  await ui.flush(); ui.metadata(); return ui;
-};
 
 // App executes its own state/effects; child Player instances use the shared media harness.
 function mountApp() {
@@ -65,28 +45,30 @@ function mountApp() {
   render();
   return { render, request(payload) { navigateEvent({ page: 'player', payload }); render(); },
     go(page) { navigateEvent({ page }); render(); },
-    player: () => nodes().find(n => n.type === './components/Player') };
+    nodes: () => nodes(),
+    player: () => nodes().find(n => n.type === './components/Player'),
+    feed: () => nodes().find(n => n.type === './components/RecommendFeed') };
 }
 
 (async () => {
   let failures = 0;
   const test = async (name, fn) => { try { await fn(); console.log(`PASS ${name}`); } catch (e) { failures++; console.error(`FAIL ${name}: ${e.message}\n${String(e.stack).split('\n').slice(1, 4).join('\n')}`); } };
-  await test('feed roundtrip consumes point-play once and keeps the latest episode and second', async () => {
-    const f = fixture(), app = mountApp(); app.request({ seriesId: 'A', vidIndex: 1 });
-    const ui = await start(f, app.player().props);
-    const initialPrepares = ui.prepares.length;
-    app.render(); Object.assign(ui.props, app.player().props); await ui.flush();
-    assert.equal(ui.prepares.length, initialPrepares, 'consuming the command must not restart the mounted player');
-    ui.episode(2); await ui.flush(); ui.metadata(); ui.media.currentTime = 28;
-    const src = ui.find(n => n.type === 'video').props.src;
-    const preparesAfterSelect = ui.prepares.length;
-    app.go('recommend'); assert.equal(app.player().props.active, false);
-    app.go('player'); assert.equal(app.player().props.active, true);
-    await ui.flush();
-    assert.equal(ui.find(n => n.type === 'video').props.src, src, 'returning must keep the selected episode');
-    assert.equal(ui.media.currentTime, 28);
-    assert.equal(ui.prepares.length, preparesAfterSelect, 'leaving and returning must not restart playback');
-    ui.unmount();
+  await test('player requests enter the feed theater and leave it without a hidden app-level player', async () => {
+    const app = mountApp();
+    app.request({ seriesId: 'A', vidIndex: 1 });
+    const feed = app.feed();
+    assert.ok(feed, 'recommend feed must host the immersive player');
+    assert.equal(feed.props.active, true);
+    assert.equal(feed.props.theaterMode, true, 'player requests must open theater mode');
+    assert.equal(feed.props.theaterTarget.seriesId, 'A');
+    assert.equal(feed.props.theaterTarget.vidIndex, 1);
+    assert.equal(app.player(), undefined, 'App must not keep a hidden global player');
+    app.go('history');
+    assert.equal(app.feed().props.active, false, 'leaving the theater must not keep capturing shortcuts');
+    assert.equal(app.feed().props.theaterMode, false, 'leaving the theater drops the player target');
+    app.go('recommend');
+    assert.equal(app.feed().props.active, true);
+    assert.equal(app.feed().props.theaterMode, false);
   });
   process.exitCode = failures ? 1 : 0;
 })();

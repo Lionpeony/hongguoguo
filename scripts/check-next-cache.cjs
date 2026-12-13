@@ -10,7 +10,8 @@ const tick = (ui, time) => {
   const ui = mount({ prepare: p => p.prefetch ? new Promise(r => { finish = r; }) : { success: true, url: 'hongguo-stream://one' } });
   await ui.flush(); ui.metadata();
   assert.equal(ui.button('缓存后续 2 集').props['aria-pressed'], true, 'restored playback shortcut reflects the cache preference');
-  assert.equal(ui.button('缓存后续 2 集').props.style.whiteSpace, 'nowrap', 'two-ahead cache label must stay on one line');
+  // 桌面端缓存开关已移入播放设置的单行开关（flex 默认 nowrap，标签不再需要内联样式）。
+  assert.match(ui.button('缓存后续 2 集').props.className, /ps-toggle-row/, 'two-ahead cache toggle uses the single-line settings row');
   assert.equal(ui.media.currentTime, 0);
   assert.equal(ui.prepares.length, 2, 'opening episode one must immediately prefetch episode two');
   tick(ui, 1); tick(ui, 2); await ui.flush();
@@ -36,15 +37,16 @@ const tick = (ui, time) => {
   const failed = mount({ now: () => now, prepare: p => p.prefetch ? { success: false, error: 'offline' } : { success: true, url: 'hongguo-stream://normal' } });
   await failed.flush(); failed.metadata(); await failed.flush();
   const attempts = failed.prepares.filter(p => p.prefetch);
-  assert.deepEqual(attempts.map(p => p.quality), ['1080p', '720p', 'auto'], 'failed automatic prefetch must try exactly three qualities');
+  // 准备片源现在固定请求 auto（不同档位拿到的是同一份完整片源，换档救不了空结果）。
+  assert.deepEqual(attempts.map(p => p.quality), ['auto'], 'failed automatic prefetch submits one auto request');
   assert.equal(new Set(attempts.map(p => p.requestId)).size, 1, 'all quality attempts must belong to the same cancellable request');
   tick(failed, 90); tick(failed, 91); await failed.flush();
   now += 14000; tick(failed, 92); await failed.flush();
-  assert.equal(failed.prepares.length, 4, 'failed prefetch must not loop within the cooldown');
+  assert.equal(failed.prepares.length, 2, 'failed prefetch must not loop within the cooldown');
   failed.episode(2); await failed.flush();
-  assert.equal(failed.prepares.length, 5, 'manual playback must submit only one fresh request after prefetch failure');
+  assert.equal(failed.prepares.length, 3, 'manual playback must submit only one fresh request after prefetch failure');
   assert.equal(failed.prepares.at(-1).vidIndex, 2);
-  assert.equal(failed.prepares.at(-1).quality, '1080p');
+  assert.equal(failed.prepares.at(-1).quality, 'auto');
   assert.equal(failed.prepares.at(-1).prefetch, undefined, 'manual playback must leave the failed background request behind');
   failed.metadata(); await failed.flush();
   assert.equal(failed.find(n => n.type === 'video').props.src, 'hongguo-stream://normal');

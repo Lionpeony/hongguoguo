@@ -75,6 +75,8 @@ function mount(rows, storage = new Map()) {
       : name === 'react' ? react : name === './icons' ? { Play: Icon, RefreshCw: Icon, Clock: Icon, X: Icon, Trash2: Icon, Search: Icon, Check: Icon, Filter: Icon } : {},
     localStorage,
     window: { electronAPI: api, localStorage },
+    setTimeout,
+    clearTimeout,
   });
   const render = () => {
     cursor = 0;

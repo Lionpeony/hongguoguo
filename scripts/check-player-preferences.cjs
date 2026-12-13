@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { mount } = require('./check-player-resume.cjs');
 const key = 'hongguo:playback-preferences';
 const video = ui => ui.find(node => node.type === 'video');
+const toast = ui => ui.find(node => node.type === 'StudioToast')?.props?.text || '';
 const rate = (ui, value) => ui.find(node => node.props.rate !== undefined && typeof node.props.onRateChange === 'function').props.onRateChange(value);
 const volume = (ui, value, muted = false) => {
   Object.assign(ui.media, { volume: value, muted });
@@ -47,6 +48,6 @@ const ready = async (storage, extra = {}) => {
   const blocked = await ready({ get() { throw new Error('blocked'); }, set() { throw new Error('blocked'); } });
   rate(blocked, 1.5); volume(blocked, 0.4); blocked.render();
   assert.equal(blocked.media.playbackRate, 1.5); assert.equal(blocked.media.volume, 0.4);
-  assert.match(blocked.text(), /未能保存/); blocked.unmount();
+  assert.match(toast(blocked), /未能保存/); blocked.unmount();
   console.log('PASS player preferences: volume/mute/rate across episodes, series and restart; temporary 2x and blocked/corrupt storage');
 })().catch(error => { console.error(error); process.exitCode = 1; });

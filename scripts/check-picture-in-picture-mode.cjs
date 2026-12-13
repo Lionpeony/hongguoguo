@@ -4,8 +4,11 @@ const vm = require('node:vm');
 const { mount } = require('./check-player-resume.cjs');
 
 const main = fs.readFileSync(require.resolve('../main.js'), 'utf8');
+const startMarker = 'const SETTINGS_KEYS', endMarker = '// 设置只读通道';
+const start = main.indexOf(startMarker), end = main.indexOf(endMarker);
+assert.ok(start >= 0 && end > start, 'settings slice markers must exist in main.js');
 const moduleFixture = { exports: {} };
-vm.runInNewContext(main.slice(main.indexOf('const SETTINGS_KEYS'), main.indexOf("ipcMain.handle('get-settings'"))
+vm.runInNewContext(main.slice(start, end)
   + '\nmodule.exports = applyEditableSettings;', {
   module: moduleFixture, normalizeProxySettings: value => value,
 });

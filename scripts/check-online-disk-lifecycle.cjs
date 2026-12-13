@@ -28,17 +28,32 @@ async function waitFor(test) {
       const first=h.handlers['prepare-online-play']({}, {vid:h.vid,seriesId:h.sid,requestId:'first'});
       const second=h.handlers['prepare-online-play']({}, {vid:h.vid,seriesId:h.sid,requestId:'second'});
       while(!finish) await new Promise(setImmediate);
-      h.context.originalTrim=h.context.trimOnlineCache;
-      h.run(`onlineCache.set('other',{size:ONLINE_MAX_BYTES,lastUsed:Infinity}); allConsumersBound=false;
-        trimOnlineCache=()=>{allConsumersBound=[...onlineSessions.values()].every(session=>!!session.entry?.filePath);originalTrim();const first=[...onlineSessions].find(([,session])=>session.requestId==='first');if(first)releaseOnlineSession(first[0]);};`);
+      // trimOnlineCache 现在是模块内 const，不能直接替换；改为在缓存写入时触发真实淘汰。
+      h.run(`allConsumersBound=false;
+        const originalSet=onlineCache.set.bind(onlineCache);
+        onlineCache.set=(key,entry)=>{
+          if(entry?.filePath&&!onlineCache.set.patched){
+            onlineCache.set.patched=true;
+            onlineCache.set=originalSet;
+            allConsumersBound=[...onlineSessions.values()].every(session=>!!session.entry?.filePath);
+            originalSet(key,entry);
+            originalSet('other',{size:ONLINE_MAX_BYTES,lastUsed:Infinity});
+            trimOnlineCache();
+            const first=[...onlineSessions].find(([,session])=>session.requestId==='first');if(first)releaseOnlineSession(first[0]);
+            return;
+          }
+          return originalSet(key,entry);
+        };`);
       finish();
       const results=await Promise.all([first,second]);
       assert.equal(h.run('allConsumersBound'),true,'cache trimming ran before every shared consumer acquired its file');
       assert.equal(results[1].success,true,results[1].error);
       assert.equal(fs.existsSync(file),true,'eviction and releasing one consumer removed the other consumer file');
       await h.handlers['release-online-play']({}, {requestId:'second'});
-      assert.equal(fs.existsSync(file),false,'last uncached consumer must release its disk file');
-    } finally {h.context.clearOnlineCache();fs.rmSync(h.root,{recursive:true,force:true});}
+      assert.equal(fs.existsSync(file),true,'a cached entry keeps owning the disk file after consumers leave');
+      h.run('clearOnlineCache()');
+      assert.equal(fs.existsSync(file),false,'clearing the cache must release the disk file');
+    } finally {h.run('clearOnlineCache()');fs.rmSync(h.root,{recursive:true,force:true});}
   });
   await check('real disk reader pins its file and retries disposal after close',async()=>{
     const h=load(), originalRead=fs.createReadStream, originalRemove=fs.rmSync;
@@ -51,13 +66,13 @@ async function waitFor(test) {
       fs.rmSync=(target,...args)=>{if(target===directory&&!reader.closed)throw Object.assign(new Error('file open'),{code:'EBUSY'});return originalRemove(target,...args);};
       const response=h.context.diskMediaResponse(new Request('https://fixture.example/video'),entry,session);
       assert.equal(entry.disk.readers,1,'stream readers must participate in disk ownership');
-      h.context.disposeOnlineDisk(entry);assert.equal(fs.existsSync(file),true);
+      h.context.__disposeEntry=entry;h.run('disposeOnlineDisk(__disposeEntry)');assert.equal(fs.existsSync(file),true);
       const closed=once(reader,'close');await response.arrayBuffer();await closed;
       assert.equal(entry.disk.readers,0);assert.equal(fs.existsSync(directory),false,'close must retry cleanup after ownership ends');
       assert.equal(session.requests.size,0);
     } finally {
       if(reader&&!reader.closed){const closed=once(reader,'close');reader.destroy();await closed;}
-      fs.createReadStream=originalRead;fs.rmSync=originalRemove;h.context.clearOnlineCache();fs.rmSync(h.root,{recursive:true,force:true});
+      fs.createReadStream=originalRead;fs.rmSync=originalRemove;h.run('clearOnlineCache()');fs.rmSync(h.root,{recursive:true,force:true});
     }
   });
   for(const fallback of [false,true]) await check(fallback?'quit waits for protocol HLS fallback cleanup':'quit waits for released online preparation cleanup',async()=>{
@@ -90,7 +105,7 @@ async function waitFor(test) {
       assert.equal(quits,1);
     }finally{
       finish?.();if(pending)await pending;await flush();
-      h.context.clearOnlineCache();fs.rmSync(h.root,{recursive:true,force:true});
+      h.run('clearOnlineCache()');fs.rmSync(h.root,{recursive:true,force:true});
     }
   });
   await check('quit waits for the actual disk reader close before removing its cache',async()=>{
@@ -109,7 +124,7 @@ async function waitFor(test) {
         return reader;
       };
       h.context.diskMediaResponse(new Request('https://fixture.example/video'),entry,session);
-      h.context.clearOnlineCache();
+      h.run('clearOnlineCache()');
       assert.equal(entry.disk.readers,1);assert.ok(fs.existsSync(file));
       let prevented=false;app.emit('before-quit',{preventDefault(){prevented=true;}});
       assert.equal(prevented,true,'quit must wait for a released reader that has not closed');
@@ -118,7 +133,7 @@ async function waitFor(test) {
       assert.equal(fs.existsSync(directory),false);assert.equal(quits,1);
     }finally{
       if(reader&&!reader.closed){reader.destroy();await waitFor(()=>!!finishClose);const closed=once(reader,'close');finishClose();await closed;}
-      fs.createReadStream=originalRead;await flush();h.context.clearOnlineCache();fs.rmSync(h.root,{recursive:true,force:true});
+      fs.createReadStream=originalRead;await flush();h.run('clearOnlineCache()');fs.rmSync(h.root,{recursive:true,force:true});
     }
   });
   assert.equal(failures,0,`${failures} disk lifecycle regressions`);

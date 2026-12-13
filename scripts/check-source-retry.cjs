@@ -53,7 +53,8 @@ function fixture(initialTasks) {
     downloadTasks = [{ id: 't1', type: 'hongguo', status: 'pending', filename: 'ep13.mp4', downloadQuality: 'auto',
       hongguoInfo: { vid: '7688671683959327768', series_id: '1', series_title: '测试剧', vid_index: 13 } }];`);
   const task = () => run('downloadTasks[0]');
-  const live = () => timers.filter(timer => !timer.cleared && !timer.background);
+  // 只看源重试定时器：启动路径还会注册代理/更新等无关定时器。
+  const live = () => [...run('sourceRetryTimers').values()].filter(timer => !timer.cleared && !timer.background);
   return { run, handlers, state, timers, live, task, saved: () => saved,
     start: async () => {
       // Keep the actual app.whenReady callback, loadDownloadTasks and retry scheduling.
@@ -119,7 +120,8 @@ const checks = [
       await g.download();
       const timer = g.live()[0];
       assert.ok(timer);
-      await g.handlers[action]({}, 't1');
+      // pause-all 是全局操作（0 参数），stop-download 才带任务 id。
+      await g.handlers[action]({}, ...(action === 'pause-all' ? [] : ['t1']));
       timer.fn();
       assert.equal(g.task().status, 'stopped');
       assert.equal(g.live().length, 0);
@@ -236,7 +238,7 @@ const checks = [
       const h = fixture();
       await h.download();
       h.fire();
-      await h.handlers[action]({}, 't1');
+      await h.handlers[action]({}, ...(action === 'pause-all' ? [] : ['t1']));
       assert.equal(h.task().status, 'stopped');
       assert.equal(h.task().retryAt, undefined);
       assert.equal(h.task().sourceRetries, undefined, action);
@@ -251,7 +253,7 @@ const checks = [
       await h.download();
       const retryAt = h.task().retryAt;
       h.state.saveError = Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
-      await assert.rejects(h.handlers[action]({}, 't1'));
+      await assert.rejects(h.handlers[action]({}, ...(action === 'pause-all' ? [] : ['t1'])));
       assert.equal(h.task().status, 'failed', action);
       assert.equal(h.task().retryAt, retryAt, action);
       assert.equal(h.saved()[0].retryAt, retryAt, action);

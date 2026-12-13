@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { mount } = require('./check-player-resume.cjs');
 const tick = async ui => { await [...ui.timers.values()].find(t => t.delay === 2000)?.fn(); await ui.flush(); };
-const picker = ui => ui.find(n => n.props.className?.includes('series-picker-btn'));
 
 (async () => {
   let failures = 0;
@@ -61,17 +60,20 @@ const picker = ui => ui.find(n => n.props.className?.includes('series-picker-btn
       assert.equal(ui.media.paused, true);
     } finally { ui.unmount(); }
   });
-  await test('late manual download acknowledgement cannot restore waiting after leaving', async () => {
+  await test('late download acknowledgement cannot restore waiting after leaving', async () => {
     let finish;
     const ui = mount({ props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } }, apiOverrides: {
       downloadSingleEpisode: () => new Promise(resolve => { finish = resolve; }),
     } });
     try {
       await ui.flush(); ui.metadata(); ui.media.currentTime = 31;
-      const pending = ui.find(n => n.props['aria-label'] === '第 1 集').props.onDoubleClick();
+      // 在线播放连续失败后转入下载兜底；手动确认仍在途时离开播放页。
+      ui.error(2); await ui.flush(); ui.metadata(); ui.error(2); await ui.flush();
+      assert.ok(ui.button('取消等待'), 'fallback download must show the waiting screen');
       ui.props.active = false; await ui.flush(); ui.props.active = true; await ui.flush();
-      finish({ success: true, count: 1 }); await pending; await ui.flush();
-      assert.equal(ui.button('取消等待'), undefined); assert.equal(ui.media.paused, true); assert.equal(ui.media.currentTime, 31);
+      finish({ success: true, count: 1 }); await ui.flush();
+      assert.equal(ui.button('取消等待'), undefined, 'late acknowledgement must not restore waiting');
+      assert.equal(ui.media.paused, true); assert.equal(ui.button('播放本集') !== undefined || ui.button('立即播放') !== undefined, true);
     } finally { ui.unmount(); }
   });
   await test('pending downloads scan only after state events and progress stays lightweight', async () => {
@@ -90,25 +92,26 @@ const picker = ui => ui.find(n => n.props.className?.includes('series-picker-btn
       assert.equal(scans, baseline + 1, 'completion must revalidate local files');
     } finally { ui.unmount(); }
   });
-  await test('library return refreshes new titles without resetting playback and storage is lazy', async () => {
-    let storageReads = 0, list = [{ series_id: 'A' }], completed;
+  await test('library return refreshes new titles without resetting playback and storage stays lazy', async () => {
+    let storageReads = 0, listCalls = 0, list = [{ series_id: 'A' }], completed;
     const ui = mount({ local: true, apiOverrides: {
-      getSeriesList: async () => list,
+      getSeriesList: async () => { listCalls++; return list; },
       onDownloadCompleted: fn => { completed = fn; return () => {}; },
       getStorageUsage: async () => { storageReads++; return { success: true, series: [], totalFiles: 0, totalBytes: 0 }; },
     } });
     try {
       await ui.flush(); ui.metadata(); ui.media.currentTime = 37;
+      const src = ui.media.src, baseline = storageReads;
       ui.props.active = false; await ui.flush(); list = [...list, { series_id: 'B' }]; completed?.({ id: 'other' }); await ui.flush();
-      assert.equal(storageReads, 1, 'hidden completion only invalidates storage');
-      ui.props.active = true; await ui.flush(); picker(ui).props.onClick(); await ui.flush();
-      assert.ok(ui.find(n => n.props.className?.includes('series-row') && n.props.key === 'B'), 'newly registered title must appear');
-      assert.equal(ui.media.currentTime, 37); assert.equal(storageReads, 2);
-      picker(ui).props.onClick(); await ui.flush(); picker(ui).props.onClick(); await ui.flush();
-      assert.equal(storageReads, 2, 'unchanged panel reopen must reuse storage');
+      assert.equal(storageReads, baseline, 'hidden completion only invalidates storage');
+      ui.props.active = true; await ui.flush();
+      assert.ok(listCalls >= 2, 'returning must refresh the library list');
+      assert.equal(ui.media.src, src, 'refreshing titles must not reset the chosen source');
+      assert.equal(ui.media.currentTime, 37, 'refreshing titles must not reset playback');
+      assert.equal(storageReads, baseline, 'playback-time refreshes must not scan all storage');
     } finally { ui.unmount(); }
   });
-  await test('completion invalidates storage until the next management-panel open', async () => {
+  await test('download completion never scans all storage during playback', async () => {
     let scans = 0;
     const listeners = new Set();
     const ui = mount({ local: true, apiOverrides: {
@@ -116,9 +119,8 @@ const picker = ui => ui.find(n => n.props.className?.includes('series-picker-btn
       getStorageUsage: async () => { scans++; return { success: true, series: [], totalFiles: 0, totalBytes: 0 }; },
     } });
     try {
-      await ui.flush(); for (const fn of listeners) fn({ id: 'download' }); await tick(ui);
-      assert.equal(scans, 1, 'completion should not scan all storage during playback');
-      picker(ui).props.onClick(); await ui.flush(); assert.equal(scans, 2, 'management must see completed files');
+      await ui.flush(); const baseline = scans; for (const fn of listeners) fn({ id: 'download' }); await tick(ui);
+      assert.equal(scans, baseline, 'completion must not scan all storage during playback');
     } finally { ui.unmount(); }
   });
   await test('empty library return selects its first episode without playback', async () => {
@@ -127,9 +129,9 @@ const picker = ui => ui.find(n => n.props.className?.includes('series-picker-btn
     try {
       await ui.flush();
       ui.props.active = false; await ui.flush(); list = [{ series_id: 'A' }]; ui.props.active = true; await ui.flush();
-      assert.ok(ui.find(n => n.props['aria-label'] === '第 1 集'));
+      assert.match(ui.text(), /第 1 集 · 等待播放/, 'first episode must be selected and wait for an explicit play');
       assert.equal(ui.find(n => n.type === 'video').props.src, undefined);
-      assert.equal(ui.button('恢复已移除'), undefined);
+      assert.equal(ui.find(n => n.props['aria-label'] === '恢复已移除'), undefined);
     } finally { ui.unmount(); }
   });
   await test('storage recovery event clears the displayed failure', async () => {

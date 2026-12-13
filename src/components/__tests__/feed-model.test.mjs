@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   FEED_TABS, filterDismissed, formatCount, guessFeed, mergeFeedItems, normalizeFeedItem, tabLabel,
 } from '../feed/feedModel.mjs';
+import { FEED_INACTIVE_RELEASE_MS } from '../feed/feedLifecycle.mjs';
 
 test('feed tabs cover the four app categories', () => {
   assert.deepEqual(FEED_TABS.map(tab => tab.id), ['recommended', 'real', 'comic', 'ai']);
@@ -59,4 +60,8 @@ test('formatCount uses Chinese units and never shows decimals it does not need',
   assert.equal(formatCount(100000), '10万');
   assert.equal(formatCount(123456789), '1.2亿');
   assert.equal(formatCount(null), '');
+});
+
+test('隐藏页播放资源在离开 5 分钟后释放', () => {
+  assert.equal(FEED_INACTIVE_RELEASE_MS, 5 * 60 * 1000);
 });

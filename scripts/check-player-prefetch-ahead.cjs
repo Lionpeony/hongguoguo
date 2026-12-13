@@ -41,20 +41,20 @@ const flushWithoutBuffering = async ui => {
     catch (error) { failures++; console.error('FAIL ' + name + ': ' + (error.stack || error.message)); }
   };
 
-  await test('foreground thrown cancellation and rejection stop the quality ladder', async () => {
+  await test('foreground thrown cancellation and rejection stop automatic retries', async () => {
     for (const code of ['ERR_CANCELED', 'DEVICE_REGISTRATION_FAILED', 'BUSINESS_REJECTED', 'SECURITY_BLOCKED']) {
       const ui = mount({ settings: { cache_next_episode: false },
         props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } },
         prepare: async () => { throw Object.assign(new Error('preparation stopped'), { code }); } });
       try {
         await ui.flush();
-        assert.deepEqual(ui.prepares.map(item => item.quality), ['1080p'], code);
-        assert.ok(!ui.text().includes('正在尝试'), 'stopped fallback must not announce another quality attempt');
+        assert.deepEqual(ui.prepares.map(item => item.quality), ['auto'], code);
+        assert.ok(!ui.text().includes('正在尝试'), 'stopped preparation must not announce another attempt');
       } finally { ui.unmount(); }
     }
   });
 
-  await test('empty App models stop foreground quality retries and allow an explicit retry', async () => {
+  await test('empty App models stop automatic retries and allow an explicit retry', async () => {
     for (const failure of [{ code: 'EMPTY_RESPONSE' },
       { code: 'SOURCE_UNAVAILABLE', sources: [{ source: 'app', code: 'EMPTY_RESPONSE' }] }]) {
       let available = false;
@@ -64,12 +64,12 @@ const flushWithoutBuffering = async ui => {
           : { success: false, error: 'empty model', ...failure } });
       try {
         await ui.flush();
-        assert.deepEqual(ui.prepares.map(item => item.quality), ['1080p'], 'changing quality cannot repair an empty model');
-        assert.ok(!ui.text().includes('正在尝试'), 'an empty model must not announce a lower quality');
+        assert.deepEqual(ui.prepares.map(item => item.quality), ['auto'], 'an empty model gets one automatic attempt');
+        assert.ok(!ui.text().includes('正在尝试'), 'an empty model must not announce another attempt');
         available = true;
         assert(ui.button('重试本集'), 'retain the explicit online retry');
         await ui.button('重试本集').props.onClick(); await ui.flush();
-        assert.deepEqual(ui.prepares.map(item => item.quality), ['1080p', '1080p']);
+        assert.deepEqual(ui.prepares.map(item => item.quality), ['auto', 'auto']);
         assert.equal(ui.find(node => node.type === 'video').props.src, 'hongguo-stream://recovered');
       } finally { ui.unmount(); }
     }
@@ -81,28 +81,28 @@ const flushWithoutBuffering = async ui => {
       ? { success: true, url: `hongguo-stream://${payload.vidIndex}` }
       : { success: false, code: 'SOURCE_UNAVAILABLE', sources: [{ source: 'app', code: 'EMPTY_RESPONSE' }] } });
     try {
-      assert.deepEqual(prefetches(ui).map(item => item.quality), ['1080p']);
+      assert.deepEqual(prefetches(ui).map(item => item.quality), ['auto']);
       now += 14999; tick(ui, 1); await ui.flush();
       assert.equal(prefetches(ui).length, 1, 'timeupdate must respect the existing cooldown');
       available = true;
       now += 1; tick(ui, 1); await ui.flush();
-      assert.deepEqual(prefetches(ui).map(item => item.quality), ['1080p', '1080p']);
+      assert.deepEqual(prefetches(ui).map(item => item.quality), ['auto', 'auto']);
       ui.episode(2); await ui.flush();
       assert.equal(ui.find(node => node.type === 'video').props.src, 'hongguo-stream://2');
       assert.equal(ui.prepares.filter(item => item.vidIndex === 2).length, 2, 'reuse the recovered prefetch');
     } finally { ui.unmount(); }
   });
 
-  await test('a website-only empty result does not stop an independent App quality attempt', async () => {
+  await test('a website-only empty result stays a recoverable failure without extra attempts', async () => {
     const ui = mount({ settings: { cache_next_episode: false },
       props: { target: { seriesId: 'A', vidIndex: 1, ts: 1 } },
-      prepare: async payload => payload.quality === '1080p'
-        ? { success: false, code: 'SOURCE_UNAVAILABLE', sources: [{ source: 'web', code: 'EMPTY_RESPONSE' }] }
-        : { success: true, url: 'hongguo-stream://720p' } });
+      prepare: async () => ({ success: false, code: 'SOURCE_UNAVAILABLE', sources: [{ source: 'web', code: 'EMPTY_RESPONSE' }] }) });
     try {
       await ui.flush();
-      assert.deepEqual(ui.prepares.map(item => item.quality), ['1080p', '720p']);
-      assert.equal(ui.find(node => node.type === 'video').props.src, 'hongguo-stream://720p');
+      assert.deepEqual(ui.prepares.map(item => item.quality), ['auto'], 'a website-only empty model gets one automatic attempt');
+      assert(ui.button('重试本集'));
+      await ui.button('重试本集').props.onClick(); await ui.flush();
+      assert.deepEqual(ui.prepares.map(item => item.quality), ['auto', 'auto']);
     } finally { ui.unmount(); }
   });
 
@@ -113,15 +113,15 @@ const flushWithoutBuffering = async ui => {
       try { copy = structuredClone(payload); }
       catch (error) { cloneErrors.push(error.name); throw error; }
       payloads.push(copy);
-      return !copy.prefetch || copy.quality === '720p' ? { success: true, url: `hongguo-stream://${copy.vidIndex}-${copy.quality}` }
-        : { success: false, error: '1080 unavailable' };
+      return !copy.prefetch ? { success: true, url: `hongguo-stream://${copy.vidIndex}-${copy.quality}` }
+        : { success: false, error: 'source unavailable' };
     } } });
     try {
       assert.deepEqual(cloneErrors, [], 'fallback IPC must never carry the request Promise');
       const queued = payloads.filter(item => item.prefetch);
-      assert.deepEqual(queued.map(item => item.quality), ['1080p', '720p']);
+      assert.deepEqual(queued.map(item => item.quality), ['auto']);
       for (const item of queued) assert.deepEqual(Object.keys(item).sort(),
-        ['requestId', 'vid', 'seriesId', 'vidIndex', 'contentType', 'quality', 'allowLowerQuality', 'prefetch'].sort());
+        ['requestId', 'vid', 'seriesId', 'vidIndex', 'contentType', 'quality', 'allowLowerQuality', 'prefetch', 'hevcSupported', 'sdkBatchVids'].sort());
     } finally { ui.unmount(); }
   });
 
@@ -146,7 +146,7 @@ const flushWithoutBuffering = async ui => {
         assert.equal(prefetches(ui).length, 1, 'automatic source recovery must not unlock rejected prefetch');
         ui.episode(1); await ui.flush(); ui.metadata(); await ui.flush();
         assert.equal(prefetches(ui).length, 2, 'manual episode retry must allow one new prefetch attempt');
-        assert.equal(prefetches(ui).at(-1).quality, '1080p');
+        assert.equal(prefetches(ui).at(-1).quality, 'auto');
         // A second immediate manual retry must also work, without waiting 15 seconds.
         ui.episode(1); await ui.flush(); ui.metadata(); await ui.flush();
         assert.equal(prefetches(ui).length, 3, 'a new explicit retry must not inherit a rejection cooldown');
@@ -161,12 +161,12 @@ const flushWithoutBuffering = async ui => {
       : payload.vidIndex === 2 ? { success: false, code: 'SOURCE_UNAVAILABLE', sources: [{ source: 'app', code: 'HTTP_429' }] }
         : { success: false, error: 'network' } });
     try {
-      assert.deepEqual(prefetches(ui).map(item => [item.vidIndex, item.quality]), [[2, '1080p'], [3, '1080p']]);
+      assert.deepEqual(prefetches(ui).map(item => [item.vidIndex, item.quality]), [[2, 'auto'], [3, 'auto']]);
       now += 60000; tick(ui, 1); await ui.flush();
       assert.equal(prefetches(ui).length, 2, 'all targets must remain paused for the current playback source');
       ui.episode(2); await ui.flush(); ui.metadata(); await ui.flush();
       assert.deepEqual(prefetches(ui).filter(item => item.vidIndex === 3).map(item => item.quality),
-        ['1080p', '1080p', '720p', 'auto'], 'episode change must restore the bounded ladder for following episodes');
+        ['auto', 'auto'], 'episode change must allow one fresh automatic prefetch for following episodes');
     } finally { ui.unmount(); }
   });
 
@@ -183,22 +183,20 @@ const flushWithoutBuffering = async ui => {
     } finally { ui.unmount(); }
   });
 
-  for (const available of ['720p', 'auto']) await test(`automatic prefetch falls back to ${available} and hands off its actual quality`, async () => {
-    const ui = await openEpisode({ episodeCount: 2, prepare: async payload => !payload.prefetch || payload.quality === available
-      ? { success: true, url: `hongguo-stream://${payload.vidIndex}-${payload.quality}` }
-      : { success: false, code: 'SOURCE_UNAVAILABLE', sources: [{ source: 'app', code: 'QUALITY_UNAVAILABLE' }] } });
+  await test('automatic prefetch uses one automatic source and hands off its actual quality', async () => {
+    const ui = await openEpisode({ episodeCount: 2, prepare: async payload =>
+      ({ success: true, url: `hongguo-stream://${payload.vidIndex}-${payload.quality}` }) });
     try {
-      const expected = available === '720p' ? ['1080p', '720p'] : ['1080p', '720p', 'auto'];
-      assert.deepEqual(prefetches(ui).map(item => item.quality), expected);
-      assert.equal(new Set(prefetches(ui).map(item => item.requestId)).size, 1, 'fallback must keep one cancellable request');
+      assert.deepEqual(prefetches(ui).map(item => item.quality), ['auto']);
+      assert.equal(new Set(prefetches(ui).map(item => item.requestId)).size, 1, 'the automatic prefetch keeps one cancellable request');
       ui.episode(2); await flushWithoutBuffering(ui);
-      assert.equal(ui.find(node => node.type === 'video').props.src, `hongguo-stream://2-${available}`);
-      assert.equal(ui.prepares.filter(item => item.vidIndex === 2).length, expected.length, 'handoff must reuse the lower-quality prefetch');
+      assert.equal(ui.find(node => node.type === 'video').props.src, 'hongguo-stream://2-auto');
+      assert.equal(ui.prepares.filter(item => item.vidIndex === 2).length, 1, 'handoff must reuse the automatic prefetch');
       ui.metadata(); await ui.flush();
       ui.error(2); await ui.flush();
       const foreground = ui.prepares.filter(item => item.vidIndex === 2 && !item.prefetch);
-      assert.deepEqual(foreground.map(item => item.quality), available === '720p' ? ['auto'] : [],
-        'runtime recovery must continue after the actual prefetched quality, never restart at 1080');
+      assert.deepEqual(foreground.map(item => item.quality), [],
+        'runtime recovery must not restart a quality ladder after the automatic prefetch');
     } finally { ui.unmount(); }
   });
 
@@ -220,7 +218,7 @@ const flushWithoutBuffering = async ui => {
     ].map(code => ({ code: 'SOURCE_UNAVAILABLE', sources: [{ source: 'app', code }] }))]) {
       const ui = await openEpisode({ prepare: async payload => payload.prefetch ? { success: false, ...failure }
         : { success: true, url: 'hongguo-stream://first' } });
-      try { assert.deepEqual(prefetches(ui).map(item => item.quality), ['1080p'], JSON.stringify(failure)); }
+      try { assert.deepEqual(prefetches(ui).map(item => item.quality), ['auto'], JSON.stringify(failure)); }
       finally { ui.unmount(); }
     }
   });
@@ -232,16 +230,16 @@ const flushWithoutBuffering = async ui => {
     try {
       ui.button('缓存后续 2 集').props.onClick(); await ui.flush();
       fail({ success: false, error: 'late failure' }); await ui.flush();
-      assert.deepEqual(prefetches(ui).map(item => item.quality), ['1080p']);
+      assert.deepEqual(prefetches(ui).map(item => item.quality), ['auto']);
       assert(ui.releases.some(item => item.requestId === prefetches(ui)[0].requestId));
     } finally { ui.unmount(); }
   });
 
-  await test('switching into an in-flight prefetch retains its bounded fallback and excludes stale episodes', async () => {
+  await test('switching into an in-flight prefetch retries it in the foreground and excludes stale episodes', async () => {
     const pending = [], promotions = [];
     const ui = await openEpisode({ episodeCount: 4,
       apiOverrides: { promoteOnlinePlay: async payload => { structuredClone(payload); promotions.push(payload); } },
-      prepare: payload => payload.prefetch && payload.quality === '1080p'
+      prepare: payload => payload.prefetch && payload.quality === 'auto'
       ? new Promise(resolve => { pending.push({ ...payload, resolve }); })
       : { success: true, url: `hongguo-stream://${payload.vidIndex}-${payload.quality}` } });
     try {
@@ -249,12 +247,12 @@ const flushWithoutBuffering = async ui => {
       ui.episode(3); await ui.flush();
       assert.deepEqual(promotions.map(p => p.requestId), [pending.find(p => p.vidIndex === 3).requestId],
         'taking over pending prefetch must promote the existing conversion');
-      for (const item of pending) item.resolve({ success: false, error: '1080 unavailable' });
+      for (const item of pending) item.resolve({ success: false, error: 'source unavailable' });
       await ui.flush();
-      assert.deepEqual(prefetches(ui).filter(item => item.vidIndex === 2).map(item => item.quality), ['1080p']);
-      assert.deepEqual(ui.prepares.filter(item => item.vidIndex === 3).map(item => [item.quality, item.prefetch]),
-        [['1080p', true], ['720p', false]], 'fallback after takeover must retain foreground priority');
-      assert.equal(ui.find(node => node.type === 'video').props.src, 'hongguo-stream://3-720p');
+      assert.deepEqual(prefetches(ui).filter(item => item.vidIndex === 2).map(item => item.quality), ['auto']);
+      assert.deepEqual(ui.prepares.filter(item => item.vidIndex === 3).map(item => [item.quality, item.prefetch === true]),
+        [['auto', true], ['auto', false]], 'a failed takeover retries the automatic source with foreground priority');
+      assert.equal(ui.find(node => node.type === 'video').props.src, 'hongguo-stream://3-auto');
     } finally { ui.unmount(); }
   });
 
@@ -377,13 +375,13 @@ const flushWithoutBuffering = async ui => {
       },
     });
     try {
-      assert.equal(targetTwoAttempts, 3, 'automatic prefetch exhausts the bounded quality ladder');
+      assert.equal(targetTwoAttempts, 1, 'automatic prefetch makes one automatic attempt');
       assert.equal(prefetches(ui).filter(item => item.vidIndex === 3).length, 1);
       tick(ui, 1); await ui.flush();
-      assert.equal(targetTwoAttempts, 3, 'retry must wait for the cooldown');
+      assert.equal(targetTwoAttempts, 1, 'retry must wait for the cooldown');
       now += 16000;
       tick(ui, 2); await ui.flush();
-      assert.equal(targetTwoAttempts, 6, 'failed target must retry the bounded ladder after the cooldown');
+      assert.equal(targetTwoAttempts, 2, 'failed target must retry once after the cooldown');
       assert.equal(prefetches(ui).filter(item => item.vidIndex === 3).length, 1,
         'successful next-next target must not be retried');
     } finally { ui.unmount(); }

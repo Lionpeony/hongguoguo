@@ -13,6 +13,7 @@ vm.runInNewContext(`${settingsHarness}\nmodule.exports = { mount };`, { module: 
 const mountSettings = api => settingsModule.exports.mount(api, 'Settings');
 const text = node => typeof node === 'string' || typeof node === 'number' ? String(node) : node?.children?.map(text).join('') || '';
 const visible = (ui, value) => ui.find(node => text(node).includes(value));
+const toast = ui => ui.find(node => node.type === 'StudioToast')?.props?.text || '';
 const setting = (ui, label) => ui.find(node => node.type === 'label' && text(node).startsWith(label))?.children.find(node => node?.type === 'input');
 const defer = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
@@ -42,7 +43,7 @@ const defer = () => { let resolve; const promise = new Promise(done => { resolve
       assert.equal(ui.button('重试加载'), undefined);
     } finally { ui.unmount(); }
   });
-  for (const [label, key, initial] of [['自动兼容模式', 'compat_mode', true], ['看完自动删除', 'auto_delete_watched', false]]) {
+  for (const [label, key, initial] of [['自动兼容模式', 'compat_mode', true], ['看完自动清理', 'auto_delete_watched', false]]) {
     await test(`${label} updates only after successful persistence`, async () => {
       const pending = defer();
       let persisted = { [key]: initial }, submitted;
@@ -94,7 +95,7 @@ const defer = () => { let resolve; const promise = new Promise(done => { resolve
       await new Promise(done => setImmediate(done));
       assert.equal(unhandled.length, before, 'delete must not leave an unhandled rejection');
       assert.deepEqual(cleaned, [['A', 1]], 'cleanup must target only the ended episode');
-      assert.ok(visible(ui, '文件正在使用'), 'delete failure must be visible');
+      assert.match(toast(ui), /文件正在使用/, 'delete failure must be visible');
       assert.equal(ui.find(node => node.type === 'video').props.src, 'file:///mock-2.mp4');
     } finally { ui.unmount(); }
   });

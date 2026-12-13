@@ -130,10 +130,17 @@ test('switching series during missing-archive resolution cancels the playback re
   await opening; await ui.flush(); assert.equal(retried, false); assert.equal(ui.result(), undefined);
 });
 
-test('Player exposes the finder for its current series and passes page activity', () => {
+test('Player exposes season switching and upcoming notices through the program sheet', () => {
   const player = fs.readFileSync(path.join(__dirname, '../src/components/Player.jsx'), 'utf8');
-  assert.ok(/import SequelFinder from ['"]\.\/SequelFinder['"]/.test(player), 'Player must import SequelFinder');
-  assert.ok(/<SequelFinder\s+seriesId=\{activeSeriesId\}\s+active=\{active && !actionsHidden\}/.test(player), 'Player must pass the current series and activity');
+  // STUDIO 放映单取代了独立的续作检索面板：季切换与“即将上线”都从 ProgramSheet 进入。
+  assert.ok(/import ProgramSheet from ['"]\.\/ProgramSheet['"]/.test(player), 'Player must import the program sheet');
+  const start = player.indexOf('<ProgramSheet');
+  assert.ok(start >= 0, 'Player must render the program sheet');
+  const end = player.indexOf('/>', start);
+  const sheet = player.slice(start, end > start ? end : player.length);
+  for (const contract of ['seasons={fullSeasons}', 'activeSeriesId={activeSeriesId}', 'onSwitchSeason={', 'onUpcomingSeason={']) {
+    assert.ok(sheet.includes(contract), `program sheet must receive ${contract.slice(0, contract.indexOf('='))}`);
+  }
 });
 
 test('successful empty query reports no result without claiming query failure', async () => {
