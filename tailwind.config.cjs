@@ -10,18 +10,21 @@ module.exports = {
   corePlugins: { preflight: false },
   theme: {
     extend: {
+      // 与放映厅 v4（暖黑 × 金色）共用一套色阶：工作台页不再混用冷灰/绯红。
       colors: {
-        background: '#131313', surface: '#131313', 'surface-dim': '#131313',
-        'surface-container-lowest': '#0e0e0e', 'surface-container-low': '#1c1b1b',
-        'surface-container': '#201f1f', 'surface-container-high': '#2a2a2a',
-        'surface-container-highest': '#353534', 'surface-variant': '#353534', 'surface-bright': '#393939',
-        'on-surface': '#e5e2e1', 'on-surface-variant': '#e9bcb6', 'on-background': '#e5e2e1',
-        primary: '#ffb4aa', 'primary-container': '#e50914', 'on-primary-container': '#fff7f6', 'on-primary': '#690003',
-        secondary: '#ffb3ad', 'secondary-container': '#a00216', 'on-secondary-container': '#ffa9a2',
-        tertiary: '#c8c6c5', 'tertiary-fixed': '#e4e2e1', 'tertiary-fixed-dim': '#c8c6c5',
-        outline: '#af8782', 'outline-variant': '#5e3f3b',
-        error: '#ffb4ab', 'error-container': '#93000a',
-        'inverse-surface': '#e5e2e1', 'inverse-on-surface': '#313030', 'surface-tint': '#ffb4aa',
+        // 工作台浅色主题下 white 工具类切换为暖墨；影院舞台在 design-system.css 中重置为纯白。
+        white: 'rgb(var(--ui-white-rgb) / <alpha-value>)',
+        background: 'var(--surface-canvas)', surface: 'var(--surface-canvas)', 'surface-dim': 'var(--surface-canvas)',
+        'surface-container-lowest': 'var(--surface-recessed)', 'surface-container-low': 'var(--surface-panel)',
+        'surface-container': 'var(--surface-raised)', 'surface-container-high': 'var(--surface-hover)',
+        'surface-container-highest': 'var(--surface-active)', 'surface-variant': 'var(--border-subtle)', 'surface-bright': 'var(--border-strong)',
+        'on-surface': 'var(--text-primary)', 'on-surface-variant': 'var(--text-secondary)', 'on-background': 'var(--text-primary)',
+        primary: 'var(--action-text)', 'primary-container': 'var(--action-primary)', 'on-primary-container': 'var(--text-on-gold)', 'on-primary': 'var(--text-on-gold)',
+        secondary: 'var(--action-text)', 'secondary-container': 'var(--action-primary-strong)', 'on-secondary-container': 'var(--text-primary)',
+        tertiary: 'var(--text-secondary)', 'tertiary-fixed': 'var(--text-primary)', 'tertiary-fixed-dim': 'var(--text-secondary)',
+        outline: 'var(--border-strong)', 'outline-variant': 'var(--border-subtle)',
+        error: 'var(--text-danger)', 'error-container': 'var(--danger-solid)',
+        'inverse-surface': 'var(--text-primary)', 'inverse-on-surface': 'var(--surface-canvas)', 'surface-tint': 'var(--action-primary)',
       },
       borderRadius: { DEFAULT: '0.125rem', lg: '0.25rem', xl: '0.5rem', full: '0.75rem' },
       spacing: {

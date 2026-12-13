@@ -112,7 +112,7 @@ async function apiCall(apiPath, body, retries = 3, timeout = 25000, deadline = 0
       const buf = Buffer.from(res.data || []);
       signal.bytes = buf.length;
       if (res.status !== 200) {
-        throw new Error(`HTTP ${res.status}`);
+        throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
       }
       if (buf.length === 0) {
         // 服务端返回 200 但无任何内容：网关在做业务处理前就丢弃了请求
@@ -141,7 +141,8 @@ async function apiCall(apiPath, body, retries = 3, timeout = 25000, deadline = 0
       }
       // A 200 with no body has no transient payload. Retrying the same request
       // only adds latency and misleading status text.
-      if (err.emptyResponse) {
+      const httpStatus = Number(err.status || err.response?.status || 0);
+      if (err.emptyResponse || [401, 403, 404, 429, 444].includes(httpStatus)) {
         if (err.detail === undefined) err.detail = signal;
         throw err;
       }
@@ -933,10 +934,13 @@ async function fetchPlayUrlSingle(vid, sid, options = {}) {
     const sourceOrder = playbackSourceOrder.getSourceOrder();
     // 调用方可按次覆盖源顺序（重试换源用），默认沿用全局顺序
     const orderForCall = Array.isArray(options.sourceOrder) && options.sourceOrder.length ? options.sourceOrder : sourceOrder;
-    const cacheKey = `play:${sid || ''}:${vid}${quality === 'auto' ? '' : `:${quality}`}${contentType === '1004' ? '' : `:type-${contentType}`}${skipWeb ? ':fallback' : ''}${allowLowerQuality ? ':lower-quality' : ''}:order-${orderForCall.join('-')}`;
+    // 缓存按用户配置的全局源顺序隔离；重试时的临时轮换不应产生第二份缓存，
+    // 否则旧请求的迟到结果会在默认顺序下被再次命中。
+    const cacheKey = `play:${sid || ''}:${vid}${quality === 'auto' ? '' : `:${quality}`}${contentType === '1004' ? '' : `:type-${contentType}`}${skipWeb ? ':fallback' : ''}${allowLowerQuality ? ':lower-quality' : ''}:order-${sourceOrder.join('-')}`;
     const result = await cachedRequest(cacheKey, 30000, signal => fetchPlayUrlFresh(
       vid, sid, skipWeb, signal, quality, allowLowerQuality, contentType,
       options.sdkPriority === true, sdkBatchVids, sdkFresh, orderForCall,
+      { sdkHedgeMs: options.sdkHedgeMs },
     ), options);
     throwIfAborted(options.signal);
     // Last-resort web recovery must not replace App priority during the penalty window.
@@ -1018,7 +1022,8 @@ function unavailableSources(sources, quality = 'auto') {
 }
 
 async function fetchPlayUrlFresh(vid, sid, skipWeb = false, signal, quality = 'auto', allowLowerQuality = false,
-  contentType = '1004', sdkPriority = false, sdkBatchVids = undefined, sdkFresh = false, orderOverride = undefined) {
+  contentType = '1004', sdkPriority = false, sdkBatchVids = undefined, sdkFresh = false, orderOverride = undefined,
+  extras = {}) {
   throwIfAborted(signal);
   const sources = [];
   const requestedOrder = Array.isArray(orderOverride) && orderOverride.length ? orderOverride : playbackSourceOrder.getSourceOrder();
@@ -1064,9 +1069,13 @@ async function fetchPlayUrlFresh(vid, sid, skipWeb = false, signal, quality = 'a
   // Per-provider timeout budgets prevent stalled early providers from exhausting the 30s outer deadline.
   // SDK retains 20s to accommodate Windows PyInstaller/Unicorn cold-start on first episode.
   const providerBudgets = { openhongguo: 9000, sdk: 20000, app: 12000, web: 8000 };
+  const sdkHedgeMs = Math.max(0, Number(extras.sdkHedgeMs) || 0);
+  const attempted = new Set();
 
   for (const provider of order) {
     throwIfAborted(signal);
+    if (attempted.has(provider)) continue;
+    attempted.add(provider);
     const budget = boundedSignal(signal, providerBudgets[provider] || 15000);
     const attemptSignal = budget.signal;
     try {
@@ -1074,18 +1083,51 @@ async function fetchPlayUrlFresh(vid, sid, skipWeb = false, signal, quality = 'a
         const result = await fetchApp(attemptSignal);
         if (result?.url) return result;
       } else if (provider === 'sdk') {
-        try {
-          const result = await require('./app-source').fetchAppPlayUrl(String(vid), {
-            quality, allowLowerQuality, allowV8: false, allowSdk: true,
-            preferSdk: true, parallelSdk: true, sdkPriority: sdkPriority === true,
-            contentType, sdkBatchVids, sdkFresh, signal: attemptSignal,
-          });
-          throwIfAborted(signal);
-          return result;
-        } catch (error) {
-          throwIfAborted(signal);
-          if (error.code === 'ERR_CANCELED' && !attemptSignal.aborted) throw error;
-          sources.push(sourceFailure('sdk', attemptSignal.aborted ? abortError(attemptSignal) : error));
+        const sdkRequest = sdkSignal => require('./app-source').fetchAppPlayUrl(String(vid), {
+          quality, allowLowerQuality, allowV8: false, allowSdk: true,
+          preferSdk: true, parallelSdk: true, sdkPriority: sdkPriority === true,
+          contentType, sdkBatchVids, sdkFresh, signal: sdkSignal,
+        });
+        const canHedge = sdkHedgeMs > 0 && !attempted.has('app') && order.includes('app');
+        if (!canHedge) {
+          try {
+            const result = await sdkRequest(attemptSignal);
+            throwIfAborted(signal);
+            return result;
+          } catch (error) {
+            throwIfAborted(signal);
+            if (error.code === 'ERR_CANCELED' && !attemptSignal.aborted) throw error;
+            sources.push(sourceFailure('sdk', attemptSignal.aborted ? abortError(attemptSignal) : error));
+          }
+        } else {
+          // SDK 冷启动可能吃掉 20s 预算；交互起播时 4s 无结果就让 App 直连并行竞速，
+          // 先成功者生效，避免被单一慢源拖死。预取不启用对冲，避免抢占交互带宽。
+          let hedgeTimer;
+          const sdkOutcome = sdkRequest(attemptSignal).then(result => ({ result }), error => ({ error }));
+          const first = await Promise.race([
+            sdkOutcome,
+            new Promise(resolve => { hedgeTimer = setTimeout(() => resolve({ hedge: true }), sdkHedgeMs); }),
+          ]);
+          clearTimeout(hedgeTimer);
+          if (first.result) return first.result;
+          if (first.error) {
+            throwIfAborted(signal);
+            if (first.error.code === 'ERR_CANCELED' && !attemptSignal.aborted) throw first.error;
+            sources.push(sourceFailure('sdk', attemptSignal.aborted ? abortError(attemptSignal) : first.error));
+          } else {
+            attempted.add('app');
+            const appOutcome = fetchApp(attemptSignal).then(result => ({ result }), error => ({ error }));
+            const winner = await Promise.race([sdkOutcome, appOutcome]);
+            if (winner.result) return winner.result;
+            // 先到的一方失败时，再等另一方收尾；两边失败各自记录一次。
+            const [sdkFinal, appFinal] = await Promise.all([sdkOutcome, appOutcome]);
+            if (sdkFinal.result) return sdkFinal.result;
+            if (appFinal.result) return appFinal.result;
+            throwIfAborted(signal);
+            if (sdkFinal.error && !(sdkFinal.error.code === 'ERR_CANCELED' && !attemptSignal.aborted)) {
+              sources.push(sourceFailure('sdk', attemptSignal.aborted ? abortError(attemptSignal) : sdkFinal.error));
+            }
+          }
         }
       } else if (provider === 'web') {
         if (quality !== 'auto' && !allowLowerQuality) {

@@ -351,7 +351,7 @@ function saveAnnouncementState(patch) {
 }
 
 function getTasks() {
-  return loadCache().tasks;
+  return (loadCache().tasks || []).map((t) => ({ ...t }));
 }
 
 function saveTasks(tasks) {
@@ -363,7 +363,7 @@ function saveTasks(tasks) {
 function getSeries() {
   const c = loadCache();
   if (!Array.isArray(c.series)) c.series = [];
-  return c.series;
+  return c.series.map((s) => ({ ...s }));
 }
 
 function saveSeries(list) {
@@ -429,7 +429,7 @@ function updatePlayback(updater) {
 function getMergeTasks() {
   const c = loadCache();
   if (!Array.isArray(c.mergeTasks)) c.mergeTasks = [];
-  return c.mergeTasks;
+  return c.mergeTasks.map((m) => ({ ...m }));
 }
 
 function saveMergeTasks(list) {

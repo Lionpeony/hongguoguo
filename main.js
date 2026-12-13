@@ -19,8 +19,25 @@ if (IS_PREVIEW) {
   }
 }
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
-if (!hasSingleInstanceLock) app.quit();
-else app.on('second-instance', () => app.emit('activate'));
+let pendingSecondInstanceActivate = false;
+if (!hasSingleInstanceLock) {
+  app.quit();
+  app.exit(0);
+} else {
+  app.on('second-instance', () => {
+    if (app.isReady()) app.emit('activate');
+    else pendingSecondInstanceActivate = true;
+  });
+}
+if (typeof process !== 'undefined' && typeof process?.on === 'function' && !process.__hgErrorHandlersRegistered) {
+  process.__hgErrorHandlersRegistered = true;
+  process.on('uncaughtException', error => {
+    console.error('[Main] 未捕获异常:', error?.message || String(error || 'unknown'));
+  });
+  process.on('unhandledRejection', reason => {
+    console.error('[Main] 未处理的 Promise 拒绝:', reason?.message || String(reason || 'unknown'));
+  });
+}
 // Windows 便携版：资料跟随程序目录，移动程序时一起带走。
 // 迁移必须发生在取得单实例锁之后，避免同一便携目录的两个进程互相清理临时文件。
 const { applyPortableDataDir, getPortableDirectory } = require('./src/native/portable-data');
@@ -173,75 +190,29 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-/** vid -> { buffer, size, lastUsed, seriesId, vidIndex } */
-const onlineCache = new Map();
-const ONLINE_MAX_BYTES = 300 * 1024 * 1024; // 单集整块读取及缓存淘汰预算，不是进程总内存上限
-const onlinePreparing = new Map(); // vid -> shared preparation + abort controller
-const onlineWork = new Set(); // Includes canceled work until its resource cleanup finishes.
+// 在线播放会话/缓存状态集中到模块，main.js 只保留媒体处理与 handler。
+const ONLINE_MAX_BYTES = 300 * 1024 * 1024;
+const { createOnlinePlayback } = require('./src/main/modules/online-playback');
+const onlinePlayback = createOnlinePlayback({ maxBytes: ONLINE_MAX_BYTES });
+const {
+  cache: onlineCache,
+  preparing: onlinePreparing,
+  work: onlineWork,
+  sessions: onlineSessions,
+  cacheKey: onlineCacheKey,
+  disposeDisk: disposeOnlineDisk,
+  deleteEntry: deleteOnlineCacheEntry,
+  trim: trimOnlineCache,
+  releaseSession: releaseOnlineSession,
+  clear: clearOnlineCache,
+  trackWork: trackOnlineWork,
+  createSession: createOnlineSession,
+  promote: promoteOnlineSession,
+  release: releaseOnlinePlayback,
+  status: onlinePlaybackStatus,
+  seriesEntries: onlinePlaybackSeriesEntries,
+} = onlinePlayback;
 
-function trackOnlineWork(controller, promise) {
-  const job = { controller, promise };
-  onlineWork.add(job);
-  return promise.finally(() => onlineWork.delete(job));
-}
-const onlineSessions = new Map(); // opaque stream ID -> playback lifetime
-
-function onlineCacheTotal() {
-  let t = 0;
-  for (const e of onlineCache.values()) t += e.size;
-  return t;
-}
-
-function trimOnlineCache() {
-  let total = onlineCacheTotal();
-  // 正在播放/预取的条目不能被挤出，否则回滑会重新取源
-  const pinned = new Set();
-  for (const session of onlineSessions.values()) {
-    if (session.cacheKey) pinned.add(session.cacheKey);
-    if (session.vid) pinned.add(session.vid);
-  }
-  while (total > ONLINE_MAX_BYTES && onlineCache.size > 1) {
-    let oldestKey = null;
-    let oldest = Infinity;
-    for (const [k, e] of onlineCache) {
-      if (pinned.has(k)) continue;
-      if (e.lastUsed < oldest) { oldest = e.lastUsed; oldestKey = k; }
-    }
-    if (!oldestKey) break;
-    total -= onlineCache.get(oldestKey).size;
-    deleteOnlineCacheEntry(oldestKey);
-  }
-}
-
-function releaseOnlineSession(id) {
-  const session = onlineSessions.get(id);
-  if (!session) return;
-  onlineSessions.delete(id);
-  disposeOnlineDisk(session.entry);
-  for (const controller of session.requests) controller.abort();
-  const pending = session.job;
-  if (pending && ![...onlineSessions.values()].some(s => s.job === pending)) {
-    pending.controller.abort();
-    if (onlinePreparing.get(session.cacheKey || session.vid) === pending) onlinePreparing.delete(session.cacheKey || session.vid);
-  }
-}
-
-function clearOnlineCache() {
-  for (const id of [...onlineSessions.keys()]) releaseOnlineSession(id);
-  for (const key of [...onlineCache.keys()]) deleteOnlineCacheEntry(key);
-}
-
-
-
-
-function disposeOnlineDisk(entry) {
-  if (!entry?.disk || entry.disk.readers || [...onlineCache.values()].some(e => e.disk === entry.disk)
-    || [...onlineSessions.values()].some(s => s.entry?.disk === entry.disk)) return;
-  try { fs.rmSync(entry.disk.directory, { recursive:true, force:true }); } catch (_) {}
-}
-function deleteOnlineCacheEntry(key) {
-  const entry = onlineCache.get(key); onlineCache.delete(key); disposeOnlineDisk(entry);
-}
 function checkCustomAccess(vid) {
   if (String(vid).startsWith('custom:')) require('./src/native/custom-source').assertEnabled(vid);
 }
@@ -400,7 +371,10 @@ function renderName(format, seriesTitle, vidIndex, epTitle) {
   let name = fmt
     .replace(zhRe, (w) => zhMap[w] || w)
     .replace(/([A-Za-z]+(?:_[A-Za-z]+)*)/g, (tok) => (vars[tok] !== undefined ? (vars[tok] || '') : tok));
-  name = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim();
+  name = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim().replace(/[. ]+$/g, '');
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(name)) {
+    name = `_${name}`.replace(/[. ]+$/g, '');
+  }
   return name || null;
 }
 
@@ -1572,7 +1546,7 @@ async function invalidateCustomSource(id) {
 }
 ipcMain.handle('get-custom-sources', async () => ({success:true,sources:getCurrentSettings().custom_sources || []}));
 ipcMain.handle('get-media-sources', async () => ({ success: true, sources: require('./src/native/media-sources').getMediaSources(getCurrentSettings()) }));
-ipcMain.handle('set-builtin-source-enabled', async (_event, id, enabled) => {
+ipcMain.handle('set-builtin-source-enabled', (_event, id, enabled) => (typeof enqueueSettings === 'function' ? enqueueSettings : fn => fn())(async () => {
   try {
     store.saveSettings(require('./src/native/media-sources').setBuiltinSourceEnabled(getCurrentSettings(), id, enabled));
     for (const win of new Set([mainWindow, ...BrowserWindow.getAllWindows()])) {
@@ -1580,8 +1554,8 @@ ipcMain.handle('set-builtin-source-enabled', async (_event, id, enabled) => {
     }
     return { success: true };
   } catch (error) { return { success: false, error: error.message }; }
-});
-ipcMain.handle('save-custom-source', async (_event,draft) => {
+}));
+ipcMain.handle('save-custom-source', (_event, draft) => (typeof enqueueSettings === 'function' ? enqueueSettings : fn => fn())(async () => {
   try {
     const source = require('./src/native/custom-source').validateSource(draft);
     const settings = getCurrentSettings(), sources = settings.custom_sources || [];
@@ -1592,15 +1566,15 @@ ipcMain.handle('save-custom-source', async (_event,draft) => {
     await invalidateCustomSource(source.id);
     return {success:true,source};
   } catch (error) { return {success:false,error:error.message}; }
-});
-ipcMain.handle('delete-custom-source', async (_event,id) => {
+}));
+ipcMain.handle('delete-custom-source', (_event, id) => (typeof enqueueSettings === 'function' ? enqueueSettings : fn => fn())(async () => {
   try {
     const settings = getCurrentSettings();
     if (!(settings.custom_sources || []).some(source => source.id === id)) throw new Error('播放源不存在');
     store.saveSettings({...settings,custom_sources:settings.custom_sources.filter(source => source.id !== id)});
     await invalidateCustomSource(id); return {success:true};
   } catch (error) { return {success:false,error:error.message}; }
-});
+}));
 ipcMain.handle('test-custom-source', async (_event,draft) => {
   try { return await require('./src/native/custom-source').testCustomSource(draft); }
   catch (error) { return {success:false,error:error.message}; }
@@ -1955,10 +1929,26 @@ async function searchAtSourcePage(keyword, options = {}) {
   }
 }
 
+// 官网搜索对部分条目（常见于 video_data 为空）不返回封面；用已登记剧库补全，
+// 避免同一部剧在“继续观看”有海报、在搜索结果里却是空占位。
+function fillMissingSearchCovers(results) {
+  if (!Array.isArray(results) || !results.length) return results;
+  let covers = null;
+  return results.map(item => {
+    if (!item || item.cover || !item.series_id) return item;
+    covers ||= new Map(seriesRegistry
+      .map(row => [String(row?.series_id || ''), row?.cover || (row?.episodes || []).find(ep => ep?.cover)?.cover || ''])
+      .filter(([id, cover]) => id && cover));
+    const cover = covers.get(String(item.series_id));
+    return cover ? { ...item, cover } : item;
+  });
+}
+
 ipcMain.handle('search-series', async (event, keyword, options = {}) => {
   try {
     const deadline = Date.now() + 20000;
-    return await seriesSearch.searchSeries(keyword, (kw, call) => searchAtSource(kw, { ...options, deadline, ...(call || {}) }), [], { deadline });
+    const response = await seriesSearch.searchSeries(keyword, (kw, call) => searchAtSource(kw, { ...options, deadline, ...(call || {}) }), [], { deadline });
+    return response?.success ? { ...response, results: fillMissingSearchCovers(response.results) } : response;
   } catch (error) {
     console.error('[Search] 失败:', error.message);
     return { success: false, error: error.message };
@@ -1969,7 +1959,8 @@ ipcMain.handle('search-series-more', async (event, keyword, options = {}) => {
   try {
     if (!Number.isSafeInteger(options?.page) || options.page < 2 || options.page > 50) throw new Error('加载更多页码必须是 2 至 50 的整数');
     const deadline = Date.now() + 12000;
-    return await searchAtSource(keyword, { ...options, deadline, fuzzy: false });
+    const response = await searchAtSource(keyword, { ...options, deadline, fuzzy: false });
+    return response ? { ...response, results: fillMissingSearchCovers(response.results) } : response;
   } catch (error) {
     return { success: false, results: [], error: error.message, channel: options?.channel || '', cursor: options?.cursor || null };
   }
@@ -2297,9 +2288,22 @@ function pathInside(root, target) {
 
 function readDirectoryIdentity(directory) {
   directory = fs.realpathSync(directory);
-  const stat = fs.statSync(directory);
-  if (!stat.isDirectory()) throw new Error('下载目录不可用');
-  return { directory, device: stat.dev, ino: stat.ino };
+  // 与核验路径保持一致，统一用 lstat：避免符号链接被跟随，也让两处读到同一个精确 inode。
+  const stat = fs.lstatSync(directory, { bigint: true });
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('下载目录不可用');
+  // NTFS 文件索引常超出 Number 安全整数范围；以字符串保存精确值，旧版数字身份仍可兼容比较。
+  return { directory, device: Number(stat.dev), ino: stat.ino.toString() };
+}
+
+function sameDirectoryInode(stored, current) {
+  if (stored === undefined || stored === null || stored === '' || stored === '0' || stored === 0) return true;
+  try {
+    if (typeof stored === 'string') return current.toString() === stored;
+    const exact = typeof current === 'bigint' ? current : BigInt(current);
+    if (Number.isSafeInteger(stored)) return exact === BigInt(stored);
+    // 旧记录可能已把大 inode 存成四舍五入的 Number，仅能比较它的规范化数值。
+    return Number(exact) === stored;
+  } catch { return false; }
 }
 
 function fileIdentityMatches(identity, file) {
@@ -2336,14 +2340,12 @@ function legacyFileMatches(task, file) {
 
 function validateDirectoryIdentity(identity, file) {
   try {
-    const stat = fs.lstatSync(identity.directory);
-    if (!stat.isDirectory() || stat.isSymbolicLink() || stat.dev !== identity.device
+    const stat = fs.lstatSync(identity.directory, { bigint: true });
+    if (!stat.isDirectory() || stat.isSymbolicLink() || Number(stat.dev) !== identity.device
       || fs.realpathSync(identity.directory) !== identity.directory
       || fs.realpathSync(path.dirname(file)) !== identity.directory) throw new Error();
-    // shortcut: same path+device can be a fresh replacement; the inode disambiguates on stable-ID filesystems.
-    if (Number.isSafeInteger(identity.ino) && identity.ino > 0
-      && Number.isSafeInteger(stat.ino) && stat.ino > 0
-      && stat.ino !== identity.ino) throw new Error();
+    // shortcut: same path+device can be a fresh replacement; the exact inode disambiguates on stable-ID filesystems.
+    if (!sameDirectoryInode(identity.ino, stat.ino)) throw new Error();
   } catch (_) { throw new Error('下载目录不可用或挂载已变化，已保留文件和任务记录；请确认原目录后重试'); }
 }
 
@@ -2680,22 +2682,20 @@ async function resolveSeriesDirAsync(seriesId, seriesTitle, tasks, deadline) {
 
 async function readDirectoryIdentityAsync(directory) {
   const real = await fsp.realpath(directory);
-  const stat = await fsp.stat(real, { bigint: true });
-  if (!stat.isDirectory()) throw new Error('下载目录不可用');
-  return { directory: real, device: Number(stat.dev), ino: Number(stat.ino) };
+  const stat = await fsp.lstat(real, { bigint: true });
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('下载目录不可用');
+  return { directory: real, device: Number(stat.dev), ino: stat.ino.toString() };
 }
 
 async function directoryIdentityMismatch(identity, file) {
   try {
-    const stat = await fsp.lstat(identity.directory);
+    const stat = await fsp.lstat(identity.directory, { bigint: true });
     if (!stat.isDirectory() || stat.isSymbolicLink()) return 'type';
-    if (stat.dev !== identity.device) return 'device';
+    if (Number(stat.dev) !== identity.device) return 'device';
     const identityPath = await fsp.realpath(identity.directory);
     const parentPath = await fsp.realpath(path.dirname(file));
     if (path.relative(identityPath, parentPath) !== '') return 'path';
-    if (Number.isSafeInteger(identity.ino) && identity.ino > 0
-      && Number.isSafeInteger(stat.ino) && stat.ino > 0
-      && stat.ino !== identity.ino) return 'inode';
+    if (!sameDirectoryInode(identity.ino, stat.ino)) return 'inode';
     return '';
   } catch (_) { return 'unavailable'; }
 }
@@ -3239,15 +3239,27 @@ ipcMain.handle('get-series-episodes', async (event, seriesId) => {
 
 // 断点续播（本机存档 + 已登录时后台节流同步至红果云端）
 const cloudProgressSyncAt = new Map();
-ipcMain.handle('save-playback-position', async (event, seriesId, vidIndex, currentTime, metadata) => {  try {
-    const sid = String(seriesId);
-    const series = seriesRegistry.find(item => String(item.series_id) === sid);
-    if (!series) return { success: false, error: '未找到短剧档案' };
+ipcMain.handle('save-playback-position', async (event, seriesId, vidIndex, currentTime, metadata) => {
+  try {
+    const sid = String(seriesId || '').trim();
+    if (!sid) return { success: false, error: '缺少剧集编号' };
     const epIndex = Number(vidIndex);
     const posSec = Number(currentTime);
+    let series = seriesRegistry.find(item => String(item.series_id) === sid);
+    if (!series && metadata?.series) {
+      const metaSeries = metadata.series;
+      const fallbackEp = { vid: String(metadata?.vid || `${sid}-${epIndex || 1}`), vid_index: epIndex || 1, title: '' };
+      series = upsertSeriesRegistry({
+        ...metaSeries,
+        series_id: sid,
+        episodes: Array.isArray(metaSeries.episodes) && metaSeries.episodes.length ? metaSeries.episodes : [fallbackEp],
+      });
+    }
+    if (!series) return { success: false, error: '未找到短剧档案' };
     store.updatePlayback(map => {
       map[sid] = watchHistory.recordPlayback(map[sid], series, epIndex, posSec, Date.now(), metadata);
     });
+    mainWindow?.webContents?.send?.('watch-history-updated', { seriesId: sid });
     if (/^\d{1,30}$/.test(sid) && accountController?.uploadProgress) {
       const ep = (series.episodes || []).find(item => Number(item.vid_index) === epIndex);
       const vid = ep?.vid ? String(ep.vid) : '';
@@ -3322,10 +3334,6 @@ function playbackQuality(value = 'auto', vid = '') {
   if (!['auto', '720p', '1080p'].includes(value)) throw new Error('在线播放清晰度无效，请选择自动、720p 或 1080p');
   if (value !== 'auto' && /^(xifan|hema|reelshort|dramabox|custom):/.test(String(vid))) throw new Error('此来源暂不支持指定在线播放清晰度，请选择自动');
   return value;
-}
-
-function onlineCacheKey(vid, quality = 'auto') {
-  return quality === 'auto' ? String(vid) : `${vid}:${quality}`;
 }
 
 
@@ -3432,19 +3440,28 @@ function awaitMediaOperation(promise, signal, timeout = 0) {
 /** Retry the complete operation so a broken body never counts as a successful download. */
 async function withMediaRecovery(vid, seriesId, options, consume) {
   const controller = new AbortController();
-  const abort = () => controller.abort();
+  // 把调用方的取消原因（例如 PREPARE_TIMEOUT）透传进来，渲染层才能区分“超时”与“用户取消”。
+  const abort = () => controller.abort(options.signal?.reason);
   options.signal?.addEventListener('abort', abort, { once: true });
   options.cancelToken?.subscribe(abort);
   const cancelled = () => {
     options.cancelToken?.throwIfRequested();
-    if (options.signal?.aborted || controller.signal.aborted) throw Object.assign(new Error('已取消媒体请求'), { code: 'ERR_CANCELED' });
+    if (options.signal?.aborted || controller.signal.aborted) {
+      const reason = controller.signal.reason || options.signal?.reason;
+      if (reason && reason.code === 'PREPARE_TIMEOUT') throw reason;
+      throw Object.assign(new Error('已取消媒体请求'), { code: 'ERR_CANCELED' });
+    }
   };
   const recoverable = error => isDownloadSourceRejection(error) || isTransientRegistrationFailure(error)
     || error?.code === 'EMPTY_RESPONSE' || sourceFailureHasEmpty(error) ? false : error?.code === 'SOURCE_UNAVAILABLE'
     ? sourceFailureIsTransient(error)
     : error?.mediaRetryable || error?.code === 'MEDIA_DECODE_ERROR'
       || ['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ERR_BAD_RESPONSE', 'ERR_STREAM_PREMATURE_CLOSE', 'EAI_AGAIN'].includes(error?.code);
-  const rounds = options.recover !== false && /^\d{1,30}$/.test(String(vid)) ? 3 : 1;
+  const requestedRounds = Number(options.rounds);
+  const rounds = Number.isFinite(requestedRounds) && requestedRounds > 0
+    ? Math.min(3, Math.floor(requestedRounds))
+    : (options.recover !== false && /^\d{1,30}$/.test(String(vid)) ? 3 : 1);
+  const lookupTimeoutMs = Number(options.lookupTimeoutMs) > 0 ? Number(options.lookupTimeoutMs) : 30000;
   let lastError, decodeFailure, transfers = 0;
   try {
     for (let round = 0; round < rounds; round++) {
@@ -3459,7 +3476,7 @@ async function withMediaRecovery(vid, seriesId, options, consume) {
       try {
         info = !round && options.playInfo;
         if (!info) {
-          lookup = boundedSignal(controller.signal, 30000);
+          lookup = boundedSignal(controller.signal, lookupTimeoutMs);
           const resolveStart = Date.now();
           // 重试轮次换源：把第 round 个源提到最前，而不是重复打同一个源
           const baseOrder = playbackSourceOrder.getSourceOrder();
@@ -3472,6 +3489,7 @@ async function withMediaRecovery(vid, seriesId, options, consume) {
               sdkPriority: options.sdkPriority === true,
               content_type: options.content_type,
               sdkBatchVids: !round ? options.sdkBatchVids : undefined, sdkFresh: round > 0,
+              sdkHedgeMs: options.sdkHedgeMs,
               sourceOrder: retryOrder,
               force: options.force || round > 0, signal: lookup.signal }), lookup.signal);
           console.log('[Prepare]', vid, 'stage=resolve', `${Date.now() - resolveStart}ms`,
@@ -3868,6 +3886,7 @@ async function streamingEncryptedResponse(request, entry, session) {
     request.signal.removeEventListener('abort', abort);
   };
 
+  const FIRST_CHUNK_SIZE = 512 * 1024;
   const CHUNK_SIZE = 1024 * 1024;
   const tailEndOrig = ctx.moovEndOrig + ctx.initialTail.length;
   let cursor = start;
@@ -3890,7 +3909,8 @@ async function streamingEncryptedResponse(request, entry, session) {
           }
           return;
         }
-        const chunkEnd = Math.min(end, cursor + CHUNK_SIZE - 1);
+        const activeChunkSize = cursor === start || cursor < FIRST_CHUNK_SIZE ? FIRST_CHUNK_SIZE : CHUNK_SIZE;
+        const chunkEnd = Math.min(end, cursor + activeChunkSize - 1);
         const origStart = cursor - ctx.delta;
         const origEnd = chunkEnd - ctx.delta;
         const { fetchStart, fetchEnd } = ctx.expandOrigRange(origStart, origEnd);
@@ -4037,9 +4057,8 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
   const sdkBatchVids = Array.isArray(payload.sdkBatchVids)
     ? [...new Set(payload.sdkBatchVids.map(item => String(item || '')).filter(item => /^\d{1,30}$/.test(item)))].slice(0, 8)
     : undefined;
-  const sourceVid = String(vid), key = onlineCacheKey(sourceVid, quality), streamId = randomUUID();
-  const session = { vid: sourceVid, seriesId: String(seriesId || ''), vidIndex: Number(vidIndex), cacheKey: key, requestId, prefetch, requests: new Set(), entry: null };
-  onlineSessions.set(streamId, session);
+  const sourceVid = String(vid), key = onlineCacheKey(sourceVid, quality);
+  const { streamId, session } = createOnlineSession({ vid: sourceVid, seriesId, vidIndex, requestId, prefetch, cacheKey: key });
   try {
     checkCustomAccess(sourceVid);
     const prefixedSource = /^(xifan|hema|reelshort|dramabox|custom):/.test(sourceVid);
@@ -4065,9 +4084,39 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
               sendToRenderer('online-play-progress',{vid:sourceVid,seriesId,vidIndex,requestId:active.requestId, ...job.progress});
             }
           };
-          const prepared = await withMediaRecovery(sourceVid,seriesId,{playInfo:checkedPlayInfo,quality,allowLowerQuality,
-            hevcSupported:payload.hevcSupported !== false,
-            content_type:contentType,sdkPriority:true,sdkBatchVids,force,signal:controller.signal},async playInfo => {
+          const prepared = await (async () => {
+            // 单次准备必须有总预算：各源预算相加（约 49s）会超过单轮 lookup 的 30s，
+            // 再叠加多轮重试就会让起播无限拖长。预取用更短预算，避免抢占交互起播；
+            // 预取被切集流程接管（promote）时可延长到交互预算。
+            const startedAt = Date.now();
+            let budgetMs = prefetch ? 20000 : 45000;
+            let budgetTimer, budgetSettled = false, rejectBudget;
+            const budgetExpired = new Promise((_, reject) => { rejectBudget = reject; });
+            const armBudget = () => {
+              if (budgetSettled) return;
+              clearTimeout(budgetTimer);
+              budgetTimer = setTimeout(() => {
+                const timeout = Object.assign(new Error('准备片源超时，请重试'), { code: 'PREPARE_TIMEOUT' });
+                controller.abort(timeout);
+                rejectBudget(timeout);
+              }, Math.max(0, startedAt + budgetMs - Date.now()));
+            };
+            job.extendBudget = ms => {
+              const next = Number(ms);
+              if (!(next > budgetMs)) return;
+              budgetMs = next;
+              armBudget();
+            };
+            progress(0, 0, 'resolving');
+            armBudget();
+            try {
+              return await Promise.race([
+                withMediaRecovery(sourceVid,seriesId,{playInfo:checkedPlayInfo,quality,allowLowerQuality,
+                  hevcSupported:payload.hevcSupported !== false,
+                  content_type:contentType,sdkPriority:true,sdkBatchVids,force,signal:controller.signal,
+                  rounds: prefetch ? 1 : 2,
+                  lookupTimeoutMs: prefetch ? 12000 : 25000,
+                  sdkHedgeMs: prefetch ? 0 : 4000},async playInfo => {
             const entry = {
               quality: playInfo.quality || quality,
               codec: playInfo.codec === 'bytevc2' ? 'h264' : playInfo.codec || '',
@@ -4084,7 +4133,10 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
             else if (!playInfo.spadeA && !playInfo.contentKey && playInfo.codec !== 'bytevc2') return {...entry,playInfo};
             else if ((playInfo.spadeA || playInfo.contentKey) && playInfo.codec !== 'bytevc2') {
               const streamDecrypt = await prepareStreamingEncryptedEntry(playInfo, controller.signal);
-              if (streamDecrypt) return { ...entry, playInfo, streamDecrypt, size: streamDecrypt.totalOutSize };
+              if (streamDecrypt) {
+                const memBytes = (streamDecrypt.headerOut?.length || 0) + (streamDecrypt.initialTail?.length || 0);
+                return { ...entry, playInfo, streamDecrypt, size: memBytes };
+              }
               entry.buffer = await fetchDecryptedEpisodeOnce(sourceVid,progress,seriesId,playInfo,controller.signal);
               entry.size = entry.buffer.length;
             }
@@ -4095,7 +4147,14 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
             if (controller.signal.aborted) throw new Error('已取消播放');
             Object.assign(entry,{vid:sourceVid,source:/^custom:[^:]+/.exec(sourceVid)?.[0] || /^(xifan|hema|reelshort|dramabox):/.exec(sourceVid)?.[1] || 'hongguo',complete:true});
             return entry;
-          });
+                }),
+                budgetExpired,
+              ]);
+            } finally {
+              budgetSettled = true;
+              clearTimeout(budgetTimer);
+            }
+          })();
           prepared.lastUsed = Date.now();
           // Every waiter owns the finished file before eviction can remove its cache entry.
           for (const active of onlineSessions.values()) if (active.job === job) active.entry = {...prepared};
@@ -4107,6 +4166,8 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
         onlinePreparing.set(key, job);
       }
       session.job = job;
+      // 交互请求加入一个预取 job 时，按交互预算续命，避免 20s 预取预算截断正常起播。
+      if (!prefetch) job.extendBudget?.(45000);
       if (job.progress) sendToRenderer('online-play-progress', { vid: sourceVid, seriesId, vidIndex, requestId, ...job.progress });
       entry = await job.promise;
     }
@@ -4125,10 +4186,13 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
 });
 
 ipcMain.handle('promote-online-play', (event, payload = {}) => {
+  promoteOnlineSession(payload.requestId);
   for (const session of onlineSessions.values()) {
-    if (payload.requestId && session.requestId === payload.requestId) {
-      session.prefetch = false;
-      if (session.job?.progress) sendToRenderer('online-play-progress', { vid: session.vid, seriesId: session.seriesId,
+    if (!payload.requestId || session.requestId !== payload.requestId) continue;
+    // 预取被切集接管后按交互起播预算续命，避免 20s 预取预算把正常起播截断。
+    session.job?.extendBudget?.(45000);
+    if (session.job?.progress) {
+      sendToRenderer('online-play-progress', { vid: session.vid, seriesId: session.seriesId,
         vidIndex: session.vidIndex, requestId: session.requestId, ...session.job.progress });
     }
   }
@@ -4136,25 +4200,21 @@ ipcMain.handle('promote-online-play', (event, payload = {}) => {
 });
 
 ipcMain.handle('release-online-play', async (event, payload = {}) => {
-  for (const [id, session] of [...onlineSessions]) {
-    if ((payload.streamId && id === payload.streamId) || (payload.requestId && session.requestId === payload.requestId)) releaseOnlineSession(id);
-  }
+  releaseOnlinePlayback(payload);
   return { success: true };
 });
 
 ipcMain.handle('online-cache-status', async () => {
-  const items = [...onlineCache.entries()].map(([vid, e]) => ({
-    vid, size: e.size, vidIndex: e.vidIndex, seriesId: e.seriesId,
-  }));
-  return { success: true, count: items.length, bytes: onlineCacheTotal(), items };
+  const { count, bytes, items } = onlinePlaybackStatus();
+  return { success: true, count, bytes, items };
 });
 
 async function clearSeriesPlaybackCache(sid) {
-  const belongs = entry => String(entry?.seriesId || '') === sid;
-  const jobs = new Set([...onlineSessions.values()].filter(belongs).map(session => session.job).filter(Boolean));
-  for (const [id, session] of [...onlineSessions]) if (belongs(session)) releaseOnlineSession(id);
+  const { sessions: ownedSessions, cacheKeys } = onlinePlaybackSeriesEntries(sid);
+  const jobs = new Set(ownedSessions.map(([, session]) => session.job).filter(Boolean));
+  for (const [id] of ownedSessions) releaseOnlineSession(id);
   await Promise.allSettled([...jobs].filter(job => ![...onlineSessions.values()].some(session => session.job === job)).map(job => job.promise));
-  for (const [key, entry] of [...onlineCache]) if (belongs(entry)) deleteOnlineCacheEntry(key);
+  for (const key of cacheKeys) deleteOnlineCacheEntry(key);
 
   const cacheDir = path.resolve(getCompatDir());
   const base = compatSeriesStem(sid);
@@ -5905,7 +5965,12 @@ const bossKey = createBossKeyController({ globalShortcut, getWindows: () => Base
 ipcMain.handle('get-boss-key-state', () => bossKey.getState());
 ipcMain.handle('set-boss-key', (_event, value) => enqueueSettings(() => ({ success: true, ...bossKey.set(value) }))
   .catch(error => ({ success: false, error: error.message })));
-app.on('will-quit', () => bossKey.dispose());
+app.on('will-quit', () => {
+  bossKey.dispose();
+  if (sourcePackInterval) { clearInterval(sourcePackInterval); sourcePackInterval = null; }
+  if (watchHistoryTimeout) { clearTimeout(watchHistoryTimeout); watchHistoryTimeout = null; }
+  if (watchHistoryInterval) { clearInterval(watchHistoryInterval); watchHistoryInterval = null; }
+});
 function syncMainWindowScale() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   let width = 0;
@@ -6113,6 +6178,7 @@ function createWindow() {
     mediaAccess.clear();
     clearOnlineCache();
     for (const job of compatPreparing.values()) { job.cancelled = true; job.controller.abort(); }
+    for (const job of [...onlineWork, ...onlinePreparing.values()]) { try { job.controller.abort(); } catch (_) {} }
     mainWindow = null;
   });
 }
@@ -6129,19 +6195,25 @@ app.on('web-contents-created', (_event, contents) => {
 
 let sourcePackTimerStarted = false;
 let watchHistoryTimerStarted = false;
+let sourcePackInterval = null;
+let watchHistoryTimeout = null;
+let watchHistoryInterval = null;
 function ensureBackgroundSchedules() {
   if (proxyStartupFallback) return;
   if (appSourcePacks && !sourcePackTimerStarted) {
     sourcePackTimerStarted = true;
     void appSourcePacks.check().then(result => sendToRenderer('source-pack-status', result)).catch(() => {});
-    setInterval(() => {
+    sourcePackInterval = setInterval(() => {
       if (!proxyStartupFallback) void appSourcePacks.check().then(result => sendToRenderer('source-pack-status', result)).catch(() => {});
-    }, 6 * 60 * 60 * 1000).unref();
+    }, 6 * 60 * 60 * 1000);
+    sourcePackInterval.unref();
   }
   if (!watchHistoryTimerStarted) {
     watchHistoryTimerStarted = true;
-    setTimeout(() => { if (!proxyStartupFallback) void refreshWatchHistory(); }, 10000).unref();
-    setInterval(() => { if (!proxyStartupFallback) void refreshWatchHistory(); }, 15 * 60 * 1000).unref();
+    watchHistoryTimeout = setTimeout(() => { if (!proxyStartupFallback) void refreshWatchHistory(); }, 10000);
+    watchHistoryTimeout.unref();
+    watchHistoryInterval = setInterval(() => { if (!proxyStartupFallback) void refreshWatchHistory(); }, 15 * 60 * 1000);
+    watchHistoryInterval.unref();
   }
 }
 
@@ -6217,6 +6289,10 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
       mainWindow.show();
       mainWindow.focus();
     });
+    if (pendingSecondInstanceActivate) {
+      pendingSecondInstanceActivate = false;
+      app.emit('activate');
+    }
 
     if (process.platform === 'darwin') {
       app.setAboutPanelOptions?.({ applicationVersion: APP_VERSION.replace(/^(\d+\.\d+)\.0$/, '$1'), version: '' });

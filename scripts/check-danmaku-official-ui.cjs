@@ -12,7 +12,11 @@ function extractWiring(source) {
   const start = normalized.indexOf('  const danmakuSource =');
   const end = normalized.indexOf('\n\n  useEffect', start);
   assert(start >= 0 && end > start, 'Player danmaku hook boundaries must be present');
-  return normalized.slice(start, end);
+  // Audio loudness and FPS instrumentation share the same hook block but are unrelated to danmaku wiring.
+  return normalized.slice(start, end)
+    .split('\n')
+    .filter(line => !/^  const (loudness|liveFps) = /.test(line))
+    .join('\n');
 }
 const wiring = extractWiring(player);
 assert.equal(extractWiring(player.replace(/\r?\n/g, '\r\n')), wiring, 'Windows CRLF must select the same hook code');
@@ -44,7 +48,7 @@ function mount({ response, enabled = true } = {}) {
   const document = Object.assign(new EventTarget(), { hidden: false });
   const modules = new Map();
   function load(file) {
-    if (!path.extname(file)) file += '.jsx';
+    if (!path.extname(file)) file += fs.existsSync(file + '.jsx') ? '.jsx' : '.js';
     if (file.endsWith('.css')) return {};
     if (modules.has(file)) return modules.get(file).exports;
     const module = { exports: {} }; modules.set(file, module);
@@ -54,7 +58,7 @@ function mount({ response, enabled = true } = {}) {
   }
   const source = load(path.join(root, 'danmakuSource.mjs'));
   const context = vm.createContext({ ...source, ...load(path.join(root, 'CommentDanmaku.jsx')), ...load(path.join(root, 'OfficialDanmaku.jsx')), props });
-  vm.runInContext(`function renderWiring() { const {activeSeriesId,current,active,canPlay,showDanmakuControls} = props; ${wiring}\nreturn {danmaku,commentDanmaku,officialDanmaku}; }`, context);
+  vm.runInContext(`function renderWiring() { const {activeSeriesId,current,active,canPlay,showDanmakuControls} = props; const floatingPlayer = { floating: false }; ${wiring}\nreturn {danmaku,commentDanmaku,officialDanmaku}; }`, context);
   const render = () => { cursor = 0; tree = context.renderWiring(); effects.splice(0).forEach(fn => fn()); return tree; };
   const flush = async () => { for (let i = 0; i < 8; i++) { await Promise.resolve(); render(); } return tree; };
   render();
@@ -102,7 +106,7 @@ function mount({ response, enabled = true } = {}) {
   const overlay = fs.readFileSync(path.join(root, 'OfficialDanmaku.jsx'), 'utf8');
   assert.match(overlay, /querySelector\('\.player-controls-bar'\)/);
   assert.doesNotMatch(overlay, /querySelector\('\.player-controls'\)/);
-  assert.match(overlay, /advanceTimedDanmaku\(state, list, video.currentTime/);
+  assert.match(overlay, /advanceTimedDanmaku\(state, currentList, video\.currentTime/);
   const settings = fs.readFileSync(path.join(root, 'Settings.jsx'), 'utf8');
   assert.match(settings, /openExternalUrl\('https:\/\/github.com\/dawei233\/hongguo-drama'\)/);
   // check-player-controls.cjs verifies the 2.9 one-second pointer idle deadline,

@@ -57,7 +57,7 @@ test('openhongguo returns every episode with numeric playback IDs', async () => 
   assert.ok(result.episodes.every(item => /^\d+$/.test(item.vid) && item.content_type === '1004'));
 });
 
-test('openhongguo rejects a partial series batch instead of returning preview episodes', async () => {
+test('openhongguo returns the available series batch without inventing missing episodes', async () => {
   const provider = createOpenhongguoSource({ getClient: async () => ({
     async getSeriesBatch([sid]) {
       return [{
@@ -66,7 +66,10 @@ test('openhongguo rejects a partial series batch instead of returning preview ep
       }];
     },
   }) });
-  await assert.rejects(provider.list('7700000000000000002'), { code: 'INVALID_RESPONSE' });
+  const result = await provider.list('7700000000000000002');
+  assert.equal(result.episodes.length, 1);
+  assert.equal(result.episodes[0].vid_index, 1);
+  assert.equal(result.episodes.some(item => item.vid_index > 1), false);
 });
 
 test('openhongguo list resets rejected anonymous device once and preserves SDK content_type', async () => {

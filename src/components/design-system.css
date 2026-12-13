@@ -1,0 +1,372 @@
+/* 红果 · STUDIO 设计系统语义层（2026-12-13）
+   加载顺序：index.css → workbench.css → tokens.css → studio-gold.css → 本文件。
+   本文件定义 primitive → semantic 两层 token，并统一焦点环与浮层变量。
+   产品只提供深色主题（2026-12-13 用户确认）；所有表面固定为暖黑 × 金色。 */
+
+:root,
+:root[data-theme="dark"] {
+  /* ---------- primitive：暖黑 × 金色 ---------- */
+  --color-ink-950: #0b0906;
+  --color-ink-900: #0e0c08;
+  --color-ink-850: #17140f;
+  --color-ink-800: #1c1811;
+  --color-ink-750: #201b14;
+  --color-ink-700: #241f17;
+  --color-ink-600: #2e281f;
+  --color-ink-500: #4a4032;
+  --color-paper-50: #f7f3ea;
+  --color-paper-300: #b8afa0;
+  --color-paper-500: #8f8678;
+  --color-gold-300: #ffdf93;
+  --color-gold-400: #e7c365;
+  --color-gold-500: #c9a74d;
+  --color-gold-600: #8a6d2c;
+  --color-gold-700: #7a5e24;
+  --color-on-gold: #17140f;
+  --color-danger-400: #f87171;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #a33a3a;
+  --color-success-400: #4ade80;
+  --color-success-700: #226b3a;
+  --color-warning-400: #fbbf24;
+
+  /* ---------- 暗色 semantic（默认） ---------- */
+  color-scheme: dark;
+  --ui-white-rgb: 255 255 255;
+
+  --surface-canvas: var(--color-ink-950);
+  --surface-panel: var(--color-ink-850);
+  --surface-recessed: var(--color-ink-900);
+  --surface-inset: var(--color-ink-750);
+  --surface-raised: var(--color-ink-800);
+  --surface-hover: var(--color-ink-700);
+  --surface-active: #2a2419;
+  --surface-input: #12100b;
+  --surface-topbar: rgba(11, 9, 6, 0.88);
+
+  --text-primary: var(--color-paper-50);
+  --text-secondary: var(--color-paper-300);
+  --text-tertiary: var(--color-paper-500);
+  --text-disabled: rgba(247, 243, 234, 0.32);
+  --text-on-gold: var(--color-on-gold);
+  --text-danger: var(--color-danger-400);
+  --text-success: var(--color-success-400);
+  --text-warning: var(--color-warning-400);
+
+  --border-subtle: var(--color-ink-600);
+  --border-strong: var(--color-ink-500);
+  --border-focus: var(--color-gold-400);
+
+  --action-primary: var(--color-gold-500);
+  --action-primary-hover: var(--color-gold-400);
+  --action-primary-strong: var(--color-gold-600);
+  --action-soft: rgba(201, 167, 77, 0.14);
+  --action-soft-border: rgba(231, 195, 101, 0.34);
+  --action-text: var(--color-gold-400);
+  --action-on-primary: var(--color-on-gold);
+
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --danger-soft-border: rgba(248, 113, 113, 0.32);
+  --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --success-soft-border: rgba(74, 222, 128, 0.28);
+  --success-solid: #16a34a;
+
+  --selection: rgba(201, 167, 77, 0.24);
+  --focus-ring: var(--color-gold-400);
+  --focus-halo: rgba(231, 195, 101, 0.22);
+  --overlay-scrim: rgba(0, 0, 0, 0.72);
+  --search-backdrop: rgba(10, 10, 14, 0.56);
+  --skeleton-bg: var(--color-ink-750);
+  --scrollbar-thumb: rgba(247, 243, 234, 0.18);
+  --glass-surface: rgba(23, 20, 15, 0.88);
+  --glass-line: rgba(231, 195, 101, 0.14);
+  --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 12px 32px -8px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.85);
+  --shadow-accent: 0 4px 16px rgba(201, 167, 77, 0.32);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 120ms;
+  --duration-hover: 160ms;
+  --duration-popover: 180ms;
+  --duration-modal: 220ms;
+  --duration-page: 240ms;
+}
+
+/* ---------- 统一焦点：键盘用户始终能看见 2px 金环 ---------- */
+:where(button, a, [role="button"], [tabindex]):focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[contenteditable="true"]:focus-visible {
+  outline: 2px solid var(--focus-ring) !important;
+  outline-offset: 2px !important;
+}
+
+/* 浮层/搜索遮罩使用统一 scrim。 */
+.search-sheet-backdrop {
+  background: var(--search-backdrop);
+}
+
+/* 焦点在浮层内时不显示浏览器默认边框，但仍保留上面的金环。 */
+.search-sheet:focus,
+[role="dialog"]:focus {
+  outline: none;
+}
+
+/* 骨架屏：暖黑 surface 渐变，不使用冷灰。 */
+.hg-skeleton {
+  background: linear-gradient(100deg, var(--skeleton-bg) 22%, var(--surface-hover) 38%, var(--skeleton-bg) 56%);
+  background-size: 220% 100%;
+  animation: hg-skeleton-sweep 1.25s var(--ease-in-out) infinite;
+}
+@keyframes hg-skeleton-sweep {
+  from { background-position: 160% 0; }
+  to { background-position: -60% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hg-skeleton { animation: none; background: var(--skeleton-bg); }
+}
+
+/* 缺封面的标题化占位：暖黑/暖纸渐变 + 剧名首字，不使用空图标。 */
+.hg-cover-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  text-align: center;
+  color: var(--action-text);
+  background:
+    radial-gradient(120% 80% at 20% 0%, var(--action-soft), transparent 62%),
+    linear-gradient(155deg, var(--surface-raised), var(--surface-recessed));
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+.hg-cover-fallback-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid var(--action-soft-border);
+  background: var(--action-soft);
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+.hg-cover-fallback-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  max-width: 100%;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.hg-cover-fallback.is-compact { gap: 6px; padding: 8px; }
+.hg-cover-fallback.is-compact .hg-cover-fallback-mark { width: 30px; height: 30px; font-size: 15px; }
+
+/* 视觉隐藏但可被读屏读取（共享组件的规范钩子）。 */
+.ui-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 旧顶栏/品牌元素：清除 index.css 里残留的绯红 ---------- */
+.studio-brand-dot { background: var(--action-primary); box-shadow: 0 0 12px var(--action-primary); }
+.studio-brand-sep { color: var(--action-text); }
+.atelier-brand-name { color: var(--text-primary); }
+.atelier-nav-tab { color: var(--text-secondary); }
+.atelier-nav-tab:hover { color: var(--text-primary); background: var(--surface-hover); }
+.atelier-nav-tab.active { color: var(--action-text); background: var(--action-soft); box-shadow: inset 0 0 0 1px var(--action-soft-border); }
+.atelier-util-btn { color: var(--text-secondary); }
+.atelier-util-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.atelier-util-btn.active { background: var(--action-soft); color: var(--action-text); }
+.studio-version-badge { background: var(--surface-inset); color: var(--action-text); border-color: var(--border-strong); }
+
+.window-toolbar {
+  background: var(--glass-surface);
+  border-bottom-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+.toolbar-location { color: var(--text-primary); }
+.toolbar-search-bar {
+  background: var(--surface-input);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+.toolbar-search-bar:focus-within {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 1px var(--focus-ring);
+  color: var(--text-primary);
+}
+.toolbar-search-input { color: var(--text-primary); }
+.toolbar-search-input::placeholder { color: var(--text-tertiary); }
+.toolbar-search-kbd { background: var(--surface-raised); border-color: var(--border-subtle); color: var(--text-secondary); }
+.toolbar-search-clear { color: var(--text-secondary); }
+.toolbar-search-clear:hover { background: var(--surface-hover); color: var(--text-primary); }
+.toolbar-search-submit { background: var(--action-primary); color: var(--text-on-gold); }
+.toolbar-search-submit:hover { background: var(--action-primary-hover); }
+
+/* 全局离线提示：不推挤布局，恢复后自动消失。 */
+.app-offline-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 950;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--action-soft-border);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+}
+.app-offline-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--text-warning);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--text-warning) 55%, transparent);
+}
+
+/* 图标按钮的命中区补到 44×44；视觉尺寸不变（桌面密集区仍保持原比例）。 */
+.icon-btn,
+.discover-top-icon,
+.glass-win-btn,
+.rankings-row-play,
+.hg-side-play,
+.browse-hover-play,
+.browse-quick-dl {
+  position: relative;
+}
+.icon-btn::after,
+.discover-top-icon::after,
+.glass-win-btn::after,
+.rankings-row-play::after,
+.hg-side-play::after,
+.browse-hover-play::after,
+.browse-quick-dl::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  border-radius: inherit;
+}
+
+/* 滑块与播放控件键盘焦点环（WCAG 2.1 AA） */
+.layout-landscape.player-focused .cinema-seek:focus-visible,
+.layout-landscape.player-focused .cinema-vol:focus-visible,
+.player-controls input[type="range"]:focus-visible {
+  outline: 2px solid var(--focus-ring) !important;
+  outline-offset: 3px !important;
+  border-radius: 4px;
+}
+
+/* 移动端 / 粗指针触控热区不小于 44×44px */
+@media (pointer: coarse), (max-width: 640px) {
+  .player-controls button,
+  .player-episode-grid button,
+  .player-social-btn {
+    position: relative;
+  }
+  .player-controls button::after,
+  .player-social-btn::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+    transform: translate(-50%, -50%);
+    border-radius: inherit;
+  }
+  .player-episode-grid button {
+    min-height: 44px;
+  }
+}
+
+/* 320px–640px 窄屏顶栏与搜索栏自适应，防止横向溢出 */
+@media (max-width: 640px) {
+  .window-toolbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .toolbar-search-bar {
+    min-width: 0;
+    flex: 1 1 0;
+    margin: 0;
+  }
+  .toolbar-search-kbd,
+  .discover-top-meta span {
+    display: none;
+  }
+  .discover-top-bar-inner {
+    gap: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
+/* emil-design-eng：工作站与导航控件统一微按压反馈（仅合成 transform） */
+.studio-rail-item,
+.discover-top-icon,
+.btn,
+.icon-btn,
+.atelier-nav-tab,
+.atelier-util-btn {
+  transition: transform var(--duration-press, 120ms) var(--ease-out), background-color var(--duration-hover, 160ms) ease, border-color var(--duration-hover, 160ms) ease, color var(--duration-hover, 160ms) ease;
+}
+.studio-rail-item:not(:disabled):active,
+.discover-top-icon:not(:disabled):active,
+.btn:not(:disabled):active,
+.icon-btn:not(:disabled):active,
+.atelier-nav-tab:not(:disabled):active,
+.atelier-util-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-rail-item:not(:disabled):active,
+  .discover-top-icon:not(:disabled):active,
+  .btn:not(:disabled):active,
+  .icon-btn:not(:disabled):active,
+  .atelier-nav-tab:not(:disabled):active,
+  .atelier-util-btn:not(:disabled):active {
+    transform: none;
+  }
+}

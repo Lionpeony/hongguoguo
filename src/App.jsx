@@ -5,15 +5,17 @@ import { Film, Settings, Play, Home, Search, Clock, User, BarChart3, X } from '.
 import { initializeTheme } from './theme';
 import useStealthWindow from './components/useStealthWindow';
 import './components/StealthWindow.css';
-import AppUpdateNotice from './components/AppUpdateNotice';
-import AnnouncementNotice from './components/AnnouncementNotice';
+const AppUpdateNotice = lazy(() => import('./components/AppUpdateNotice'));
+const AnnouncementNotice = lazy(() => import('./components/AnnouncementNotice'));
 import DiscoverRail from './components/discover/DiscoverRail';
 import DiscoverTopBar from './components/discover/DiscoverTopBar';
+import FollowHubHeader from './components/follow/FollowHubHeader';
+import useDialogKeyboard from './components/useDialogKeyboard';
+import { pauseHiddenMedia } from './pageLifecycle.mjs';
 
 const RecommendFeed = lazy(() => import('./components/RecommendFeed'));
 const HongguoDownload = lazy(() => import('./components/HongguoDownload'));
 const SettingsPage = lazy(() => import('./components/Settings'));
-const Player = lazy(() => import('./components/Player'));
 const Browse = lazy(() => import('./components/Browse'));
 const Rankings = lazy(() => import('./components/Rankings'));
 const WatchHistory = lazy(() => import('./components/WatchHistory'));
@@ -30,7 +32,7 @@ const MENU = [
   { id: 'rankings', label: '榜单', icon: BarChart3, group: '发现' },
   { id: 'history', label: '追剧', icon: Clock, group: '我的' },
   { id: 'calendar', label: '收藏与预约', icon: Clock, group: '我的' },
-  { id: 'player', label: '剧场播放', icon: Play, group: '我的' },
+  { id: 'player', label: '剧场', icon: Play, group: '我的' },
   { id: 'account', label: '账号', icon: User, group: '我的' },
   { id: 'settings', label: '设置', icon: Settings, group: '设置' },
 ];
@@ -82,31 +84,43 @@ export default function App({ platformPages = {} }) {
   const [calendarOpening, setCalendarOpening] = useState('');
   const [visited, setVisited] = useState(['recommend']);
   const [storageError, setStorageError] = useState('');
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [appInfo, setAppInfo] = useState(null); // { version, brand, appName }
   const [playerMounted, setPlayerMounted] = useState(false);
-  const floatingPlayer = useRef(false);
-  const setFloatingPlayer = useCallback(value => { floatingPlayer.current = value; }, []);
-  const [playerTarget, setPlayerTarget] = useState(null); // 浏览页点播 -> 播放页选中
-  const [playerBackTo, setPlayerBackTo] = useState('browse'); // 播放页返回来源：recommend / detail / browse / rankings / history / calendar
-  const [feedTheaterMode, setFeedTheaterMode] = useState(false); // 推荐流原地窗口全集模式（隐藏左栏、不断流）
+  const [playerBackTo, setPlayerBackTo] = useState('history'); // 播放页返回来源：recommend / detail / browse / rankings / history / calendar
+  const [feedTheaterMode, setFeedTheaterMode] = useState(false); // 推荐流原地窗口全集模式（唯一播放页）
+  const [feedTheaterTarget, setFeedTheaterTarget] = useState(null); // 外部（历史记录/片库等）点播传入的剧集目标
   const [dissolveFrame, setDissolveFrame] = useState(null); // 沉浸播放页 → 工作台：离场定格收拢画面
   const [pageEntering, setPageEntering] = useState(''); // 进入沉浸页：画面淡入而不是硬切
   const transitionTimers = useRef({ dissolve: null, enter: null });
   const [detailTarget, setDetailTarget] = useState(null); // 推荐流/卡片 -> 剧集详情选中
-  const rememberPlayerSeries = useCallback((seriesId) => {
-    // 保留命令时间戳避免重复初始化；重新挂载时只按当前系列的最新断点恢复。
-    setPlayerTarget(target => ({ seriesId, resume: true, autoplay: false, ts: target?.ts }));
-  }, []);
+  const rememberPlayerSeries = useCallback(() => {}, []);
+
+  const [noticesReady, setNoticesReady] = useState(false);
 
   useEffect(() => {
     window.electronAPI.getAlwaysOnTop?.().then(setAlwaysOnTop);
     window.electronAPI.getAppInfo().then((info) => {
       setAppInfo(info);
     });
+    const timer = setTimeout(() => setNoticesReady(true), 1200);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
     window.electronAPI.setWindowChrome?.('dark')?.catch?.(() => {});
+  }, []);
+
+  // 离线时保留本机缓存内容，并给出明确的恢复路径；恢复后各页面自己的重试逻辑继续工作。
+  useEffect(() => {
+    const handleOnline = () => setOnline(true);
+    const handleOffline = () => setOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
   useEffect(() => {
@@ -145,8 +159,7 @@ export default function App({ platformPages = {} }) {
     if (!window.electronAPI.onNavigate) return undefined;
     return window.electronAPI.onNavigate((data) => {
       if (!data || !data.page) return;
-      if (data.payload) setPlayerTarget({ ...data.payload, ts: Date.now() });
-      navigate(data.page);
+      navigate(data.page, data.payload);
     });
   }, []);
 
@@ -176,6 +189,7 @@ export default function App({ platformPages = {} }) {
   const playPageTransition = (from, nextPage) => {
     const timers = transitionTimers.current;
     const isStudioTarget = !['player', 'recommend', 'detail'].includes(nextPage);
+    const isFollowSwitch = (from === 'history' && nextPage === 'calendar') || (from === 'calendar' && nextPage === 'history');
     if (from === 'player' && isStudioTarget) {
       const frame = captureStageFrame('player');
       if (frame) {
@@ -187,7 +201,7 @@ export default function App({ platformPages = {} }) {
       clearTimeout(timers.enter);
       setPageEntering('player');
       timers.enter = setTimeout(() => setPageEntering(''), 260);
-    } else if (from !== nextPage && nextPage !== 'detail') {
+    } else if (from !== nextPage && nextPage !== 'detail' && !isFollowSwitch) {
       clearTimeout(timers.enter);
       setPageEntering(nextPage);
       timers.enter = setTimeout(() => setPageEntering(''), 180);
@@ -205,16 +219,23 @@ export default function App({ platformPages = {} }) {
     if (nextPage === 'history') {
       setFollowTab(payload?.followTab === 'history' ? 'history' : 'following');
     } else if (nextPage === 'calendar') {
-      setFollowTab(payload?.followTab === 'reservations' ? 'reservations' : 'favorites');
+      setFollowTab(payload?.followTab === 'new' ? 'new' : payload?.followTab === 'reservations' ? 'reservations' : 'favorites');
     }
-    if (nextPage === 'player' && pageRef.current && pageRef.current !== 'player') {
-      setPlayerBackTo(pageRef.current);
+    // 统一播放页：所有进入 player 的请求（含历史记录/片库/榜单）均复用推荐流图 1 播放页
+    if (nextPage === 'player') {
+      if (pageRef.current && pageRef.current !== 'player') {
+        setPlayerBackTo(pageRef.current);
+      }
+      if (payload && (payload.seriesId || payload.id)) {
+        setFeedTheaterTarget({ ...payload, ts: Date.now() });
+      }
+      setFeedTheaterMode(true);
+      setPlayerMounted(true);
+      nextPage = 'recommend';
+    } else if (nextPage !== 'recommend') {
+      setFeedTheaterMode(false);
+      setFeedTheaterTarget(null);
     }
-    // 带 payload 跳播放页时传给 Player，支持直接播指定剧/集
-    if (nextPage === 'player' && payload && (payload.seriesId || payload.id)) {
-      setPlayerTarget({ ...payload, ts: Date.now() });
-    }
-    if (nextPage !== 'recommend') setFeedTheaterMode(false);
     setMoreOpen(false);
     if (nextPage !== pageRef.current) playPageTransition(pageRef.current, nextPage);
     if (mobile && nextPage !== pageRef.current) {
@@ -227,8 +248,6 @@ export default function App({ platformPages = {} }) {
       setCalendarOpening('');
       pageRef.current = nextPage;
     }
-    if (nextPage === 'player') setPlayerMounted(true);
-    else if (nextPage === 'feed' && !floatingPlayer.current) setPlayerMounted(false);
     setVisited((pages) => pages.includes(nextPage) ? pages : [...pages, nextPage]);
     setPage(nextPage);
   };
@@ -280,15 +299,31 @@ export default function App({ platformPages = {} }) {
       case 'rankings':
         return <Rankings active={page === id} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} />;
       case 'recommend':
-        return <RecommendFeed active={page === id} theaterMode={feedTheaterMode} onTheaterModeChange={setFeedTheaterMode} onNavigate={navigate} onOpenSearch={() => openSearchOverlayWith(toolbarQuery)} />;
+        return (
+          <RecommendFeed
+            active={page === id}
+            theaterMode={feedTheaterMode}
+            theaterTarget={feedTheaterTarget}
+            onTheaterModeChange={(next) => {
+              setFeedTheaterMode(next);
+              if (!next && feedTheaterTarget) {
+                const back = playerBackTo && playerBackTo !== 'player' && playerBackTo !== 'recommend' ? playerBackTo : 'history';
+                setFeedTheaterTarget(null);
+                navigate(back);
+              }
+            }}
+            onNavigate={navigate}
+            onOpenSearch={() => openSearchOverlayWith(toolbarQuery)}
+          />
+        );
       case 'detail':
         return page === id ? <SeriesDetail onNavigate={navigate} target={detailTarget} /> : null;
       case 'player':
-        return playerMounted ? <Player portrait={false} episodesOpen={episodesOpen} setEpisodesOpen={setEpisodesOpen} actionsHidden={actionsHidden} active={page === id} target={playerTarget} backTo={playerBackTo} onSeriesSelected={rememberPlayerSeries} onFloatingChange={setFloatingPlayer} onNavigate={navigate} /> : null;
+        return null;
       case 'feed':
         return page === 'feed' ? <DramaFeed onNavigate={navigate} /> : null;
       case 'calendar':
-        return <ReleaseCalendar opening={calendarOpening} active={page === id} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} onPlay={async ({ seriesId }) => {
+        return <ReleaseCalendar hideHubHeader opening={calendarOpening} active={page === id} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} onPlay={async ({ seriesId }) => {
           if (pageRef.current !== 'calendar' || calendarOpeningRef.current) return;
           const version = ++calendarRequest.current;
           calendarOpeningRef.current = true;
@@ -311,7 +346,7 @@ export default function App({ platformPages = {} }) {
           }
         }} />;
       case 'history':
-        return <WatchHistory active={page === id} hasActivePlayer={playerMounted} onOpenPlayer={() => navigate('player')} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} />;
+        return <WatchHistory hideHubHeader active={page === id} hasActivePlayer={playerMounted} onOpenPlayer={() => navigate('player')} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} />;
       case 'account':
         return <AccountManagement active={page === id} />;
       case 'settings':
@@ -331,18 +366,31 @@ export default function App({ platformPages = {} }) {
   const PAGE_SUBTITLES = {
     browse: '片库 / 精选剧场',
     rankings: '榜单 / 热播刻度',
-    history: '追剧 / 继续观看与收藏',
-    calendar: '收藏与预约 / 今日上新与预约',
     account: '账号 / 云端同步与观影画像',
     settings: '设置 / 偏好与线路',
+  };
+  const pageSubtitle = (id) => {
+    if (id === 'history') return followTab === 'history' ? '追剧 / 观看历史' : '追剧 / 继续观看';
+    if (id === 'calendar') {
+      if (followTab === 'new') return '新剧 / 近 7 天上新';
+      return followTab === 'reservations' ? '追剧 / 预约' : '追剧 / 收藏';
+    }
+    return PAGE_SUBTITLES[id] || currentPage?.label || '发现片库 / 精选剧场';
   };
   const showDesktopRail = !mobile && page !== 'player' && page !== 'detail' && page !== 'recommend';
   const glassDiscover = !mobile && page !== 'player' && page !== 'recommend' && page !== 'detail';
   const versionBadge = appInfo?.version ? `v${String(appInfo.version).replace(/^(\d+\.\d+).*/, '$1')} PRO` : 'v8.5 PRO';
 
   const searchDebounceRef = useRef(null);
+  const closeSearchOverlay = useCallback(() => {
+    clearTimeout(searchDebounceRef.current);
+    setSearchOverlayOpen(false);
+  }, []);
 
   useEffect(() => () => clearTimeout(searchDebounceRef.current), []);
+
+  // 搜索是 modal：初始焦点进入弹层，Tab 在弹层内循环，Escape 关闭并把焦点还给触发元素。
+  useDialogKeyboard(searchOverlayOpen, closeSearchOverlay, '.search-sheet');
 
   useEffect(() => {
     if (page === 'player' || page === 'recommend') {
@@ -350,6 +398,20 @@ export default function App({ platformPages = {} }) {
       setSearchOverlayOpen(false);
     }
   }, [page]);
+
+  // visited 页面保持挂载；切页或窗口最小化/隐藏时停掉非画中画媒体，避免后台出声。
+  useEffect(() => { pauseHiddenMedia(document, page); }, [page]);
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden) return;
+      for (const video of document.querySelectorAll('video')) {
+        if (video === document.pictureInPictureElement || video.paused) continue;
+        video.pause();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
   const openSearchOverlayWith = (rawValue) => {
     const q = String(rawValue || '').trim();
@@ -384,7 +446,7 @@ export default function App({ platformPages = {} }) {
   };
 
   return (
-    <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-landscape ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${glassDiscover ? 'glass-discover-mode' : ''}`}>
+    <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-landscape ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${glassDiscover ? 'glass-discover-mode' : ''}`} data-surface={page === 'player' || page === 'recommend' ? 'cinema' : 'workstation'}>
       <div className="main-wrapper">
         {glassDiscover && (
           <>
@@ -541,6 +603,7 @@ export default function App({ platformPages = {} }) {
           {showDesktopRail && (
             <DiscoverRail
               page={page}
+              followTab={followTab}
               onNavigate={navigate}
               onPrefetch={prefetchPage}
               onCancelPrefetch={cancelPagePrefetch}
@@ -549,7 +612,7 @@ export default function App({ platformPages = {} }) {
           <div className={showDesktopRail ? 'glass-main-window' : 'standard-main-window'}>
             {glassDiscover && (
               <DiscoverTopBar
-                subtitle={PAGE_SUBTITLES[page] || currentPage?.label || '发现片库 / 精选剧场'}
+                subtitle={pageSubtitle(page)}
                 searchInputRef={searchInputRef}
                 query={toolbarQuery}
                 onQueryChange={handleToolbarSearchChange}
@@ -562,8 +625,12 @@ export default function App({ platformPages = {} }) {
                 onWindowControl={handleWindowControl}
               />
             )}
-        {!mobile && !appInfo?.preview && <AppUpdateNotice />}
-        {!mobile && !appInfo?.preview && <AnnouncementNotice />}
+        {noticesReady && !mobile && !appInfo?.preview && (
+          <Suspense fallback={null}>
+            <AppUpdateNotice />
+            <AnnouncementNotice />
+          </Suspense>
+        )}
         {stealthMode && <div className="stealth-toolbar"><span>{t("移开暂停隐藏 · 移回继续")}</span><div className="stealth-toolbar-actions">
           <button className="btn btn-outline btn-sm" disabled={wakeSettingsOpening} onClick={async () => {
             if (wakeSettingsOpening) return;
@@ -580,9 +647,34 @@ export default function App({ platformPages = {} }) {
         </div></div>}
         {stealthError && <div className="app-storage-error" role="alert">{t(stealthError)}</div>}
         {storageError && <div className="app-storage-error" role="alert"><span>{t(storageError)}</span><button className="btn btn-outline btn-sm" onClick={() => setStorageError('')}>{t("关闭提示")}</button></div>}
+        {!online && <div className="app-offline-banner" role="status"><span className="app-offline-dot" aria-hidden="true" /><span>{t('网络连接已断开，当前展示本机缓存内容；恢复后会自动重试。')}</span></div>}
+        {(page === 'history' || (page === 'calendar' && followTab !== 'new')) && !mobile && (
+          <div className="w-full max-w-[1680px] mx-auto px-4 md:px-6 lg:px-7 pt-2 pb-2 shrink-0">
+            <FollowHubHeader
+              active={page === 'history' ? (followTab === 'history' ? 'history' : 'following') : (followTab === 'reservations' ? 'reservations' : 'favorites')}
+              onSelect={openFollowTab}
+              title="追剧"
+              subtitle={t(
+                page === 'history'
+                  ? '接着上次的进度继续看，或翻看完整的观看记录。'
+                  : (followTab === 'reservations' ? '查看预约与近 7 天首发短剧。' : '同步红果账号收藏，管理我的片单。')
+              )}
+            />
+          </div>
+        )}
         {visited.map((id) => (
           <main className={`main-content ${pageEntering === id ? 'page-enter' : ''}`} data-page={id} hidden={page !== id} key={id}>
-            <Suspense fallback={<div className="h-full w-full flex items-center justify-center text-white/45 text-xs">{t('正在加载页面…')}</div>}>
+            <Suspense fallback={
+              <div className="h-full w-full p-6 space-y-4" role="status" aria-label={t('正在加载页面…')}>
+                <div className="h-8 w-48 rounded-lg hg-skeleton" />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="aspect-[3/4] rounded-xl hg-skeleton" />
+                  <div className="aspect-[3/4] rounded-xl hg-skeleton" />
+                  <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
+                  <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
+                </div>
+              </div>
+            }>
               {renderPage(id)}
             </Suspense>
           </main>
@@ -607,16 +699,16 @@ export default function App({ platformPages = {} }) {
       {searchOverlayOpen && (
         <div
           className="search-sheet-backdrop"
-          onClick={() => { clearTimeout(searchDebounceRef.current); setSearchOverlayOpen(false); }}
-          onKeyDown={(e) => { if (e.key === 'Escape') { clearTimeout(searchDebounceRef.current); setSearchOverlayOpen(false); } }}
+          onClick={closeSearchOverlay}
+          onKeyDown={(e) => { if (e.key === 'Escape') closeSearchOverlay(); }}
         >
-          <div className="search-sheet" role="dialog" aria-modal="true" aria-label={t("全网搜索")} onClick={(e) => e.stopPropagation()}>
+          <div className="search-sheet" role="dialog" aria-modal="true" aria-label={t("全网搜索")} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <div className="search-sheet-head">
               <div className="search-sheet-title">
                 <Search size={15} />
                 <span>{t(searchOverlayPayload?.mode === 'input' ? '链接 / ID 解析' : '全网搜索短剧')}</span>
               </div>
-              <button type="button" className="icon-btn" aria-label={t("关闭")} onClick={() => { clearTimeout(searchDebounceRef.current); setSearchOverlayOpen(false); }}>
+              <button type="button" className="icon-btn" aria-label={t("关闭")} onClick={closeSearchOverlay}>
                 <X size={16} />
               </button>
             </div>

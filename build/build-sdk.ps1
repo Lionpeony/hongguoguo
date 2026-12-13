@@ -1,3 +1,3 @@
 $env:PYTHON = 'py'
-Set-Location 'D:\AI\hongguoguo'
+Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..'))
 npm run setup:sdk:win

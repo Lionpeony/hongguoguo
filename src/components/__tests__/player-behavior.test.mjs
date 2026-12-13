@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { transformSync } from 'esbuild';
 import * as shortcuts from '../../shortcuts.js';
+import * as qualityPolicy from '../../playbackQualityPolicy.mjs';
+
+const progressHookSource = transformSync(fs.readFileSync(new URL('../usePlaybackProgress.js', import.meta.url), 'utf8'), { loader: 'js', format: 'cjs' }).code;
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const realShortcuts = (bindings = {}) => ({
@@ -120,13 +123,47 @@ function mountPlayer(props, { api, softwareDecode = false, shortcuts } = {}) {
     './CastPanel': 'CastPanel',
     './SeriesPicker': 'SeriesPicker',
     './PlayerDialogs': 'PlayerDialogs',
-    './VideoEnhancement': { default: 'VideoEnhancement', useVideoEnhancement: () => ({}) },
+    './ProgramSheet': 'ProgramSheet',
+    './msi': { Msi: 'Msi' },
+    './studio/StudioUi': { __esModule: true, default: 'TheaterDock', StudioWindowControls: 'StudioWindowControls', StudioToast: 'StudioToast' },
+    './useSeriesSeasons': {
+      __esModule: true,
+      default: () => ({ seasons: [], loading: false, error: '', sameIpWorks: false, reload() {} }),
+      extractSeasonBadge: () => '', extractSeasonNumber: () => 0,
+    },
+    './useAudioLoudness': { __esModule: true, default: () => ({ enabled: false, reductionDb: 0, toggle() {} }) },
+    './PlayerStatsOverlay': 'PlayerStatsOverlay',
+    './mediaCapabilities': { detectHevcSupport: () => false },
+    '../playbackQualityPolicy.mjs': qualityPolicy,
+    '../lib/preferences.mjs': {
+      readStringPreference: (key, fallback = '') => {
+        try { const value = windowMock.localStorage.getItem(key); return value == null ? fallback : value; } catch { return fallback; }
+      },
+      readJsonPreference: (key, fallback = null) => {
+        try { const value = windowMock.localStorage.getItem(key); return value == null ? fallback : JSON.parse(value); } catch { return fallback; }
+      },
+      writeStringPreference: (key, value) => {
+        try { windowMock.localStorage.setItem(key, value); return true; } catch { return false; }
+      },
+      writeJsonPreference: (key, value) => {
+        try { windowMock.localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
+      },
+      subscribePreference: () => () => {},
+    },
+    './usePlaybackProgress': {
+      __esModule: true,
+      get default() { return progressModule.exports.default; },
+    },
+    './VideoEnhancement': { __esModule: true, default: 'VideoEnhancement', useVideoEnhancement: () => ({ mode: 'original', strength: 50, update() {}, status: {}, setStatus() {} }), useVideoFps: () => 0 },
     './Player.css': {},
-    './icons': Object.fromEntries(['Play', 'Film', 'Download', 'Check', 'RefreshCw', 'Layers', 'X', 'Trash2', 'ChevronDown', 'ChevronUp', 'ChevronLeft', 'Zap', 'Heart', 'Share2', 'MessageSquare', 'Danmaku', 'Info', 'Settings'].map(name => [name, name])),
+    './studio/studio.css': {},
+    './player-cinema.css': {},
+    './icons': Object.fromEntries(['Play', 'Film', 'Download', 'Check', 'RefreshCw', 'Layers', 'X', 'Trash2', 'ChevronDown', 'ChevronUp', 'ChevronLeft', 'Zap', 'Heart', 'Share2', 'MessageSquare', 'Danmaku', 'Info', 'Settings', 'Bookmark'].map(name => [name, name])),
     './feed/FeedComments': { default: 'FeedComments' },
     '../localLibrary': { readLocalLibrary: () => ({ items: [], error: '' }), saveLocalSeries: () => ({ items: [], error: '' }), subscribeLocalLibrary: () => () => {} },
   };
   const module = { exports: {} };
+  const progressModule = { exports: {} };
   const source = transformSync(fs.readFileSync(new URL('../Player.jsx', import.meta.url), 'utf8'), { loader: 'jsx', format: 'cjs' }).code;
   const windowMock = Object.assign(new EventTarget(), {
     electronAPI: api,
@@ -139,6 +176,17 @@ function mountPlayer(props, { api, softwareDecode = false, shortcuts } = {}) {
     pictureInPictureElement: null,
     addEventListener() {}, removeEventListener() {},
   };
+  vm.runInNewContext(progressHookSource, {
+    module: progressModule,
+    exports: progressModule.exports,
+    require: id => (id === 'react' ? react : {}),
+    window: windowMock,
+    document: documentMock,
+    setTimeout: (fn, ms, ...args) => { const timer = setTimeout(fn, ms, ...args); timer.unref?.(); return timer; },
+    clearTimeout,
+    setInterval: (fn, ms, ...args) => { const timer = setInterval(fn, ms, ...args); timer.unref?.(); return timer; },
+    clearInterval,
+  });
   const fullProps = { setEpisodesOpen: () => {}, onSeriesSelected: () => {}, onFloatingChange: () => {}, ...props };
   const context = {
     module, exports: module.exports,
@@ -326,8 +374,6 @@ function mountSettings() {
   };
 }
 
-const autoDeleteButton = page => page.find(node => node.type === 'button'
-  && node.children?.some(child => child?.type === 'Trash2'));
 const playerControls = page => page.find(node => node.type === 'PlayerControls');
 
 test('a retained player syncs auto-delete and danmaku controls from a settings save', async () => {
@@ -335,25 +381,25 @@ test('a retained player syncs auto-delete and danmaku controls from a settings s
   const page = mountPlayer({ active: false, target: { seriesId: 's1', vidIndex: 1, autoplay: true } }, { api });
   await tick(); await tick();
   page.render();
-  const button = autoDeleteButton(page);
-  assert.ok(button, 'player renders the auto-delete toggle');
-  assert.equal(button.props['aria-pressed'], false);
+  const controls = playerControls(page);
+  assert.ok(controls, 'player renders playback controls');
+  assert.equal(controls.props.autoDelete, false);
   assert.equal(playerControls(page).props.danmaku, null);
   page.window.dispatchEvent(new CustomEvent('hongguo-playback-settings'));
   page.render();
-  assert.equal(autoDeleteButton(page).props['aria-pressed'], false, 'an empty event keeps the current switch');
+  assert.equal(playerControls(page).props.autoDelete, false, 'an empty event keeps the current switch');
   assert.equal(playerControls(page).props.danmaku, null, 'an empty event keeps danmaku controls hidden');
   page.window.dispatchEvent(new CustomEvent('hongguo-playback-settings', {
     detail: { auto_delete_watched: true, show_danmaku_controls: true },
   }));
   page.render();
-  assert.equal(autoDeleteButton(page).props['aria-pressed'], true, 'saved switch reaches an inactive player');
+  assert.equal(playerControls(page).props.autoDelete, true, 'saved switch reaches an inactive player');
   assert.ok(playerControls(page).props.danmaku, 'saved danmaku setting reaches an inactive player');
   page.window.dispatchEvent(new CustomEvent('hongguo-playback-settings', {
     detail: { auto_delete_watched: false, show_danmaku_controls: false },
   }));
   page.render();
-  assert.equal(autoDeleteButton(page).props['aria-pressed'], false, 'turning auto-delete off in settings disables it here');
+  assert.equal(playerControls(page).props.autoDelete, false, 'turning auto-delete off in settings disables it here');
   assert.equal(playerControls(page).props.danmaku, null, 'turning danmaku off in settings disables it here');
   page.unmount();
 });

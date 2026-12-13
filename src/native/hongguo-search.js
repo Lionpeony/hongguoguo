@@ -110,7 +110,9 @@ function parseSearchResponse(payload) {
     results.push({
       series_id: seriesId,
       series_title: title,
-      cover: safeCover(video?.series_cover || video?.cover || ''),
+      // 官网搜索对部分条目只给 cover_url/thumb_url；缺字段时按同一优先级补齐，避免空封面卡片。
+      cover: safeCover(video?.series_cover || video?.series_cover_url || video?.cover
+        || video?.cover_url || video?.thumb_url || video?.image_url || ''),
       episode_count: episodeCountOf(video),
       tags: tagsOf(video),
       description: cleanText(video?.series_intro || ''),

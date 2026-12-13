@@ -7,6 +7,15 @@ const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const { createRequire } = require('node:module');
 const source = path.resolve(__dirname, '../main.js'), req = createRequire(source);
+const symlinksSupported = (() => {
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hongguo-symlink-'));
+    fs.writeFileSync(path.join(dir, 'a'), '');
+    fs.symlinkSync(path.join(dir, 'a'), path.join(dir, 'b'));
+    fs.rmSync(dir, { recursive: true, force: true });
+    return true;
+  } catch { return false; }
+})();
 // 文本导出走真实模块，仅注入离线 fetchers；身份 check 仍由 main.js 构建。
 const realTextExport = req('./src/native/text-export');
 let textExportFetchers = null;
@@ -125,7 +134,7 @@ async function crashedTemporary(overrides = {}) {
         if (name === path.dirname(temporary.input) && ++calls === gateAt) { enter(); await released; }
         return lstat(name,...args);
       };
-      const args = channel === 'delete-task' ? ['one',{deleteFiles:true}] : channel === 'delete-episode-file' ? ['S',1] : ['S'];
+      const args = channel === 'delete-task' ? ['one',{deleteFiles:true}] : channel === 'delete-episode-file' ? ['S',1] : channel === 'delete-all-downloaded' ? [] : ['S'];
       const deletion = h.handlers[channel]({},...args);
       try {
         await Promise.race([entered,new Promise((_,reject) => { timer = setTimeout(() => reject(new Error('cleanup gate was not reached')),1000); })]);
@@ -151,7 +160,7 @@ async function crashedTemporary(overrides = {}) {
     const usage = await h.handlers['get-storage-usage']({});
     assert.equal(usage.totalBytes, 240000, 'crash residue must be counted as releasable storage');
     assert.equal(usage.totalFiles, 2);
-    const args = channel === 'delete-task' ? ['one', {deleteFiles:true}] : channel === 'delete-episode-file' ? ['S',1] : ['S'];
+    const args = channel === 'delete-task' ? ['one', {deleteFiles:true}] : channel === 'delete-episode-file' ? ['S',1] : channel === 'delete-all-downloaded' ? [] : ['S'];
     const result = await h.handlers[channel]({}, ...args);
     assert.equal(result.success, true, result.error); assert.equal(result.freed, 240000);
     assert.equal(fs.existsSync(path.dirname(temporary.input)), false);
@@ -290,7 +299,7 @@ async function crashedTemporary(overrides = {}) {
       h.set('downloadTasks', [one]);
       const args = channel === 'delete-task' ? ['one', { deleteFiles: true }]
         : channel === 'delete-tasks' ? [['one'], { deleteFiles: true }]
-        : channel === 'delete-episode-file' ? ['S', 1] : ['S'];
+        : channel === 'delete-episode-file' ? ['S', 1] : channel === 'delete-all-downloaded' ? [] : ['S'];
       const result = await h.handlers[channel]({}, ...args);
       assert.equal(result.success, false, channel);
       assert.equal(fs.existsSync(one.savePath), true, channel + ' must preserve a foreign mount file');
@@ -310,7 +319,7 @@ async function crashedTemporary(overrides = {}) {
       one.directoryIdentity = { directory:fs.realpathSync(h.dir), device:fs.statSync(h.dir).dev+1 };
       h.set('downloadTasks',[one]);
       const args = channel === 'delete-task' ? ['one',{deleteFiles:true}] : channel === 'delete-tasks' ? [['one'],{deleteFiles:true}]
-        : channel === 'delete-episode-file' ? ['S',1] : ['S'];
+        : channel === 'delete-episode-file' ? ['S',1] : channel === 'delete-all-downloaded' ? [] : ['S'];
       const result = await h.handlers[channel]({},...args);
       assert.equal(result.success,false,channel);
       assert.equal(fs.existsSync(one.savePath),true,channel);
@@ -346,7 +355,7 @@ async function crashedTemporary(overrides = {}) {
       };
       const args = channel === 'delete-task' ? ['one', {deleteFiles:true}]
         : channel === 'delete-tasks' ? [['one'], {deleteFiles:true}]
-        : ['delete-episode-file', 'cleanup-watched-episode'].includes(channel) ? ['S', 1] : ['S'];
+        : ['delete-episode-file', 'cleanup-watched-episode'].includes(channel) ? ['S', 1] : channel === 'delete-all-downloaded' ? [] : ['S'];
       const result = await h.handlers[channel]({}, ...args);
       assert.equal(fs.existsSync(replacement), true, 'foreign video must survive the async cleanup window');
       assert.equal(fs.existsSync(path.join(h.dir + '.original', one.filename)), true);
@@ -368,7 +377,7 @@ async function crashedTemporary(overrides = {}) {
         fs.symlinkSync(foreign, dir, process.platform === 'win32' ? 'junction' : 'dir');
         return result;
       };
-      const args = ['delete-episode-file', 'cleanup-watched-episode'].includes(channel) ? ['S', 1] : ['S'];
+      const args = ['delete-episode-file', 'cleanup-watched-episode'].includes(channel) ? ['S', 1] : channel === 'delete-all-downloaded' ? [] : ['S'];
       const result = await h.handlers[channel]({}, ...args);
       assert.equal(fs.existsSync(path.join(foreign, filename)), true);
       assert.equal(fs.existsSync(path.join(dir + '.original', filename)), true);
@@ -392,7 +401,7 @@ async function crashedTemporary(overrides = {}) {
       };
       const result = channel === 'delete-task'
         ? await h.handlers[channel]({}, 'one', { deleteFiles: true })
-        : await h.handlers[channel]({}, 'S');
+        : await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S']));
       assert.equal(fs.existsSync(path.join(h.dir, one.filename)), true, channel + ' must preserve the foreign same-name file');
       assert.equal(fs.existsSync(path.join(h.dir + '.original', one.filename)), true);
       assert.equal(result.success, false, channel);
@@ -412,7 +421,7 @@ async function crashedTemporary(overrides = {}) {
       fs.renameSync(one.savePath, original);
       file(one.savePath);
       const args = channel === 'delete-task' ? ['one', { deleteFiles: true }]
-        : channel === 'delete-episode-file' ? ['S', 1] : ['S'];
+        : channel === 'delete-episode-file' ? ['S', 1] : channel === 'delete-all-downloaded' ? [] : ['S'];
       const result = await h.handlers[channel]({}, ...args);
       assert.equal(result.success, false, channel);
       assert.equal(result.freed, 0, `${channel} ${JSON.stringify(result)}`);
@@ -444,7 +453,7 @@ async function crashedTemporary(overrides = {}) {
       const one = task('one', h.dir); file(one.savePath); h.set('downloadTasks', [one]);
       const controller = new AbortController(); h.context.fixtureController = controller;
       h.run("onlineCache.set('cached', { seriesId: 'S', size: 16, buffer: Buffer.alloc(16) }); onlineSessions.set('playing', { requests: new Set([fixtureController]) })");
-      const result = await h.handlers[channel]({}, 'S');
+      const result = await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S']));
       assert.equal(result.success, true);
       assert.equal(fs.existsSync(one.savePath), false);
       assert.equal(h.run('onlineSessions.size'), 1, channel);
@@ -463,7 +472,7 @@ async function crashedTemporary(overrides = {}) {
       const h = load({}, { fs: fakeFs }); h.set('seriesRegistry', series());
       const one = task('one', h.dir), two = task('two', h.dir, 'completed', 'two.mp4', 2);
       file(one.savePath); file(two.savePath); blocked = one.savePath; h.set('downloadTasks', [one, two]);
-      const result = await h.handlers[channel]({}, 'S', 1);
+      const result = await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S', 1]));
       assert.equal(result.success, false); assert.equal(result.failed, 1);
       assert.equal(result.freed, channel === 'delete-episode-file' ? 0 : 120000, channel);
       assert.equal(fs.existsSync(one.savePath), true);
@@ -479,13 +488,13 @@ async function crashedTemporary(overrides = {}) {
       const owner = task('one', dir, 'completed', 'Short 001.mp4');
       const active = task('two', dir, 'downloading', 'Short 002.mp4', 2);
       file(active.savePath + '.enc.tmp'); h.set('downloadTasks', [owner, active]);
-      const result = await h.handlers[channel]({}, 'S');
+      const result = await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S']));
       assert.equal(result.success, true); assert.equal(result.count, 2); assert.equal(result.freed, 240000);
       assert.equal(fs.existsSync(one + '.enc.tmp'), false);
       assert.equal(fs.existsSync(one + '.enc.tmp.decoded'), false);
       assert.equal(fs.existsSync(active.savePath + '.enc.tmp'), true);
       h.set('downloadTasks', []);
-      const last = await h.handlers[channel]({}, 'S');
+      const last = await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S']));
       assert.equal(last.success, false); assert.equal(last.freed, 0); assert.match(last.warning || last.error || '', /下载身份|保留/);
       assert.equal(fs.existsSync(dir), true, 'unowned legacy temporary must be retained');
     }
@@ -555,12 +564,12 @@ async function crashedTemporary(overrides = {}) {
       const store = { getSettings: () => ({}), saveTasks: rows => { if (rejectSave) throw new Error('fixture storage full'); disk = structuredClone(rows); } };
       const h = load({}, { './src/store': store }); h.set('seriesRegistry', series());
       const own = task('one', h.dir); file(own.savePath); h.set('downloadTasks', [own]); disk = structuredClone([own]);
-      const result = await h.handlers[channel]({}, 'S', 1);
+      const result = await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S', 1]));
       assert.equal(result.success, false); assert.equal(result.count, 1); assert.equal(result.freed, 120000); assert.equal(result.failed, 0, channel);
       assert.match(result.error, /记录.*保存/); assert.equal(fs.existsSync(own.savePath), false);
       assert.equal(JSON.stringify(h.run('downloadTasks')), JSON.stringify(disk), 'failed persistence must restore memory');
       rejectSave = false;
-      const retried = await h.handlers[channel]({}, 'S', 1);
+      const retried = await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S', 1]));
       assert.equal(retried.success, true); assert.equal(retried.count, 0); assert.equal(retried.freed, 0);
       assert.equal(disk.length, 0); assert.equal(h.run('downloadTasks.length'), 0);
     }
@@ -775,7 +784,7 @@ async function crashedTemporary(overrides = {}) {
       h.set('seriesRegistry', series()); h.set('downloadTasks', conflict === 'merge' ? [own] : [own, other]);
       const family = [own.savePath, own.savePath + '.enc.tmp', own.savePath + '.enc.tmp.decoded']; family.forEach(file);
       if (conflict === 'merge') h.set('mergeTasks', [{ seriesId: 'OTHER', status: 'completed', output: own.savePath }]);
-      const result = await h.handlers[channel]({}, 'S', 1);
+      const result = await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S', 1]));
       assert.equal(result.success, false, conflict); assert.equal(result.count, 0); assert.equal(result.freed, 0); assert.match(result.error, /保留/);
       for (const name of family) assert.equal(fs.existsSync(name), true, conflict);
       assert.equal(h.run('downloadTasks.some(t => t.id === "one")'), true);
@@ -787,7 +796,7 @@ async function crashedTemporary(overrides = {}) {
       const dir = h.context.seriesDownloadDir(h.dir, 'S', 'Short'); fs.mkdirSync(dir, { recursive: true });
       const own = task('one', dir, 'completed', 'Short 001.mp4'); h.set('downloadTasks', recorded ? [own] : []);
       if (finalExists) file(own.savePath); file(own.savePath + '.enc.tmp'); file(own.savePath + '.enc.tmp.decoded');
-      const result = await h.handlers[channel]({}, 'S', 1);
+      const result = await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S', 1]));
       if (!recorded) {
         assert.equal(result.success, false);
         assert.equal(result.count, 0);
@@ -975,7 +984,7 @@ async function crashedTemporary(overrides = {}) {
         h.context.armSourceRetry(own);
         const target = channel === 'delete-task' ? 'one' : channel === 'delete-tasks' ? ['one'] : 'S';
         const options = channel === 'delete-task' || channel === 'delete-tasks' ? { deleteFiles: true } : 1;
-        const result = await h.handlers[channel]({}, target, options);
+        const result = channel === 'delete-all-downloaded' ? await h.handlers[channel]({}) : await h.handlers[channel]({}, target, options);
         assert.equal(h.run('sourceRetryTimers.size'), 0, outcome); assert.equal(timers.size, 0, outcome);
         assert.equal(own.retryAt, undefined, outcome); assert.match(own.error, /来源暂不可用.*已取消自动重试/, outcome); assert.doesNotMatch(own.error, /将在/);
         for (const callback of callbacks) callback();
@@ -994,7 +1003,7 @@ async function crashedTemporary(overrides = {}) {
       h.set('downloadTasks', [own, other]); if (merging) h.set('mergeTasks', [{ seriesId: 'S', status: 'running' }]);
       h.context.setTimeout = () => ({}); h.context.clearTimeout = () => {};
       h.context.armSourceRetry(own); h.context.armSourceRetry(other);
-      await h.handlers[channel]({}, 'S', 1);
+      await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S', 1]));
       assert.equal(h.run('sourceRetryTimers.size'), merging ? 2 : 1);
       assert.equal(!!own.retryAt, merging); assert.ok(other.retryAt);
     }
@@ -1009,7 +1018,7 @@ async function crashedTemporary(overrides = {}) {
       h.set('mergeTasks', [{ seriesId: 'OTHER', output: { invalid: true }, status: 'completed' }]);
       h.context.setTimeout = () => ({}); h.context.clearTimeout = () => {};
       h.context.armSourceRetry(own); const before = JSON.stringify(own);
-      const result = await h.handlers[channel]({}, 'S', 1);
+      const result = await h.handlers[channel]({}, ...(channel === 'delete-all-downloaded' ? [] : ['S', 1]));
       assert.equal(result.success, false); assert.ok(result.error);
       assert.equal(JSON.stringify(own), before, 'failed scanning must not partially cancel retry state');
       assert.equal(h.run('sourceRetryTimers.size'), 1); assert.equal(saves, 0);
@@ -1279,6 +1288,7 @@ async function crashedTemporary(overrides = {}) {
     assert.equal(name('尾部空格  '), '尾部空格');
   });
   await check('show-in-folder reveals only real files inside the download root', async () => {
+    if (!symlinksSupported) { console.log('SKIP symlink-dependent check: 当前环境不允许创建符号链接'); return; }
     const h = load();
     const inside = path.join(h.dir, 'clip.mp4');
     fs.writeFileSync(inside, 'video');
@@ -1338,6 +1348,7 @@ async function crashedTemporary(overrides = {}) {
     assert.equal(playable.cached, true);
   });
   await check('historical media authorization rejects siblings, mismatched episodes and symlink escapes', async () => {
+    if (!symlinksSupported) { console.log('SKIP symlink-dependent check: 当前环境不允许创建符号链接'); return; }
     const h = load();
     const oldDir = path.join(root, 'historical-safety'); fs.mkdirSync(oldDir);
     const one = task('one', oldDir); file(one.savePath); h.set('downloadTasks', [one]);

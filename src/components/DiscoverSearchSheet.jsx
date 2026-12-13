@@ -8,7 +8,8 @@ import {
   removeSearchTerm, saveSearchTerm,
 } from '../searchHistory';
 import CoverImage from './CoverImage';
-import { Film, Play, RefreshCw, Search, X } from './icons';
+import CoverFallback from './CoverFallback';
+import { Play, RefreshCw, Search, X } from './icons';
 
 const searchMemoryCache = new Map();
 const SEARCH_CACHE_TTL_MS = 3 * 60 * 1000;
@@ -39,6 +40,7 @@ export default function DiscoverSearchSheet({
 
   const requestVersion = useRef(0);
   const activeSearchKey = useRef('');
+  const coverHydrationTried = useRef(new Set());
 
   const runSearch = useCallback(async (rawKeyword) => {
     const kw = String(rawKeyword || '').trim();
@@ -52,7 +54,7 @@ export default function DiscoverSearchSheet({
     }
     if (sourcesLoading) return;
     const key = `${kw}`;
-    if (activeSearchKey.current === key && results !== null) return;
+    if (activeSearchKey.current === key && results && results.length > 0 && !error) return;
     activeSearchKey.current = key;
 
     const cached = searchMemoryCache.get(key);
@@ -246,7 +248,7 @@ export default function DiscoverSearchSheet({
       }
       setMore(nextMore);
     } catch {
-      // keep existing results
+      setError('加载更多失败，请检查网络或来源设置后重试');
     } finally {
       setMoreLoading(false);
     }
@@ -288,6 +290,51 @@ export default function DiscoverSearchSheet({
 
   const hasMore = Object.values(more).some(s => s?.hasMore);
 
+  // 相关作品接口通常带封面，而官网搜索对部分条目不带；同一部剧在聚合卡里有图时，
+  // 海报墙直接复用，避免出现“聚合卡有封面、下方同一部剧却是空占位”。
+  const clusterCovers = useMemo(() => {
+    const map = new Map();
+    const works = seriesCluster ? [...(seriesCluster.seasons || []), ...(seriesCluster.sameIpWorks || [])] : [];
+    for (const work of works) {
+      const id = String(work?.series_id || '');
+      if (id && work?.cover && !map.has(id)) map.set(id, work.cover);
+    }
+    return map;
+  }, [seriesCluster]);
+
+  // 官网搜索对部分条目只返回标题与集数。首批结果里没有封面的条目，
+  // 最多并发解析 6 条详情来补封面；仍未拿到时由 CoverFallback 显示标题化占位。
+  useEffect(() => {
+    if (!searchedKeyword || !Array.isArray(results) || !results.length) return;
+    const missing = results.filter((item) => {
+      const key = `${item.source || ''}:${item.series_id}`;
+      return item?.series_id && !item.cover && !clusterCovers.has(String(item.series_id)) && !coverHydrationTried.current.has(key);
+    }).slice(0, 6);
+    if (!missing.length) return;
+    missing.forEach((item) => coverHydrationTried.current.add(`${item.source || ''}:${item.series_id}`));
+    let cancelled = false;
+    Promise.all(missing.map(async (item) => {
+      try {
+        const resolved = await window.electronAPI?.searchResolve?.(String(item.series_id), { contentType: item.content_type });
+        const data = resolved?.data;
+        const episodeCover = (data?.episodes || []).find((episode) => episode?.cover)?.cover;
+        const cover = data?.cover || data?.cover_url || data?.thumb_url || episodeCover || '';
+        return [`${item.source || ''}:${item.series_id}`, cover];
+      } catch {
+        return [`${item.source || ''}:${item.series_id}`, ''];
+      }
+    })).then((pairs) => {
+      if (cancelled) return;
+      const covers = new Map(pairs.filter(([, cover]) => cover));
+      if (!covers.size) return;
+      setResults((prev) => Array.isArray(prev) ? prev.map((item) => {
+        const key = `${item.source || ''}:${item.series_id}`;
+        return covers.has(key) ? { ...item, cover: covers.get(key) } : item;
+      }) : prev);
+    });
+    return () => { cancelled = true; };
+  }, [results, searchedKeyword, clusterCovers]);
+
   return (
     <div className="flex flex-col gap-4 min-h-[320px]">
       {/* 顶部极简状态与来源筛选胶囊 */}
@@ -297,7 +344,7 @@ export default function DiscoverSearchSheet({
             <>
               <span>{t('“{0}” 搜索结果', [searchedKeyword])}</span>
               {visibleResults && (
-                <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-white/85 tabular-nums">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--surface-inset)] text-[var(--text-primary)] tabular-nums">
                   {t('共 {0} 部', [visibleResults.length])}
                 </span>
               )}
@@ -312,7 +359,7 @@ export default function DiscoverSearchSheet({
               type="button"
               onClick={() => setSourceFilter('all')}
               className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                sourceFilter === 'all' ? 'bg-[#e50914] text-white' : 'bg-white/[0.07] text-white/70 hover:text-white'
+                sourceFilter === 'all' ? 'bg-[var(--action-primary)] text-[var(--text-on-gold)]' : 'bg-[var(--surface-inset)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               {t('全部')}
@@ -323,7 +370,7 @@ export default function DiscoverSearchSheet({
                 type="button"
                 onClick={() => setSourceFilter(src.id)}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                  sourceFilter === src.id ? 'bg-[#e50914] text-white' : 'bg-white/[0.07] text-white/70 hover:text-white'
+                  sourceFilter === src.id ? 'bg-[var(--action-primary)] text-[var(--text-on-gold)]' : 'bg-[var(--surface-inset)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {src.label}
@@ -350,13 +397,13 @@ export default function DiscoverSearchSheet({
               </div>
               <div className="flex flex-wrap gap-2">
                 {history.map(term => (
-                  <span key={term} className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-xs text-white/85 transition-colors">
+                  <span key={term} className="inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full bg-[var(--surface-inset)] hover:bg-[var(--surface-hover)] text-xs text-[var(--text-primary)] transition-colors">
                     <button type="button" onClick={() => onSelectQuery?.(term)} className="cursor-pointer">{term}</button>
                     <button
                       type="button"
                       aria-label={t('删除 {0}', [term])}
                       onClick={() => { try { setHistory(removeSearchTerm(term)); } catch {} }}
-                      className="w-4 h-4 rounded-full hover:bg-white/15 flex items-center justify-center text-white/50 hover:text-white cursor-pointer"
+                      className="w-4 h-4 rounded-full hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <X size={10} />
                     </button>
@@ -373,18 +420,34 @@ export default function DiscoverSearchSheet({
         </div>
       )}
 
-      {/* 加载态 */}
+      {/* 加载态：与结果同尺寸的骨架卡，避免首屏高度跳动 */}
       {loading && (!visibleResults || !visibleResults.length) && (
-        <div className="py-16 flex flex-col items-center justify-center gap-3 text-white/60 text-xs">
-          <RefreshCw size={22} className="spin" />
-          <span>{t('正在全网检索 “{0}”…', [searchedKeyword])}</span>
+        <div className="flex flex-col gap-3" aria-busy="true" aria-live="polite">
+          <span className="inline-flex items-center gap-2 text-xs text-white/60">
+            <RefreshCw size={14} className="spin" />
+            {t('正在全网检索 “{0}”…', [searchedKeyword])}
+          </span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5" aria-hidden="true">
+            {Array.from({ length: 10 }).map((_, index) => (
+              <div key={index} className="aspect-[3/4] rounded-xl overflow-hidden bg-white/[0.05] border border-[var(--border-subtle)]">
+                <div className="hg-skeleton h-full w-full" />
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
       {/* 错误提示 */}
       {error && (
-        <div className="px-3.5 py-2.5 rounded-xl bg-[#e50914]/15 border border-[#e50914]/30 text-xs text-white/90">
-          {error}
+        <div className="px-3.5 py-2.5 rounded-xl bg-[var(--danger-soft)] border border-[var(--danger-soft-border)] text-xs text-[var(--text-danger)] flex flex-wrap items-center justify-between gap-2" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => { setError(''); activeSearchKey.current = ''; runSearch(searchedKeyword); }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--danger-soft-border)] text-[var(--text-danger)] hover:bg-[var(--danger-soft)] transition-colors cursor-pointer"
+          >
+            <RefreshCw size={12} /> {t('重试')}
+          </button>
         </div>
       )}
 
@@ -397,22 +460,22 @@ export default function DiscoverSearchSheet({
         </div>
       )}
 
-      {/* 顶部系列剧聚合卡（对齐红果 App：正统系列 + 其他版本切换） */}
+      {/* 顶部系列剧聚合卡（对齐红果映：实体面板 + 8px 切换标签） */}
       {seriesCluster && (seriesCluster.seasons.length > 1 || seriesCluster.sameIpWorks.length > 0) && (
-        <section className="rounded-2xl bg-[#1c1b1b]/90 border border-white/[0.08] p-3.5 flex flex-col gap-3">
+        <section className="rounded-[14px] bg-[#17140F] border border-[#2E281F] p-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="px-2 py-0.5 rounded-full bg-[#e50914]/15 text-[#e50914] text-[10px] font-semibold shrink-0">
+              <span className="px-2 py-0.5 rounded-[6px] bg-[#C9A74D]/[0.14] text-[#E7C365] text-[10px] font-semibold shrink-0">
                 {t('系列剧')}
               </span>
-              <h4 className="text-xs font-semibold text-white truncate m-0">{seriesCluster.title}</h4>
+              <h4 className="text-xs font-semibold text-[#F7F3EA] truncate m-0">{seriesCluster.title}</h4>
             </div>
-            <div className="inline-flex items-center p-0.5 rounded-full bg-white/[0.06]">
+            <div className="inline-flex items-center p-0.5 rounded-[8px] bg-[#0B0906] border border-[#2E281F]">
               <button
                 type="button"
                 onClick={() => setClusterTab('seasons')}
-                className={`px-3 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
-                  clusterTab === 'seasons' ? 'bg-white text-[#111113] font-semibold' : 'text-white/65 hover:text-white'
+                className={`px-3 py-1 rounded-[6px] text-[11px] font-medium transition-colors cursor-pointer ${
+                  clusterTab === 'seasons' ? 'bg-[#C9A74D]/[0.16] text-[#E7C365] font-semibold' : 'text-[#B8AFA0] hover:text-[#F7F3EA]'
                 }`}
               >
                 {t('正统系列')} ({seriesCluster.seasons.length})
@@ -421,8 +484,8 @@ export default function DiscoverSearchSheet({
                 <button
                   type="button"
                   onClick={() => setClusterTab('sameIp')}
-                  className={`px-3 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
-                    clusterTab === 'sameIp' ? 'bg-white text-[#111113] font-semibold' : 'text-white/65 hover:text-white'
+                  className={`px-3 py-1 rounded-[6px] text-[11px] font-medium transition-colors cursor-pointer ${
+                    clusterTab === 'sameIp' ? 'bg-[#C9A74D]/[0.16] text-[#E7C365] font-semibold' : 'text-[#B8AFA0] hover:text-[#F7F3EA]'
                   }`}
                 >
                   {t('其他版本')} ({seriesCluster.sameIpWorks.length})
@@ -444,12 +507,12 @@ export default function DiscoverSearchSheet({
                     work.upcoming ? 'opacity-75 cursor-default' : 'cursor-pointer'
                   }`}
                 >
-                  <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-white/[0.05] border border-white/[0.07] group-hover:border-[#e50914]/60 transition-colors">
+                  <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-[var(--surface-raised)] border border-[var(--border-subtle)] group-hover:border-[var(--action-soft-border)] transition-colors">
                     <CoverImage
-                      src={work.cover}
+                      src={work.cover || clusterCovers.get(String(work.series_id))}
                       alt={work.series_title}
                       className="w-full h-full object-cover object-top"
-                      fallback={<div className="w-full h-full flex items-center justify-center text-white/25"><Film size={18} /></div>}
+                      fallback={<CoverFallback title={work.series_title} compact />}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" aria-hidden="true" />
                     <span className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
@@ -458,12 +521,12 @@ export default function DiscoverSearchSheet({
                       {work.upcoming ? t('待上线') : (work.seasonBadge || t('同IP'))}
                     </span>
                     {!work.upcoming && work.watchedEpisode > 0 && (
-                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-[#e50914]/90 text-white text-[9px] font-medium">
+                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-[var(--action-primary)] text-[var(--text-on-gold)] text-[9px] font-medium">
                         {t('上次在看')}
                       </span>
                     )}
                     {!work.upcoming && (
-                      <span className={`absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-[#e50914] text-white flex items-center justify-center transition-opacity ${
+                      <span className={`absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-[var(--action-primary)] text-[var(--text-on-gold)] flex items-center justify-center transition-opacity ${
                         busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                       }`}>
                         {busy ? <RefreshCw size={11} className="spin" /> : <Play size={11} />}
@@ -496,15 +559,25 @@ export default function DiscoverSearchSheet({
             return (
               <article
                 key={`${item.source || ''}:${item.series_id}`}
+                role="button"
+                tabIndex={0}
+                aria-label={t('播放《{0}》', [item.series_title])}
+                aria-busy={busy || undefined}
                 onClick={() => playDirectly(item)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    playDirectly(item);
+                  }
+                }}
                 title={item.series_title}
-                className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-[#1c1b1b] border border-white/[0.06] hover:border-[#e50914]/60 hover:scale-[1.02] transition-all duration-200 cursor-pointer"
+                className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-[var(--surface-panel)] border border-[var(--border-subtle)] hover:border-[var(--action-soft-border)] hover:scale-[1.02] transition-[transform,border-color] duration-200 cursor-pointer"
               >
                 <CoverImage
-                  src={item.cover}
+                  src={item.cover || clusterCovers.get(String(item.series_id))}
                   alt={item.series_title}
                   className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
-                  fallback={<div className="w-full h-full flex items-center justify-center text-white/25"><Film size={24} /></div>}
+                  fallback={<CoverFallback title={item.series_title} compact />}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" aria-hidden="true" />
                 {srcName && (
@@ -513,7 +586,8 @@ export default function DiscoverSearchSheet({
                   </span>
                 )}
                 <span
-                  className={`absolute bottom-12 right-2.5 w-9 h-9 rounded-full bg-[#e50914] text-white flex items-center justify-center shadow-lg transition-all duration-200 ${
+                  aria-hidden="true"
+                  className={`absolute bottom-12 right-2.5 w-9 h-9 rounded-full bg-[var(--action-primary)] text-[var(--text-on-gold)] flex items-center justify-center shadow-lg transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ${
                     busy ? 'opacity-100 scale-100' : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0'
                   }`}
                 >
@@ -538,7 +612,7 @@ export default function DiscoverSearchSheet({
             type="button"
             disabled={moreLoading}
             onClick={loadMore}
-            className="px-5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white/85 transition-colors cursor-pointer disabled:opacity-50"
+            className="px-5 py-2 rounded-full bg-[var(--surface-inset)] hover:bg-[var(--surface-hover)] text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
           >
             {moreLoading ? t('正在加载更多…') : t('加载更多结果')}
           </button>

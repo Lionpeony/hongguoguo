@@ -1,4 +1,5 @@
 const { safeErrorText, sanitizeIpcValue } = require('./error-text');
+const { assertInvokeChannel, validateInvokeArgs } = require('./ipc-contract');
 
 function createIpcBoundary({
   rawIpcMain,
@@ -11,6 +12,7 @@ function createIpcBoundary({
 }) {
   return {
     handle(channel, handler) {
+      assertInvokeChannel(channel);
       rawIpcMain.handle(channel, async (event, ...args) => {
         if (!isTrustedSender(event, getMainWindow())) throw new Error('窗口请求无效');
         if (getQuitCleanup()) return { success: false, error: '正在退出，请等待清理完成。' };
@@ -20,6 +22,7 @@ function createIpcBoundary({
         const blocksUpdate = blockedChannels.has(channel);
         if (blocksUpdate) onPendingChange(1);
         try {
+          validateInvokeArgs(channel, args);
           return sanitizeIpcValue(await handler(event, ...args));
         } catch (error) {
           if (error && typeof error.message === 'string') error.message = safeErrorText(error.message);

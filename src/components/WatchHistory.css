@@ -2,7 +2,7 @@
 
 .wh-page {
   position: relative;
-  color: #e5e2e1;
+  color: var(--ws-text, var(--text-primary));
 }
 
 /* Tailwind preflight 未启用：按钮先回到透明底/无边框，工具类再覆盖。 */
@@ -65,7 +65,7 @@
   top: 8%;
   bottom: 8%;
   width: 1px;
-  background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.14) 18%, rgba(255, 255, 255, 0.14) 82%, transparent);
+  background: linear-gradient(to bottom, transparent, rgba(var(--ui-white-rgb), 0.14) 18%, rgba(var(--ui-white-rgb), 0.14) 82%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -48,4 +48,4 @@ require('./fixtures/trusted-ipc.cjs')(context, handlers);
   assert.equal((await handlers['prepare-online-play']({}, {vid,seriesId:sid})).success,false);
   await assert.rejects(realRequestMedia({source:'custom',vid,url:'http://127.0.0.1/private'}),/禁用|公网|安全/);
   console.log('PASS custom IPC persistence rollback, source list, HLS disk Range/cache download, disabled cleanup and local preservation');
-})().catch(e=>{console.error(e.stack);process.exitCode=1;}).finally(()=>{context.clearOnlineCache();fs.rmSync(root,{recursive:true,force:true});});
+})().catch(e=>{console.error(e.stack);process.exitCode=1;}).finally(()=>{run('clearOnlineCache()');fs.rmSync(root,{recursive:true,force:true});});

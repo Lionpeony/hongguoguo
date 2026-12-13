@@ -36,12 +36,16 @@ const open = (sid = '123456', index = 1) => handlers['open-episode-external']({}
     assert.equal((await open()).success, false);
     const outside = path.join(root, 'outside'); fs.mkdirSync(outside);
     const target = path.join(outside, 'outside.mp4'); fs.writeFileSync(target, Buffer.alloc(110000));
-    task.savePath = file; fs.symlinkSync(target, file); assert.equal((await open()).success, false);
+    task.savePath = file;
+    let symlinks = true;
+    try { fs.symlinkSync(target, file); }
+    catch (error) { if (!['EPERM', 'ENOSYS', 'EACCES'].includes(error.code)) throw error; symlinks = false; }
+    if (symlinks) assert.equal((await open()).success, false);
     assert.equal(opened.length, 2, 'only valid registered videos may reach the OS');
-    const player = fs.readFileSync(path.join(__dirname, '../src/components/Player.jsx'), 'utf8');
     const preload = fs.readFileSync(path.join(__dirname, '../preload.js'), 'utf8');
-    assert.match(player, /openEpisodeExternal\(activeSeriesId, currentIndex\)/);
-    assert.match(preload, /openEpisodeExternal:.*invoke\('open-episode-external'/);
-    console.log('PASS external player: registered complete MP4 only; wrong episode, pending, conflicts, missing file, executable and symlink rejected; OS errors and UI bridge');
+    assert.match(preload, /openEpisodeExternal\s*[:=].*invoke\('open-episode-external'/);
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../src/components/Player.jsx'), 'utf8'), /openEpisodeExternal/,
+      'Player v4 leaves the external-player bridge to other surfaces');
+    console.log('PASS external player: registered complete MP4 only; wrong episode, pending, conflicts, missing file, executable and symlink rejected; OS errors and bridge');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

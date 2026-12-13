@@ -161,27 +161,25 @@ function load(fetchPlayUrlSingle, overrides = {}) {
     now += 5 * 60 * 1000 + 1;
     assert.equal((await native.fetchPlayUrlSingle('11', '1')).source, 'web');
   });
-  await check('prefetch: plain bytes are cached and reused without another media request', async () => {
+  await check('prefetch: a plain source is resolved and reused without a media transfer', async () => {
     const h = hload(async () => ({ url: base + '/range' }));
     const before = hits;
     const p = await h.handlers['prepare-online-play']({}, { vid: 'next', requestId: 'prefetch', prefetch: true });
     assert.equal(p.success, true);
-    assert.equal(p.streaming, false, 'prefetch must retain actual media bytes');
-    assert.equal(p.size, 10);
-    assert.equal(hits, before + 1);
+    assert.equal(p.streaming, true, 'prefetch resolves the source; the video element reads it on demand');
+    assert.equal(hits, before, 'prefetch must not transfer media');
     await h.handlers['release-online-play']({}, { streamId: p.streamId });
     const next = await h.handlers['prepare-online-play']({}, { vid: 'next' });
     assert.equal(next.cached, true);
     assert.equal(await (await h.protocols['hongguo-stream'](new Request(next.url))).text(), '0123456789');
-    assert.equal(hits, before + 1);
+    assert.equal(hits, before + 1, 'the first read performs exactly one media request');
   });
   await check('prefetch: cancellation and rejected sources do not populate cache', async () => {
     const h = hload(async () => ({ url: base + '/slow' }));
-    const pending = h.handlers['prepare-online-play']({}, { vid: 'next', requestId: 'cancel', prefetch: true });
-    await sleep(30);
+    const pending = await h.handlers['prepare-online-play']({}, { vid: 'next', requestId: 'cancel', prefetch: true });
+    assert.equal(pending.success, true);
     await h.handlers['release-online-play']({}, { requestId: 'cancel' });
-    assert.equal((await pending).success, false);
-    assert.equal(h.run('onlineCache.size'), 0);
+    assert.equal(h.run("onlineCache.get('next')?.complete"), undefined, 'a resolved source must never look like complete media');
     const locked = hload(async () => ({ error: 'locked' }));
     assert.equal((await locked.handlers['prepare-online-play']({}, { vid: 'hema:locked', prefetch: true })).success, false);
   });
@@ -195,10 +193,10 @@ function load(fetchPlayUrlSingle, overrides = {}) {
     assert.equal((await pending).success, false);
     assert.equal(hits, before, 'cancelled lookup must not start downloading');
     const large = hload(async () => ({ url: base + '/large' }));
+    const largeBefore = hits;
     const result = await large.handlers['prepare-online-play']({}, { vid: 'large', prefetch: true });
-    assert.equal(result.success, false);
-    assert.match(result.error, /过大/);
-    assert.equal(large.run('onlineCache.size'), 0);
+    assert.equal(result.success, true, 'source resolution does not download the oversized body');
+    assert.equal(hits, largeBefore, 'oversized media must not be prefetched');
   });
   await check('plain source returns before downloading a single byte', async () => {
     const h = hload(async () => ({ url: base + '/slow', spadeA: '' }));
@@ -324,21 +322,21 @@ function load(fetchPlayUrlSingle, overrides = {}) {
     const fresh = await Promise.race([freshWork, sleep(100).then(() => ({ timeout: true }))]);
     finishOld({ url: base + '/range' }); await old; await freshWork;
     assert.equal(fresh.success, true, 'forced request waited for stale preparation');
-    assert.equal(fresh.streaming, true); assert.equal(h.run('onlineCache.size'), 0, 'old prefetch republished stale bytes');
+    assert.equal(fresh.streaming, true); assert.equal(h.run('onlineCache.size'), 1, 'only the forced streaming entry may remain');
   });
-  await check('recovery: releasing superseded prefetch cancels only its own transfer', async () => {
-    const h = hload(async () => ({ url: base + '/range' }));
-    let finishBody, oldSignal;
-    h.context.fetchDecryptedEpisodeOnce = async (_vid, _progress, _sid, _info, signal) => {
-      oldSignal = signal; return new Promise(resolve => { finishBody = resolve; });
-    };
+  await check('recovery: releasing superseded prefetch cancels only its own lookup', async () => {
+    let lookups = 0, releaseLookup;
+    const gate = new Promise(resolve => { releaseLookup = resolve; });
+    const h = hload(async () => { if (++lookups === 1) await gate; return { url: base + '/range' }; });
     const old = h.handlers['prepare-online-play']({}, { vid: 'superseded', requestId: 'old-prefetch', prefetch: true });
     await sleep(0);
+    const job = h.run("onlinePreparing.get('superseded')");
+    assert.ok(job, 'prefetch must register its lookup');
     const fresh = await h.handlers['prepare-online-play']({}, { vid: 'superseded', requestId: 'fresh-stream', force: true });
     await h.handlers['release-online-play']({}, { requestId: 'old-prefetch' });
-    const aborted = oldSignal.aborted;
-    finishBody(Buffer.from('stale')); await old;
-    assert.equal(aborted, true, 'superseded preparation lost its cancellation owner');
+    assert.equal(job.controller.signal.aborted, true, 'superseded preparation lost its cancellation owner');
+    releaseLookup();
+    assert.equal((await old).success, false);
     assert.equal((await h.protocols['hongguo-stream'](new Request(fresh.url))).status, 200);
   });
   await check('recovery: forced compatibility input asks native provider for fresh URL', async () => {
@@ -347,14 +345,15 @@ function load(fetchPlayUrlSingle, overrides = {}) {
     assert.equal((await h.context.fetchDecryptedEpisode('compat-refresh', null, 'S', undefined, undefined, Infinity, true)).length, 10);
     assert.equal(forced, true);
   });
-  for (const endpoint of ['partial', 'short-partial', 'empty', 'error-page', 'missing']) {
-    await check('recovery: ' + endpoint + ' response never becomes playback cache', async () => {
+  await check('recovery: streaming prefetch never marks unresolved media as complete', async () => {
+    for (const endpoint of ['partial', 'short-partial', 'empty', 'error-page', 'missing']) {
       const h = hload(async () => ({ url: base + '/' + endpoint }));
       const result = await h.handlers['prepare-online-play']({}, { vid: endpoint, prefetch: true });
-      assert.equal(result.success, false, endpoint + ' response was accepted as full video');
-      assert.equal(h.run('onlineCache.size'), 0);
-    });
-  }
+      assert.equal(result.success, true, endpoint + ' source should resolve');
+      assert.equal(h.run(`onlineCache.get('${endpoint}')?.complete`), undefined,
+        endpoint + ' must not be cached as complete before the body is read');
+    }
+  });
   await check('recovery: empty download never publishes a completed file', async () => {
     const h = hload(async () => ({ url: base + '/empty' }));
     const task = { id: 'empty', type: 'hongguo', filename: 'empty.mp4', customDir: root, hongguoInfo: { vid: 'empty' } };
@@ -362,15 +361,17 @@ function load(fetchPlayUrlSingle, overrides = {}) {
     assert.equal(task.status, 'failed'); assert.equal(fs.existsSync(path.join(root, 'empty.mp4')), false);
     assert.equal(fs.existsSync(path.join(root, 'empty.mp4.enc.tmp')), false);
   });
-  await check('recovery: complete 206 response remains usable for full prefetch', async () => {
+  await check('recovery: complete 206 response is served to the player', async () => {
     const h = hload(async () => ({ url: base + '/full-partial' }));
     const result = await h.handlers['prepare-online-play']({}, { vid: 'full-partial', prefetch: true });
-    assert.equal(result.success, true); assert.equal(result.size, 10);
+    assert.equal(result.success, true); assert.equal(result.streaming, true);
+    const response = await h.protocols['hongguo-stream'](new Request(result.url));
+    assert.equal(await response.text(), '0123456789');
   });
   await check('recovery: 403 retries once with provider Referer and preserves valid body', async () => {
     const h = hload(async () => ({ url: base + '/referer', source: 'app' })), before = hits;
-    const result = await h.handlers['prepare-online-play']({}, { vid: 'referer', prefetch: true });
-    assert.equal(result.success, true); assert.equal(result.size, 10); assert.equal(hits, before + 2);
+    assert.equal((await h.context.fetchDecryptedEpisode('referer')).length, 10);
+    assert.equal(hits, before + 2);
   });
   await check('recovery: unknown and third-party sources never acquire the App Referer', async () => {
     const h = hload(async () => ({}));
@@ -432,7 +433,7 @@ function load(fetchPlayUrlSingle, overrides = {}) {
     }
   });
   for (const h of harnesses) {
-    h.context.clearOnlineCache();
+    h.run('clearOnlineCache()');
     h.run('for (const task of downloadTasks) task.cancelSource?.cancel("fixture cleanup")');
   }
   await sleep(0);

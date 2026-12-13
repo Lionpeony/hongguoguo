@@ -8,6 +8,7 @@ import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { Film, RefreshCw, ExternalLink, Play, Check, X, Search } from './icons';
 import CoverImage from './CoverImage';
+import CoverFallback from './CoverFallback';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { rememberCatalogTitles } from '../searchHistory';
 import RandomDrama from './RandomDrama';
@@ -81,7 +82,7 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
   return (
     <article
-      className={`poster-card group relative aspect-[3/4] overflow-hidden bg-surface-container-low transition-all duration-300 ease-out hover:scale-[1.03] hover:ring-1 hover:ring-primary-container/70 hover:shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer rounded-xl border border-white/[0.06] ${className}`}
+      className={`poster-card group relative aspect-[3/4] overflow-hidden bg-surface-container-low transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-300 ease-out hover:scale-[1.03] hover:ring-1 hover:ring-primary-container/70 hover:shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer rounded-xl border border-white/[0.06] ${className}`}
       onMouseEnter={() => {
         clearTimeout(hoverTimer.current);
         hoverTimer.current = setTimeout(() => prewarmSeriesEpisodes(item.series_id), 180);
@@ -103,7 +104,7 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
       <button
         type="button"
         aria-label={t(`播放 ${item.series_title}`)}
-        className="absolute bottom-14 right-3 w-10 h-10 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 ease-out hover:scale-110 shadow-xl shadow-primary-container/40 border-0 cursor-pointer"
+        className="absolute bottom-14 right-3 w-10 h-10 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-300 ease-out hover:scale-110 shadow-xl shadow-primary-container/40 border-0 cursor-pointer"
         onClick={(e) => { e.stopPropagation(); onOpen(item, true); }}
       >
         <Play size={18} />
@@ -169,6 +170,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   const [inspectorRangeError, setInspectorRangeError] = useState('');
   const [inspectorSubmitting, setInspectorSubmitting] = useState(false);
   const [inspectorEpPage, setInspectorEpPage] = useState(0);
+  const playLockRef = useRef(false);
   const [localLibrary, setLocalLibrary] = useState(() => {
     try { return readLocalLibrary(); } catch { return { items: [] }; }
   });
@@ -696,38 +698,20 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     }
   };
 
-  const downloadInspectorSelected = async () => {
-    if (!inspectorData || inspectorSelected.size === 0 || inspectorSubmitting) return;
-    setInspectorSubmitting(true);
-    try {
-      const eps = inspectorData.episodes.filter((e) => !e.locked && inspectorSelected.has(e.vid_index));
-      const res = await window.electronAPI.hongguoDownloadBatch({
-        seriesId: inspectorData.series_id,
-        seriesTitle: inspectorData.series_title,
-        episodes: eps,
-      });
-      if (res?.success) {
-        showToast(`已加入下载队列：${res.count} 集`);
-        if (onNavigate) onNavigate('manager');
-      } else {
-        showToast(res?.error || '提交下载失败', 'error');
-      }
-    } catch (e) {
-      showToast('提交异常: ' + e.message, 'error');
-    } finally {
-      setInspectorSubmitting(false);
-    }
-  };
-
   const playInspectorNow = async (vidIndex) => {
     const target = inspectorData || inspectedItem;
-    if (!target) return;
+    if (!target || playLockRef.current) return;
     if (inspectorData?.episodes?.length) {
       const first = inspectorData.episodes.find((e) => !e.locked && (typeof vidIndex !== 'number' || e.vid_index === vidIndex));
       if (!first) return;
-      const res = await window.electronAPI.playSeries({ seriesId: inspectorData.series_id, vidIndex: first.vid_index });
-      if (res?.success) onNavigate?.('player');
-      else showToast(res?.error || '打开播放器失败，请重试', 'error');
+      playLockRef.current = true;
+      try {
+        const res = await window.electronAPI.playSeries({ seriesId: inspectorData.series_id, vidIndex: first.vid_index });
+        if (res?.success) onNavigate?.('player');
+        else showToast(res?.error || '打开播放器失败，请重试', 'error');
+      } finally {
+        playLockRef.current = false;
+      }
       return;
     }
     openSeries(target, true);
@@ -800,46 +784,20 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     } catch (error) { setRangeError(error.message); }
   };
 
-  const downloadSelected = async () => {
-    if (!detail || selectedIdx.size === 0) return;
-    const request = detailRequest.current;
-    setSubmitting(true);
-    try {
-      const eps = detail.episodes.filter((e) => !e.locked && selectedIdx.has(e.vid_index));
-      const res = await window.electronAPI.hongguoDownloadBatch({
-        seriesId: detail.series_id,
-        seriesTitle: detail.series_title,
-        episodes: eps,
-      });
-      if (res && res.success) {
-        showToast(`已加入下载队列：${res.count} 集`);
-        // A stale success must not close a newer drawer or force navigation after the
-        // user closed the detail, opened another series, or left the page.
-        if (request === detailRequest.current) {
-          setDetail(null);
-          if (onNavigate) onNavigate('manager');
-        }
-      } else {
-        showToast((res && res.error) || '提交下载失败', 'error');
-      }
-    } catch (e) {
-      showToast('提交异常: ' + e.message, 'error');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   // 从第一集开始；播放器按实际状态选择本地或在线片源。
   const playNow = async (vidIndex) => {
-    if (!detail) return;
+    if (!detail || playLockRef.current) return;
     const first = detail.episodes.find((e) => !e.locked && (typeof vidIndex !== 'number' || e.vid_index === vidIndex));
     if (!first) return;
+    playLockRef.current = true;
     try {
       const res = await window.electronAPI.playSeries({ seriesId: detail.series_id, vidIndex: first.vid_index });
       if (res?.success) closeDetail();
       else showToast(res?.error || '打开播放器失败，请重试', 'error');
     } catch (e) {
       showToast('打开播放器失败: ' + e.message, 'error');
+    } finally {
+      playLockRef.current = false;
     }
   };
 
@@ -986,13 +944,12 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   // 主推台已经展示了首部剧，网格中移除它，避免同一部剧连续出现两次。
   const heroId = spotlightDrama ? String(spotlightDrama.series_id) : '';
   const gridCandidates = heroId ? visibleResults.filter(item => String(item.series_id) !== heroId) : visibleResults;
-  const sideItems = gridCandidates.slice(0, 2);
   // 顶栏搜索实时过滤海报墙（主推台保持不动，与原稿一致）；支持剧名与标签。
   const liveKeyword = String(liveQuery || '').trim().toLowerCase();
   const gridResults = liveKeyword
-    ? gridCandidates.slice(2).filter((item) => [item.series_title, ...(Array.isArray(item.tags) ? item.tags : [])]
+    ? gridCandidates.filter((item) => [item.series_title, ...(Array.isArray(item.tags) ? item.tags : [])]
       .join(' ').toLowerCase().includes(liveKeyword))
-    : gridCandidates.slice(2);
+    : gridCandidates;
   const libraryTotal = Math.max(extraMeta?.total || 0, meta.total || 0, allResults.length);
   const shownTotal = allResults.length;
   const hasMoreThanShown = libraryTotal <= 0 || shownTotal < libraryTotal;
@@ -1063,80 +1020,54 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     return (
       <div className="hg-discover h-full overflow-y-auto">
         <div className="hg-discover-inner">
-          {/* 1. 主推台：左侧双卡 / 中央主视觉 / 右侧热门题材 + 继续观看 */}
+          {/* 1. 主推台：8:4 影院主视觉 + 右侧继续观看清单（去除重复小卡与嵌套热词框） */}
           <section className="hg-bento" aria-label={t('本期主推')}>
-            <div className="hg-bento-side">
-              {sideItems.map((item) => (
-                <article
-                  key={item.series_id}
-                  className="hg-side-card"
-                  onClick={() => openSeries(item, true)}
-                  title={item.series_title}
-                >
-                  <CoverImage
-                    src={item.cover}
-                    alt={item.series_title}
-                    className="hg-side-img"
-                    fallback={<span className="hg-img-fallback"><Film size={22} /></span>}
-                  />
-                  <div className="hg-side-scrim" aria-hidden="true" />
-                  <button
-                    type="button"
-                    className="hg-side-play"
-                    aria-label={t(`播放 ${item.series_title}`)}
-                    onClick={(event) => { event.stopPropagation(); openSeries(item, true); }}
-                  >
-                    <Msi className="material-symbols-outlined is-filled">play_arrow</Msi>
-                  </button>
-                  <div className="hg-side-info" title={item.series_title}>
-                    <div className="hg-side-copy">
-                      <span className="hg-side-tag">{sideTag(item)}</span>
-                      <h3>{item.series_title}</h3>
-                    </div>
-                    <span className="hg-side-ep">{detailText(item)}</span>
-                  </div>
-                </article>
-              ))}
-              {loadingSkeleton && Array.from({ length: 2 }, (_, index) => (
-                <div className="hg-side-card hg-skeleton" key={`side-skeleton-${index}`} aria-hidden="true" />
-              ))}
-            </div>
-
             <section className="hg-hero" aria-label={t('本期主推')}>
               {spotlightDrama?.cover && (
                 <CoverImage
                   src={spotlightDrama.cover}
-                  alt={spotlightDrama.series_title}
-                  className="hg-hero-img"
+                  alt=""
+                  className="hg-hero-backdrop"
                   loading="eager"
-                  fallback={<span className="hg-img-fallback"><Film size={28} /></span>}
+                  aria-hidden="true"
                 />
               )}
               <div className="hg-hero-bottom-shade" aria-hidden="true" />
               <div className="hg-hero-left-shade" aria-hidden="true" />
               {spotlightDrama ? (
-                <div className="hg-hero-content">
-                  <span className="hg-hero-badge">{heroBadge}</span>
-                  <h1>{spotlightDrama.series_title}</h1>
-                  <p>{heroDescription}</p>
-                  <div className="hg-hero-actions">
-                    <button
-                      type="button"
-                      className="hg-btn-primary"
-                      disabled={openingId === spotlightDrama.series_id}
-                      onClick={() => openSeries(spotlightDrama, true)}
-                    >
-                      <Msi className="material-symbols-outlined is-filled">play_arrow</Msi>
-                      {t('立即播放')}
-                    </button>
-                    <button
-                      type="button"
-                      className="hg-btn-ghost"
-                      onClick={toggleSpotlightWatchlist}
-                    >
-                      <Msi className="material-symbols-outlined">{spotlightInLibrary ? 'check' : 'add'}</Msi>
-                      <span>{t(spotlightInLibrary ? '已在追剧' : '加入追剧')}</span>
-                    </button>
+                <div className="hg-hero-inner">
+                  <div className="hg-hero-poster">
+                    <CoverImage
+                      src={spotlightDrama.cover}
+                      alt={spotlightDrama.series_title}
+                      className="hg-hero-poster-img"
+                      loading="eager"
+                      fallback={<span className="hg-img-fallback"><Film size={28} /></span>}
+                    />
+                  </div>
+                  <div className="hg-hero-content">
+                    <span className="hg-hero-badge">{heroBadge}</span>
+                    <h1>{spotlightDrama.series_title}</h1>
+                    <p>{heroDescription}</p>
+                    <div className="hg-hero-actions">
+                      <button
+                        type="button"
+                        className="hg-btn-primary"
+                        disabled={openingId === spotlightDrama.series_id}
+                        onClick={() => openSeries(spotlightDrama, true)}
+                      >
+                        <Msi className="material-symbols-outlined is-filled">play_arrow</Msi>
+                        {t('立即播放')}
+                      </button>
+                      <button
+                        type="button"
+                        className="hg-btn-ghost"
+                        onClick={toggleSpotlightWatchlist}
+                      >
+                        <Msi className="material-symbols-outlined">{spotlightInLibrary ? 'check' : 'add'}</Msi>
+                        <span>{t(spotlightInLibrary ? '已在追剧' : '加入追剧')}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -1150,24 +1081,6 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
             </section>
 
             <aside className="hg-bento-rail">
-              <div className="hg-hot">
-                <div className="hg-panel-head">
-                  <span>{t('热门题材')}</span>
-                  <span className="hg-panel-note">{t('快捷筛选')}</span>
-                </div>
-                <div className="hg-hot-tags">
-                  {genrePills.slice(0, 6).map((item) => (
-                    <button
-                      key={item.slug}
-                      type="button"
-                      className={`hg-hot-tag ${genre === item.slug ? 'is-active' : ''}`}
-                      onClick={() => switchGenre(item.slug)}
-                    >
-                      {t(item.label)}
-                    </button>
-                  ))}
-                </div>
-              </div>
               <div className="hg-continue">
                 <div className="hg-panel-head">
                   <span>{t('继续观看')}</span>
@@ -1366,14 +1279,19 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                     key={item.series_id}
                     className="hg-poster-card hg-poster-enter"
                     style={{ animationDelay: `${(index % 10) * 30}ms` }}
-                    onClick={() => openSeries(item, true)}
                     title={item.series_title}
                   >
+                    <button
+                      type="button"
+                      className="hg-poster-main"
+                      aria-label={t('查看《{0}》详情', [item.series_title])}
+                      onClick={() => openSeries(item, false)}
+                    />
                     <CoverImage
                       src={item.cover}
                       alt={item.series_title}
                       className="hg-poster-img"
-                      fallback={<span className="hg-img-fallback"><Film size={24} /></span>}
+                      fallback={<CoverFallback title={item.series_title} />}
                     />
                     <div className="hg-poster-vignette" aria-hidden="true" />
                     <button

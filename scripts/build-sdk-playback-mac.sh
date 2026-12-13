@@ -82,4 +82,5 @@ rm -rf "$STAGE/venv-$ARCH"
 
 cp "$BUILD_ROOT/dist/hongguo-sdk-playback" "$WORK/darwin-$ARCH/hongguo-sdk-playback"
 chmod 755 "$WORK/darwin-$ARCH/hongguo-sdk-playback"
+( cd "$WORK/darwin-$ARCH" && shasum -a 256 hongguo-sdk-playback > SHA256SUMS )
 printf '%s\n' "$WORK/darwin-$ARCH/hongguo-sdk-playback"

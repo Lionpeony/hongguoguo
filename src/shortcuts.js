@@ -53,9 +53,11 @@ export function validateShortcuts(bindings, translate = value => value) {
   return '';
 }
 
+import { readJsonPreference, writeJsonPreference } from './lib/preferences.mjs';
+
 export function readShortcuts() {
+  const stored = readJsonPreference(SHORTCUT_STORAGE_KEY, null);
   try {
-    const stored = JSON.parse(window.localStorage.getItem(SHORTCUT_STORAGE_KEY));
     if (stored && typeof stored === 'object' && stored.holdSpeed === undefined) stored.holdSpeed = stored.play;
     if (!validateShortcuts(stored)) return {
       ...Object.fromEntries(SHORTCUT_ACTIONS.map(({ id }) => [id, stored[id]])),
@@ -72,7 +74,7 @@ export function saveShortcuts(bindings) {
     ...Object.fromEntries(SHORTCUT_ACTIONS.map(({ id }) => [id, bindings[id]])),
     speedStep: normalizeSpeedStep(bindings.speedStep),
   };
-  window.localStorage.setItem(SHORTCUT_STORAGE_KEY, JSON.stringify(saved));
+  if (!writeJsonPreference(SHORTCUT_STORAGE_KEY, saved)) throw new Error('未能保存快捷键设置');
   window.dispatchEvent(new Event(SHORTCUT_EVENT));
 }
 

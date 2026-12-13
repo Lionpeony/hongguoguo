@@ -287,7 +287,7 @@ async function check(name, fn) {
   await check('play-series IPC forwards an explicit resume payload', async () => {
     assert.equal((await ipc('play-series', { seriesId: sid, vidIndex: 2, resume: true })).success, true);
     assert.deepEqual(events.at(-1), { name: 'navigate', payload: {
-      page: 'player', payload: { seriesId: sid, vidIndex: 2, resume: true } } });
+      page: 'player', payload: { seriesId: sid, vidIndex: 2, resume: true, startTime: 0 } } });
     await ipc('play-series', { seriesId: sid, vidIndex: 2, resume: 'true' });
     assert.equal(events.at(-1).payload.payload.resume, false);
   });

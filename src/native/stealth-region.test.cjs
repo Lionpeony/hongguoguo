@@ -21,6 +21,11 @@ function harness(t) {
     invalidateSeriesProgress() {},
     applyProxyWithTimeout: async () => {}, sendToRenderer() {}, updateDownloadGeneration: 0, appUpdateInstaller: null, proxyStartupFallback: false, MAX_CONCURRENT_DOWNLOADS: 3 };
   for (const [start, end] of [['function getDefaultSettings()', '// 启动时记下'], ['function getCurrentSettings()', '// 净化文件夹'], ['const SETTINGS_KEYS =', '// ===== IPC：网络代理']]) vm.runInNewContext(source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start))), context);
+  // 设置通道已从 main.js 装配到 src/main/modules/settings.js，按当前生产装配方式注册。
+  const { registerSettingsRead, registerSettingsWrite } = require('../main/modules/settings');
+  const ipc = { handle: (name, fn) => { handlers[name] = fn; } };
+  registerSettingsRead({ ipc, getCurrentSettings: context.getCurrentSettings, playbackSourceOrder: context.playbackSourceOrder, store, sdkPlaybackAvailable: () => false });
+  registerSettingsWrite({ ipc, saveSettings: context.saveSettings });
   return { handlers, file, context, read: async () => JSON.parse(JSON.stringify(await handlers['get-settings']())) };
 }
 test('old settings return the full-window region and save through the existing IPC whitelist', async t => {

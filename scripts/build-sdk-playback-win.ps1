@@ -77,4 +77,6 @@ try {
 $BuiltExe = Join-Path $BuildRoot 'dist\hongguo-sdk-playback.exe'
 $FinalExe = Join-Path $OutDir 'hongguo-sdk-playback.exe'
 Copy-Item -Force $BuiltExe $FinalExe
+$Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $FinalExe).Hash.ToLowerInvariant()
+"$Hash  hongguo-sdk-playback.exe" | Set-Content -Encoding ASCII (Join-Path $OutDir 'SHA256SUMS')
 Write-Output $FinalExe

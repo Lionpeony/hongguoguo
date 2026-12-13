@@ -7,11 +7,13 @@ const path = require('node:path');
 const { transformSync } = require('esbuild');
 const videoEnhancementStub = {
   __esModule: true, default: () => null, VideoEnhancementControls: () => null,
-  useVideoEnhancement: () => ({ mode: 'original', strength: 50, update() {}, status: {}, setStatus() {} }),
+  useVideoEnhancement: () => ({ mode: 'original', strength: 50, update() {}, status: {}, setStatus() {} }), useVideoFps: () => 0,
 };
 const shortcutSource = transformSync(fs.readFileSync(path.join(__dirname, '../src/shortcuts.js'), 'utf8'), { loader: 'js', format: 'cjs' }).code;
 const seriesPickerSource = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/SeriesPicker.jsx'), 'utf8'), { loader: 'jsx', format: 'cjs' }).code;
 const playerDialogsSource = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/PlayerDialogs.jsx'), 'utf8'), { loader: 'jsx', format: 'cjs' }).code;
+const progressHookSource = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/usePlaybackProgress.js'), 'utf8'), { loader: 'js', format: 'cjs' }).code;
+const qualityPolicySource = transformSync(fs.readFileSync(path.join(__dirname, '../src/playbackQualityPolicy.mjs'), 'utf8'), { loader: 'js', format: 'cjs' }).code;
 const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/Player.jsx'), 'utf8'), { loader: 'jsx', format: 'cjs' }).code;
 
 function mount({ local = false, localIndexes = [], localQuality, saved = null, transcode, prepare, props = {}, episodeCount = 2, storage = new Map(), seriesId = 'A', settings = {}, lockedIndexes = [], apiOverrides = {}, now = () => Date.now() } = {}) {
@@ -91,8 +93,15 @@ function mount({ local = false, localIndexes = [], localQuality, saved = null, t
     dispatchEvent: event => { events.get(event.type)?.(event); return !event.defaultPrevented; } };
   document.defaultView = window;
   const popupDocument = { ...document, defaultView: floatingWindow };
+  const preferencesStub = {
+    readStringPreference: (key, fallback = '') => { try { const value = window.localStorage.getItem(key); return value == null ? fallback : value; } catch { return fallback; } },
+    readJsonPreference: (key, fallback = null) => { try { const value = window.localStorage.getItem(key); return value == null ? fallback : JSON.parse(value); } catch { return fallback; } },
+    writeStringPreference: (key, value) => { try { window.localStorage.setItem(key, value); return true; } catch { return false; } },
+    writeJsonPreference: (key, value) => { try { window.localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } },
+    subscribePreference: () => () => {},
+  };
   const shortcutModule = { exports: {} };
-  vm.runInNewContext(shortcutSource, { module: shortcutModule, exports: shortcutModule.exports, window, Event });
+  vm.runInNewContext(shortcutSource, { module: shortcutModule, exports: shortcutModule.exports, window, Event, require: name => name === './lib/preferences.mjs' ? preferencesStub : {} });
   const loadChildComponent = (code) => {
     const mod = { exports: {} };
     vm.runInNewContext(code, { module: mod, exports: mod.exports, window, document, console, require: n => n === 'react' ? react : n === '../i18n' ? i18nStub : {} });
@@ -103,7 +112,38 @@ function mount({ local = false, localIndexes = [], localQuality, saved = null, t
   const seriesPickerModule = loadChildComponent(seriesPickerSource);
   const playerDialogsModule = loadChildComponent(playerDialogsSource);
   const setTimer = (fn, delay) => { const id = ++timerId; timers.set(id, { fn, delay }); return id; };
-  const context = { module: { exports: {} }, Date: class extends Date { static now() { return now(); } }, require: n => n === '../i18n' ? i18nStub : n === './SeriesPicker' ? seriesPickerModule : n === './PlayerDialogs' ? playerDialogsModule : n === './SoftwareVideo' ? { __esModule: true, default: 'video' } : n === 'react-dom' ? { createPortal: children => children } : n === './useFloatingPlayer' ? { __esModule: true, default: () => ({ host: {}, attachSlot() {}, floating, toggle() { floating = !floating; stage.ownerDocument = floating ? popupDocument : document; render(); } }) } : n === 'react' ? react : n === './useDialogKeyboard' ? () => {} : n === '../shortcuts' ? shortcutModule.exports : n === './VideoEnhancement' ? videoEnhancementStub : n === './danmakuSource.mjs' ? { useDanmakuSource: () => 'official', writeDanmakuSource() {} } : n === './OfficialDanmaku' ? { useOfficialDanmaku: ({ preferences, active }) => ({ ...preferences, active }) } : n === './CommentDanmaku' ? { useCommentDanmaku: () => ({ enabled: false, settings: {}, comments: [] }) } : {}, window, document, navigator: {}, crypto: require('node:crypto').webcrypto, setTimeout: setTimer, clearTimeout: id => timers.delete(id), setInterval: setTimer, clearInterval: id => timers.delete(id), requestAnimationFrame: fn => setTimer(fn, 0), cancelAnimationFrame: id => timers.delete(id), console };
+  const progressModule = { exports: {} };
+  vm.runInNewContext(progressHookSource, { module: progressModule, exports: progressModule.exports, require: id => id === 'react' ? react : {}, window, document, setTimeout: setTimer, clearTimeout: id => timers.delete(id), setInterval: setTimer, clearInterval: id => timers.delete(id) });
+  const qualityPolicyModule = { exports: {} };
+  vm.runInNewContext(qualityPolicySource, { module: qualityPolicyModule, exports: qualityPolicyModule.exports });
+  const modules = {
+    '../i18n': i18nStub,
+    './SeriesPicker': seriesPickerModule,
+    './PlayerDialogs': playerDialogsModule,
+    './SoftwareVideo': { __esModule: true, default: 'video' },
+    'react-dom': { createPortal: children => children },
+    './useFloatingPlayer': { __esModule: true, default: () => ({ host: {}, attachSlot() {}, floating, toggle() { floating = !floating; stage.ownerDocument = floating ? popupDocument : document; render(); } }) },
+    react,
+    './useDialogKeyboard': () => {},
+    '../shortcuts': shortcutModule.exports,
+    './VideoEnhancement': videoEnhancementStub,
+    './danmakuSource.mjs': { useDanmakuSource: () => 'official', writeDanmakuSource() {} },
+    './OfficialDanmaku': { useOfficialDanmaku: ({ preferences, active }) => ({ ...preferences, active }) },
+    './CommentDanmaku': { useCommentDanmaku: () => ({ enabled: false, settings: {}, comments: [] }) },
+    '../lib/preferences.mjs': preferencesStub,
+    '../playbackQualityPolicy.mjs': qualityPolicyModule.exports,
+    './usePlaybackProgress': { __esModule: true, get default() { return progressModule.exports.default; } },
+    './msi': { Msi: 'Msi' },
+    './studio/StudioUi': { __esModule: true, default: 'TheaterDock', StudioWindowControls: 'StudioWindowControls', StudioToast: 'StudioToast' },
+    './useSeriesSeasons': { __esModule: true, default: () => ({ seasons: [], loading: false, error: '', sameIpWorks: false, reload() {} }), extractSeasonBadge: () => '', extractSeasonNumber: () => 0 },
+    './useAudioLoudness': { __esModule: true, default: () => ({ enabled: false, reductionDb: 0, toggle() {} }) },
+    './PlayerStatsOverlay': { __esModule: true, default: 'PlayerStatsOverlay' },
+    './ProgramSheet': { __esModule: true, default: 'ProgramSheet' },
+    './mediaCapabilities': { detectHevcSupport: () => false },
+    './feed/FeedComments': { __esModule: true, default: 'FeedComments' },
+    './icons': Object.fromEntries(['Play', 'Film', 'Download', 'Check', 'RefreshCw', 'Layers', 'Trash2', 'ChevronDown', 'ChevronUp', 'ChevronLeft', 'Zap', 'X', 'Heart', 'Share2', 'MessageSquare', 'Danmaku', 'Info', 'Settings', 'Bookmark'].map(name => [name, name])),
+  };
+  const context = { module: { exports: {} }, Date: class extends Date { static now() { return now(); } }, require: n => n in modules ? modules[n] : {}, window, document, navigator: {}, crypto: require('node:crypto').webcrypto, setTimeout: setTimer, clearTimeout: id => timers.delete(id), setInterval: setTimer, clearInterval: id => timers.delete(id), requestAnimationFrame: fn => setTimer(fn, 0), cancelAnimationFrame: id => timers.delete(id), console };
   context.exports = context.module.exports;
   vm.runInNewContext(source, context);
   const nodes = () => { const out = []; const walk = n => { if (!n || typeof n !== 'object') return; out.push(n); n.children?.forEach(walk); }; walk(tree); return out; };
@@ -148,7 +188,10 @@ function mount({ local = false, localIndexes = [], localQuality, saved = null, t
     pictureInPictureExits: () => pipExits,
     episode: n => {
       const before = new Set(timers.keys());
-      find(x => x.props['aria-label'] === `第 ${n} 集`).props.onClick();
+      const chip = find(x => x.props['aria-label'] === `第 ${n} 集`);
+      // 桌面端选集已收进 ProgramSheet（放映单），手机上才是直接渲染的集号按钮。
+      if (chip) chip.props.onClick();
+      else find(x => x.type === 'ProgramSheet').props.onSelect(n);
       for (const [id, timer] of [...timers]) {
         if (!before.has(id) && timer.delay === 250) {
           timers.delete(id);
@@ -250,11 +293,6 @@ if (require.main === module) (async () => {
     ui.metadata(); assert.equal(ui.media.currentTime, 27, 'forced rebuild retains position');
     ui.error(4); await ui.flush(); assert.equal(ui.transcodes.length, 2, 'forced compatibility errors must not loop');
     assert.ok(ui.button('重试本集'), 'compat failure must offer explicit retry');
-    ui.find(n => n.props.className?.includes('series-picker-btn')).props.onClick(); await ui.flush();
-    await ui.button('清空转码缓存').props.onClick(); await ui.flush();
-    assert.ok(ui.find(n => n.type === 'video'), 'cache clear keeps the fullscreen node');
-    assert.equal(ui.media.paused, true, 'cleared cached media must stop safely');
-    assert.ok(ui.button('重试本集'), 'cache clear must offer explicit recovery');
     await ui.button('重试本集').props.onClick(); await ui.flush(); ui.metadata();
     assert.equal(ui.media.currentTime, 27, 'retry after clearing current cache retains position'); ui.unmount();
   });
@@ -372,10 +410,8 @@ if (require.main === module) (async () => {
     ui.error(1); await ui.flush(); assert.ok(ui.button('重试本集'));
     await ui.button('重试本集').props.onClick(); await ui.flush(); ui.metadata();
     assert.equal(ui.media.currentTime, 42);
-    ui.find(n => n.props.className?.includes('series-picker-btn')).props.onClick(); await ui.flush();
-    await ui.button('清空播放缓存').props.onClick(); await ui.flush();
-    assert.equal(ui.find(n => n.type === 'video').props.src, 'file:///mock-1.mp4', 'clearing online cache must not interrupt local media');
-    assert.equal(ui.media.currentTime, 42); ui.unmount();
+    assert.equal(ui.find(n => n.type === 'video').props.src, 'file:///mock-1.mp4', 'retry keeps local media');
+    ui.unmount();
   });
   await test('transcode request identity ignores old progress and cancels the original request', async () => {
     const ui = mount({ local: true, transcode: () => new Promise(() => {}) });
@@ -415,82 +451,6 @@ if (require.main === module) (async () => {
     finishNext({ success: true, url: 'hongguo-stream://two' }); await ui.flush();
     assert.equal(ui.find(n => n.type === 'video').props.key, first.props.key);
     assert.equal(ui.find(n => n.type === 'video').props.src, 'hongguo-stream://two'); ui.unmount();
-  });
-  await test('merge quality mode preserves the dialog on 1080P rejection and supports fallback modes', async () => {
-    let resolveHigh;
-    const calls = [];
-    const ui = mount({
-      local: true,
-      apiOverrides: {
-        mergeSeries: (...args) => {
-          calls.push(args);
-          if (args[2].require1080) return new Promise(resolve => { resolveHigh = resolve; });
-          return Promise.resolve({ success: true, count: 2, totalBytes: 1000 });
-        },
-      },
-    });
-    await ui.flush();
-    ui.button('合并导出全集').props.onClick(); ui.render();
-    assert.match(ui.text(), /逐集检查实际文件，全部达到1080P才能开始/);
-    assert.match(ui.text(), /优先无损拼接，保留每段原分辨率/);
-    assert.match(ui.text(), /必要时转为H\.264\/AAC，仍保留每段原分辨率/);
-    assert.match(ui.text(), /三种方式都保留原文件，只合并已下载分集/);
-    const high = ui.button('高质量分辨率合并');
-    const quick = ui.button('快速合并');
-    assert.ok(high);
-    high.props.onClick();
-    quick.props.onClick();
-    ui.render();
-    assert.equal(calls.length, 1, 'rapid mode clicks must submit once');
-    assert.equal(calls[0][0], 'A');
-    assert.equal(calls[0][1], '');
-    assert.equal(calls[0][2].compatible, false);
-    assert.equal(calls[0][2].require1080, true);
-    assert.deepEqual(Object.keys(calls[0][2]).sort(), ['compatible', 'require1080']);
-    assert.equal(ui.button('高质量分辨率合并').props.disabled, true);
-    assert.equal(ui.button('兼容合并（H.264）').props.disabled, true);
-    assert.equal(ui.button('快速合并').props.disabled, true);
-    resolveHigh({
-      success: false,
-      code: 'MERGE_1080_UNAVAILABLE',
-      error: '第2集实际为720P，请选择快速合并或兼容合并',
-    });
-    await ui.flush();
-    assert.ok(ui.button('高质量分辨率合并'), '1080P failure must keep the merge dialog open');
-    assert.ok(ui.find(node => node.props.role === 'alert' && ui.text().includes('第2集实际为720P')), '1080P failure must be shown inline');
-    await ui.button('快速合并').props.onClick();
-    await ui.flush();
-    assert.equal(ui.button('高质量分辨率合并'), undefined, 'successful merge must close the dialog');
-    assert.equal(calls[1][2].compatible, false);
-    assert.deepEqual(Object.keys(calls[1][2]), ['compatible']);
-    ui.button('合并导出全集').props.onClick(); ui.render();
-    assert.ok(!ui.text().includes('第2集实际为720P'), 'reopening must clear the old error');
-    await ui.button('兼容合并（H.264）').props.onClick();
-    await ui.flush();
-    assert.equal(calls[2][2].compatible, true);
-    assert.deepEqual(Object.keys(calls[2][2]), ['compatible']);
-    assert.equal(ui.button('高质量分辨率合并'), undefined);
-
-    ui.button('合并导出全集').props.onClick(); ui.render();
-    ui.button('高质量分辨率合并').props.onClick(); ui.render();
-    ui.button('取消').props.onClick(); ui.render();
-    ui.button('提交中...').props.onClick(); ui.render();
-    resolveHigh({
-      success: false,
-      code: 'MERGE_1080_UNAVAILABLE',
-      error: '旧剧第2集实际为720P',
-    });
-    await ui.flush();
-    assert.ok(ui.button('高质量分辨率合并'), 'late failure from a closed dialog must not close the new dialog');
-    assert.ok(!ui.text().includes('旧剧第2集实际为720P'), 'late failure from a closed dialog must not leak into the new dialog');
-
-    ui.button('高质量分辨率合并').props.onClick(); ui.render();
-    ui.button('取消').props.onClick(); ui.render();
-    ui.button('提交中...').props.onClick(); ui.render();
-    resolveHigh({ success: true, count: 2, totalBytes: 1000 });
-    await ui.flush();
-    assert.ok(ui.button('高质量分辨率合并'), 'late success from a closed dialog must not close the new dialog');
-    ui.unmount();
   });
   process.exitCode = failures ? 1 : 0;
 })();

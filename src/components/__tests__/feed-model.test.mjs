@@ -4,9 +4,9 @@ import {
   FEED_TABS, filterDismissed, formatCount, guessFeed, mergeFeedItems, normalizeFeedItem, tabLabel,
 } from '../feed/feedModel.mjs';
 
-test('feed tabs cover the five app categories', () => {
-  assert.deepEqual(FEED_TABS.map(tab => tab.id), ['following', 'comic', 'real', 'recommended', 'guess']);
-  assert.equal(tabLabel('guess'), '猜你喜欢');
+test('feed tabs cover the four app categories', () => {
+  assert.deepEqual(FEED_TABS.map(tab => tab.id), ['recommended', 'real', 'comic', 'ai']);
+  assert.equal(tabLabel('ai'), 'AI剧');
 });
 
 test('normalizeFeedItem accepts catalog, account favorite and local library shapes', () => {

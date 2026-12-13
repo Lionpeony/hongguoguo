@@ -20,12 +20,15 @@
     "build:mac": "node scripts/setup-ffmpeg-mac.js arm64 x64 && npm run build:react && electron-builder --mac dmg zip --arm64 --x64 --publish never",
     "build:mac:dir": "node scripts/setup-ffmpeg-mac.js arm64 x64 && npm run build:react && electron-builder --mac --arm64 --x64 --dir --publish never",
     "test": "node scripts/test.cjs",
-    "lint": "node scripts/check-code-hygiene.cjs",
+    "lint": "node scripts/check-code-hygiene.cjs && node scripts/check-ipc-contract.cjs",
+    "gen:preload": "node scripts/generate-preload.cjs",
+    "check:ipc": "node scripts/check-ipc-contract.cjs",
+    "smoke:electron": "node scripts/check-electron-boot.cjs",
     "test:source-pack": "node scripts/source-pack-check.cjs",
     "setup:software": "node scripts/setup-software-player.cjs",
     "setup:sdk:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-sdk-playback-win.ps1",
-    "predev": "npm run setup:software",
-    "prebuild:react": "npm run setup:software",
+    "predev": "npm run check:ipc && npm run setup:software",
+    "prebuild:react": "npm run check:ipc && npm run setup:software",
     "build:linux": "npm run build:react && node scripts/check-linux-media.cjs && electron-builder --linux AppImage --x64 --publish never"
   },
   "dependencies": {
@@ -89,6 +92,8 @@
       "dist-react/**/*",
       "build/sdk-playback/README.txt",
       "source-packs/**/*",
+      "src/main/**/*",
+      "!src/main/**/*.test.cjs",
       "src/native/**/*",
       "!src/native/**/*.test.cjs",
       "!src/native/fixtures/**",
@@ -102,7 +107,8 @@
     "artifactName": "hongguo-downloader-8.5-${os}-${arch}.${ext}",
     "win": {
       "files": [
-        "build/sdk-playback/win32-${arch}/hongguo-sdk-playback.exe"
+        "build/sdk-playback/win32-${arch}/hongguo-sdk-playback.exe",
+        "build/sdk-playback/win32-${arch}/SHA256SUMS"
       ],
       "target": [
         {
@@ -158,7 +164,8 @@
     },
     "mac": {
       "files": [
-        "build/sdk-playback/darwin-${arch}/hongguo-sdk-playback"
+        "build/sdk-playback/darwin-${arch}/hongguo-sdk-playback",
+        "build/sdk-playback/darwin-${arch}/SHA256SUMS"
       ],
       "target": [
         {

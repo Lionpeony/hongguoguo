@@ -424,7 +424,7 @@ export default function FeedComments({
           <div className="feed-dock-comments">
             <div className="feed-dock-summary">
               <span>{t(panel === 'reviews' ? '剧评' : '本集评论')}</span>
-              <span className="feed-dock-summary-value">{activePage.loaded ? t('共 {0} 条', [formatCount(activePage.total)]) : t('加载中…')}</span>
+              <span className="feed-dock-summary-value">{activePage.loaded ? (activePage.total > 0 ? t('共 {0} 条', [formatCount(activePage.total)]) : t('暂无')) : t('加载中…')}</span>
             </div>
             <div className="feed-dock-scroll studio-dock-scroll">
               {loading && !items.length && <p className="feed-dock-state" role="status">{t('正在加载评论…')}</p>}
@@ -435,10 +435,18 @@ export default function FeedComments({
                 </p>
               )}
               {!loading && !error && !items.length && <p className="feed-dock-state">{t(panel === 'reviews' ? '暂无剧评' : '本集暂无公开评论')}</p>}
-              {items.map(item => (
-                <article key={item.id} className="feed-dock-comment">
+              {items.map((item, idx) => {
+                const authorName = item.author || t('红果用户');
+                const avatarChar = Array.from(authorName)[0] || '红';
+                const isPinnedHot = idx === 0 && (item.likes || 0) > 0;
+                return (
+                <article key={item.id} className={`feed-dock-comment${isPinnedHot ? ' is-pinned' : ''}`}>
                   <header className="feed-dock-comment-head">
-                    <span className="feed-dock-comment-author">{item.author || t('红果用户')}</span>
+                    <div className="feed-dock-comment-user">
+                      <span className="feed-dock-comment-avatar" aria-hidden="true">{avatarChar}</span>
+                      <span className="feed-dock-comment-author">{authorName}</span>
+                      {isPinnedHot && <span className="feed-dock-comment-tag">{t('神评')}</span>}
+                    </div>
                     {item.createdAt && <time className="feed-dock-comment-time">{formatRelative(item.createdAt)}</time>}
                   </header>
                   <p className="feed-dock-comment-text">{danmakuDisplayText(item.content)}</p>
@@ -450,7 +458,8 @@ export default function FeedComments({
                     )}
                   </div>
                 </article>
-              ))}
+                );
+              })}
               {activePage.hasMore && !activePage.sourceLimited && (
                 <button type="button" className="feed-dock-more" disabled={loading}
                   onClick={() => (panel === 'reviews' ? loadReviews(activePage.next, true) : loadEpisode(activePage.next, true))}>
@@ -459,9 +468,17 @@ export default function FeedComments({
               )}
             </div>
             <div className="feed-dock-composer">
+              <div className="feed-dock-quick-chips">
+                {['太解气了', '名场面预定', '求加更'].map(phrase => (
+                  <button key={phrase} type="button" className="feed-dock-quick-chip"
+                    onClick={() => { setText(phrase); setFormError(''); setConfirming(false); }}>
+                    {t(phrase)}
+                  </button>
+                ))}
+              </div>
               <div className="feed-dock-compose-row">
                 <input type="text" value={text} maxLength={limit}
-                  placeholder={t(target === 'reviews' ? '留下你的精彩剧评…' : '留下你的精彩评论…')}
+                  placeholder={t(target === 'reviews' ? '留下你的精彩剧评…' : '写下你的追剧感受...')}
                   className="feed-dock-input"
                   aria-label={t('评论内容')}
                   onChange={event => { setText(event.target.value); setFormError(''); setConfirming(false); }}

@@ -9,6 +9,7 @@ import { DanmakuSettings } from './CommentDanmaku';
 import { formatClock, formatQualityMeta } from '../playerDisplay.mjs';
 import { CONTROLS_IDLE_MS } from './controlsIdle.mjs';
 import { AttachVideo, CinemaTimeProvider, CinemaTimeSlider, CinemaVolumeSlider } from './videojs/CinemaVideo';
+import PlayerHint, { HintProvider } from './PlayerHint';
 
 const formatTime = seconds => {
   const value = Math.max(0, Math.floor(seconds || 0));
@@ -367,16 +368,18 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
       : onlineQuality === 'compat' ? t('老电脑') : String(onlineQuality).toUpperCase();
   const volumeControl = (
     <div className="player-controls-volume">
+      <PlayerHint label={t(media.muted ? '取消静音' : '静音')} enabled={!mobile}>
       <button type="button" data-player-control className="player-vol-btn" aria-label={t(media.muted ? '取消静音' : '静音')} onClick={() => { const video = videoRef.current; if (video) video.muted = !video.muted; }}>
         {media.muted ? <VolumeX size={18} strokeWidth={1.75} aria-hidden="true" /> : <Volume2 size={18} strokeWidth={1.75} aria-hidden="true" />}
       </button>
+      </PlayerHint>
       {vjsEnabled ? <CinemaVolumeSlider /> : (
         <input type="range" className="player-volume-range" style={{ '--volume-progress': `${volumePct}%` }} aria-label={t("音量")} aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume} onChange={changeVolume} />
       )}
     </div>
   );
   const seekControl = vjsEnabled ? (
-    <CinemaTimeSlider duration={media.duration} disabled={!available || !media.duration} />
+    <CinemaTimeSlider duration={media.duration} disabled={!available || !media.duration} videoRef={videoRef} />
   ) : (
     <>
       {hoverSeek && (
@@ -395,6 +398,26 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
         style={{ '--seek-progress': `${progressPct}%` }} />
     </>
   );
+  const danmakuControl = danmaku && (
+    <div className="player-controls-danmaku player-cinema-danmaku flex items-center gap-2">
+      <button type="button" data-player-control className={`player-circle-control player-danmaku-toggle ${danmaku.enabled ? 'is-on' : ''}`}
+        aria-label={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} aria-pressed={danmaku.enabled}
+        title={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} onClick={() => danmaku.toggle()}>
+        <Captions size={18} strokeWidth={1.75} aria-hidden="true" />
+        <span className="player-danmaku-label">{t('弹幕')}</span>
+        <span className={`player-danmaku-state ${danmaku.enabled ? 'is-on' : ''}`} aria-hidden="true" />
+      </button>
+      <span className="player-cinema-danmaku-sep" aria-hidden="true" />
+      <PlayerHint label={t("弹幕设置")} enabled={!mobile}>
+      <button type="button" data-player-menu ref={danmakuButtonRef} className={`player-circle-control ${danmakuOpen ? 'is-active' : ''}`}
+        aria-label={t("弹幕设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
+        onClick={() => { setMenuOpen(false); setSelectionPanel(null); setDanmakuOpen(open => !open); }}>
+        <SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      </PlayerHint>
+      {danmakuOpen && <DanmakuSettings danmaku={danmaku} onClose={closeDanmaku} panelRef={danmakuPanelRef} maxHeight={danmakuHeight} />}
+    </div>
+  );
   const filmTotal = episodes.length;
   const filmLabels = filmTotal > 0
     ? [...new Set([1, Math.round(filmTotal * .3), Math.round(filmTotal * .6), Math.round(filmTotal * .9), filmTotal])]
@@ -402,6 +425,7 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
 
   return (
     <CinemaTimeProvider>
+    <HintProvider>
     <div className={`player-controls ${fullscreen ? 'is-fullscreen' : ''} ${controlsHidden ? 'controls-hidden' : ''}`} role="group" aria-label={t("视频播放控制")}>
       {vjsEnabled && <AttachVideo videoRef={videoRef} source={source} available={available} />}
       <div className="player-mini-progress" aria-hidden="true">
@@ -412,7 +436,7 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
         <div className="player-now-meta">{t(formatQualityMeta(media.width, media.height))}</div>
         <time className="player-clock" dateTime={clock} aria-label={t(`当前时间 ${clock}`)}>{t(clock)}</time>
       </div>}
-      <div ref={controlsRef} className={`player-controls-bar${cinema ? ' player-cinema-bar' : ''}`}>
+      <div ref={controlsRef} className={`player-controls-bar${cinema ? ` player-cinema-bar${media.paused ? ' is-paused' : ''}` : ''}`}>
       <div className="player-seek-wrap">
         {cinema ? (
           <div className="player-cinema-seek-row">
@@ -423,29 +447,34 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
         ) : seekControl}
       </div>
       <div className={`player-controls-row${cinema ? ' player-cinema-row' : ''}`}>
-        {cinema && <div className="player-cinema-vol">{volumeControl}</div>}
         <div className="player-controls-transport">
-        <button type="button" data-player-control className="player-next-btn" aria-label={t('上一集')} title={t('上一集')}
+        <PlayerHint label={t('上一集')} shortcut={formatShortcut(shortcuts.previous, t)} enabled={!mobile}>
+        <button type="button" data-player-control className="player-next-btn" aria-label={t('上一集')}
           disabled={!available || currentIndex <= 1}
           onClick={() => onEpisodeChange?.(Math.max(1, currentIndex - 1))}>
           <SkipBack size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
-        <button type="button" data-player-control className="player-play-circle" aria-label={t(media.paused ? '播放' : '暂停')} title={t(`播放/暂停（${formatShortcut(shortcuts.play, t)}）`)} disabled={!available} onClick={togglePlay}>{media.paused ? <Play size={21} fill="currentColor" aria-hidden="true" /> : <Pause size={21} fill="currentColor" aria-hidden="true" />}</button>
-        <button type="button" data-player-control className="player-next-btn" aria-label={t('下一集')} title={t('下一集')}
-          disabled={!available || !episodes.length || currentIndex >= episodes.length}
-          onClick={() => onEpisodeChange?.(Math.min(episodes.length, currentIndex + 1))}>
+        </PlayerHint>
+        <PlayerHint label={t('播放/暂停')} shortcut={formatShortcut(shortcuts.play, t)} enabled={!mobile}>
+        <button type="button" data-player-control className="player-play-circle" aria-label={t(media.paused ? '播放' : '暂停')} disabled={!available} onClick={togglePlay}>{media.paused ? <Play size={21} fill="currentColor" aria-hidden="true" /> : <Pause size={21} fill="currentColor" aria-hidden="true" />}</button>
+        </PlayerHint>
+        <PlayerHint label={t('下一集')} shortcut={formatShortcut(shortcuts.next, t)} enabled={!mobile}>
+        <button type="button" data-player-control className="player-next-btn" aria-label={t('下一集')}
+          disabled={!available || !nextEpisode}
+          onClick={() => nextEpisode && onEpisodeChange?.(nextEpisode.vid_index)}>
           <SkipForward size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
-        {!cinema && (
+        </PlayerHint>
         <span className="player-controls-time">
           <span>{t(formatTime(media.time))}</span>
           <span className="player-time-sep"> / </span>
           <span>{t(formatTime(media.duration))}</span>
         </span>
-        )}
+        {cinema && danmakuControl}
         </div>
         <div className="player-controls-tools">
         {!cinema && volumeControl}
+        {cinema && <div className="player-cinema-vol">{volumeControl}</div>}
         <div className="player-controls-spacer" />
         {onToggleLike && (
           <button type="button" data-player-control className={`player-social-btn ${liked ? 'is-active' : ''}`} aria-pressed={liked} aria-label={t('点赞')} title={t(liked ? '取消点赞' : '点赞')} onClick={onToggleLike}>
@@ -466,24 +495,7 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
           </button>
         )}
         {(onToggleLike || onToggleFavorite || onToggleComments) && <div className="player-controls-divider" aria-hidden="true" />}
-        {danmaku && (
-          <div className="player-controls-danmaku player-cinema-danmaku flex items-center gap-2">
-            <button type="button" data-player-control className={`player-circle-control player-danmaku-toggle ${danmaku.enabled ? 'is-on' : ''}`}
-              aria-label={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} aria-pressed={danmaku.enabled}
-              title={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} onClick={() => danmaku.toggle()}>
-              <Captions size={18} strokeWidth={1.75} aria-hidden="true" />
-              <span className="player-danmaku-label">{t('弹幕')}</span>
-              <span className={`player-danmaku-state ${danmaku.enabled ? 'is-on' : ''}`} aria-hidden="true" />
-            </button>
-            <span className="player-cinema-danmaku-sep" aria-hidden="true" />
-            <button type="button" data-player-menu ref={danmakuButtonRef} className={`player-circle-control ${danmakuOpen ? 'is-active' : ''}`}
-              aria-label={t("弹幕设置")} title={t("弹幕设置")} aria-haspopup="dialog" aria-expanded={danmakuOpen}
-              onClick={() => { setMenuOpen(false); setSelectionPanel(null); setDanmakuOpen(open => !open); }}>
-              <SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-            {danmakuOpen && <DanmakuSettings danmaku={danmaku} onClose={closeDanmaku} panelRef={danmakuPanelRef} maxHeight={danmakuHeight} />}
-          </div>
-        )}
+        {!cinema && danmakuControl}
         <div className="player-controls-selection" data-player-menu ref={selectionRef}>
           {!mobile && onToggleAutoNext && (
             <button type="button" data-player-control role="switch" aria-checked={autoNext}
@@ -567,13 +579,17 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
             </Popover.Portal>
           </Popover.Root>
         )}
-        <button type="button" data-player-control className="player-circle-control player-cinema-fullscreen" aria-label={t(expanded ? '退出全屏' : '全屏')} title={t(expanded ? '退出全屏（{0}）' : portrait ? '填满当前窗口（{0}）' : '全屏（{0}）', [formatShortcut(shortcuts.fullscreen, t)])} onClick={onToggleFullscreen}>
+        <PlayerHint label={t(expanded ? '退出全屏' : portrait ? '填满当前窗口' : '全屏')} shortcut={formatShortcut(shortcuts.fullscreen, t)} enabled={!mobile}>
+        <button type="button" data-player-control className="player-circle-control player-cinema-fullscreen" aria-label={t(expanded ? '退出全屏' : '全屏')} onClick={onToggleFullscreen}>
           {expanded ? <Minimize size={18} strokeWidth={1.75} aria-hidden="true" /> : <Maximize size={18} strokeWidth={1.75} aria-hidden="true" />}
         </button>
+        </PlayerHint>
         <div className="player-controls-options player-cinema-more" data-player-menu ref={menuRef}>
-          <button type="button" className="player-circle-control" ref={menuButtonRef} aria-label={t("更多播放选项")} title={t("更多功能")} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => { setDanmakuOpen(false); setSelectionPanel(null); setMenuOpen(open => !open); }}>
+          <PlayerHint label={t("更多功能")} enabled={!mobile}>
+          <button type="button" className="player-circle-control" ref={menuButtonRef} aria-label={t("更多播放选项")} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => { setDanmakuOpen(false); setSelectionPanel(null); setMenuOpen(open => !open); }}>
             <MoreVertical size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
+          </PlayerHint>
           {menuOpen && <div className="player-controls-menu" style={{ maxHeight: menuHeight }} role="dialog" aria-label={t("播放选项")}>
             {!mobile && onQualityChange && (
               <label>{t("清晰度")}<select aria-label={t("清晰度")} value={onlineQuality} onChange={event => onQualityChange(event.target.value)}>
@@ -636,6 +652,7 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
       )}
     </div>
     </div>
+    </HintProvider>
     </CinemaTimeProvider>
   );
 }

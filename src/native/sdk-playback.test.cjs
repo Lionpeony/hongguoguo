@@ -25,6 +25,7 @@ Module._load = function load(request, parent, isMain) {
     if (request === 'node:fs') {
         return {
             statSync: () => ({ isFile: () => true }),
+            existsSync: () => false,
             mkdirSync: () => {},
             realpathSync: value => value,
         };

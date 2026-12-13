@@ -2,23 +2,30 @@
     html, body {
       margin: 0;
       padding: 0;
-      background-color: #000000;
-      font-family: "DM Sans", "Noto Sans SC", sans-serif;
-      color: #e5e2e1;
+      background-color: var(--surface-canvas);
+      font-family: var(--font-sans);
+      color: var(--text-primary);
       -webkit-font-smoothing: antialiased;
     }
 
     /* Subtle dark cinematic gradient + fine grain */
     .cinema-canvas {
-      background-color: #0c0c0c;
+      background-color: var(--surface-canvas);
       background-image:
-        radial-gradient(ellipse 80% 50% at 25% 15%, color-mix(in srgb, var(--cinema-accent) 6%, transparent) 0%, transparent 65%),
-        radial-gradient(ellipse 60% 60% at 85% 80%, rgba(255, 255, 255, 0.02) 0%, transparent 70%),
-        linear-gradient(180deg, #111111 0%, #0c0c0c 45%, #090909 100%);
+        radial-gradient(ellipse 80% 50% at 25% 15%, var(--action-soft) 0%, transparent 65%),
+        radial-gradient(ellipse 60% 60% at 85% 80%, rgba(var(--ui-white-rgb), 0.02) 0%, transparent 70%),
+        linear-gradient(180deg, var(--surface-recessed) 0%, var(--surface-canvas) 50%, var(--surface-canvas) 100%);
+    }
+
+    /* 与放映厅 v4 一致：页名用衬线，正文保持无衬线。 */
+    .cinema-canvas h1 {
+      font-family: var(--font-serif);
+      font-weight: 600;
+      letter-spacing: -0.015em;
     }
 
     .cinema-grain {
-      background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0);
+      background-image: radial-gradient(rgba(var(--ui-white-rgb), 0.035) 1px, transparent 0);
       background-size: 24px 24px;
     }
 
@@ -30,11 +37,11 @@
       background: transparent;
     }
     .artboard-scroll::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.14);
+      background: rgba(var(--ui-white-rgb), 0.14);
       border-radius: 9999px;
     }
     .artboard-scroll::-webkit-scrollbar-thumb:hover {
-      background: rgba(255, 255, 255, 0.28);
+      background: rgba(var(--ui-white-rgb), 0.28);
     }
 
     /* Subtle fade-rise entrance */
@@ -58,7 +65,7 @@
       100% { background-position: 200% 0; }
     }
     .skeleton-shimmer {
-      background: linear-gradient(90deg, #181818 25%, #242424 50%, #181818 75%);
+      background: linear-gradient(90deg, var(--skeleton-bg) 25%, var(--surface-hover) 50%, var(--skeleton-bg) 75%);
       background-size: 200% 100%;
       animation: shimmer 1.4s infinite linear;
     }
@@ -73,4 +80,62 @@
     .ep-tile-current {
       box-shadow: 0 0 14px color-mix(in srgb, var(--cinema-accent) 22%, transparent);
     }
-  
+
+    /* 详情页沉浸顶栏：与工作站发现顶栏同一套 60–64px 暖黑/暖纸语法。
+       详情保留返回与窗口控制，不引入全局检索与左栏（内容页优先沉浸）。 */
+    .sd-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 64px;
+      padding: 10px 32px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--glass-surface);
+      backdrop-filter: blur(22px) saturate(120%);
+      -webkit-backdrop-filter: blur(22px) saturate(120%);
+    }
+    .sd-topbar-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .sd-topbar-back {
+      display: grid; place-items: center;
+      width: 34px; height: 34px; padding: 0;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      background: var(--surface-raised);
+      color: var(--text-secondary);
+      transition: background-color var(--duration-hover) ease, color var(--duration-hover) ease, border-color var(--duration-hover) ease;
+    }
+    .sd-topbar-back:hover { background: var(--surface-hover); color: var(--text-primary); border-color: var(--border-strong); }
+    .sd-topbar-brand { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .sd-topbar-eyebrow {
+      font-size: 10px; line-height: 1.4; letter-spacing: .08em;
+      color: var(--text-tertiary); text-transform: uppercase; white-space: nowrap;
+    }
+    .sd-topbar-title {
+      font-family: var(--font-serif); font-size: 15px; font-weight: 600; line-height: 1.35;
+      color: var(--text-primary); letter-spacing: .01em;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw;
+    }
+    .sd-topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .sd-topbar-action {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 34px; padding: 0 13px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      background: var(--surface-raised);
+      color: var(--text-secondary);
+      font-size: 12px; font-weight: 500;
+      transition: background-color var(--duration-hover) ease, color var(--duration-hover) ease, border-color var(--duration-hover) ease;
+    }
+    .sd-topbar-action:hover { background: var(--surface-hover); color: var(--text-primary); border-color: var(--border-strong); }
+    .sd-topbar-action[aria-pressed="true"] { color: var(--action-text); border-color: var(--action-soft-border); background: var(--action-soft); }
+    @media (max-width: 1100px) {
+      .sd-topbar { padding-inline: 18px; }
+      .sd-topbar-eyebrow { display: none; }
+    }
+    .sd-backdrop-overlay {
+      background: linear-gradient(180deg,
+        rgba(0, 0, 0, 0.5) 0%,
+        color-mix(in srgb, var(--surface-canvas) 80%, transparent) 52%,
+        var(--surface-canvas) 100%);
+    }

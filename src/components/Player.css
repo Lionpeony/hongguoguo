@@ -686,7 +686,7 @@
   font-size: 12.5px;
   cursor: pointer;
   overflow: hidden;
-  transition: all 0.15s;
+  transition: background-color 150ms var(--ease-out, ease-out), border-color 150ms var(--ease-out, ease-out), color 150ms var(--ease-out, ease-out), box-shadow 150ms var(--ease-out, ease-out), transform 150ms var(--ease-out, ease-out);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1122,7 +1122,7 @@
 .layout-landscape .player-episode-panel .player-now-status.status-completed { background: rgba(52,211,153,.14); color: #86efac; }
 .layout-landscape .player-episode-panel .ep-chip { background: rgba(255,255,255,.055); border-color: rgba(255,255,255,.08); color: rgba(255,255,255,.78); }
 .layout-landscape .player-episode-panel .ep-chip:hover:not(:disabled) { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.16); color: #fff; }
-.layout-landscape .player-episode-panel .ep-chip.ep-current { background: var(--primary); color: #fff; border-color: transparent; box-shadow: var(--shadow-accent); }
+.layout-landscape .player-episode-panel .ep-chip.ep-current { background: var(--primary); color: var(--text-on-gold); border-color: transparent; box-shadow: var(--shadow-accent); }
 .layout-landscape .player-episode-panel .ep-chip.ep-lock-label { color: rgba(255,255,255,.42); }
 .layout-landscape .player-episode-panel .episode-autonext-pill { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.1); color: rgba(255,255,255,.7); }
 .layout-landscape .player-episode-panel .episode-autonext-pill.is-on { background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); color: #e7c365; border-color: color-mix(in srgb, var(--cinema-accent) 35%, transparent); }
@@ -1477,7 +1477,7 @@
 }
 .player-stage > .player-top-bar .player-pill-btn.is-icon { width: 40px; height: 40px; }
 .player-stage > .player-top-bar .player-pill-btn:hover { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .24); }
-.player-stage > .player-top-bar .player-pill-btn.is-active { background: color-mix(in srgb, var(--cinema-accent) 20%, transparent); border-color: color-mix(in srgb, var(--cinema-accent) 42%, transparent); color: #fecdd3; }
+.player-stage > .player-top-bar .player-pill-btn.is-active { background: color-mix(in srgb, var(--cinema-accent) 20%, transparent); border-color: color-mix(in srgb, var(--cinema-accent) 42%, transparent); color: var(--action-text); }
 .player-stage > .player-top-bar .player-settings-popover {
   background: rgba(18, 18, 24, .96);
   border-color: rgba(255, 255, 255, .12);
@@ -1492,7 +1492,7 @@
 .player-stage > .player-top-bar .ps-toggle-row:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
 .player-stage > .player-top-bar .ps-toggle-row svg { color: rgba(255, 255, 255, .55); }
 .player-stage > .player-top-bar .ps-switch { background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .55); }
-.player-stage > .player-top-bar .ps-toggle-row.is-on .ps-switch { background: color-mix(in srgb, var(--cinema-accent) 20%, transparent); color: #fecdd3; }
+.player-stage > .player-top-bar .ps-toggle-row.is-on .ps-switch { background: color-mix(in srgb, var(--cinema-accent) 20%, transparent); color: var(--action-text); }
 .player-stage > .player-top-bar .ps-foot { border-top-color: rgba(255, 255, 255, .08); }
 .player-stage > .player-top-bar .ps-ext-btn { color: #e7e7ea; border-color: rgba(255, 255, 255, .2); }
 
@@ -1732,7 +1732,7 @@
   box-shadow: 0 4px 16px rgba(255, 255, 255, .22);
   transition: background-color .15s ease, transform .15s ease;
 }
-.player-dossier-primary:hover { background: var(--cinema-accent);color: #ffffff; box-shadow: 0 0 18px color-mix(in srgb, var(--cinema-accent) 45%, transparent); transform: scale(1.03); }
+.player-dossier-primary:hover { background: var(--cinema-accent);color: var(--text-on-gold); box-shadow: 0 0 18px color-mix(in srgb, var(--cinema-accent) 45%, transparent); transform: scale(1.03); }
 .player-dossier-secondary {
   display: inline-flex;
   align-items: center;
@@ -1946,7 +1946,7 @@
 .layout-landscape.player-focused .player-tools .nas-download-description { color: rgba(255, 255, 255, .5); }
 .layout-landscape.player-focused .player-tools .btn { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); color: #e7e7ea; }
 .layout-landscape.player-focused .player-tools .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .12); color: #fff; }
-.layout-landscape.player-focused .player-tools .btn-primary { background: var(--primary); color: #fff; border-color: transparent; }
+.layout-landscape.player-focused .player-tools .btn-primary { background: var(--primary); color: var(--text-on-gold); border-color: transparent; }
 .layout-landscape.player-focused .player-tools .input-field,
 .layout-landscape.player-focused .player-tools select { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .12); color: #f4f4f5; }
 .layout-landscape.player-focused .player-tools .dock-quality-seg {

@@ -10,3 +10,13 @@ test('playback source order drops unknowns, duplicates and appends missing provi
   assert.deepEqual(order.getSourceOrder(), ['web', 'sdk', 'openhongguo', 'app']);
   order.setSourceOrder(['openhongguo', 'sdk', 'app', 'web']);
 });
+
+test('source order stores are isolated from each other', () => {
+  const { createSourceOrderStore } = order;
+  const first = createSourceOrderStore(['web']);
+  const second = createSourceOrderStore();
+  assert.deepEqual(first.getSourceOrder(), ['web', 'openhongguo', 'sdk', 'app']);
+  assert.deepEqual(second.getSourceOrder(), ['openhongguo', 'sdk', 'app', 'web']);
+  first.setSourceOrder(['sdk', 'web']);
+  assert.deepEqual(second.getSourceOrder(), ['openhongguo', 'sdk', 'app', 'web']);
+});

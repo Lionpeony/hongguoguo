@@ -68,7 +68,8 @@ function load(platform = 'darwin') {
   let menu;
   const electron = {
     app, BrowserWindow: Window, BaseWindow: Window, View, WebContentsView, ipcMain: { handle() {} },
-    screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }) },
+    screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }),
+      getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }) },
     Menu: { buildFromTemplate: x => x, setApplicationMenu: x => { menu = x; } },
     dialog: { showErrorBox: (_title, message) => { throw new Error(message); } },
     session: { defaultSession: { setProxy: async () => {} } },

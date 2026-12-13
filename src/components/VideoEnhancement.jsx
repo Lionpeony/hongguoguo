@@ -59,7 +59,7 @@ export function useVideoFps(videoRef, { active = true, interpolated = false } = 
         srcCount = 0;
         srcStart = 0;
       }
-      if (video.requestVideoFrameCallback) {
+      if (video.requestVideoFrameCallback && !video.paused) {
         vfcId = video.requestVideoFrameCallback(tickVideo);
       }
     };
@@ -82,12 +82,19 @@ export function useVideoFps(videoRef, { active = true, interpolated = false } = 
         rCount = 0;
         rStart = 0;
       }
-      rafId = requestAnimationFrame(tickRender);
+      if (!video.paused) rafId = requestAnimationFrame(tickRender);
     };
 
-    if (video.requestVideoFrameCallback) vfcId = video.requestVideoFrameCallback(tickVideo);
-    if (interpolated) rafId = requestAnimationFrame(tickRender);
+    const startLoops = () => {
+      if (cancelled) return;
+      if (video.requestVideoFrameCallback && !vfcId) vfcId = video.requestVideoFrameCallback(tickVideo);
+      if (interpolated && !rafId) rafId = requestAnimationFrame(tickRender);
+    };
+    const onPlayResume = () => startLoops();
+    video.addEventListener('play', onPlayResume);
+    if (!video.paused) startLoops();
     return () => {
+      video.removeEventListener('play', onPlayResume);
       cancelled = true;
       if (vfcId !== null) video.cancelVideoFrameCallback?.(vfcId);
       if (rafId !== null) cancelAnimationFrame(rafId);

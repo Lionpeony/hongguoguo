@@ -24,22 +24,22 @@ test('IPC boundary sanitizes error fields and thrown messages', async () => {
     getMainWindow: () => ({}),
     getQuitCleanup: () => false,
     getInstaller: () => null,
-    blockedChannels: new Set(['save']),
+    blockedChannels: new Set(['save-settings']),
     onPendingChange: change => pending.push(change),
   });
-  boundary.handle('get', async () => ({
+  boundary.handle('get-settings', async () => ({
     items: [{ error: 'https://cdn.test/private?token=secret' }],
     publicUrl: 'https://example.test/page',
   }));
-  boundary.handle('fail', async () => { throw new Error('https://cdn.test/private?token=secret'); });
-  boundary.handle('save', async () => ({ success: true }));
+  boundary.handle('get-playback-source-order', async () => { throw new Error('https://cdn.test/private?token=secret'); });
+  boundary.handle('save-settings', async () => ({ success: true }));
 
   const event = {};
-  const result = await handles.get('get')(event);
+  const result = await handles.get('get-settings')(event);
   assert.equal(result.items[0].error, 'https://cdn.test/...');
   assert.equal(result.publicUrl, 'https://example.test/page');
-  await assert.rejects(() => handles.get('fail')(event), /https:\/\/cdn\.test\/\.\.\./);
-  assert.deepEqual(await handles.get('save')(event), { success: true });
+  await assert.rejects(() => handles.get('get-playback-source-order')(event), /https:\/\/cdn\.test\/\.\.\./);
+  assert.deepEqual(await handles.get('save-settings')(event), { success: true });
   assert.deepEqual(pending, [1, -1]);
 });
 

@@ -229,10 +229,8 @@ test('NAS download UI calls the bridge, reports results, and isolates series cha
   await Promise.resolve();
   assert.equal(ui.writesAfterUnmount(), 0, 'an async reply must not set state after unmount');
 
-  const player = fs.readFileSync(path.join(root, 'src/components/Player.jsx'), 'utf8');
-  assert.match(player, /trailingAction=/);
-  assert.match(player, /<NasDownload[^>]*quality=\{downloadQuality\}/s);
-  assert.match(player, /disabled=\{qualityLoading\}/, 'Player must inherit the quality-loading disabled state');
+  // Player v4 no longer mounts the NAS export action; the bridge and component remain covered above.
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'src/components/Player.jsx'), 'utf8'), /<NasDownload/, 'Player must not mount an unreachable NAS action');
   const community = fs.readFileSync(path.join(root, 'src/components/CommunityPanel.jsx'), 'utf8');
   assert.match(community, /aria-controls=\{panelId\}[^>]*>.*?<\/button>\s*\{trailingAction &&/s,
     'NAS action must follow the public review button');

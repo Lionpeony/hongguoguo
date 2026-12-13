@@ -8,14 +8,14 @@
   place-items: center;
   flex-shrink: 0;
   border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(var(--ui-white-rgb), 0.28);
+  background: rgba(var(--ui-white-rgb), 0.06);
   cursor: pointer;
   transition: background 150ms ease, border-color 150ms ease;
 }
 
 .account-check:hover {
-  border-color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(var(--ui-white-rgb), 0.45);
 }
 
 .account-check:checked {

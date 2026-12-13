@@ -33,7 +33,7 @@ export default function DiscoverTopBar({
             <input
               ref={searchInputRef}
               type="text"
-              className="w-full bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-white/90 placeholder:text-white/35 text-sm pl-11 pr-14 rounded-full border border-white/10 hover:border-white/20 focus:border-white/30 focus:outline-none transition-all duration-200"
+              className="w-full bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.08] text-white/90 placeholder:text-white/35 text-sm pl-11 pr-14 rounded-full border border-white/10 hover:border-white/20 focus:border-[var(--border-focus)] transition-[background-color,border-color,color] duration-200"
               aria-label={t(placeholder)}
               placeholder={t(placeholder)}
               value={query}
@@ -58,12 +58,11 @@ export default function DiscoverTopBar({
           <button
             type="button"
             className="discover-top-icon"
-            aria-label={t('通知')}
-            title={t('通知')}
+            aria-label={t('上新与预约')}
+            title={t('上新与预约')}
             onClick={() => onNavigate?.('calendar')}
           >
             <Msi className="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</Msi>
-            <span className="discover-top-dot" aria-hidden="true" />
           </button>
           {isWin && (
             <>

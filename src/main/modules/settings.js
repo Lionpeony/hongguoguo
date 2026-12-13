@@ -13,7 +13,7 @@ function registerSettingsRead({ ipc, getCurrentSettings, playbackSourceOrder, st
     order: playbackSourceOrder.getSourceOrder(),
     availability: { sdk: sdkPlaybackAvailable() },
   }));
-  ipc.handle('set-playback-source-order', async (_event, value) => {
+  ipc.handle('set-playback-source-order', (_event, value) => enqueueSettings(async () => {
     try {
       const order = playbackSourceOrder.normalizeSourceOrder(value);
       store.saveSettings({ ...getCurrentSettings(), playback_source_order: order });
@@ -22,7 +22,7 @@ function registerSettingsRead({ ipc, getCurrentSettings, playbackSourceOrder, st
     } catch (error) {
       return { success: false, error: error.message };
     }
-  });
+  }));
 }
 
 let settingsSaveQueue = Promise.resolve();

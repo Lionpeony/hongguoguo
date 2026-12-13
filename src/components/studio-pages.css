@@ -7,10 +7,10 @@
 .stitch-page .rounded-lg { border-radius: 0.5rem; }
 
 .stitch-page .glass-panel {
-  background: rgba(24, 24, 28, 0.65);
+  background: rgba(23, 20, 15, 0.65);
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(var(--ui-white-rgb), 0.08);
   border-radius: 0.75rem;
 }
 
@@ -20,8 +20,8 @@
 .stitch-page .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 .stitch-page .sleek-scrollbar::-webkit-scrollbar { width: 5px; }
-.stitch-page .sleek-scrollbar::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.02); border-radius: 9999px; }
-.stitch-page .sleek-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 9999px; }
+.stitch-page .sleek-scrollbar::-webkit-scrollbar-track { background: rgba(var(--ui-white-rgb), 0.02); border-radius: 9999px; }
+.stitch-page .sleek-scrollbar::-webkit-scrollbar-thumb { background: rgba(var(--ui-white-rgb), 0.16); border-radius: 9999px; }
 .stitch-page .sleek-scrollbar::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--cinema-accent) 60%, transparent); }
 
 @keyframes studioPodiumFadeIn {
@@ -38,7 +38,7 @@
   --studio-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* 追剧视图切换：白色滑块跟随当前 Tab，切换时只移动、不重绘整条。 */
+/* 追剧视图切换：金色滑块跟随当前 Tab，切换时只移动、不重绘整条。 */
 .studio-tab-track { position: relative; isolation: isolate; }
 .studio-tab-pill {
   position: absolute;
@@ -46,9 +46,9 @@
   bottom: 4px;
   left: 0;
   border-radius: 9999px;
-  background: #ffffff;
+  background: var(--ws-gold-soft, rgba(201, 167, 77, 0.14));
+  box-shadow: inset 0 0 0 1px var(--ws-gold-line, rgba(231, 195, 101, 0.34));
   pointer-events: none;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 10px 24px rgba(0, 0, 0, 0.45);
   transition: transform 260ms var(--studio-ease), width 260ms var(--studio-ease);
   will-change: transform, width;
 }
@@ -66,8 +66,8 @@
   height: 6px;
   transform: translateY(-50%);
   border-radius: 9999px;
-  background: #ff5a63;
-  box-shadow: 0 0 10px rgba(229, 9, 20, 0.8);
+  background: var(--ws-gold, #e7c365);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--action-primary) 80%, transparent);
 }
 
 /* 按钮统一的按压节奏；不改变各按钮自己的配色。 */
@@ -94,7 +94,7 @@
   right: 0;
   bottom: 0;
   height: 2px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--ui-white-rgb), 0.06);
   pointer-events: none;
 }
 .wh-card-progress > span {
@@ -102,12 +102,12 @@
   height: 100%;
   background: var(--cinema-accent);
   border-radius: 0 9999px 9999px 0;
-  box-shadow: 0 0 10px rgba(229, 9, 20, 0.45);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--action-primary) 45%, transparent);
   transition: box-shadow 250ms ease, filter 250ms ease;
 }
 .wh-resume-card:hover .wh-card-progress > span {
   filter: brightness(1.15);
-  box-shadow: 0 0 14px rgba(229, 9, 20, 0.7);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--action-primary) 70%, transparent);
 }
 
 /* 海报卡：框抬起、图在框内轻微推进，遮罩随悬停加深。 */
@@ -116,7 +116,7 @@
 }
 .rs-poster-card:hover .rs-poster-frame {
   transform: translateY(-5px);
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: rgba(var(--ui-white-rgb), 0.18);
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
 }
 .rs-poster-img { transition: transform 550ms var(--studio-ease), filter 400ms ease; }

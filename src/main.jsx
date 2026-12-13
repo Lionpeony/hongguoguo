@@ -9,6 +9,8 @@ import 'open-props/open-props.min.css';
 import '@radix-ui/colors/slate.css';
 import '@radix-ui/colors/tomato.css';
 import './tokens.css';
+import './components/studio-gold.css';
+import './components/design-system.css';
 import { initializePosterSize } from './theme';
 
 import { initializeLanguage } from './i18n';

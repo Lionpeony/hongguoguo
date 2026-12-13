@@ -20,12 +20,16 @@ function mount(kind = 'official') {
     useEffect(fn, deps) { const i = cursor++; if (changed(slots[i], deps)) { slots[i] = deps; effects.push(() => { cleanups[i]?.(); cleanups[i] = fn(); }); } },
   };
   const media = Object.assign(new EventTarget(), { currentTime: 0, paused: false, ended: false, seeking: false, readyState: 4, playbackRate: 1 });
-  const layer = { clientWidth: 800, clientHeight: 600, parentElement: { querySelector: name => { assert.equal(name, '.player-controls-bar'); return { clientHeight: 68 }; } } };
+  const context2d = {
+    setTransform() {}, clearRect() {}, strokeText() {}, fillText() {},
+    measureText: text => ({ width: Array.from(String(text || '')).length * 10 }),
+  };
+  const layer = { clientWidth: 800, clientHeight: 600, width: 0, height: 0, getContext: () => context2d, parentElement: { querySelector: name => { assert.equal(name, '.player-controls-bar'); return { clientHeight: 68 }; } } };
   const document = { hidden: false };
   const window = { matchMedia: () => Object.assign(new EventTarget(), { matches: false }) };
   const modules = new Map();
   function load(file) {
-    if (!path.extname(file)) file += '.jsx';
+    if (!path.extname(file)) file += fs.existsSync(file + '.jsx') ? '.jsx' : '.js';
     if (file.endsWith('.css')) return {};
     if (modules.has(file)) return modules.get(file).exports;
     const module = { exports: {} }; modules.set(file, module);

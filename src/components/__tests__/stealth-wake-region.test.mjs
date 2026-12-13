@@ -15,6 +15,9 @@ function mount(file, props, api, app = false) {
     useState(initial) { const at = cursor++; if (!(at in slots)) slots[at] = typeof initial === 'function' ? initial() : initial; return [slots[at], value => { slots[at] = typeof value === 'function' ? value(slots[at]) : value; }]; },
     useRef(initial) { const at = cursor++; return slots[at] ||= { current: initial }; },
     useCallback: value => value,
+    useLayoutEffect: () => {},
+    lazy: factory => (String(factory).match(/components\/(\w+)/)?.[1]) || 'Lazy',
+    Suspense: ({ children }) => children,
     useEffect(effect, deps) {
       const at = cursor++, previous = slots[at];
       if (!previous || deps.some((value, index) => value !== previous.deps[index])) {
@@ -33,12 +36,14 @@ function mount(file, props, api, app = false) {
       if (id.endsWith('.css')) return {};
       if (id === './stealthWakeRegion.mjs') return model;
       if (app && id === './theme') return { initializeTheme() {} };
+      if (app && id === './pageLifecycle.mjs') return { pauseHiddenMedia() {} };
       if (app && id === './components/useStealthWindow') return () => ({ stealthMode: true, toggleStealth() {}, stealthError: '' });
+      if (app && id === './components/useDialogKeyboard') return () => {};
       if (app && id === './components/icons') return Object.fromEntries(['Film', 'Download', 'Settings', 'Play', 'Home', 'Search', 'Clock', 'User'].map(name => [name, name]));
       if (app && id.startsWith('./components/')) return id.split('/').at(-1);
       throw Error('Unexpected import: ' + id);
     },
-    window: { electronAPI: api }, navigator: { platform: 'Mac' }, document: {}, console,
+    window: { electronAPI: api, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) }, navigator: { platform: 'Mac' }, document: { querySelector: () => null, addEventListener() {}, removeEventListener() {} }, console, setTimeout, clearTimeout, setInterval, clearInterval,
   });
   const findAll = predicate => {
     const matches = [];

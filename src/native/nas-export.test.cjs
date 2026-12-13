@@ -5,6 +5,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { prepareNasExport, inspectNasEpisode, copyNasEpisode, checkNasDirectory } = require('./nas-export');
 
+const symlinkTest = (() => {
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hg-symlink-check-'));
+    fs.writeFileSync(path.join(dir, 'a'), '');
+    fs.symlinkSync(path.join(dir, 'a'), path.join(dir, 'b'));
+    fs.rmSync(dir, { recursive: true, force: true });
+    return test;
+  } catch {
+    return (name, fn) => test(name, { skip: '当前环境不允许创建符号链接' }, fn);
+  }
+})();
+
+
 const seriesId = '7691228619774999999';
 const episodes = [1, 2, 3].map(index => ({
   series_id: seriesId, series_title: '测试剧', vid: `76912493640978299${index}`, vid_index: index, title: `第${index}集`,
@@ -140,7 +153,7 @@ test('same-path NAS completion adds index identity and concurrent copies retain 
   assert.deepEqual(index.episodes, episodes.map(({ vid_index, vid }) => ({ index: vid_index, vid })));
 });
 
-test('index ownership, links and size are validated before reuse', async t => {
+symlinkTest('index ownership, links and size are validated before reuse', async t => {
   const root = rootFor(t);
   const { destination } = await prepareNasExport({ root, folderName: '测试剧', series }, options);
   const indexPath = path.join(destination.directory, '.hongguo-nas.json');

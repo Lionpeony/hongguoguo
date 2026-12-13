@@ -15,6 +15,7 @@ const skip = new Set([
   'check-merge.cjs',
   'check-merge-benchmark.cjs',
   'check-error-boundary.cjs',
+  'check-electron-boot.cjs',
   'check-danmaku-live.cjs',
   'check-linux-media.cjs',
   'check-linux-appimage.cjs',
@@ -39,6 +40,7 @@ const unitTests = [
   'src/components/touchHoldSpeed.test.mjs',
   ...fs.readdirSync(path.join(root, 'src/components/__tests__')).filter((name) => name.endsWith('.mjs')).map((name) => path.join('src/components/__tests__', name)),
   ...fs.readdirSync(path.join(root, 'src/native')).filter((name) => name.endsWith('.test.cjs')).map((name) => path.join('src/native', name)),
+  ...fs.readdirSync(path.join(root, 'src/main/modules')).filter((name) => name.endsWith('.test.cjs')).map((name) => path.join('src/main/modules', name)),
 ];
 if (!run(['--test', ...unitTests])) failed++;
 if (!run(['src/components/check-ui-state.cjs'])) failed++;

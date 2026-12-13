@@ -273,7 +273,8 @@ const checks = [
       assert.equal(first.status, 'failed'); assert.ok(first.retryAt);
       assert.equal(next.status, 'pending');
       h.state.load = async vid => info(vid);
-      const result = await h.handlers[channel]({}, channel === 'retry-tasks' ? ['1'] : '1');
+      const result = channel === 'resume-all' ? await h.handlers[channel]({})
+        : await h.handlers[channel]({}, channel === 'retry-tasks' ? ['1'] : '1');
       assert.equal(result.success, true); await h.drain();
       assert.equal(first.status, 'completed'); assert.equal(first.downloadQuality, '1080p');
       assert.equal(first.retryAt, undefined);

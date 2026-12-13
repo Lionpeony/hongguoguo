@@ -266,7 +266,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
     <div className="settings-container">
       <div className="settings-header">
         <Settings size={22} />
-        <div><h2>{t("设置")}</h2><p className="page-description">{t("让播放、收藏和网络连接，按你的习惯运行。")}</p></div>
+        <div><h1>{t("设置")}</h1><p className="page-description">{t("让播放、收藏和网络连接，按你的习惯运行。")}</p></div>
       </div>
 
       <section className="settings-card" aria-label={t("外观设置")}><AppearanceSettings active={active} /></section>

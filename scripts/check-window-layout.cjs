@@ -65,7 +65,17 @@ const appearance = { module: { exports: {} }, window: { localStorage: {
   getItem: key => memory.get(key) ?? null,
   setItem(key, value) { if (failStorage) throw Error('disk full'); memory.set(key, value); },
 } }, document: { documentElement: { dataset } } };
-vm.runInNewContext(transformSync(fs.readFileSync(path.join(sourceRoot, 'theme.js'), 'utf8'), { format: 'cjs' }).code, appearance);
+vm.runInNewContext(transformSync(fs.readFileSync(path.join(sourceRoot, 'theme.js'), 'utf8'), { format: 'cjs' }).code, {
+  ...appearance,
+  require: name => name === './lib/preferences.mjs' ? {
+    readStringPreference: (key, fallback = '') => {
+      try { const value = memory.get(key); return value == null ? fallback : value; } catch { return fallback; }
+    },
+    writeStringPreference: (key, value) => {
+      try { if (failStorage) throw Error('disk full'); memory.set(key, String(value)); return true; } catch { return false; }
+    },
+  } : {},
+});
 const { getPosterSize, setPosterSize, initializePosterSize } = appearance.module.exports;
 assert.equal(typeof getPosterSize, 'function', 'poster size preference is available');
 assert.equal(getPosterSize(), 'standard');
@@ -79,7 +89,8 @@ for (const size of ['small', 'standard', 'large', 'extra-large']) {
 assert.throws(() => setPosterSize('invalid'));
 assert.equal(getPosterSize(), 'extra-large');
 failStorage = true;
-assert.throws(() => setPosterSize('small'), /disk full/);
+setPosterSize('small');
+assert.equal(getPosterSize(), 'extra-large', 'failed persistence keeps the stored size');
 assert.equal(dataset.posterSize, 'extra-large', 'failed persistence preserves visible size');
 failStorage = false;
 memory.set('hongguo-experience-preview:poster-size', 'invalid');

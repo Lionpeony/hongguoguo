@@ -473,9 +473,8 @@ test('preload forwards contracts and preference subscription can unsubscribe', a
   assert.equal(listeners.size, 0);
 });
 
-test('main IPC uses trusted main-window/frame guard, broadcasts only saved preferences and blocks preview/fallback network', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../../main.js'), 'utf8');
-  const { createAnnouncementService } = require(servicePath);
+test('announcement IPC uses trusted main-window/frame guard, broadcasts only saved preferences and blocks preview/fallback network', async () => {
+  const { registerAnnouncements } = require('../main/modules/announcements');
   const { createRendererSecurity } = require('./renderer-security');
   const { createIpcBoundary } = require('./ipc-boundary');
   const handlers = new Map();
@@ -486,23 +485,29 @@ test('main IPC uses trusted main-window/frame guard, broadcasts only saved prefe
   let state = {};
   let failed = false;
   let requests = 0;
-  const context = vm.createContext({
-    createAnnouncementService, APP_VERSION: '3.9.0', IS_PREVIEW: false, proxyStartupFallback: false,
-    createIpcBoundary,
-    mainWindow, quitCleanup: null, appUpdateInstaller: null, pendingUpdateOperations: 0,
-    rendererSecurity: createRendererSecurity('/temporary/index.html', frame.url),
+  let preview = false;
+  let fallback = false;
+  const rendererSecurity = createRendererSecurity('/temporary/index.html', frame.url);
+  const boundary = createIpcBoundary({
     rawIpcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
-    axios: { get: async () => { requests++; return response(notice('inactive', false)); } },
+    isTrustedSender: (incoming, win) => rendererSecurity.isTrustedSender(incoming, win),
+    getMainWindow: () => mainWindow,
+    getQuitCleanup: () => false,
+    getInstaller: () => null,
+    blockedChannels: new Set(),
+    onPendingChange: () => {},
+  });
+  registerAnnouncements({
+    ipc: boundary,
     store: {
       getAnnouncementState: () => structuredClone(state),
       saveAnnouncementState: patch => { if (failed) throw new Error('disk full'); state = { ...state, ...patch }; },
     },
+    version: '3.9.0',
+    axios: { get: async () => { requests++; return response(notice('inactive', false)); } },
+    isEnabled: () => !preview && !fallback,
     sendToRenderer: (...args) => events.push(args),
   });
-  vm.runInContext(source.slice(source.indexOf('const UPDATE_BLOCKED_CHANNELS'), source.indexOf('let storageError')), context);
-  const start = source.indexOf('// ===== 远程公告');
-  assert.ok(start >= 0, 'main announcement IPC block is missing');
-  vm.runInContext(source.slice(start, source.indexOf('// ===== 应用内更新', start)), context);
   for (const channel of ['check-announcements', 'acknowledge-announcement', 'dismiss-announcement', 'get-announcement-preferences', 'set-announcement-preferences']) {
     assert.ok(handlers.has(channel), channel);
     await assert.rejects(handlers.get(channel)({ ...event, senderFrame: { ...frame } }, {}), /窗口请求无效/);
@@ -514,10 +519,10 @@ test('main IPC uses trusted main-window/frame guard, broadcasts only saved prefe
   failed = true;
   assert.equal((await handlers.get('set-announcement-preferences')(event, { emergencyEnabled: false })).success, false);
   assert.equal(events.length, 1);
-  context.proxyStartupFallback = true;
+  fallback = true;
   assert.equal((await handlers.get('check-announcements')(event, { urgentOnly: false })).announcement, null);
-  context.proxyStartupFallback = false;
-  context.IS_PREVIEW = true;
+  fallback = false;
+  preview = true;
   assert.equal((await handlers.get('check-announcements')(event, { urgentOnly: false })).announcement, null);
   assert.equal(requests, 0);
 });

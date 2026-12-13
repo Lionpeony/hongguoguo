@@ -10,7 +10,13 @@ let preference;
 try { preference = readPreference(storage()); } catch { preference = 'system'; }
 let language = resolveLanguage(preference, locale);
 const listeners = new Set();
-const translateEnglish = createTranslator(english, templates);
+const missingKeys = new Set();
+const reportMissing = (key, value) => {
+  if (!import.meta.env?.DEV || missingKeys.has(key) || missingKeys.size >= 200) return;
+  missingKeys.add(key);
+  console.warn('[i18n] 缺少英文翻译：', value === key ? key : `${key} -> ${value}`);
+};
+const translateEnglish = createTranslator(english, templates, { onMissing: reportMissing });
 
 export function t(value, values) { return language === 'en' ? translateEnglish(value, values) : formatMessage(value, values); }
 export function getLanguagePreference() { return preference; }

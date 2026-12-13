@@ -54,23 +54,25 @@ export default function PlayerStatsOverlay({
 
   return (
     <div
-      className="pointer-events-auto absolute top-16 left-6 z-30 w-[290px] rounded-2xl bg-[#161616]/85 backdrop-blur-xl border border-white/[0.1] px-3.5 py-3 text-[11px] text-white/85 shadow-2xl select-text"
+      className="studio-no-drag pointer-events-auto absolute top-[72px] left-6 z-50 w-[290px] rounded-2xl bg-[#14110C]/[0.94] backdrop-blur-xl border border-[#F7F3EA]/[0.09] px-4 py-3.5 text-[11px] text-[#F7F3EA]/85 shadow-[0_24px_64px_rgba(0,0,0,0.85)] select-text"
       role="status"
       aria-label={t('媒体诊断信息')}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
     >
-      <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-white/[0.08]">
-        <div className="flex items-center gap-1.5 font-medium text-white">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#e50914]" />
+      <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#F7F3EA]/[0.08]">
+        <div className="flex items-center gap-1.5 font-medium text-[#F7F3EA]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#E7C365]" />
           <span>{t('媒体诊断 (Stats)')}</span>
         </div>
         {onClose && (
           <button
             type="button"
-            onClick={onClose}
+            onClick={(e) => { e.stopPropagation(); onClose(); }}
             aria-label={t('关闭诊断信息')}
-            className="w-5 h-5 rounded-full hover:bg-white/[0.12] flex items-center justify-center text-white/60 hover:text-white transition-colors cursor-pointer"
+            className="studio-no-drag w-7 h-7 rounded-lg hover:bg-[#F7F3EA]/[0.08] flex items-center justify-center text-[#B8AFA0] hover:text-[#F7F3EA] transition-colors cursor-pointer"
           >
-            <Msi className="material-symbols-outlined text-[14px]">close</Msi>
+            <Msi className="material-symbols-outlined text-[15px]">close</Msi>
           </button>
         )}
       </div>

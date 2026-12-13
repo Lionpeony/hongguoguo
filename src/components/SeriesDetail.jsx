@@ -5,6 +5,7 @@ import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../loc
 import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
 import { StudioWindowControls, StudioToast } from './studio/StudioUi';
 import { normalizeCover } from './coverUrl.mjs';
+import CoverFallback from './CoverFallback';
 import './studio/studio.css';
 
 // 剧集详情：Stitch「影院一致性优化版」外观 + 真实数据（watchHistory / getPublicDetails / searchResolve / browseList / playSeries）。
@@ -21,7 +22,7 @@ const readFollowing = () => {
   } catch { return new Set(); }
 };
 const writeFollowing = (set) => {
-  try { window.localStorage.setItem(FOLLOW_KEY, JSON.stringify([...set])); } catch {}
+  try { window.localStorage.setItem(FOLLOW_KEY, JSON.stringify([...set])); return true; } catch { return false; }
 };
 
 export default function SeriesDetail({ onNavigate, target }) {
@@ -45,6 +46,7 @@ export default function SeriesDetail({ onNavigate, target }) {
   const toastTimer = useRef(null);
   const scrollRef = useRef(null);
   const reqRef = useRef(0);
+  const playLockRef = useRef(false);
   const { seasons } = useSeriesSeasons(seriesId, { autoRemote: true, seriesTitle: title });
 
   const showToast = useCallback((msg) => {
@@ -138,12 +140,17 @@ export default function SeriesDetail({ onNavigate, target }) {
     return () => { alive = false; };
   }, [seriesId]);
 
-  // 收藏态与本机库实时同步（收藏后能在「收藏与上新/追剧与历史」看到）。
+  // 收藏与追更态与本机库实时同步（操作后能在「收藏与上新/追剧与历史」看到）。
   useEffect(() => {
     const read = () => {
       try {
         const lib = readLocalLibrary();
-        setFavorite((lib.items || []).some((it) => String(it.id) === seriesId && it.favorite));
+        const items = lib.items || [];
+        setFavorite(items.some((it) => String(it.id) === seriesId && it.favorite));
+        const libFollowed = new Set(items.filter((it) => it.following).map((it) => String(it.id)));
+        const legacy = readFollowing();
+        for (const id of legacy) libFollowed.add(id);
+        setFollowing(libFollowed);
       } catch {}
     };
     read();
@@ -197,7 +204,8 @@ export default function SeriesDetail({ onNavigate, target }) {
   ].filter(Boolean).join(' · ');
 
   const playEpisode = useCallback(async (vidIndex, resume) => {
-    if (!seriesId) return;
+    if (!seriesId || playLockRef.current) return;
+    playLockRef.current = true;
     try {
       let res = await window.electronAPI.playSeries?.({ seriesId, vidIndex, resume });
       if (res && res.success === false && res.code === 'SERIES_NOT_FOUND') {
@@ -208,6 +216,8 @@ export default function SeriesDetail({ onNavigate, target }) {
       onNavigate?.('player');
     } catch (e) {
       showToast(e?.message || '打开播放失败');
+    } finally {
+      playLockRef.current = false;
     }
   }, [seriesId, onNavigate, showToast]);
 
@@ -244,6 +254,13 @@ export default function SeriesDetail({ onNavigate, target }) {
     const next = new Set(following);
     const want = !next.has(String(seriesId));
     if (want) next.add(String(seriesId)); else next.delete(String(seriesId));
+    try {
+      const libRes = saveLocalSeries({ id: seriesId, title, cover, following: want });
+      if (libRes?.error) throw new Error(libRes.error);
+    } catch (e) {
+      showToast(e?.message || '追更状态保存失败');
+      return;
+    }
     writeFollowing(next);
     setFollowing(next);
     showToast(want ? '已加入追更列表' : '已取消追更');
@@ -258,39 +275,43 @@ export default function SeriesDetail({ onNavigate, target }) {
   return (
     <>
       <style>{pageCss}</style>
-      <div className="w-screen h-screen bg-black flex items-center justify-center overflow-hidden">
+      <div className="w-screen h-screen bg-[var(--surface-canvas)] flex items-center justify-center overflow-hidden">
         <div className="studio-artboard" style={{ maxWidth: 'min(1820px, 177.78vh)' }}>
           {/* 背景：模糊海报 + 红色径向光 */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden">
             {cover && !coverBroken && <img alt="" className="sd-backdrop w-full h-full object-cover object-center opacity-25 blur-2xl" src={cover} />}
-            <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-[#0c0c0f]/80 to-[#0c0c0f]" />
+            <div className="absolute inset-0 sd-backdrop-overlay" />
             <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse 70% 50% at 25% 15%, var(--cinema-accent-soft), transparent 70%)' }} />
           </div>
 
           <div className="studio-artboard-scroll" ref={scrollRef}>
             {/* 吸顶渐变顶栏 */}
-            <header className="studio-drag-region sticky top-0 z-30 w-full bg-gradient-to-b from-black/85 via-black/55 to-transparent backdrop-blur-md px-8 py-4 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3 shrink-0">
+            <header className="studio-drag-region sd-topbar sticky top-0 z-30 w-full">
+              <div className="sd-topbar-left">
                 <button type="button"
-                  className="studio-press group studio-no-drag inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md text-xs font-medium text-white/90 cursor-pointer"
+                  aria-label="返回"
+                  title="返回"
+                  className="studio-press group studio-no-drag sd-topbar-back"
                   onClick={() => onNavigate?.('recommend')}>
-                  <Msi className="material-symbols-outlined text-[16px] transition-transform group-hover:-translate-x-0.5">arrow_back</Msi>
-                  <span>返回</span>
+                  <Msi className="material-symbols-outlined text-[18px] transition-transform group-hover:-translate-x-0.5">arrow_back</Msi>
                 </button>
-                <span className="font-display text-base font-bold tracking-tight text-white">红果 · STUDIO</span>
+                <div className="sd-topbar-brand">
+                  <span className="sd-topbar-eyebrow">红果映 · CINE</span>
+                  <strong className="sd-topbar-title" title={title}>{title || '剧集详情'}</strong>
+                </div>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0 studio-no-drag">
+              <div className="sd-topbar-actions studio-no-drag">
                 <button type="button" aria-pressed={isFollowed}
-                  className="studio-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 cursor-pointer"
+                  className="studio-press sd-topbar-action"
                   onClick={toggleFollow}>
-                  <Msi className={`material-symbols-outlined text-[16px] ${isFollowed ? 'text-[var(--cinema-accent)]' : ''}`} style={{ fontVariationSettings: isFollowed ? "'FILL' 1" : undefined }}>notifications</Msi>
+                  <Msi className={`material-symbols-outlined text-[16px] ${isFollowed ? 'text-[var(--action-text)]' : ''}`} style={{ fontVariationSettings: isFollowed ? "'FILL' 1" : undefined }}>notifications</Msi>
                   <span>{isFollowed ? '已追更' : '追更'}</span>
                 </button>
                 <button type="button" aria-pressed={favorite}
-                  className="studio-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.16] backdrop-blur-md border border-white/[0.08] text-xs font-medium text-white/90 cursor-pointer"
+                  className="studio-press sd-topbar-action"
                   onClick={toggleFavorite}>
-                  <Msi className={`material-symbols-outlined text-[16px] ${favorite ? 'text-[var(--cinema-accent-text)]' : ''}`} style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</Msi>
+                  <Msi className={`material-symbols-outlined text-[16px] ${favorite ? 'text-[var(--action-text)]' : ''}`} style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</Msi>
                   <span>{favorite ? '已收藏' : '收藏'}</span>
                 </button>
                 <div className="w-px h-4 bg-white/15 mx-0.5" />
@@ -308,7 +329,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                 <Msi className="material-symbols-outlined text-[40px] text-white/35">movie</Msi>
                 <p className="text-sm text-white/70">{error}</p>
                 <button type="button" onClick={() => onNavigate?.('recommend')}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white transition-all active:scale-95">
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-[var(--action-on-primary)] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95">
                   <Msi className="material-symbols-outlined text-[18px]">arrow_back</Msi>
                   <span>返回推荐流</span>
                 </button>
@@ -318,7 +339,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                 {/* 1. 海报驱动的影院 Hero */}
                 <section className="flex flex-col md:flex-row items-start gap-8">
                   <div className="shrink-0 w-48">
-                    <div className="sd-poster relative w-full aspect-[2/3] rounded-[16px] overflow-hidden bg-[#18181c]">
+                    <div className="sd-poster relative w-full aspect-[2/3] rounded-[16px] overflow-hidden bg-[var(--surface-panel)]">
                       {cover && !coverBroken
                         ? <img alt={title} className="w-full h-full object-cover" src={cover} onError={() => setCoverBroken(true)} />
                         : <div className="w-full h-full flex items-center justify-center text-white/25"><Msi className="material-symbols-outlined text-[48px]">movie</Msi></div>}
@@ -341,11 +362,9 @@ export default function SeriesDetail({ onNavigate, target }) {
                     </h1>
 
                     {tags.length > 0 && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        {tags.map((tag) => (
-                          <span key={tag} className="px-2.5 py-0.5 rounded-[9999px] bg-white/[0.06] border border-white/[0.08] text-xs text-white/75">{tag}</span>
-                        ))}
-                      </div>
+                      <p className="mt-2.5 text-xs text-[#B8AFA0] leading-relaxed">
+                        {tags.join(' · ')}
+                      </p>
                     )}
 
                     {description && (
@@ -356,13 +375,13 @@ export default function SeriesDetail({ onNavigate, target }) {
 
                     <div className="mt-5 flex flex-wrap items-center gap-3">
                       <button type="button" onClick={() => playEpisode(currentEpisode, true)}
-                        className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer">
+                        className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-[10px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-[var(--action-on-primary)] shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer">
                         <Msi className="material-symbols-outlined text-[19px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</Msi>
                         <span>继续播放 第{pad(currentEpisode)}集</span>
                       </button>
                       {description && (
                         <button type="button" onClick={() => setExpanded((v) => !v)}
-                          className="inline-flex items-center gap-1 px-4 py-2.5 rounded-[9999px] bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-all cursor-pointer">
+                          className="inline-flex items-center gap-1 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
                           <span>{expanded ? '收起简介' : '展开简介'}</span>
                           <Msi className="material-symbols-outlined text-[16px]">{expanded ? 'expand_less' : 'expand_more'}</Msi>
                         </button>
@@ -379,13 +398,13 @@ export default function SeriesDetail({ onNavigate, target }) {
                     <div className="flex min-w-0 flex-1 items-center gap-4">
                       <h2 className="shrink-0 whitespace-nowrap font-display text-lg font-bold text-white">选集</h2>
                       <div className="studio-x-scroll min-w-0 flex-1 py-0.5" role="tablist" aria-label="季">
-                        <div className="inline-flex items-center gap-1 p-1 rounded-[9999px] bg-white/[0.05] border border-white/[0.06]">
+                        <div className="inline-flex items-center gap-1 p-1 rounded-[10px] bg-white/[0.04] border border-white/[0.06]">
                           {seasonTabs.map((s) => {
                             const active = String(s.series_id) === String(seriesId);
                             return (
                               <button key={s.series_id} type="button"
                                 onClick={() => { const sid = String(s.series_id); if (sid && sid !== seriesId) setSeriesId(sid); }}
-                                className={`sd-season-tab studio-press shrink-0 whitespace-nowrap px-3.5 py-1 rounded-[9999px] text-xs cursor-pointer ${active ? 'is-active font-semibold' : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'}`}>
+                                className={`sd-season-tab studio-press shrink-0 whitespace-nowrap px-3.5 py-1 rounded-[7px] text-xs cursor-pointer ${active ? 'is-active font-semibold' : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'}`}>
                                 {s.seasonBadge || (extractSeasonNumber(s.series_title) > 0 ? `第${extractSeasonNumber(s.series_title)}季` : s.series_title)}
                               </button>
                             );
@@ -395,14 +414,14 @@ export default function SeriesDetail({ onNavigate, target }) {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-3">
-                      <div className="flex items-center bg-white/[0.05] border border-white/[0.08] rounded-[9999px] p-0.5">
+                      <div className="flex items-center bg-white/[0.04] border border-white/[0.08] rounded-[10px] p-0.5">
                         <button type="button" title="网格视图" aria-pressed={view === 'grid'}
-                          className={`studio-press p-1.5 rounded-[9999px] cursor-pointer ${view === 'grid' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
+                          className={`studio-press p-1.5 rounded-[7px] cursor-pointer ${view === 'grid' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
                           onClick={() => setView('grid')}>
                           <Msi className="material-symbols-outlined text-[16px]">grid_view</Msi>
                         </button>
                         <button type="button" title="列表视图" aria-pressed={view === 'list'}
-                          className={`studio-press p-1.5 rounded-[9999px] cursor-pointer ${view === 'list' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
+                          className={`studio-press p-1.5 rounded-[7px] cursor-pointer ${view === 'list' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
                           onClick={() => setView('list')}>
                           <Msi className="material-symbols-outlined text-[16px]">format_list_bulleted</Msi>
                         </button>
@@ -411,10 +430,10 @@ export default function SeriesDetail({ onNavigate, target }) {
                       <div className="flex items-center gap-1.5">
                         <input value={jump} onChange={(e) => setJump(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') handleJump(); }}
-                          className="w-24 px-3 py-1.5 rounded-[9999px] bg-white/[0.05] border border-white/[0.1] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[var(--cinema-accent)]/60"
+                          className="w-24 px-3 py-1.5 rounded-[8px] bg-white/[0.04] border border-white/[0.09] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[var(--cinema-accent)]/60"
                           max={total || undefined} min="1" placeholder="跳转集数" type="number" />
                         <button type="button" onClick={handleJump}
-                          className="studio-press px-3.5 py-1.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.08] text-xs font-medium text-white/85 cursor-pointer">定位</button>
+                          className="studio-press px-3.5 py-1.5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/85 cursor-pointer">定位</button>
                       </div>
                     </div>
                   </div>
@@ -427,7 +446,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                         const active = safePage === i;
                         return (
                           <button key={rStart} type="button" onClick={() => setPage(i)}
-                            className={`sd-range-pill studio-press px-3 py-1 rounded-[9999px] text-xs font-display cursor-pointer ${active
+                            className={`sd-range-pill studio-press px-3 py-1 rounded-[8px] text-xs font-display cursor-pointer ${active
                               ? 'is-active font-semibold text-white'
                               : 'text-white/50 hover:text-white hover:bg-white/[0.06]'}`}>
                             {rStart}-{rEnd}
@@ -446,8 +465,8 @@ export default function SeriesDetail({ onNavigate, target }) {
                         <button key={ep.vid || ep.vid_index} type="button" onClick={() => selectEpisode(ep)}
                           disabled={!canPlay}
                           className={`sd-ep ${isCurrent ? 'is-current' : ''} relative h-10 rounded-[10px] text-xs font-display flex items-center justify-center ${isCurrent
-                            ? 'bg-[var(--cinema-accent)] font-bold text-white cursor-pointer'
-                            : `bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.06] ${isWatched ? 'text-white/45' : 'text-white/85'} ${canPlay ? 'cursor-pointer' : 'opacity-40'}`}`}>
+                            ? 'bg-[#C9A74D]/[0.15] border border-[#E7C365]/50 text-[#E7C365] font-semibold shadow-[inset_0_-2px_0_#c9a74d] cursor-pointer'
+                            : `bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] ${isWatched ? 'text-white/45' : 'text-white/80'} ${canPlay ? 'cursor-pointer' : 'opacity-40'}`}`}>
                           {pad(ep.vid_index)}
                         </button>
                       );
@@ -513,11 +532,21 @@ export default function SeriesDetail({ onNavigate, target }) {
                           {guess.map((item) => {
                             const category = (Array.isArray(item.tags) && item.tags[0]) || item.category || item.content_type || '';
                             return (
-                              <div key={item.series_id} className="group cursor-pointer" onClick={() => openGuess(item)}>
-                                <div className="relative w-full aspect-[2/3] rounded-[14px] overflow-hidden border border-white/[0.08] bg-[#18181c] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
+                              <div
+                                key={item.series_id}
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`查看《${item.series_title}》`}
+                                className="group cursor-pointer"
+                                onClick={() => openGuess(item)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openGuess(item); }
+                                }}
+                              >
+                                <div className="relative w-full aspect-[2/3] rounded-[14px] overflow-hidden border border-[var(--border-subtle)] bg-[var(--surface-panel)] transition-[transform,box-shadow,border-color] duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-md)]">
                                   {item.cover
                                     ? <img alt={item.series_title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src={item.cover} />
-                                    : <div className="w-full h-full flex items-center justify-center text-white/25"><Msi className="material-symbols-outlined text-[32px]">movie</Msi></div>}
+                                    : <CoverFallback title={item.series_title} />}
                                 </div>
                                 <div className="mt-2 flex flex-col gap-0.5 min-w-0">
                                   <span className="font-display text-[13px] font-semibold text-white truncate">{item.series_title}</span>

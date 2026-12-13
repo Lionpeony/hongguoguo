@@ -5,9 +5,9 @@ import {
   Play, Pause, Check, Plus, Minus, Search, X,
   ChevronRight, ChevronUp, ChevronDown, ArrowLeft, ArrowRight,
   VideoOff, ThumbsUp, MessageSquare, SlidersHorizontal, Dices, RefreshCw, ExternalLink, Bell,
-  PictureInPicture, Heart, HeartCrack, Bookmark, SkipBack, SkipForward, VolumeX, Volume2,
+  PictureInPicture, Heart, HeartCrack, Bookmark, SkipBack, SkipForward, VolumeX, Volume1, Volume2,
   Captions, MoreHorizontal, AudioLines, Activity, Maximize, Minimize, FastForward,
-  LayoutGrid, List, Star, Film, Square, Sparkles, Compass, Flame, History, User, Settings, Gauge,
+  LayoutGrid, List, ListVideo, Repeat, Star, Film, Square, Sparkles, Compass, Flame, History, User, Settings, Gauge,
   Clapperboard, BarChart3, Leaf, Apple,
 } from 'lucide-react';
 
@@ -21,8 +21,9 @@ const MAP = {
   tune: SlidersHorizontal, casino: Dices, refresh: RefreshCw, open_in_new: ExternalLink,
   notifications: Bell, picture_in_picture_alt: PictureInPicture,
   favorite: Heart, heart_broken: HeartCrack, bookmark: Bookmark,
-  skip_previous: SkipBack, skip_next: SkipForward, volume_off: VolumeX, volume_up: Volume2,
+  skip_previous: SkipBack, skip_next: SkipForward, volume_off: VolumeX, volume_down: Volume1, volume_up: Volume2,
   subtitles: Captions, more_horiz: MoreHorizontal, graphic_eq: AudioLines, monitoring: Activity,
+  video_library: ListVideo, repeat: Repeat,
   fullscreen: Maximize, fullscreen_exit: Minimize, fast_forward: FastForward,
   grid_view: LayoutGrid, format_list_bulleted: List, star: Star, crop_square: Square,
   recommend: Sparkles, explore: Compass, local_fire_department: Flame, history: History, person: User, settings: Settings, speed: Gauge,

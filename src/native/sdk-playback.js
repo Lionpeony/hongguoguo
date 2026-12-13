@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
 const MAX_OUTPUT = 512 * 1024;
@@ -261,10 +262,36 @@ function resolveEnvironment(app, options = {}) {
     if (!app) throw sdkError('SDK 运行环境不可用', 'SDK_UNAVAILABLE');
     const executable = executablePath(app);
     if (!executable) throw sdkError('当前平台未启用后续集 SDK', 'SDK_UNAVAILABLE');
-    if (!fs.statSync(executable).isFile()) throw sdkError('SDK 执行文件不存在', 'SDK_UNAVAILABLE');
+    verifyHelperIntegrity(app, executable);
     const cachePath = resolveCacheDir(app, options);
     fs.mkdirSync(cachePath, { recursive: true });
     return { executable, cacheDir: fs.realpathSync(cachePath) };
+}
+
+const verifiedHelpers = new Map();
+
+// 打包后的 helper 必须与同目录 SHA256SUMS 一致；开发构建没有清单时明确告警后放行。
+function verifyHelperIntegrity(app, executable) {
+    let stat;
+    try { stat = fs.statSync(executable); } catch { throw sdkError('SDK 执行文件不存在', 'SDK_UNAVAILABLE'); }
+    if (!stat.isFile()) throw sdkError('SDK 执行文件不存在', 'SDK_UNAVAILABLE');
+    const cacheKey = `${executable}:${stat.size}:${stat.mtimeMs}`;
+    if (verifiedHelpers.has(cacheKey)) return;
+    const manifest = path.join(path.dirname(executable), 'SHA256SUMS');
+    if (!fs.existsSync(manifest)) {
+        if (app?.isPackaged) throw sdkError('SDK 执行文件缺少完整性清单', 'SDK_INTEGRITY_FAILED');
+        console.warn('[SDK] 开发构建未找到 SHA256SUMS，跳过完整性校验');
+        verifiedHelpers.set(cacheKey, true);
+        return;
+    }
+    const expected = fs.readFileSync(manifest, 'utf8').split(/\r?\n/)
+        .map(line => line.trim().split(/\s+/))
+        .find(parts => parts.length >= 2 && path.basename(parts[parts.length - 1]) === path.basename(executable))?.[0]
+        ?.toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(expected || '')) throw sdkError('SDK 完整性清单无效', 'SDK_INTEGRITY_FAILED');
+    const actual = crypto.createHash('sha256').update(fs.readFileSync(executable)).digest('hex');
+    if (actual !== expected) throw sdkError('SDK 执行文件校验失败', 'SDK_INTEGRITY_FAILED');
+    verifiedHelpers.set(cacheKey, true);
 }
 
 function reportFailure(options, error) {
@@ -396,7 +423,13 @@ async function resolveSdkPlaybackBatch(vids, options = {}) {
 
 function createSdkPlaybackSession(options = {}) {
     const app = electronApp();
-    const executable = executablePath(app);
+    let executable = executablePath(app);
+    try {
+        if (executable) verifyHelperIntegrity(app, executable);
+    } catch (error) {
+        console.warn('[SDK]', error.message);
+        executable = null;
+    }
     const cachePath = resolveCacheDir(app, options);
     let child = null;
     let childHoldsSlot = false;
@@ -646,5 +679,6 @@ module.exports = {
     clearSdkModelCache,
     executablePath,
     resolveCacheDir,
+    verifyHelperIntegrity,
     MAX_BATCH_VIDEOS,
 };

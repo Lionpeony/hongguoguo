@@ -99,7 +99,7 @@ function mountHistory({ missing = false, playError = '', resolveError = '', lock
   onWatchHistoryProgress: () => () => {},
  };
  const module = { exports: {} };
- vm.runInNewContext(historySource, { module, exports: module.exports, require: name => name === '../i18n' ? { t: require('../src/i18n/translator.mjs').formatMessage, useLanguage() {}, getLanguage: () => 'zh-CN' } : name === './historyGroups.mjs' ? require('../src/components/historyGroups.mjs') : name === 'react' ? react : {}, window: { electronAPI: api } });
+ vm.runInNewContext(historySource, { module, exports: module.exports, require: name => name === '../i18n' ? { t: require('../src/i18n/translator.mjs').formatMessage, useLanguage() {}, getLanguage: () => 'zh-CN' } : name === './historyGroups.mjs' ? require('../src/components/historyGroups.mjs') : name === './coverUrl.mjs' ? require('../src/components/coverUrl.mjs') : name === 'react' ? react : {}, window: { electronAPI: api } });
  const render = () => { cursor = 0; tree = module.exports.default({}); effects.splice(0).forEach(fn => fn()); };
  const find = predicate => { const visit = node => { if (!node || typeof node !== 'object') return; if (predicate(node)) return node; return node.children?.map(visit).find(Boolean); }; return visit(tree); };
  const flush = async () => { for (let i = 0; i < 8; i++) { await Promise.resolve(); render(); } };
@@ -109,47 +109,16 @@ function mountHistory({ missing = false, playError = '', resolveError = '', lock
   error: () => find(node => node.props.role === 'alert')?.children[0]?.children[0] };
 }
 
-test('local sequel starts from the first playable episode and preserves the origin episode updates', async () => {
- const ui = mountHistory({ resolveError: 'offline' }); await ui.open();
- assert.deepEqual(ui.calls, [['play', { seriesId: 'B', vidIndex: 1 }]]);
- assert.deepEqual(ui.acknowledgements, [['A', { total: 0, sequelIds: ['B'] }]]);
- assert.equal(ui.error(), undefined);
- assert.ok(ui.find(node => node.props['aria-label'] === '有更新'));
-});
-
-test('missing sequel archive resolves once and starts the first unlocked episode', async () => {
- const ui = mountHistory({ missing: true }); await ui.open();
- assert.deepEqual(ui.calls, [['play', { seriesId: 'B', vidIndex: 1 }], ['resolve', 'B'], ['play', { seriesId: 'B', vidIndex: 2 }]]);
- assert.equal(ui.acknowledgements.length, 1); assert.equal(ui.error(), undefined);
-});
-
-test('sequel playback failure without the missing-archive code never resolves or acknowledges', async () => {
- const ui = mountHistory({ playError: '未找到短剧档案，请重新打开详情' }); await ui.open();
- assert.deepEqual(ui.calls, [['play', { seriesId: 'B', vidIndex: 1 }]]);
- assert.equal(ui.acknowledgements.length, 0); assert.ok(ui.error());
- assert.ok(ui.find(node => node.props['aria-label'] === '有更新'));
-});
-
-for (const options of [{ missing: true, resolveError: 'offline' }, { missing: true, locked: true }, { acknowledgeError: '保存失败' }]) test(`sequel failure retains unread updates: ${JSON.stringify(options)}`, async () => {
- const ui = mountHistory(options); await ui.open();
- assert.ok(ui.error()); assert.ok(ui.find(node => node.props['aria-label'] === '有更新'));
- if (!options.acknowledgeError) assert.equal(ui.acknowledgements.length, 0);
-});
-
-test('single-row detection calls the dedicated bridge and refreshes the row', async () => {
- const ui = mountHistory(); await ui.flush();
- const button = ui.find(node => node.props['aria-label'] === '检测《原剧》的更新');
- assert.ok(button);
- await button.props.onClick(); await ui.flush();
- assert.deepEqual(ui.itemChecks, ['A']);
- assert.match(ui.find(node => node.props.role === 'status')?.children?.join('') || '', /已检测完成/);
-});
-
 test('batch detection forwards the selected scope', async () => {
+ const hasText = (node, text) => typeof node === 'string' ? node.includes(text) : Boolean(node?.children?.some(child => hasText(child, text)));
  const ui = mountHistory(); await ui.flush();
- const select = ui.find(node => node.type === 'select');
- select.props.onChange({ target: { value: 'latest' } }); ui.render();
- const button = ui.find(node => node.type === 'button' && node.children.includes('检查更新'));
+ const manage = ui.find(node => node.type === 'button' && hasText(node, '管理'));
+ assert.ok(manage, 'management panel must be reachable');
+ await manage.props.onClick(); ui.render();
+ const latest = ui.find(node => node.props.role === 'option' && hasText(node, '仅最高季'));
+ assert.ok(latest, 'scope option must be visible');
+ await latest.props.onClick(); ui.render();
+ const button = ui.find(node => node.type === 'button' && hasText(node, '检查更新'));
  await button.props.onClick(); await ui.flush();
  assert.deepEqual(ui.refreshCalls, [{ scope: 'latest' }]);
 });

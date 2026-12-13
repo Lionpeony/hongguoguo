@@ -17,13 +17,11 @@ const text = node => typeof node === 'string' || typeof node === 'number' ? Stri
   const pictureModeIndex = settingsSource.indexOf('aria-label={t("画中画小窗设置")}');
   const builtinIndex = settingsSource.indexOf('<BuiltinSources');
   assert.ok(shortcutIndex >= 0 && shortcutIndex < pictureModeIndex && pictureModeIndex < builtinIndex, 'picture-in-picture setting must sit between shortcuts and built-in sources');
-  assert.match(appSource, /label: '红果账号'/);
-  assert.match(appSource, /id: 'manager'[^\n]+\n\s*\{ id: 'account', label: '红果账号'/, 'account follows download management');
-  const sidebarMenu = appSource.split('<nav className="sidebar-menu">')[1].split('</nav>')[0];
-  assert.match(sidebarMenu, /MENU\.filter\(\(item\) => item\.id !== 'settings'\)\.map/, 'main navigation includes the account entry');
-  const sidebarFooter = appSource.split('<div className="sidebar-footer">')[1].split('</aside>')[0];
-  assert.doesNotMatch(sidebarFooter, /account|红果账号/, 'footer must not duplicate the account entry');
-  assert.match(sidebarFooter, /navigate\('settings'\)/, 'settings stays in the footer');
+  assert.match(appSource, /label: '账号'/);
+  assert.match(appSource, /id: 'player'[^\n]+\n\s*\{ id: 'account', label: '账号'/, 'account follows player');
+  const railSource = fs.readFileSync(path.join(__dirname, '../src/components/discover/DiscoverRail.jsx'), 'utf8');
+  assert.match(railSource, /FOOT_ITEMS = \[[\s\S]*id: 'account', label: '账号'[\s\S]*id: 'settings', label: '设置'/, 'account and settings share the rail footer');
+  assert.doesNotMatch(appSource.split('<DiscoverRail')[1].split('/>')[0], /account/, 'rail component owns the account entry, not App');
   assert.doesNotMatch(appSource, /登录管理/);
   assert.doesNotMatch(accountSource, /登录管理/);
 
@@ -111,11 +109,11 @@ const text = node => typeof node === 'string' || typeof node === 'number' ? Stri
   }, 'AccountManagement');
   try {
     await accountUi.flush();
-    assert.ok(accountUi.find(node => node.type === 'h2' && text(node) === '红果账号'), 'account page heading uses the product name');
+    assert.ok(accountUi.find(node => node.type === 'h1' && text(node).includes('访客模式')), 'signed-out account page shows the visitor heading');
     assert.ok(!accountUi.text().includes('登录管理'));
   } finally {
     accountUi.unmount();
   }
 
-  console.log('PASS settings picture-in-picture mode; 红果账号 follows 下载管理, 设置 stays in footer, account page opens');
+  console.log('PASS settings picture-in-picture mode; 账号 and 设置 share the rail footer, account page opens');
 })().catch(error => { console.error(error); process.exitCode = 1; });

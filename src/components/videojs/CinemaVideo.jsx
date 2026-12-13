@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { I18nProvider, TimeSlider, VolumeSlider, createPlayer, useMediaAttach } from '@videojs/react';
 import { bufferFeature, timeFeature, volumeFeature } from '@videojs/core/dom';
 import { HTMLVideoAdapter } from '@videojs/media/dom';
@@ -51,15 +51,30 @@ export function CinemaTimeProvider({ children }) {
   );
 }
 
-/** A · 放映厅的 1px 时间轴：轨道、缓冲、进度与 9px 纸白滑块。 */
-export function CinemaTimeSlider({ duration = 0, disabled = false }) {
+/** A · 放映厅的 1px 时间轴：轨道、缓冲、进度与 9px 纸白滑块（支持悬停预览与拖出/Esc 取消）。 */
+export function CinemaTimeSlider({ duration = 0, disabled = false, videoRef = null }) {
   const [tip, setTip] = useState(null);
+  const dragRef = useRef(null);
 
   const trackPointer = event => {
     if (!duration) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
-    setTip({ pct: ratio * 100, time: ratio * duration });
+    let cancelled = false;
+    if (dragRef.current) {
+      cancelled = Math.abs(event.clientY - dragRef.current.startY) > 48;
+      dragRef.current.cancelled = cancelled;
+    }
+    setTip({ pct: ratio * 100, time: ratio * duration, cancelled });
+  };
+
+  const restoreSeek = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (drag?.cancelled && videoRef?.current && Number.isFinite(drag.startTime)) {
+      try { videoRef.current.currentTime = drag.startTime; } catch (_) {}
+    }
+    setTip(null);
   };
 
   return (
@@ -67,15 +82,38 @@ export function CinemaTimeSlider({ duration = 0, disabled = false }) {
       className="cinema-seek"
       label={t('播放进度')}
       disabled={disabled}
+      onPointerDown={event => {
+        if (disabled) return;
+        dragRef.current = {
+          startTime: videoRef?.current?.currentTime ?? null,
+          startY: event.clientY,
+          cancelled: false,
+        };
+      }}
       onPointerMove={trackPointer}
-      onPointerLeave={() => setTip(null)}
+      onPointerUp={restoreSeek}
+      onPointerCancel={restoreSeek}
+      onLostPointerCapture={restoreSeek}
+      onPointerLeave={() => { if (!dragRef.current) setTip(null); }}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && dragRef.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          dragRef.current.cancelled = true;
+          restoreSeek();
+        }
+      }}
     >
       <TimeSlider.Track className="cinema-seek-track">
         <TimeSlider.Buffer className="cinema-seek-buffer" />
         <TimeSlider.Fill className="cinema-seek-fill" />
       </TimeSlider.Track>
       <TimeSlider.Thumb className="cinema-seek-thumb" />
-      {tip && <span className="player-seek-tip" style={{ left: `${tip.pct}%` }}>{formatTime(tip.time)}</span>}
+      {tip && (
+        <span className={`player-seek-tip${tip.cancelled ? ' is-cancel' : ''}`} style={{ left: `${tip.pct}%` }}>
+          {tip.cancelled ? t('松手取消') : formatTime(tip.time)}
+        </span>
+      )}
     </TimeSlider.Root>
   );
 }

@@ -2,12 +2,23 @@ import { t, useLanguage, getLanguage } from '../i18n';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Play, RefreshCw, Clock, X, Trash2, Search, Check, Filter } from './icons';
 import CoverImage from './CoverImage';
+import CoverFallback from './CoverFallback';
 import './WatchHistory.css';
 import './studio-pages.css';
 import { groupHistory } from './historyGroups.mjs';
-import { readLocalLibrary } from '../localLibrary';
+import { readLocalLibrary, subscribeLocalLibrary } from '../localLibrary';
 import { normalizeCover } from './coverUrl.mjs';
 import FollowHubHeader from './follow/FollowHubHeader';
+
+const withTimeout = (promise, ms = 12000, msg = '观看记录加载超时，请重试') => {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(msg)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+};
 
 const PREFERENCES_KEY = 'hongguo:watch-history-preferences';
 const COVER_CACHE_KEY = 'hongguo:history-cover-cache';
@@ -78,6 +89,7 @@ export default function WatchHistory({
   onClearLiveQuery,
   followTab = '',
   onFollowTabChange,
+  hideHubHeader = false,
 }) {
   useLanguage();
   const [rows, setRows] = useState([]);
@@ -179,7 +191,7 @@ export default function WatchHistory({
   const load = async () => {
     const version = ++request.current;
     try {
-      const result = await window.electronAPI.getWatchHistory();
+      const result = await withTimeout(window.electronAPI.getWatchHistory());
       if (version !== request.current) return;
       if (!result?.success) throw new Error(result?.error || '观看记录加载失败');
       setRows(result.results || []);
@@ -193,8 +205,15 @@ export default function WatchHistory({
     setOpening(''); openingRef.current = false;
     return () => { openingRequest.current++; openingRef.current = false; };
   }, [active]);
+  const hasLoadedRef = useRef(false);
+  const dirtyRef = useRef(false);
   useEffect(() => {
-    if (active) load();
+    if (!active) return () => { request.current++; };
+    if (!hasLoadedRef.current || dirtyRef.current) {
+      hasLoadedRef.current = true;
+      dirtyRef.current = false;
+      load();
+    }
     return () => { request.current++; };
   }, [active]);
   useEffect(() => {
@@ -222,7 +241,22 @@ export default function WatchHistory({
     }
     return () => { cancelled = true; };
   }, [active]);
-  useEffect(() => window.electronAPI.onWatchHistoryUpdated?.(() => { if (active) load(); }), [active]);
+  useEffect(() => window.electronAPI.onWatchHistoryUpdated?.(() => {
+    if (active) { dirtyRef.current = false; load(); }
+    else { dirtyRef.current = true; }
+  }), [active]);
+  useEffect(() => {
+    if (typeof subscribeLocalLibrary !== 'function') return undefined;
+    return subscribeLocalLibrary((lib) => {
+      const map = {};
+      for (const item of lib?.items || []) {
+        if (item?.id && item?.cover) map[String(item.id)] = item.cover;
+      }
+      if (Object.keys(map).length) setFallbackCovers((prev) => ({ ...prev, ...map }));
+      if (active) { dirtyRef.current = false; load(); }
+      else { dirtyRef.current = true; }
+    });
+  }, [active]);
   useEffect(() => {
     if (!active || !listedRows.length) return undefined;
     if (typeof window === 'undefined' || typeof window.electronAPI?.getPublicDetails !== 'function') return undefined;
@@ -421,7 +455,7 @@ export default function WatchHistory({
               src={activeCover}
               alt={row.series_title}
               className="wh-cover-img w-full h-full object-cover"
-              fallback={<span className="w-full h-full flex items-center justify-center bg-[#201f1f] text-white/40"><Play size={18} /></span>}
+              fallback={<CoverFallback title={row.series_title} compact />}
               onExhausted={onCoverError}
             />
             {hasUpdate && <span className="w-2 h-2 rounded-full bg-[var(--cinema-accent)] absolute top-1.5 left-1.5 ring-2 ring-black/60" />}
@@ -449,7 +483,7 @@ export default function WatchHistory({
         <div className="flex items-center gap-1.5 shrink-0 pr-1">
           <button
             type="button"
-            className="btn-remove-card opacity-0 group-hover:opacity-100 w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-[var(--cinema-accent)] flex items-center justify-center transition-all cursor-pointer"
+            className="btn-remove-card opacity-0 group-hover:opacity-100 w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-[#17140f] hover:bg-[var(--cinema-accent)] flex items-center justify-center transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer"
             title={t('移出观看中')}
             aria-label={t(`移出 ${row.series_title}`)}
             disabled={!!removing || !!opening}
@@ -459,10 +493,10 @@ export default function WatchHistory({
           </button>
           <button
             type="button"
-            className={`btn-play-card w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-95 cursor-pointer ${
+            className={`btn-play-card w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer ${
               isFirst
-                ? 'bg-white text-[#0B0D11] hover:bg-[var(--cinema-accent)] hover:text-white'
-                : 'bg-white/[0.1] text-white hover:bg-[var(--cinema-accent)]'
+                ? 'bg-[#c9a74d] text-[#17140f] hover:bg-[#e7c365] hover:text-[#17140f]'
+                : 'bg-white/[0.1] text-[var(--action-on-primary)] hover:bg-[var(--cinema-accent)] hover:text-[#17140f]'
             }`}
             title={t('继续播放')}
             aria-label={t(`继续观看 ${row.series_title}`)}
@@ -490,12 +524,21 @@ export default function WatchHistory({
       <div key={row.series_id} className="flex flex-col gap-1">
         <div className="wh-history-row group flex items-center justify-between gap-4 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] hover:bg-white/[0.07] hover:border-white/15 px-3 py-2.5">
           <div className="flex items-center min-w-0 flex-1 gap-3">
-            <div className="relative w-32 aspect-video rounded-xl overflow-hidden shrink-0 border border-white/[0.06] cursor-pointer" onClick={go}>
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label={t('继续观看《{0}》', [row.series_title])}
+              className="relative w-32 aspect-video rounded-xl overflow-hidden shrink-0 border border-[var(--border-subtle)] cursor-pointer"
+              onClick={go}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); go(); }
+              }}
+            >
               <CoverImage
                 src={activeCover}
                 alt={row.series_title}
                 className="wh-cover-img w-full h-full object-cover"
-                fallback={<span className="w-full h-full flex items-center justify-center bg-[#201f1f] text-white/40"><Play size={18} /></span>}
+                fallback={<CoverFallback title={row.series_title} compact />}
                 onExhausted={onCoverError}
               />
               <div className="absolute bottom-0 inset-x-0 h-[2px] bg-white/15"><div className="h-full bg-[var(--cinema-accent)]" style={{ width: `${progressPct}%` }} /></div>
@@ -516,13 +559,13 @@ export default function WatchHistory({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              className="btn-resume-history px-4 py-1.5 rounded-full bg-white text-[#131313] text-label-sm font-label-sm font-bold flex items-center gap-1 hover:bg-white/90 transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
+              className="btn-resume-history px-4 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] text-label-sm font-label-sm font-bold flex items-center gap-1 hover:bg-[#e7c365] transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
               onClick={go}
               disabled={!active || !!opening || !!removing}
             >{isOpening ? <RefreshCw size={15} className="spin" /> : <Play size={15} style={{ fill: 'currentColor' }} />}<span>{t(isOpening ? '打开中…' : '继续观看')}</span></button>
             <button
               type="button"
-              className="btn-delete-history w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-[var(--cinema-accent)] flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
+              className="btn-delete-history w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-[#17140f] hover:bg-[var(--cinema-accent)] flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
               title={t('移除')}
               aria-label={t(`移除 ${row.series_title}`)}
               disabled={!!removing || !!opening}
@@ -555,11 +598,12 @@ export default function WatchHistory({
           : '还没有观看记录';
 
   return (
-    <section className="stitch-page wh-page relative w-full max-w-7xl mx-auto px-4 md:px-6 lg:px-7 pt-2 pb-5 flex flex-col gap-4" aria-labelledby="history-title">
-      {onFollowTabChange && (
+    <section className="stitch-page wh-page relative w-full max-w-7xl mx-auto px-4 md:px-6 lg:px-7 pt-2 pb-5 flex flex-col gap-4" aria-label={t('观看记录')}>
+      {onFollowTabChange && !hideHubHeader && (
         <FollowHubHeader
           active={followTab === 'history' ? 'history' : 'following'}
           onSelect={onFollowTabChange}
+          title="追剧"
           subtitle={t('接着上次的进度继续看，或翻看完整的观看记录。')}
         />
       )}
@@ -574,7 +618,7 @@ export default function WatchHistory({
               className="wh-hero-backdrop pointer-events-none absolute inset-0 w-full h-full object-cover blur-[64px] opacity-25"
             />
           )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0e0e0e]/92 via-[#0e0e0e]/65 to-[#0e0e0e]/85" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0906]/92 via-[#0b0906]/65 to-[#0b0906]/85" />
           <div className="relative z-10 flex flex-col sm:flex-row items-stretch gap-4 w-full">
             {heroRow && (
               <div className="w-24 sm:w-28 aspect-[2/3] rounded-xl overflow-hidden shrink-0 shadow-2xl relative group/poster">
@@ -582,7 +626,7 @@ export default function WatchHistory({
                   src={heroCover}
                   alt={heroRow.series_title}
                   className="w-full h-full object-cover group-hover/poster:scale-105 transition-transform duration-500"
-                  fallback={<span className="w-full h-full flex items-center justify-center bg-[#201f1f] text-white/40"><Play size={24} /></span>}
+                  fallback={<CoverFallback title={heroRow?.series_title || ''} />}
                   onExhausted={heroCoverState.onCoverError}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" aria-hidden="true" />
@@ -603,7 +647,7 @@ export default function WatchHistory({
               {heroRow ? (
                 <>
                   <div className="min-w-0">
-                    <h1 id="history-title" title={heroRow.series_title} className="text-headline-lg font-headline-lg text-white tracking-tight leading-tight line-clamp-2">{heroRow.series_title}</h1>
+                    <h2 title={heroRow.series_title} className="text-headline-lg font-headline-lg text-white tracking-tight leading-tight line-clamp-2 m-0">{heroRow.series_title}</h2>
                     <p className="text-body-md font-body-md text-white/70 mt-0.5 tabular-nums">
                       {t(`第 ${heroEp} 集`)} · {t(`已看 ${heroPct}%`)}{heroRow.currentTime > 0 ? ` · ${clockText(heroRow.currentTime)}` : ''}
                     </p>
@@ -616,7 +660,7 @@ export default function WatchHistory({
                   </div>
                   <div className="pt-0.5 flex items-center gap-2.5 flex-wrap">
                     <button
-                      className="studio-press px-5 py-1.5 rounded-full bg-white text-[#0B0D11] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[var(--cinema-accent)] hover:text-white shadow-[0_8px_24px_rgba(0,0,0,0.45)] disabled:opacity-50 cursor-pointer"
+                      className="studio-press px-5 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[#e7c365] hover:text-[#17140f] shadow-[0_8px_24px_rgba(0,0,0,0.45)] disabled:opacity-50 cursor-pointer"
                       id="hero-play-btn"
                       type="button"
                       disabled={!active || !!opening || !!removing}
@@ -640,12 +684,12 @@ export default function WatchHistory({
               ) : (
                 <div className="flex flex-col gap-3">
                   <div>
-                    <h1 id="history-title" className="text-headline-lg font-headline-lg text-white tracking-tight">{t('还没有观看记录')}</h1>
+                    <h2 className="text-headline-lg font-headline-lg text-white tracking-tight m-0">{t('还没有观看记录')}</h2>
                     <p className="text-body-md font-body-md text-white/65 mt-1">{t('真正开始播放后，短剧和进度会出现在这里。')}</p>
                   </div>
                   <div className="pt-1">
                     <button
-                      className="px-5 py-1.5 rounded-full bg-white text-[#131313] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[var(--cinema-accent)] hover:text-white transition-all duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 cursor-pointer"
+                      className="px-5 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[#e7c365] hover:text-[#17140f] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 cursor-pointer"
                       type="button"
                       onClick={() => onNavigate?.('browse')}
                     >
@@ -701,7 +745,7 @@ export default function WatchHistory({
               return (
                 <button
                   key={item.series_id}
-                  className="quick-update-item w-full flex items-center justify-between gap-2.5 px-2 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] transition-all group text-left cursor-pointer"
+                  className="quick-update-item w-full flex items-center justify-between gap-2.5 px-2 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] group text-left cursor-pointer"
                   type="button"
                   disabled={!active || !!opening || !!removing}
                   onClick={() => { if (active && !opening && !removing) resume(item); }}
@@ -723,7 +767,7 @@ export default function WatchHistory({
                       </span>
                     </div>
                   </div>
-                  <span className="w-7 h-7 rounded-full bg-white/[0.07] group-hover:bg-[var(--cinema-accent)] text-white/75 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                  <span className="w-7 h-7 rounded-full bg-white/[0.07] group-hover:bg-[var(--cinema-accent)] text-white/75 group-hover:text-[#17140f] flex items-center justify-center shrink-0 transition-colors">
                     <Play size={13} style={{ fill: 'currentColor' }} />
                   </span>
                 </button>
@@ -776,7 +820,7 @@ export default function WatchHistory({
           <button
             type="button"
             onClick={() => onNavigate?.('calendar')}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-label-sm font-label-sm bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] text-white/75 hover:text-white hover:border-white/15 transition-all active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-label-sm font-label-sm bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] text-white/75 hover:text-white hover:border-white/15 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Clock size={15} />
             <span>{t('收藏与预约')}</span>
@@ -798,7 +842,7 @@ export default function WatchHistory({
           <div className="relative" ref={toolsRef}>
             <button
               type="button"
-              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-label-sm font-label-sm bg-white/[0.04] backdrop-blur-xl border transition-all active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${toolsOpen ? 'text-white border-white/20' : 'text-white/75 hover:text-white border-white/[0.06] hover:border-white/15'}`}
+              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-label-sm font-label-sm bg-white/[0.04] backdrop-blur-xl border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${toolsOpen ? 'text-white border-white/20' : 'text-white/75 hover:text-white border-white/[0.06] hover:border-white/15'}`}
               aria-haspopup="dialog"
               aria-expanded={toolsOpen}
               onClick={() => setToolsOpen(value => !value)}
@@ -807,7 +851,7 @@ export default function WatchHistory({
               <span>{t('管理')}</span>
             </button>
             {toolsOpen && (
-              <div className="wh-tools-panel absolute right-0 top-full mt-2 w-[320px] rounded-2xl bg-[#171616]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.8)] p-4 z-50 flex flex-col gap-4" role="dialog" aria-label={t('管理观看记录')}>
+              <div className="wh-tools-panel absolute right-0 top-full mt-2 w-[320px] rounded-2xl bg-[var(--surface-panel)] backdrop-blur-2xl border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.8)] p-4 z-50 flex flex-col gap-4" role="dialog" aria-label={t('管理观看记录')}>
                 <div className="flex flex-col gap-2">
                   <span className="text-label-sm font-label-sm text-white/45">{t('在记录中筛选')}</span>
                   <div className="relative flex items-center">
@@ -819,7 +863,7 @@ export default function WatchHistory({
                       onChange={e => setHistoryQuery(e.target.value)}
                       placeholder={t('搜索剧名…')}
                       aria-label={t('检索观看记录')}
-                      className="w-full bg-white/[0.05] text-white placeholder:text-white/40 font-body-md text-body-md pl-9 pr-3 py-2 rounded-xl border border-white/[0.08] focus:border-white/25 focus:bg-white/[0.07] focus:outline-none transition-all"
+                      className="w-full bg-white/[0.05] text-white placeholder:text-white/40 font-body-md text-body-md pl-9 pr-3 py-2 rounded-xl border border-white/[0.08] focus:border-white/25 focus:bg-white/[0.07] focus:outline-none transition-[background-color,border-color,color,opacity,transform,box-shadow,filter]"
                     />
                   </div>
                 </div>
@@ -831,7 +875,7 @@ export default function WatchHistory({
                       type="button"
                       role="option"
                       aria-selected={scope === opt.id}
-                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-label-md font-label-md transition-colors cursor-pointer ${scope === opt.id ? 'bg-[var(--cinema-accent)]/15 text-[var(--cinema-accent-text)]' : 'text-white/60 hover:text-white hover:bg-white/[0.06]'}`}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-label-md font-label-md transition-colors cursor-pointer ${scope === opt.id ? 'bg-[var(--cinema-accent)]/15 text-[var(--cinema-accent-text)]' : 'text-white/60 hover:text-[var(--text-primary)] hover:bg-white/[0.06]'}`}
                       onClick={() => savePreferences({ ...preferences, scope: opt.id })}
                     >
                       <span>{t(opt.label)}</span>
@@ -850,7 +894,7 @@ export default function WatchHistory({
                 </label>
                 <button
                   type="button"
-                  className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[var(--cinema-accent)] text-white text-label-md font-label-md font-bold hover:bg-[var(--cinema-accent-hover)] transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
+                  className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[var(--cinema-accent)] text-[var(--action-on-primary)] text-label-md font-label-md font-bold hover:bg-[var(--cinema-accent-hover)] transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
                   onClick={checkUpdates}
                   disabled={checking || loading || !rows.length}
                 >

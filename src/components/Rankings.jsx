@@ -5,7 +5,18 @@ import './studio-pages.css';
 import { ChevronRight, Film, Flame, Play, RefreshCw, X } from './icons';
 import CoverImage from './CoverImage';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
-import { readLocalLibrary, saveLocalSeries } from '../localLibrary';
+import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
+import useDialogKeyboard from './useDialogKeyboard';
+
+const withTimeout = (promise, ms = 12000, msg = '排行榜加载超时，请重试') => {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(msg)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+};
 
 const DEFAULT_BOARDS = [
   { slug: 'hot-drama', key: 'all', label: '全部' },
@@ -145,6 +156,9 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
 
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  useDialogKeyboard(Boolean(fullChartOpen), () => setFullChartOpen(false), '.rankings-full-chart');
+  useDialogKeyboard(Boolean(detail), () => setDetail(null), '.rankings-drawer');
   const [openingId, setOpeningId] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(new Set());
   const [rangeInput, setRangeInput] = useState('');
@@ -183,10 +197,14 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       setOpeningId('');
       setFullChartOpen(false);
     } else {
-      try {
-        const library = typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [] };
-        setFavoriteIds(new Set((library.items || []).filter((item) => item?.favorite).map((item) => String(item.id))));
-      } catch (_) {}
+      const syncLib = () => {
+        try {
+          const library = typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [] };
+          setFavoriteIds(new Set((library.items || []).filter((item) => item?.favorite).map((item) => String(item.id))));
+        } catch (_) {}
+      };
+      syncLib();
+      return typeof subscribeLocalLibrary === 'function' ? subscribeLocalLibrary(syncLib) : undefined;
     }
   }, [active]);
 
@@ -304,7 +322,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     try {
       let res;
       if (nextTab === 'new') {
-        const rawNew = await window.electronAPI.getNewReleases({ pages: 2, forceRefresh });
+        const rawNew = await withTimeout(window.electronAPI.getNewReleases({ pages: 2, forceRefresh }));
         res = {
           success: Boolean(rawNew?.success),
           results: Array.isArray(rawNew?.results) ? rawNew.results : [],
@@ -314,7 +332,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           error: rawNew?.error,
         };
       } else if (nextTab === 'recommend') {
-        const rawRec = await window.electronAPI.getRecommendFeed({ count: 24, reset: forceRefresh });
+        const rawRec = await withTimeout(window.electronAPI.getRecommendFeed({ count: 24, reset: forceRefresh }));
         res = {
           success: Boolean(rawRec?.success),
           results: Array.isArray(rawRec?.items) ? rawRec.items : [],
@@ -324,7 +342,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           error: rawRec?.error,
         };
       } else {
-        res = await window.electronAPI.browseList({
+        res = await withTimeout(window.electronAPI.browseList({
           source: 'hongguo',
           category: nextBoard,
           genre: '',
@@ -332,7 +350,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           forceRefresh,
           catalogChannel,
           catalogScope: 'browse',
-        });
+        }));
       }
       if (token !== requestRef.current) return;
       if (!res?.success) {
@@ -426,7 +444,13 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     if (!seriesId || openingId) return;
     setOpeningId(seriesId);
     try {
-      const opened = await window.electronAPI.playSeries({ seriesId, resume: true });
+      let opened = await window.electronAPI.playSeries({ seriesId, resume: true });
+      if (!opened?.success && opened?.code === 'SERIES_NOT_FOUND' && window.electronAPI?.searchResolve) {
+        const resolved = await window.electronAPI.searchResolve(seriesId);
+        if (resolved?.success) {
+          opened = await window.electronAPI.playSeries({ seriesId, resume: true });
+        }
+      }
       if (opened?.success) {
         onNavigate?.('player');
       } else {
@@ -456,8 +480,16 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     setRangeInput('');
     setRangeError('');
     try {
-      const data = await window.electronAPI.getSeriesEpisodes(seriesId);
+      let data = await window.electronAPI.getSeriesEpisodes(seriesId);
       if (token !== detailRequestRef.current) return;
+      if (!data?.success && window.electronAPI?.searchResolve) {
+        const resolved = await window.electronAPI.searchResolve(seriesId).catch(() => null);
+        if (token !== detailRequestRef.current) return;
+        if (resolved?.success) {
+          data = await window.electronAPI.getSeriesEpisodes(seriesId);
+          if (token !== detailRequestRef.current) return;
+        }
+      }
       if (!data?.success) {
         showToast(data?.error || '获取分集失败', 'error');
         setDetail(null);
@@ -466,6 +498,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       const eps = Array.isArray(data.episodes) ? data.episodes : [];
       setDetail({
         ...data,
+        series_title: data.series_title || item.series_title,
         cover: data.cover || item.cover,
         description: data.description || item.description || '',
         episodes: eps,
@@ -501,40 +534,31 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     setSelectedIdx(new Set(parsed.indices));
   };
 
-  const handleBatchDownload = async () => {
-    if (!detail || submitting || selectedIdx.size === 0) return;
-    const chosen = detail.episodes.filter((ep) => !ep.locked && selectedIdx.has(ep.vid_index));
-    if (!chosen.length) return;
-    setSubmitting(true);
+  const handlePlayFromDetail = async (vidIndex) => {
+    if (!detail || openingId) return;
+    const seriesId = detail.series_id;
+    const payload = typeof vidIndex === 'number'
+      ? { seriesId, vidIndex }
+      : { seriesId, resume: true };
+    setOpeningId(seriesId);
     try {
-      const res = await window.electronAPI.hongguoDownloadBatch({
-        seriesId: detail.series_id,
-        seriesTitle: detail.series_title,
-        episodes: chosen,
-      });
+      let res = await window.electronAPI.playSeries(payload);
+      if (!res?.success && res?.code === 'SERIES_NOT_FOUND' && window.electronAPI?.searchResolve) {
+        const resolved = await window.electronAPI.searchResolve(seriesId).catch(() => null);
+        if (resolved?.success) {
+          res = await window.electronAPI.playSeries(payload);
+        }
+      }
       if (res?.success) {
-        showToast(`已提交 ${chosen.length} 集到下载队列`);
         setDetail(null);
+        onNavigate?.('player');
       } else {
-        showToast(res?.error || '提交下载失败', 'error');
+        showToast(res?.error || '打开播放失败', 'error');
       }
     } catch (err) {
-      showToast(err?.message || '提交下载失败', 'error');
+      showToast(err?.message || '打开播放失败', 'error');
     } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handlePlayFromDetail = async () => {
-    if (!detail) return;
-    const first = detail.episodes.find((ep) => !ep.locked);
-    if (!first) return;
-    const res = await window.electronAPI.playSeries({ seriesId: detail.series_id, vidIndex: first.vid_index });
-    if (res?.success) {
-      setDetail(null);
-      onNavigate?.('player');
-    } else {
-      showToast(res?.error || '打开播放失败', 'error');
+      setOpeningId('');
     }
   };
 
@@ -689,7 +713,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         onClick={(e) => handleQuickPlay(item, e)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleQuickPlay(item, e); } }}
       >
-        <div className="text-center font-display text-[13px] font-semibold text-white/35 group-hover:text-white/70 tabular-nums">{displayRank}</div>
+        <div className="text-center font-display text-[13px] font-semibold text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)] tabular-nums">{displayRank}</div>
         <div className="w-8 h-10 rounded-md overflow-hidden shrink-0 shadow-sm bg-white/[0.05]">
           {item.cover && (
             <CoverImage
@@ -712,7 +736,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             type="button"
             aria-label={t(`选集 ${item.series_title}`)}
             title={t('选集与下载')}
-            className="w-7 h-7 rounded-full bg-white/[0.04] hover:bg-white/[0.12] text-white/55 hover:text-white flex items-center justify-center transition-all shrink-0 cursor-pointer opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+            className="w-7 h-7 rounded-full bg-white/[0.04] hover:bg-white/[0.12] text-white/55 hover:text-white flex items-center justify-center transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] shrink-0 cursor-pointer opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
             onClick={(e) => { e.stopPropagation(); openDetail(item, e); }}
           >
             <Film size={12} />
@@ -721,7 +745,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             type="button"
             aria-label={t(`播放 ${item.series_title}`)}
             disabled={isOpening}
-            className="w-7 h-7 rounded-full bg-white/[0.06] group-hover:bg-[var(--cinema-accent)] text-white/75 group-hover:text-white flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50"
+            className="w-7 h-7 rounded-full bg-white/[0.06] group-hover:bg-[var(--cinema-accent)] text-white/75 group-hover:text-[var(--action-on-primary)] flex items-center justify-center transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] shrink-0 cursor-pointer disabled:opacity-50"
             onClick={(e) => handleQuickPlay(item, e)}
           >
             {isOpening ? <RefreshCw size={13} className="spin" /> : <Play size={13} style={{ fill: 'currentColor' }} />}
@@ -739,10 +763,10 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           <img
             src={top1.cover}
             alt=""
-            className="absolute inset-0 w-full h-full object-cover scale-110 blur-[100px] opacity-[0.22] saturate-150 transition-all duration-700"
+            className="absolute inset-0 w-full h-full object-cover scale-110 blur-[100px] opacity-[0.22] saturate-150 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-700"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0e0e0e]/75 via-[#0e0e0e]/85 to-[#0e0e0e]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0b0906]/75 via-[#0b0906]/85 to-[#0b0906]" />
         <div className="absolute -top-40 left-1/3 w-[640px] h-[640px] rounded-full bg-[var(--cinema-accent)]/[0.07] blur-[160px]" />
         <div className="absolute top-1/4 right-1/4 w-[480px] h-[480px] rounded-full bg-amber-500/[0.04] blur-[160px]" />
       </div>
@@ -759,7 +783,21 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   type="button"
                   role="tab"
                   aria-selected={on}
+                  tabIndex={on ? 0 : -1}
                   onClick={() => setRankTab(tab.id)}
+                  onKeyDown={(event) => {
+                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                    event.preventDefault();
+                    const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
+                    const index = tabs.indexOf(event.currentTarget);
+                    const next = event.key === 'Home' ? 0
+                      : event.key === 'End' ? tabs.length - 1
+                        : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+                    const target = RANK_TABS[next];
+                    if (!target) return;
+                    setRankTab(target.id);
+                    tabs[next]?.focus();
+                  }}
                   className={`ws-tab${on ? ' is-active' : ''}`}
                 >
                   {t(tab.label)}
@@ -773,7 +811,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
               type="button"
               disabled={loading}
               onClick={() => loadRankings(board, true)}
-              className="w-8 h-8 rounded-full bg-white/[0.04] border border-white/[0.08] text-white/60 hover:text-white hover:bg-white/[0.08] grid place-items-center transition-all cursor-pointer disabled:opacity-40"
+              className="w-8 h-8 rounded-full bg-white/[0.04] border border-white/[0.08] text-white/60 hover:text-white hover:bg-white/[0.08] grid place-items-center transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer disabled:opacity-40"
               aria-label={t('刷新榜单')}
               title={t('刷新榜单')}
             >
@@ -784,7 +822,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
 
         <div className="flex items-center justify-between gap-3">
           <div className="ws-chips" role="group" aria-label={t('体裁筛选')}>
-            <span className="text-xs text-white/40 mr-1 shrink-0">{t('体裁')}</span>
+            <span className="text-xs text-[var(--text-tertiary)] mr-1 shrink-0">{t('体裁')}</span>
             {DEFAULT_BOARDS.map((b) => {
               const on = genreKey === b.key;
               return (
@@ -824,7 +862,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           <button
             type="button"
             onClick={() => loadRankings(board, true)}
-            className="px-4 py-1.5 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs font-semibold transition-all active:scale-95 cursor-pointer"
+            className="px-4 py-1.5 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-[var(--action-on-primary)] text-xs font-semibold transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer"
           >
             {t('重新加载')}
           </button>
@@ -836,7 +874,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           <button
             type="button"
             onClick={() => { setGenreKey('all'); setRankTab('recommend'); onClearLiveQuery?.(); }}
-            className="px-4 py-1.5 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs font-semibold transition-all active:scale-95 cursor-pointer"
+            className="px-4 py-1.5 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-[var(--action-on-primary)] text-xs font-semibold transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer"
           >
             {t('重置筛选')}
           </button>
@@ -856,11 +894,11 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                     alt={top1.series_title}
                     loading="eager"
                     className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
-                    fallback={<div className="absolute inset-0 bg-[#141418]" />}
+                    fallback={<div className="absolute inset-0 bg-[var(--surface-panel)]" />}
                   />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0d0d10] via-[#0d0d10]/70 to-black/30" />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#0d0d10]/85 via-transparent to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0b0906] via-[#0b0906]/70 to-black/30" />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#0b0906]/85 via-transparent to-transparent" />
                 <div
                   aria-hidden="true"
                   className="pointer-events-none select-none absolute top-2 right-5 font-display font-bold text-[92px] leading-none tracking-tighter"
@@ -869,7 +907,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   01
                 </div>
                 <div className="absolute top-3.5 left-5 flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/35 backdrop-blur-md text-amber-200 text-xs font-bold">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[rgba(11,9,6,0.72)] border border-[var(--action-soft-border)] backdrop-blur-md text-[var(--action-text)] text-xs font-bold">
                     <Flame size={13} filled />
                     {t('TOP 01 · 榜首领跑')}
                   </span>
@@ -895,7 +933,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                         type="button"
                         disabled={openingId === top1.series_id}
                         onClick={(e) => handleQuickPlay(top1, e)}
-                        className="px-5 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg shadow-[var(--cinema-accent-glow)] transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                        className="px-5 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-[var(--action-on-primary)] text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg shadow-[var(--cinema-accent-glow)] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer disabled:opacity-50"
                       >
                         {openingId === top1.series_id ? <RefreshCw size={15} className="spin" /> : <Play size={15} style={{ fill: 'currentColor' }} />}
                         <span>{t('立即播放')}</span>
@@ -903,7 +941,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                       <button
                         type="button"
                         onClick={(e) => toggleFavoriteItem(top1, e)}
-                        className={`px-4 py-2 rounded-full border text-xs sm:text-sm font-medium transition-all active:scale-95 cursor-pointer ${
+                        className={`px-4 py-2 rounded-full border text-xs sm:text-sm font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer ${
                           favoriteIds.has(String(top1.series_id))
                             ? 'bg-[rgba(229,9,20,0.18)] border-[rgba(229,9,20,0.45)] text-white'
                             : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
@@ -914,7 +952,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                       <button
                         type="button"
                         onClick={(e) => openDetail(top1, e)}
-                        className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                        className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-medium flex items-center gap-1.5 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer"
                       >
                         <Film size={14} />
                         <span>{t('选集')}</span>
@@ -981,7 +1019,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                             <button
                               type="button"
                               onClick={(e) => toggleFavoriteItem(item, e)}
-                              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium transition-all cursor-pointer ${
+                              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer ${
                                 followed
                                   ? 'bg-[rgba(229,9,20,0.18)] border-[rgba(229,9,20,0.45)] text-white'
                                   : 'bg-white/[0.06] hover:bg-white/10 border-white/10 text-white/85'
@@ -994,7 +1032,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                               disabled={isOpening}
                               aria-label={t(`播放 ${item.series_title}`)}
                               onClick={(e) => handleQuickPlay(item, e)}
-                              className="w-7 h-7 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white flex items-center justify-center shadow-md transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                              className="w-7 h-7 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-[var(--action-on-primary)] flex items-center justify-center shadow-md transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer disabled:opacity-50"
                             >
                               {isOpening ? <RefreshCw size={13} className="spin" /> : <Play size={13} style={{ fill: 'currentColor' }} />}
                             </button>
@@ -1025,12 +1063,12 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                     className="text-xs font-medium tracking-wide text-white/70 hover:text-white transition-colors inline-flex items-center gap-0.5 group cursor-pointer"
                   >
                     <span>{t(`查看全部 TOP ${Math.min(30, meta.total || totalShown)}`)}</span>
-                    <ChevronRight size={15} className="text-white/55 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200" />
+                    <ChevronRight size={15} className="text-white/55 group-hover:text-white group-hover:translate-x-0.5 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200" />
                   </button>
                 </div>
               </div>
               <div className="glass-panel overflow-hidden">
-                <div className="grid grid-cols-[28px_32px_minmax(0,1fr)_88px_64px] items-center gap-3 px-3.5 py-1.5 border-b border-white/[0.06] text-[10px] tracking-wide text-white/30">
+                <div className="grid grid-cols-[28px_32px_minmax(0,1fr)_88px_64px] items-center gap-3 px-3.5 py-1.5 border-b border-white/[0.06] text-[11px] tracking-wide text-[var(--text-tertiary)]">
                   <span className="text-center">{t('名次')}</span>
                   <span />
                   <span>{t('剧集')}</span>
@@ -1068,8 +1106,9 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             role="dialog"
             aria-modal="true"
             aria-label={t('完整排行榜')}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-5xl max-h-[86vh] flex flex-col glass-panel border border-white/10 shadow-2xl overflow-hidden"
+            className="rankings-full-chart relative w-full max-w-5xl max-h-[86vh] flex flex-col glass-panel border border-white/10 shadow-2xl overflow-hidden"
           >
             <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-white/[0.08] shrink-0">
               <div className="flex items-center gap-3">
@@ -1081,7 +1120,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                 type="button"
                 aria-label={t('关闭完整榜单')}
                 onClick={() => setFullChartOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/15 text-white/70 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/15 text-white/70 hover:text-white flex items-center justify-center transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer"
               >
                 <X size={17} />
               </button>
@@ -1100,7 +1139,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       {/* 选集与批量下载抽屉 */}
       {detail && (
         <div className="rankings-drawer-backdrop" onClick={() => setDetail(null)}>
-          <div className="rankings-drawer" role="dialog" aria-modal="true" aria-label={detail.series_title} onClick={(e) => e.stopPropagation()}>
+          <div className="rankings-drawer" role="dialog" aria-modal="true" aria-label={detail.series_title} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <div className="rankings-drawer-header">
               <h3>《{detail.series_title}》</h3>
               <button type="button" className="icon-btn" aria-label={t('关闭')} onClick={() => setDetail(null)}>
@@ -1116,7 +1155,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             ) : (
               <>
                 <div className="rankings-drawer-actions">
-                  <button type="button" className="btn btn-primary btn-sm" onClick={handlePlayFromDetail}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => handlePlayFromDetail()}>
                     <Play size={14} />
                     <span>{t('立即播放')}</span>
                   </button>
@@ -1127,6 +1166,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                     type="text"
                     className="input-field"
                     placeholder={t('输入集数范围，如 1-30')}
+                    aria-label={t('输入集数范围')}
                     value={rangeInput}
                     onChange={(e) => setRangeInput(e.target.value)}
                     onKeyDown={(e) => isSubmitKey(e) && applyRange()}
@@ -1153,7 +1193,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                         type="button"
                         disabled={ep.locked === true}
                         className={`rankings-ep-chip ${checked ? 'selected' : ''}`}
-                        onClick={() => toggleEpisode(ep.vid_index)}
+                        onClick={() => handlePlayFromDetail(ep.vid_index)}
                       >
                         {ep.vid_index}
                       </button>

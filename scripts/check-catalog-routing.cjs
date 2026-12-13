@@ -8,10 +8,10 @@ const calls = [];
 const context = {
   ipcMain: { handle: (_name, fn) => { handler = fn; } },
   proxyStartupFallback: false,
-  getCurrentSettings: () => ({}), resolveProxyConfig: () => ({ mode }),
+  getCurrentSettings: () => ({ builtin_sources: { hema: true, xifan: true, reelshort: true, dramabox: true } }), resolveProxyConfig: () => ({ mode }),
   require: name => ({ browseList: async options => { calls.push({ name, options }); return { success: true, results: [] }; } }),
 };
-vm.runInNewContext(source.slice(source.indexOf("ipcMain.handle('browse-list'"), source.indexOf('const normalizeSearchTitle')), context);
+vm.runInNewContext(source.slice(source.indexOf("ipcMain.handle('browse-list'"), source.indexOf("ipcMain.handle('get-new-releases'")), context);
 (async () => {
   await handler({}, { source: 'hongguo', category: 'hot-ai-drama' });
   assert.equal(calls.at(-1).name, './src/native/hongguo-app-catalog', 'Hongguo defaults to the fast App catalog');

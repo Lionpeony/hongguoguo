@@ -1,15 +1,12 @@
-const STORAGE_KEY = 'hongguo-experience-preview:theme';
-const PREFERENCES = ['system', 'light', 'dark'];
+import { readStringPreference } from './lib/preferences.mjs';
+
+const PREFERENCES = ['dark'];
 const POSTER_SIZE_KEY = 'hongguo-experience-preview:poster-size';
 const POSTER_SIZES = ['small', 'standard', 'large', 'extra-large'];
 
 export function getPosterSize() {
-  try {
-    const stored = window.localStorage.getItem(POSTER_SIZE_KEY);
-    return POSTER_SIZES.includes(stored) ? stored : 'standard';
-  } catch {
-    return 'standard';
-  }
+  const stored = readStringPreference(POSTER_SIZE_KEY, 'standard');
+  return POSTER_SIZES.includes(stored) ? stored : 'standard';
 }
 
 export function initializePosterSize() {
@@ -18,37 +15,22 @@ export function initializePosterSize() {
 
 export function setPosterSize(size) {
   if (!POSTER_SIZES.includes(size)) throw new Error('请选择有效的海报大小');
-  window.localStorage.setItem(POSTER_SIZE_KEY, size);
+  writeStringPreference(POSTER_SIZE_KEY, size);
   initializePosterSize();
 }
 
+// 2026-12-13 用户确认：产品只提供深色主题，不再跟随系统或切换浅色。
 export function getThemePreference() {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return PREFERENCES.includes(stored) ? stored : 'dark';
-  } catch {
-    return 'dark';
-  }
-}
-
-function applyTheme(preference) {
-  const dark = preference === 'dark' || (preference === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  return 'dark';
 }
 
 export function setThemePreference(preference) {
-  if (!PREFERENCES.includes(preference)) throw new Error('请选择浅色、深色或跟随系统');
-  window.localStorage.setItem(STORAGE_KEY, preference);
-  applyTheme(preference);
+  if (!PREFERENCES.includes(preference)) throw new Error('当前仅支持深色主题');
+  document.documentElement.dataset.theme = 'dark';
 }
 
 export function initializeTheme() {
-  const media = window.matchMedia('(prefers-color-scheme: dark)');
-  const refresh = () => {
-    applyTheme(getThemePreference());
-    delete document.documentElement.dataset.palette;
-  };
-  refresh();
-  media.addEventListener('change', refresh);
-  return () => media.removeEventListener('change', refresh);
+  document.documentElement.dataset.theme = 'dark';
+  delete document.documentElement.dataset.palette;
+  return () => {};
 }

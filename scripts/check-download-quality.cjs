@@ -135,12 +135,14 @@ const checks = [
       await assert.rejects(appFixture(rows).fetchAppPlayUrl('11', { quality: '1080p' }), { code });
     }
   }],
-  ['auto preserves H264 priority and accepts legacy missing dimensions', async () => {
+  ['auto prefers the best resolution and falls back to H264 when HEVC is unsupported', async () => {
     const rows = { high: stream('high', 1080, 1920, 'hevc'), low: { main_url: mediaUrl('low'), codec_type: 'h264', quality_desc: '720P' } };
     for (const options of [undefined, { quality: 'auto' }]) {
       const result = await appFixture(rows).fetchAppPlayUrl('11', options);
-      assert.equal(result.url, mediaUrl('low')); assert.equal(result.quality, '720P');
+      assert.equal(result.url, mediaUrl('high'), 'HEVC-capable playback must keep the higher-resolution rendition');
     }
+    const fallback = await appFixture(rows).fetchAppPlayUrl('11', { quality: 'auto', hevcSupported: false });
+    assert.equal(fallback.url, mediaUrl('low')); assert.equal(fallback.quality, '720P');
   }],
   ['auto uses actual dimensions when labels are missing or overstate quality', async () => {
     for (const label of ['1080p', '']) {

@@ -6,6 +6,19 @@ const path = require('node:path');
 const { createDownloadTemporary, inspectDownloadTemporary, cleanupDownloadTemporary } = require('./download-temporary');
 const withTransientFileIds = require('../../scripts/fixtures/transient-file-ids.cjs');
 
+const symlinkTest = (() => {
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hg-symlink-check-'));
+    fs.writeFileSync(path.join(dir, 'a'), '');
+    fs.symlinkSync(path.join(dir, 'a'), path.join(dir, 'b'));
+    fs.rmSync(dir, { recursive: true, force: true });
+    return test;
+  } catch {
+    return (name, fn) => test(name, { skip: '当前环境不允许创建符号链接' }, fn);
+  }
+})();
+
+
 async function withPersistentNegativeDirectory(root, check) {
   const disk = require('node:fs');
   const promises = require('node:fs/promises');
@@ -108,7 +121,7 @@ test('removable cancellation before writing cleans only its reserved files', asy
   });
 });
 
-test('an active output reservation rejects a symbolic-link replacement', async t => {
+symlinkTest('an active output reservation rejects a symbolic-link replacement', async t => {
   const { root, owner } = fixture(t);
   const temporary = await createDownloadTemporary(root, { owner });
   try {
@@ -224,7 +237,7 @@ test('a persistently negative exFAT directory identity still cleans its owned fi
   });
 });
 
-test('a replaced stable directory never inherits a copied owner marker', async t => {
+symlinkTest('a replaced stable directory never inherits a copied owner marker', async t => {
   const { root, owner } = fixture(t);
   const temporary = await createDownloadTemporary(root, { owner });
   try {
@@ -244,7 +257,7 @@ test('a replaced stable directory never inherits a copied owner marker', async t
   } finally { await temporary.cleanup().catch(() => {}); }
 });
 
-test('negative directory fallback never adopts replacement files from a copied marker', async t => {
+symlinkTest('negative directory fallback never adopts replacement files from a copied marker', async t => {
   const { root, owner } = fixture(t);
   await withPersistentNegativeDirectory(root, async () => {
     const temporary = await createDownloadTemporary(root, { owner });
@@ -330,6 +343,7 @@ test('cancellation after marker removal preserves a recoverable directory', asyn
     assert.equal(fs.existsSync(marker), true);
   } finally { promises.unlink = unlink; }
   assert.equal((await cleanupDownloadTemporary(temporary.record, owner)).missing, true);
+  await temporary.close();
 });
 
 test('new unknown files during rmdir survive and leave the marker recoverable', async t => {
@@ -395,4 +409,5 @@ test('legacy v1 receipts still require exact positive directory identities', asy
   assert.equal(inspectDownloadTemporary(unknown, owner).directoryVerified, false);
   assert.equal((await cleanupDownloadTemporary(unknown, owner)).count, 0);
   assert.equal((await cleanupDownloadTemporary(restored, owner)).missing, true);
+  await temporary.close();
 });

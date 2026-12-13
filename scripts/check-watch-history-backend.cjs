@@ -23,7 +23,7 @@ function load(sid, { partial = false } = {}) {
     if (partial && keyword.includes('第三季')) return { success: false, error: 'fixture offline' };
     return { success: true, results: keyword.includes('第三季') ? [{ series_id: id(3), series_title: '春日来信第三季' }] : [] };
   };
-  const store = { getSettings: () => ({}), getPlayback: () => structuredClone(playback),
+  const store = { getSettings: () => ({ builtin_sources: { hema: true, xifan: true, reelshort: true, dramabox: true } }), getPlayback: () => structuredClone(playback),
     savePlayback: next => { playback = structuredClone(next); },
     updatePlayback: updater => { const next = structuredClone(playback); const result = updater(next); playback = next; return result; },
     saveSeries() {} };

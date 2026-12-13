@@ -249,3 +249,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+## 前端界面、图标与字体资源
+
+- **Material Symbols Outlined** (`src/assets/material-symbols-outlined.woff2`)：Google Material Symbols，Apache License 2.0。
+- **lucide-react**：ISC License（图标集部分源自 Feather Icons，MIT License）。
+- **@videojs/react** / **@videojs/media**：Video.js 10 状态与适配层，Apache License 2.0。
+- **Librempeg**（可选独立转码可执行文件）：启用 `--enable-agpl`，受 GNU AGPL v3.0 或更高版本约束；对外分发成品安装包时必须同步附带对应版本的源码归档（`librempeg-*-corresponding-source.tar.gz`）。

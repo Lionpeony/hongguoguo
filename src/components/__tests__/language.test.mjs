@@ -50,7 +50,7 @@ import { runInNewContext } from 'node:vm';
 
 const require = createRequire(import.meta.url);
 function loadModule(entryPoint, globals = {}) {
-  const { outputFiles } = buildSync({ entryPoints: [entryPoint], bundle: true, platform: 'node', format: 'cjs', write: false, external: ['react'] });
+  const { outputFiles } = buildSync({ entryPoints: [entryPoint], bundle: true, platform: 'node', format: 'cjs', write: false, external: ['react'], define: { 'import.meta.env.DEV': 'false' } });
   const module = { exports: {} };
   runInNewContext(outputFiles[0].text, { module, exports: module.exports, require, ...globals });
   return module.exports;

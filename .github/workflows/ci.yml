@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint & IPC contract
+        run: npm run lint
+
+      - name: Build renderer
+        run: npm run build:react
+
+      - name: Run unit & UI state tests
+        run: |
+          node --test src/components/touchHoldSpeed.test.mjs src/components/__tests__/*.mjs src/native/*.test.cjs src/main/modules/*.test.cjs
+          node src/components/check-ui-state.cjs
+          node scripts/check-calendar-playback.cjs

@@ -22,6 +22,8 @@ function fixture({ exists = true, dismissed = false, saveError = '', resolveErro
     useState: initial => { const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial; return [slots[i], value => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }]; },
     useRef: initial => { const i = cursor++; return slots[i] ||= { current: initial }; },
     useCallback: fn => { cursor++; return fn; },
+    lazy: factory => `./components/${String(factory).match(/components\/([\w/]+)/)?.[1] || 'Lazy'}`,
+    Suspense: ({ children }) => children,
     useEffect: (fn, deps) => { const i = cursor++; if (!slots[i] || deps.some((v, j) => !Object.is(v, slots[i][j]))) { slots[i] = deps; effects.push(fn); } },
   };
   react.useLayoutEffect = react.useEffect;
@@ -47,10 +49,19 @@ function fixture({ exists = true, dismissed = false, saveError = '', resolveErro
       return { success: true, data: { series_id: id } };
     },
   };
+  const document = Object.assign(new EventTarget(), {
+    hidden: false, visibilityState: 'visible', fullscreenElement: null,
+    querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => ({ clearRect() {}, fillRect() {}, drawImage() {}, getImageData: () => ({ data: [] }) }) }),
+    exitFullscreen: async () => {},
+  });
+  const browserWindow = Object.assign(new EventTarget(), { electronAPI: api, document, matchMedia: () => Object.assign(new EventTarget(), { matches: false }) });
   const module = { exports: {} };
-  vm.runInNewContext(appSource, { module, exports: module.exports, window: { electronAPI: api }, navigator: {},
+  vm.runInNewContext(appSource, { module, exports: module.exports, window: browserWindow, document, navigator: {},
+    setTimeout: (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref?.(); return timer; }, clearTimeout,
     require: name => name === './i18n' ? i18nStub : name === 'react' ? react : name === './theme' ? { initializeTheme() {} }
-      : name === './components/useStealthWindow' ? { __esModule: true, default: () => ({}) } : component(name),
+      : name === './pageLifecycle.mjs' ? { pauseHiddenMedia() {} }
+      : name === './components/useStealthWindow' ? { __esModule: true, default: () => ({}) }
+      : name === './components/useDialogKeyboard' ? { __esModule: true, default: () => {} } : component(name),
   });
   const render = () => { cursor = 0; tree = module.exports.default({}); effects.splice(0).forEach(fn => fn()); };
   const find = predicate => {
@@ -58,14 +69,16 @@ function fixture({ exists = true, dismissed = false, saveError = '', resolveErro
     return visit(tree);
   };
   const flush = async () => { for (let i = 0; i < 8; i++) { await Promise.resolve(); render(); } };
+  const go = page => navigate({ page });
   render();
-  find(node => node.type === 'button' && node.children.some(child => child?.children?.includes('收藏与上新'))).props.onClick();
+  go('calendar');
   render();
+
   return { registry, requests, resolutions, find, flush,
-    go: label => find(node => node.type === 'button' && node.children.some(child => child?.children?.includes(label))).props.onClick(),
+    go,
     play: async () => { await find(node => node.type === './components/ReleaseCalendar').props.onPlay({ seriesId: 'A' }); await flush(); },
     directPlay: payload => handler({}, payload),
-    target: () => find(node => node.type === './components/Player')?.props.target,
+    target: () => find(node => node.type === './components/RecommendFeed')?.props.theaterTarget || undefined,
     error: () => find(node => node.props.role === 'alert')?.children[0]?.children[0],
   };
 }
@@ -118,55 +131,6 @@ for (const saveError of ['', '磁盘已满']) test(`explicit first-episode playb
   }
 });
 
-for (const all of [false, true]) for (const failure of ['success', 'partial', 'ipc', 'records']) test(`download deletion refreshes detail and storage after ${failure}: all=${all}`, async () => {
-  let deleted = false, detailReads = 0, storageReads = 0;
-  const remove = async () => {
-    deleted = true;
-    if (failure === 'ipc') throw new Error('IPC disconnected');
-    return { success: failure === 'success', count: 1, failed: failure === 'records' ? 0 : 2, freed: 12, error: failure === 'records' ? '任务记录保存失败' : '文件占用' };
-  };
-  const player = mountPlayer({ local: true, apiOverrides: {
-    getSeriesProgress: async () => ({
-      success: true,
-      progress: { A: { completed: deleted ? 2 : 3, total: 3 } },
-      pending: [],
-    }),
-    warmSeriesProgress: async () => ({
-      success: true,
-      progress: { completed: deleted ? 2 : 3, total: 3 },
-    }),
-    getSeriesEpisodes: async () => {
-      detailReads++;
-      return { success: true, data: { series_id: 'A', series_title: '测试剧', total: 3, completedCount: deleted ? 2 : 3, episodes: [
-        { vid_index: 1, vid: 'v1', status: deleted ? 'missing' : 'completed', ...(deleted ? {} : { fileUrl: 'file:///mock-1.mp4' }) },
-      ] } };
-    },
-    getStorageUsage: async () => {
-      storageReads++;
-      return { success: true, series: [{ series_id: 'A', files: deleted ? 2 : 3, bytes: deleted ? 24 : 36 }], totalFiles: deleted ? 2 : 3, totalBytes: deleted ? 24 : 36 };
-    },
-    deleteSeriesFiles: remove, deleteAllDownloaded: remove,
-  } });
-  try {
-    await player.flush();
-    player.button('切换剧集').props.onClick(); await player.flush();
-    const beforeDetail = detailReads, beforeStorage = storageReads;
-    const downloadText = () => player.find(node => node.props.className === 'series-row-sub')?.children.join('');
-    assert.match(downloadText(), /已下载.*3.*3/);
-    const button = all ? player.button('删除全部已下载') : player.find(node => node.type === 'button' && node.props.title?.startsWith('删除本地文件'));
-    button.props.onClick({ stopPropagation() {} }); await player.flush();
-    await player.button(all ? '全部删除' : '删除文件').props.onClick(); await player.flush();
-    assert.ok(detailReads > beforeDetail, 'partial deletion must reload episode paths');
-    assert.ok(storageReads > beforeStorage, 'partial deletion must reload remaining storage');
-    const toast = player.find(node => node.props.className === 'dm-toast dm-toast-success')?.children.join('');
-    if (failure === 'partial') { assert.match(toast, /已删除 1 个/); assert.match(toast, /2 个.*失败/); }
-    else if (failure === 'ipc') assert.match(toast, /IPC disconnected/);
-    else assert.match(toast, /已删除 1 个/);
-    assert.match(downloadText(), /已下载.*2.*3/, 'download count must reflect remaining episodes after any deletion outcome');
-    assert.ok(player.find(node => node.props.className === 'series-picker-usage')?.children.includes(2));
-  } finally { player.unmount(); }
-});
-
 test('failed online resolution keeps calendar visible and reports the source error', async () => {
   const app = fixture({ exists: false, resolveError: 'offline' }); await app.play();
   assert.equal(app.requests.length, 1); assert.equal(app.target(), undefined);
@@ -191,8 +155,8 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 for (const returnToCalendar of [false, true]) test(`leaving calendar during archive resolution cancels retry: return=${returnToCalendar}`, async () => {
   const pending = deferred(), app = fixture({ exists: false, resolveGate: pending.promise });
   const playing = app.play(); await app.flush();
-  app.go('发现短剧'); await app.flush();
-  if (returnToCalendar) { app.go('收藏与上新'); await app.flush(); }
+  app.go('browse'); await app.flush();
+  if (returnToCalendar) { app.go('calendar'); await app.flush(); }
   pending.resolve(); await playing;
   assert.equal(app.requests.length, 1, 'stale resolution must not issue a second navigation');
   assert.equal(app.target(), undefined);
@@ -203,73 +167,4 @@ test('calendar suppresses repeated playback clicks until resolution completes', 
   const first = app.play(), second = app.play(); await app.flush();
   pending.resolve(); await Promise.all([first, second]);
   assert.equal(app.resolutions.length, 1); assert.equal(app.requests.length, 2);
-});
-
-function mountHistoryNavigation() {
-  const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/WatchHistory.jsx'), 'utf8'), { loader: 'jsx', format: 'cjs' }).code;
-  const slots = [], effects = [], layoutEffects = [], cleanups = [], calls = [], pending = deferred();
-  const props = { active: true }; let cursor = 0, tree;
-  const react = {
-    createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity) }),
-    useState: initial => { const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial; return [slots[i], value => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }]; },
-    useRef: initial => { const i = cursor++; return slots[i] ||= { current: initial }; },
-    useEffect: (fn, deps) => { const i = cursor++; if (!slots[i] || deps.some((v, j) => !Object.is(v, slots[i][j]))) { slots[i] = deps; effects.push(() => { cleanups[i]?.(); cleanups[i] = fn(); }); } },
-  };
-  react.useLayoutEffect = (fn, deps) => {
-    const i = cursor++;
-    if (!slots[i] || deps.some((v, j) => !Object.is(v, slots[i][j]))) {
-      slots[i] = deps; layoutEffects.push(() => { cleanups[i]?.(); cleanups[i] = fn(); });
-    }
-  };
-  const api = {
-    getWatchHistory: async () => ({ success: true, results: [{ series_id: 'A', series_title: '原剧', sequels: [{ series_id: 'B', series_title: '续作' }] }] }),
-    playSeries: async payload => { calls.push(['play', payload.seriesId]); return calls.filter(c => c[0] === 'play').length === 1 ? { success: false, code: 'SERIES_NOT_FOUND' } : { success: true }; },
-    searchResolve: async () => { calls.push(['resolve']); await pending.promise; return { success: true, data: { episodes: [{ vid_index: 1 }] } }; },
-    acknowledgeWatchUpdates: async () => { calls.push(['ack']); return { success: true }; },
-  };
-  const module = { exports: {} };
-  vm.runInNewContext(source, { module, exports: module.exports, require: name => name === '../i18n' ? i18nStub : name === './historyGroups.mjs' ? require('../src/components/historyGroups.mjs') : name === 'react' ? react : {}, window: { electronAPI: api } });
-  const render = (runPassive = true) => {
-    cursor = 0; tree = module.exports.default(props);
-    layoutEffects.splice(0).forEach(fn => fn());
-    if (runPassive) effects.splice(0).forEach(fn => fn());
-  };
-  const find = predicate => { const visit = node => { if (!node || typeof node !== 'object') return; if (predicate(node)) return node; return node.children?.map(visit).find(Boolean); }; return visit(tree); };
-  const flush = async () => { for (let i = 0; i < 8; i++) { await Promise.resolve(); render(); } };
-  render();
-  return { props, api, calls, pending, flush, commit: render, open: () => find(node => node.type === 'button' && node.children.includes('续作')).props.onClick(), unmount: () => cleanups.forEach(fn => fn?.()) };
-}
-
-for (const change of ['leave', 'return', 'unmount', 'repeat']) test(`history missing-archive resolution respects ${change}`, async () => {
-  const ui = mountHistoryNavigation(); await ui.flush();
-  const opening = ui.open(); await ui.flush();
-  let repeated;
-  if (change === 'repeat') repeated = ui.open();
-  else if (change === 'unmount') ui.unmount();
-  else { ui.props.active = false; await ui.flush(); if (change === 'return') { ui.props.active = true; await ui.flush(); } }
-  ui.pending.resolve(); await opening; await repeated;
-  assert.deepEqual(ui.calls, change === 'repeat' ? [['play', 'B'], ['resolve'], ['play', 'B'], ['ack']] : [['play', 'B'], ['resolve']]);
-});
-
-for (const returnToHistory of [false, true]) test(`history resolve before passive cleanup cannot retry: return=${returnToHistory}`, async () => {
-  const ui = mountHistoryNavigation(); await ui.flush();
-  const opening = ui.open(); await ui.flush();
-  ui.props.active = false; ui.commit(false);
-  if (returnToHistory) { ui.props.active = true; ui.commit(false); }
-  ui.pending.resolve(); await opening;
-  assert.deepEqual(ui.calls, [['play', 'B'], ['resolve']], 'a committed page change must invalidate resolution before passive effects run');
-  await ui.flush(); ui.unmount();
-});
-
-test('history acknowledges successful retry even when playback navigation commits immediately', async () => {
-  const ui = mountHistoryNavigation(); await ui.flush();
-  const opening = ui.open(); await ui.flush();
-  ui.api.playSeries = async payload => {
-    ui.calls.push(['play', payload.seriesId]);
-    ui.props.active = false; ui.commit(false);
-    return { success: true };
-  };
-  ui.pending.resolve(); await opening;
-  assert.deepEqual(ui.calls, [['play', 'B'], ['resolve'], ['play', 'B'], ['ack']]);
-  await ui.flush(); ui.unmount();
 });

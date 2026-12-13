@@ -8,6 +8,10 @@ const output = path.join(root, 'public/software');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 async function setup() {
+  if (process.env.SKIP_SOFTWARE_SETUP === '1') {
+    console.log('[setup:software] SKIP_SOFTWARE_SETUP=1，已跳过软件解码资源联网检查');
+    return;
+  }
   const entry = require.resolve('@libmedia/avplayer');
   const pkgRoot = path.resolve(path.dirname(entry), '../..');
   if (JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'))).version !== manifest.version)

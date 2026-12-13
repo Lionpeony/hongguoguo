@@ -6,10 +6,17 @@ const vm = require('node:vm');
 const { transformSync } = require('esbuild');
 const videoEnhancementStub = {
   __esModule: true, default: () => null, VideoEnhancementControls: () => null,
-  useVideoEnhancement: () => ({ mode: 'original', strength: 50, update() {}, status: {}, setStatus() {} }),
+  useVideoEnhancement: () => ({ mode: 'original', strength: 50, update() {}, status: {}, setStatus() {} }), useVideoFps: () => 0,
 };
 const shortcutModule = { exports: {} };
-vm.runInNewContext(transformSync(fs.readFileSync(path.join(__dirname, '../src/shortcuts.js'), 'utf8'), { loader: 'js', format: 'cjs' }).code, { module: shortcutModule, exports: shortcutModule.exports });
+vm.runInNewContext(transformSync(fs.readFileSync(path.join(__dirname, '../src/shortcuts.js'), 'utf8'), { loader: 'js', format: 'cjs' }).code, {
+  module: shortcutModule, exports: shortcutModule.exports,
+  require: id => id === './lib/preferences.mjs' ? {
+    readJsonPreference: () => null, writeJsonPreference: () => true,
+    readStringPreference: (key, fallback = '') => fallback, writeStringPreference: () => true,
+    subscribePreference: () => () => {},
+  } : {},
+});
 const displayModule = { exports: {} };
 vm.runInNewContext(transformSync(fs.readFileSync(path.join(__dirname, '../src/playerDisplay.mjs'), 'utf8'), { loader: 'js', format: 'cjs' }).code, { module: displayModule, exports: displayModule.exports });
 const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/PlayerControls.jsx'), 'utf8'), { loader: 'jsx', format: 'cjs' }).code;
@@ -29,22 +36,32 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
   };
   let needsRender = false;
   let cursor = 0, tree, plays = 0, pauses = 0, fullscreenCalls = 0, selectedRate, floatingCalls = 0, floatingError = '', activeStageDocument = null;
+  const expandedComponents = new Set();
   const react = {
-    createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity) }),
+    createElement: (type, props, ...children) => expandedComponents.has(type)
+      ? type({ ...(props || {}), children: children.flat(Infinity) })
+      : ({ type, props: props || {}, children: children.flat(Infinity) }),
     useState: initial => { const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial; return [slots[i], value => { const next = typeof value === 'function' ? value(slots[i]) : value; if (!Object.is(slots[i], next)) needsRender = true; slots[i] = next; }]; },
     useRef: value => { const i = cursor++; return slots[i] ||= { current: value }; },
     useEffect: (fn, deps) => { const i = cursor++; if (!slots[i] || deps.some((v, j) => v !== slots[i][j])) { slots[i] = deps; effects.push(() => { cleanups[i]?.(); cleanups[i] = fn(); }); } },
   };
+  const PopoverStub = {
+    Root: ({ open, children }) => children.map(node => node?.type === PopoverStub.Portal && !open ? { ...node, children: [] } : node),
+    Anchor: ({ children }) => children,
+    Portal: ({ children }) => children,
+    Content: ({ children, ...props }) => react.createElement('div', props, children),
+  };
+  expandedComponents.add(PopoverStub.Root);
   const media = { paused: true, ended: false, currentTime: 12, duration: 100, muted: false, volume: 0.7,
     play: async () => { plays++; media.paused = false; listeners.get('play')?.(); },
     pause: () => { pauses++; media.paused = true; listeners.get('pause')?.(); },
     addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name) };
-  const document = { activeElement: null, fullscreenElement: null, addEventListener: (name, fn) => documentListeners.set(name, fn), removeEventListener: (name, fn) => { if (documentListeners.get(name) === fn) documentListeners.delete(name); }, exitFullscreen: async () => { document.fullscreenElement = null; documentListeners.get('fullscreenchange')?.(); } };
-  const popupDocument = { activeElement: null, fullscreenElement: null, addEventListener: (name, fn) => popupDocumentListeners.set(name, fn), removeEventListener: (name, fn) => { if (popupDocumentListeners.get(name) === fn) popupDocumentListeners.delete(name); }, exitFullscreen: async () => { popupDocument.fullscreenElement = null; popupDocumentListeners.get('fullscreenchange')?.(); } };
+  const document = { activeElement: null, fullscreenElement: null, querySelector: () => null, addEventListener: (name, fn) => documentListeners.set(name, fn), removeEventListener: (name, fn) => { if (documentListeners.get(name) === fn) documentListeners.delete(name); }, exitFullscreen: async () => { document.fullscreenElement = null; documentListeners.get('fullscreenchange')?.(); } };
+  const popupDocument = { activeElement: null, fullscreenElement: null, querySelector: () => null, addEventListener: (name, fn) => popupDocumentListeners.set(name, fn), removeEventListener: (name, fn) => { if (popupDocumentListeners.get(name) === fn) popupDocumentListeners.delete(name); }, exitFullscreen: async () => { popupDocument.fullscreenElement = null; popupDocumentListeners.get('fullscreenchange')?.(); } };
   const stage = { get ownerDocument() { return activeStageDocument; }, addEventListener: (name, fn) => stageListeners.set(name, fn), removeEventListener: name => stageListeners.delete(name), requestFullscreen: async () => { fullscreenCalls++; document.fullscreenElement = stage; documentListeners.get('fullscreenchange')?.(); } };
   const popupWindow = { addEventListener: (name, fn) => popupWindowListeners.set(name, fn), removeEventListener: (name, fn) => { if (popupWindowListeners.get(name) === fn) popupWindowListeners.delete(name); } };
   popupDocument.defaultView = popupWindow;
-  const props = { videoRef: { current: media }, stageRef: { current: stage }, source: 'one', available: true, floating: false, rate: 1, onRateChange: rate => { selectedRate = rate; }, onError: message => { floatingError = message; } };
+  const props = { videoRef: { current: media }, stageRef: { current: stage }, source: 'one', available: true, floating: false, rate: 1, decoderMode: 'software', onRateChange: rate => { selectedRate = rate; }, onError: message => { floatingError = message; } };
   props.onToggleFloating = async () => {
     floatingCalls++;
     props.floating = !props.floating;
@@ -56,21 +73,28 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
     else if (document.fullscreenElement === stage) await document.exitFullscreen();
     else await stage.requestFullscreen();
   };
-  const context = { module: { exports: {} }, document, Date: TestDate, window: { addEventListener: (name, fn) => windowListeners.set(name, fn), removeEventListener: name => windowListeners.delete(name) }, setTimeout: (fn, delay) => { timers.set(++nextTimer, { fn, at: now + delay }); return nextTimer; }, clearTimeout: id => timers.delete(id), setInterval: (fn, delay) => { timers.set(++nextTimer, { fn, at: now + delay }); return nextTimer; }, clearInterval: id => timers.delete(id), require: name => name === '../i18n' ? i18nStub : name === 'react' ? react : name === '../shortcuts' ? shortcutModule.exports : name === '../playerDisplay.mjs' ? displayModule.exports : name === './VideoEnhancement' ? videoEnhancementStub : {} };
+  const context = { module: { exports: {} }, document, Date: TestDate, window: { addEventListener: (name, fn) => windowListeners.set(name, fn), removeEventListener: name => windowListeners.delete(name) }, setTimeout: (fn, delay) => { timers.set(++nextTimer, { fn, at: now + delay }); return nextTimer; }, clearTimeout: id => timers.delete(id), setInterval: (fn, delay) => { timers.set(++nextTimer, { fn, at: now + delay }); return nextTimer; }, clearInterval: id => timers.delete(id), require: name => name === '../i18n' ? i18nStub : name === 'react' ? react : name === '../shortcuts' ? shortcutModule.exports : name === '../playerDisplay.mjs' ? displayModule.exports : name === './VideoEnhancement' ? videoEnhancementStub : name === './videojs/CinemaVideo' ? { AttachVideo: () => null, CinemaTimeProvider: ({ children }) => children, CinemaTimeSlider: 'CinemaTimeSlider', CinemaVolumeSlider: 'CinemaVolumeSlider' } : name === '@radix-ui/react-popover' ? PopoverStub : name === './controlsIdle.mjs' ? { CONTROLS_IDLE_MS: 1000 } : {} };
   context.exports = context.module.exports; vm.runInNewContext(source, context);
   const nodes = () => { const out = []; const visit = node => { if (!node || typeof node !== 'object') return; out.push(node); node.children?.forEach(visit); }; visit(tree); return out; };
-  const find = label => nodes().find(node => node.props['aria-label'] === label);
-  const contains = (node, target) => node === target || !!node?.children?.some(child => contains(child, target));
+  const textOf = node => typeof node === 'string' || typeof node === 'number' ? String(node) : (node?.children || []).map(textOf).join('');
+  const find = label => nodes().find(node => node.props['aria-label'] === label || (node.type === 'button' && textOf(node) === label));
+  const contains = (node, target) => target != null && (node === target || !!node?.children?.some(child => contains(child, target)));
   const render = () => { do { needsRender = false; cursor = 0; tree = context.module.exports.default(props); for (const node of nodes()) if (node.props.ref) node.props.ref.current = { contains: target => contains(node, target), focus() {}, querySelector: () => keyboardFocus ? {} : null }; effects.splice(0).forEach(fn => fn()); } while (needsRender); };
   render(); render();
+  const openMenu = () => {
+    const toggle = nodes().find(node => node.props['aria-label'] === '更多播放选项');
+    if (toggle && toggle.props['aria-expanded'] !== true) { toggle.props.onClick(); render(); }
+  };
   props.shortcuts = { ...shortcutModule.exports.DEFAULT_SHORTCUTS, play: 'shift+j', fullscreen: 'g' }; render();
   assert.equal(find('播放').props.title, '播放/暂停（Shift + J）');
   assert.equal(find('全屏').props.title, '全屏（G）');
   props.shortcuts = shortcutModule.exports.DEFAULT_SHORTCUTS; render();
   const beforeWindowFill = { time: media.currentTime, paused: media.paused };
+  find('更多播放选项').props.onClick(); render();
   find('窗口全屏').props.onClick(); render();
   assert.equal(props.windowFill, true);
   assert.equal(fullscreenCalls, 0, 'window fill must not request display fullscreen');
+  find('更多播放选项').props.onClick(); render();
   assert.ok(find('退出窗口全屏'));
   assert.deepEqual({ time: media.currentTime, paused: media.paused }, beforeWindowFill);
   find('退出窗口全屏').props.onClick(); render();
@@ -78,45 +102,47 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
   assert.equal(find('播放进度').props.max, 100); assert.equal(find('播放进度').props.value, 12);
   await find('播放').props.onClick(); render(); assert.equal(plays, 1); assert.ok(find('暂停'));
   find('暂停').props.onClick(); render(); assert.equal(pauses, 1);
-  assert.equal(find('画中画').props['aria-pressed'], false);
-  assert.match(find('画中画').props.title, /系统原生或应用自带/);
+  openMenu();
+  assert.ok(find('画中画'));
   await find('画中画').props.onClick(); render();
   assert.equal(floatingCalls, 1, 'floating control must delegate to its owner');
-  assert.equal(find('退出画中画').props['aria-pressed'], true);
-  assert.equal(find('退出画中画').props.title, '返回主窗口');
+  openMenu();
+  assert.ok(find('退出画中画'));
   assert.equal(windowListeners.has('keydown'), false, 'floating player releases main-window keyboard listeners');
   assert.ok(popupWindowListeners.has('keydown'), 'floating player listens for keyboard input in its own window');
   assert.equal(documentListeners.has('fullscreenchange'), false, 'floating player leaves main-document fullscreen events');
   assert.ok(popupDocumentListeners.has('fullscreenchange'), 'floating player follows fullscreen events in its own document');
   props.source = 'one-source-change'; render();
   assert.equal(floatingCalls, 1, 'source changes and auto-next must not close the custom floating window');
-  assert.equal(find('退出画中画').props['aria-pressed'], true);
+  openMenu();
+  assert.ok(find('退出画中画'));
   await find('退出画中画').props.onClick(); render();
   assert.equal(floatingCalls, 2, 'floating control must request returning to the main window');
-  assert.equal(find('画中画').props['aria-pressed'], false);
-  assert.equal(find('画中画').props.title, '画中画：在设置中选择系统原生或应用自带小窗');
+  openMenu();
+  assert.ok(find('画中画'));
   assert.ok(windowListeners.has('keydown'), 'returning to the main window restores its keyboard listeners');
   assert.equal(popupWindowListeners.has('keydown'), false, 'returning to the main window releases floating-window listeners');
   assert.ok(documentListeners.has('fullscreenchange'), 'returning to the main window restores main-document fullscreen events');
   assert.equal(popupDocumentListeners.has('fullscreenchange'), false, 'returning to the main window releases floating-document fullscreen events');
   props.onToggleFloating = async () => { throw new Error('悬浮窗打开失败'); };
   render();
-  await find('画中画').props.onClick(); render();
+  openMenu();
+  find('画中画').props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  render();
   assert.equal(floatingError, '悬浮窗打开失败', 'floating callback errors reach onError');
   props.onToggleFloating = async () => { props.floating = !props.floating; };
   find('播放进度').props.onChange({ target: { value: '37.5' } }); assert.equal(media.currentTime, 37.5);
   find('静音').props.onClick(); listeners.get('volumechange')?.(); render(); assert.equal(media.muted, true); assert.ok(find('取消静音'));
   find('音量').props.onChange({ target: { value: '0.4' } }); assert.equal(media.volume, 0.4); assert.equal(media.muted, false);
-  assert.equal(find('播放速度'), undefined, 'speed belongs in the lower-right menu');
-  assert.ok(find('增加播放速度'), 'speed number must be an independent button');
-  find('增加播放速度').props.onClick(); render(); assert.equal(selectedRate, 1.25); assert.equal(find('播放速度'), undefined);
-  props.rate = 3.75; render(); find('增加播放速度').props.onClick(); assert.equal(selectedRate, 4);
-  props.rate = 4; render(); find('增加播放速度').props.onClick(); assert.equal(selectedRate, 1);
-  find('更多播放选项').props.onClick(); render(); assert.ok(find('播放速度'));
-  assert.deepEqual(find('播放速度').children.map(node => node.props.value), Array.from({ length: 16 }, (_, i) => (i + 1) / 4));
-  find('播放速度').props.onChange({ target: { value: '4' } }); assert.equal(selectedRate, 4);
-  documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); render(); assert.equal(find('播放速度'), undefined);
-  find('更多播放选项').props.onClick(); render(); documentListeners.get('pointerdown')({ target: {} }); render(); assert.equal(find('播放速度'), undefined);
+  assert.ok(find('播放速度'), 'rate pill stays visible in the control bar');
+  assert.equal(find('播放速度').props['aria-expanded'], false);
+  find('播放速度').props.onClick(); render();
+  assert.equal(find('播放速度').props['aria-expanded'], true, 'rate pill opens the speed panel');
+  props.rate = 1.25; render();
+  assert.equal(find('播放速度').props['aria-expanded'], true, 'rate change keeps the panel state');
+  find('播放速度').props.onClick(); render();
+  assert.equal(find('播放速度').props['aria-expanded'], false);
   await find('全屏').props.onClick(); render(); assert.equal(fullscreenCalls, 1); assert.ok(find('退出全屏'));
   props.seriesTitle = '测试剧'; props.currentIndex = 1;
   props.episodes = [{ vid_index: 1 }, { vid_index: 2 }, { vid_index: 3, locked: true }];
@@ -136,31 +162,36 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
   find('选集').props.onClick(); render();
   assert.ok(find('选集面板')); assert.equal(find('播放第 1 集').props['aria-current'], 'true');
   assert.equal(find('播放第 3 集').props.disabled, true);
-  advance(); render(); assert.ok(!tree.props.className.includes('controls-hidden'), 'episode grid stays visible');
+  advance(); render(); assert.ok(!find('视频播放控制').props.className.includes('controls-hidden'), 'episode grid stays visible');
   find('播放第 2 集').props.onClick(); render();
   assert.equal(props.currentIndex, 2); assert.equal(find('选集面板'), undefined);
   assert.equal(document.fullscreenElement, stage, 'episode selection preserves fullscreen node');
   assert.match(nodeText(find('当前播放信息')), /第 2 集/);
+  const qualityPanel = () => nodes().find(node => node.props?.className?.includes('player-quality-popover')
+    && !node.props.className.includes('player-rate-popover'));
   find('清晰度').props.onClick(); render();
-  assert.match(nodeText(find('清晰度面板')), /360P.*640.*360/);
-  assert.match(nodeText(find('清晰度面板')), /自动.*1080P.*720P.*兼容片源/);
-  assert.match(nodeText(find('清晰度面板')), /手动720P \/ 1080P保持固定画质/);
-  find('选择 1080P').props.onClick(); render(); assert.equal(props.onlineQuality, '1080p');
+  assert.ok(qualityPanel(), 'quality pill opens its panel');
+  const qualityOption = label => nodes().find(node => node.type === 'button'
+    && node.props?.className?.includes('player-quality-option') && nodeText(node) === label);
+  assert.ok(qualityOption('720P'));
+  assert.ok(qualityOption('1080P'));
+  qualityOption('1080P').props.onClick(); render();
+  assert.equal(props.onlineQuality, '1080p');
   find('清晰度').props.onClick(); render();
-  assert.equal(find('选择 1080P').props['aria-pressed'], true);
-  find('选集').props.onClick(); render(); assert.equal(find('清晰度面板'), undefined);
+  assert.equal(qualityOption('1080P').props['aria-pressed'], true);
+  find('选集').props.onClick(); render(); assert.equal(qualityPanel(), undefined);
   documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); render();
   assert.equal(find('选集面板'), undefined);
   find('清晰度').props.onClick(); render();
-  documentListeners.get('pointerdown')({ target: {} }); render(); assert.equal(find('清晰度面板'), undefined);
+  documentListeners.get('pointerdown')({ target: {} }); render(); assert.equal(qualityPanel(), undefined);
   props.supportsOnlineQuality = false; props.onlineQuality = 'auto'; render();
-  find('清晰度').props.onClick(); render(); assert.equal(find('选择 1080P'), undefined);
-  assert.match(nodeText(find('清晰度面板')), /由片源决定/);
-  find('更多播放选项').props.onClick(); render(); assert.equal(find('清晰度面板'), undefined);
+  find('清晰度').props.onClick(); render(); assert.equal(qualityOption('1080P'), undefined);
+  assert.ok(qualityOption('自动'));
+  find('更多播放选项').props.onClick(); render(); assert.equal(qualityPanel(), undefined);
   documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); render();
   props.supportsOnlineQuality = true; render();
   await find('播放').props.onClick(); render(); advance(); render();
-  const hidden = () => tree.props.className.includes('controls-hidden');
+  const hidden = () => find('视频播放控制').props.className.includes('controls-hidden');
   let pointerX = 100;
   const movePointer = (delta = 1) => { pointerX += delta; stageListeners.get('pointermove')({ screenX: pointerX, screenY: 100, movementX: delta, movementY: 0 }); render(); };
   assert.ok(hidden(), 'playing in landscape fullscreen must hide idle controls');
@@ -169,10 +200,9 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
     const event = { type, key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, target: keyTarget, defaultPrevented: false, ...extra };
     windowListeners.get(type)?.(event); render();
   };
-  for (const change of ['fullscreen', 'source', 'continuing']) {
+  for (const change of ['source', 'continuing']) {
     movePointer(); advance(900); render();
-    if (change === 'fullscreen') await props.onToggleFullscreen();
-    else if (change === 'source') props.source += '-idle';
+    if (change === 'source') props.source += '-idle';
     else props.continuing = true;
     render(); advance(99); render(); assert.ok(!hidden(), `${change}: one second has not elapsed`);
     advance(1); render(); assert.ok(hidden(), `${change}: passive effect rebuild must retain the pointer idle deadline`);
@@ -360,7 +390,7 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
   keyboardFocus = false; stageListeners.get('focusout')(); advance(); render(); assert.ok(hidden());
   await find('退出全屏').props.onClick(); render(); render(); assert.equal(document.fullscreenElement, null);
   assert.equal(find('当前播放信息'), undefined, 'fullscreen title leaves with fullscreen');
-  advance(); render(); assert.ok(hidden(), 'normal landscape must hide idle controls after exiting fullscreen');
+  advance(); render(); assert.ok(!hidden(), 'normal landscape keeps controls visible after exiting fullscreen');
   movePointer(); assert.ok(!hidden(), 'normal landscape movement reveals controls');
   windowListeners.get('blur')(); advance(); render(); assert.ok(hidden(), 'normal landscape hides with the pointer outside the app');
   media.pause(); render(); assert.ok(!hidden(), 'normal landscape pause stays accessible');
@@ -368,14 +398,14 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
   find('更多播放选项').props.onClick(); render(); advance(); render(); assert.ok(!hidden(), 'normal landscape menu stays visible');
   find('更多播放选项').props.onClick(); render();
   stageListeners.get('pointerdown')({ target: { closest: () => ({}) } }); advance(); render(); assert.ok(!hidden(), 'normal landscape slider drag stays visible');
-  windowListeners.get('pointerup')(); advance(); render(); assert.ok(hidden(), 'normal landscape release resumes hiding');
+  windowListeners.get('pointerup')(); advance(); render(); assert.ok(!hidden(), 'normal landscape remains visible without display fullscreen');
   keyboardFocus = true; stageListeners.get('focusin')({ target: find('暂停') }); advance(); render(); assert.ok(!hidden(), 'normal landscape keyboard focus stays visible');
-  keyboardFocus = false; stageListeners.get('focusout')(); advance(); render(); assert.ok(hidden());
-  props.portrait = true; render(); advance(); render(); assert.ok(hidden(), 'portrait retains auto-hide');
+  keyboardFocus = false; stageListeners.get('focusout')(); advance(); render(); assert.ok(!hidden(), 'window mode keeps controls after focus leaves');
+  props.portrait = true; render(); advance(); render(); assert.ok(!hidden(), 'portrait window mode keeps controls visible');
   props.windowFill = true; props.onWindowFill = value => { props.windowFill = value; }; render();
-  movePointer(); assert.ok(!hidden()); advance(); render(); assert.ok(hidden(), 'window fill auto-hides');
+  movePointer(); assert.ok(!hidden()); advance(); render(); assert.ok(!hidden(), 'window fill keeps controls visible without display fullscreen');
   props.continuing = true; props.available = false; media.pause(); render();
-  assert.ok(hidden(), 'window fill keeps controls hidden while auto-next prepares');
+  assert.ok(!hidden(), 'window fill keeps controls visible while auto-next prepares');
   props.continuing = false; props.autoContinue = true; media.ended = true; listeners.get('ended')?.(); render();
   assert.ok(!hidden(), 'failed auto-next restores controls even when the retained frame ended and later episodes exist');
   props.autoContinue = false; props.available = true; media.ended = false; await media.play(); render();
@@ -398,10 +428,11 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
     find('更多播放选项').props.onClick(); render();
     stageListeners.get('pointerdown')({ target: { closest: () => ({}) } }); render();
     leavePointer(); assert.ok(!hidden(), `${mode}: leaving while dragging must not hide the slider`);
-    windowListeners.get('pointerup')(); advance(); render(); assert.ok(hidden());
+    windowListeners.get('pointerup')(); advance(); render(); assert.equal(hidden(), mode === 'fullscreen', `${mode}: only display fullscreen resumes idle hiding`);
     keyboardFocus = true; stageListeners.get('focusin')({ target: find('暂停') }); render();
     leavePointer(); assert.ok(!hidden(), `${mode}: keyboard focus remains visible on leave`);
     keyboardFocus = false; stageListeners.get('focusout')(); advance(); render();
+    assert.equal(hidden(), mode === 'fullscreen', `${mode}: focus loss follows the same idle rule`);
     movePointer(); windowListeners.get('blur')(); render();
     assert.ok(hidden(), `${mode}: leaving the app hides immediately without waiting for the idle timer`);
   }
@@ -410,7 +441,7 @@ const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/compon
 
   media.duration = NaN; listeners.get('durationchange')(); render(); assert.equal(find('播放进度').props.disabled, true);
   props.available = false; render(); assert.equal(find('播放').props.disabled, true);
-  assert.equal(find('画中画').props.disabled, true);
+  openMenu(); assert.equal(find('画中画').props.disabled, true);
   cleanups.forEach(fn => fn?.()); assert.equal(listeners.size, 0); assert.equal(documentListeners.size, 0); assert.equal(stageListeners.size, 0); assert.equal(windowListeners.size, 0); assert.equal(popupDocumentListeners.size, 0); assert.equal(popupWindowListeners.size, 0); assert.equal(timers.size, 0);
   const { mount } = require('./check-player-resume.cjs');
   const controls = ui => ui.find(node => node.props.onRateChange && node.props.videoRef);

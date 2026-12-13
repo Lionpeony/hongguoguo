@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-ROOT = Path(r'D:\AI\hongguoguo')
+ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / 'scripts' / 'sdk-playback' / 'vendor' / 'phone_account'
 sys.path.insert(0, str(VENDOR))
 

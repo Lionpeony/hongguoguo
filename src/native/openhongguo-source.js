@@ -243,6 +243,12 @@ function createOpenhongguoSource({
 
   async function list(seriesId, options = {}) {
     throwIfAborted(options.signal);
+    if (now() < anonymousLimitedUntil) {
+      throw Object.assign(new Error('openhongguo 匿名设备暂时受限，已跳过本次请求'), {
+        code: 'ANONYMOUS_LIMITED',
+        cooldown: true,
+      });
+    }
     const sid = String(seriesId);
     if (!/^\d{1,30}$/.test(sid)) throw Object.assign(new Error('红果剧集编号无效'), { code: 'INVALID_OPTIONS' });
     const client = await withAbort(getClient(), options.signal);
@@ -251,10 +257,15 @@ function createOpenhongguoSource({
       details = await withAbort(client.getSeriesBatch([sid]), options.signal);
     } catch (error) {
       throwIfAborted(options.signal);
+      noteFailure(error);
       if (error?.code === 'DEVICE_REJECTED' && typeof client.resetDevice === 'function') {
         await withAbort(resetDeviceOnce(client), options.signal).catch(() => {});
         throwIfAborted(options.signal);
-        details = await withAbort(client.getSeriesBatch([sid]), options.signal);
+        try {
+          details = await withAbort(client.getSeriesBatch([sid]), options.signal);
+        } catch (retryError) {
+          throw noteFailure(retryError);
+        }
       } else {
         throw error;
       }

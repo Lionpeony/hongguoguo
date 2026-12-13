@@ -1,25 +1,66 @@
 /* ===== 红果 · STUDIO 工作站：播放页之外各页的统一语言 =====
    2026-12 改版：顶栏页名、面板、筛选、分段控件、图标与焦点环一次对齐。
+   视觉基准 = 放映厅 v4（暖黑 × 金色）：画布 var(--surface-canvas)、面板 var(--surface-panel)、
+   发丝边 var(--border-subtle)、纸白 var(--text-primary)、次字 var(--text-secondary)、金 #E7C365 / 深金 #C9A74D。
    只在此处定义跨页样式，页面自身的局部规则仍留在各自的 CSS 里。 */
 
 .layout-landscape {
-  --ws-panel: #1a1919;
-  --ws-panel-soft: rgba(255, 255, 255, 0.03);
-  --ws-line: rgba(255, 255, 255, 0.08);
-  --ws-line-strong: rgba(255, 255, 255, 0.18);
-  --ws-text: #ece9e6;
-  --ws-muted: #c8c6c5;
-  --ws-faint: rgba(236, 233, 230, 0.45);
+  --ws-canvas: var(--surface-canvas);
+  --ws-panel: var(--surface-panel);
+  --ws-panel-raised: var(--surface-raised);
+  --ws-line: var(--border-subtle);
+  --ws-line-strong: var(--border-strong);
+  --ws-text: var(--text-primary);
+  --ws-muted: var(--text-secondary);
+  --ws-faint: var(--text-tertiary);
+  --ws-gold: var(--action-text);
+  --ws-gold-deep: var(--action-primary-strong);
+  --ws-gold-soft: var(--action-soft);
+  --ws-gold-line: var(--action-soft-border);
+  --ws-on-gold: var(--text-on-gold);
   --ws-radius: 14px;
-  --ws-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ws-ease: var(--ease-out);
+}
+
+/* 播放页与推荐流各自维护影院作用域；其余页面统一套用 v4 暖黑与金色。
+   同时覆盖旧的工作台变量，避免组件里残留的 var(--primary)/var(--cinema-accent)
+   继续渲染成绯红。 */
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) {
+  --font-sans: var(--v4-font-ui);
+  --studio-accent: var(--action-primary);
+  background: var(--surface-canvas);
+  color: var(--text-primary);
+}
+
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .glass-main-window {
+  background: var(--ws-canvas);
+}
+
+/* 页面标题与放映厅一致：衬线页名 + 无衬线正文。 */
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) :is(
+  .stitch-page h1,
+  .settings-header h2,
+  .hg-library-title h2,
+  .hg-hero-content h1,
+  .hongguo-hero h2,
+  .drama-feed-header h2
+) {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ws-text);
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .stitch-page > header h1 {
+  font-size: 28px;
+  line-height: 1.2;
 }
 
 /* ---------- 发现页顶栏：左侧页名，中间检索，右侧通知与窗口控制 ---------- */
 .discover-top-bar {
-  background: rgba(14, 14, 14, 0.82);
+  background: var(--surface-topbar);
   backdrop-filter: blur(22px) saturate(120%);
   -webkit-backdrop-filter: blur(22px) saturate(120%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--ws-line);
   -webkit-app-region: drag;
 }
 .discover-top-bar-inner {
@@ -42,10 +83,10 @@
   -webkit-app-region: no-drag;
 }
 .discover-top-meta strong {
-  font-family: "Space Grotesk", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
-  font-size: 13px;
+  font-family: var(--font-serif);
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.01em;
   color: var(--ws-text);
 }
 .discover-top-meta span {
@@ -57,7 +98,23 @@
   white-space: nowrap;
 }
 .discover-top-search { grid-column: 2; -webkit-app-region: no-drag; }
-.discover-top-search input { height: 34px; font-size: 13px; }
+.discover-top-search input {
+  height: 34px;
+  font-size: 13px;
+  border-color: var(--ws-line);
+  background: rgba(var(--ui-white-rgb), 0.04);
+  color: var(--ws-text);
+}
+.discover-top-search input::placeholder { color: var(--ws-faint); }
+.discover-top-search input:hover {
+  border-color: var(--ws-line-strong);
+  background: rgba(var(--ui-white-rgb), 0.06);
+}
+.discover-top-search input:focus {
+  border-color: var(--ws-gold-line);
+  background: rgba(var(--ui-white-rgb), 0.07);
+  box-shadow: 0 0 0 3px var(--action-soft);
+}
 .discover-top-actions {
   display: flex;
   align-items: center;
@@ -76,11 +133,11 @@
   border: 0;
   border-radius: 9999px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--ws-muted);
   cursor: pointer;
   transition: color 0.16s ease, background-color 0.16s ease;
 }
-.discover-top-icon:hover { color: #fff; background: rgba(255, 255, 255, 0.07); }
+.discover-top-icon:hover { color: var(--ws-gold); background: var(--ws-gold-soft); }
 .discover-top-dot {
   position: absolute;
   top: 8px;
@@ -88,10 +145,10 @@
   width: 5px;
   height: 5px;
   border-radius: 9999px;
-  background: var(--cinema-accent);
-  box-shadow: 0 0 0 2px #0e0e0e;
+  background: var(--ws-gold);
+  box-shadow: 0 0 0 2px var(--ws-canvas);
 }
-.discover-top-divider { width: 1px; height: 16px; margin: 0 4px; background: rgba(255, 255, 255, 0.1); }
+.discover-top-divider { width: 1px; height: 16px; margin: 0 4px; background: var(--ws-line); }
 @media (max-width: 980px) {
   .discover-top-bar-inner { grid-template-columns: minmax(0, 1fr) auto; }
   .discover-top-meta { display: none; }
@@ -112,7 +169,7 @@
   border-color: rgba(251, 191, 36, 0.26);
 }
 
-/* ---------- 视图页签：白色滑块 ---------- */
+/* ---------- 视图页签：金色软底 + 金色描边，表示“已选” ---------- */
 .layout-landscape .ws-tabs {
   display: inline-flex;
   align-items: center;
@@ -120,49 +177,49 @@
   padding: 4px;
   border: 1px solid var(--ws-line);
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--ui-white-rgb), 0.03);
 }
 .layout-landscape .ws-tab {
   padding: 6px 15px;
   border: 0;
   border-radius: 9999px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--ws-muted);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.02em;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 0.16s ease, background-color 0.2s ease;
+  transition: color 0.16s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 }
-.layout-landscape .ws-tab:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+.layout-landscape .ws-tab:hover { color: var(--ws-text); background: rgba(var(--ui-white-rgb), 0.06); }
 .layout-landscape .ws-tab.is-active {
-  background: #f4f2ef;
-  color: #131313;
+  background: var(--ws-gold-soft);
+  color: var(--ws-gold);
   font-weight: 600;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 1px var(--ws-gold-line), 0 6px 16px rgba(0, 0, 0, 0.35);
 }
 .layout-landscape .ws-tab-count { margin-left: 6px; font-variant-numeric: tabular-nums; opacity: 0.55; }
 
-/* ---------- 筛选筹码：安静的发丝边，红色只留给主操作与当前集 ---------- */
+/* ---------- 筛选筹码：金色只标记当前筛选，其余保持发丝边 ---------- */
 .layout-landscape .ws-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .layout-landscape .ws-chip {
   padding: 6px 13px;
   border: 1px solid transparent;
   border-radius: 9999px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--ws-muted);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
 }
-.layout-landscape .ws-chip:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
+.layout-landscape .ws-chip:hover { color: var(--ws-text); background: rgba(var(--ui-white-rgb), 0.05); }
 .layout-landscape .ws-chip.is-active {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--ws-gold);
+  border-color: var(--ws-gold-line);
+  background: var(--ws-gold-soft);
   font-weight: 600;
 }
 
@@ -174,7 +231,7 @@
   padding: 3px;
   border: 1px solid var(--ws-line);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--ui-white-rgb), 0.03);
 }
 .layout-landscape .ws-segment button {
   min-width: 44px;
@@ -182,16 +239,16 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.58);
+  color: var(--ws-muted);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: color 0.16s ease, background-color 0.16s ease;
 }
-.layout-landscape .ws-segment button:hover { color: #fff; }
+.layout-landscape .ws-segment button:hover { color: var(--ws-text); }
 .layout-landscape .ws-segment button.is-active {
-  background: #f4f2ef;
-  color: #131313;
+  background: var(--action-primary);
+  color: var(--ws-on-gold);
   font-weight: 600;
 }
 
@@ -200,7 +257,7 @@
   font-variation-settings: 'FILL' 0, 'wght' 350, 'GRAD' 0, 'opsz' 24;
 }
 
-/* ---------- 键盘焦点：所有工作站页共用一枚细环 ---------- */
+/* ---------- 键盘焦点：所有工作站页共用一枚金色细环 ---------- */
 .layout-landscape .main-content :is(
   .ws-tab,
   .ws-chip,
@@ -219,8 +276,112 @@
   .ranking-action-play,
   .ranking-action-more
 ):focus-visible {
-  outline: 1px solid rgba(255, 255, 255, 0.7);
+  outline: 1px solid var(--ws-gold-line);
   outline-offset: 3px;
+}
+
+/* ---------- 页面底色与左栏：暖黑底上的金色当前项 ---------- */
+.layout-landscape .stitch-page,
+.layout-landscape .hg-discover { color: var(--ws-text); }
+.layout-landscape .stitch-page .glass-panel { color: var(--ws-text); }
+
+/* ---------- 左栏：与推荐流同一套窄导航（44px 方块 / 金色软底当前项） ---------- */
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail {
+  width: 104px;
+  padding: 92px 10px 36px;
+  background: transparent;
+  /* 推荐流对导航应用 --cinema-design-scale(.8)；工作站不在缩放容器内，
+     这里用同一比例，保证栏宽、方块与图标在屏幕上与推荐流等大。 */
+  zoom: .8;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-nav {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-label {
+  align-self: flex-start;
+  padding-left: 10px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  color: var(--ws-faint);
+  white-space: nowrap;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item {
+  width: 100%;
+  height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ws-muted);
+  cursor: pointer;
+  transition: color .14s ease, background-color .14s ease, border-color .14s ease;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item:hover {
+  background: rgba(var(--ui-white-rgb), .1);
+  color: var(--ws-text);
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"] {
+  background: var(--action-soft);
+  border-color: transparent;
+  color: var(--ws-gold);
+}
+/* 推荐流用软底表达当前项，不再额外画红色竖条。 */
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"]::before {
+  content: none;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-text {
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-divider {
+  width: 40px;
+  height: 1px;
+  margin: 0;
+  background: var(--ws-line);
+  flex: none;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-foot {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (max-width: 1599px) {
+  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 64px; }
+  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item {
+    justify-content: center;
+    padding: 0;
+  }
+  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) :is(.studio-rail-text, .studio-rail-label) {
+    display: none;
+  }
+}
+@media (max-width: 1200px) {
+  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 60px; }
 }
 
 /* ---------- 片库 ---------- */
@@ -245,43 +406,44 @@
 .layout-landscape .hg-side-tag {
   padding: 2px 8px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(var(--ui-white-rgb), 0.08);
+  border: 1px solid rgba(var(--ui-white-rgb), 0.1);
   backdrop-filter: none;
   font-size: 10px;
   letter-spacing: 0.04em;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(var(--ui-white-rgb), 0.72);
 }
 .layout-landscape .hg-side-copy h3 { font-size: 13.5px; line-height: 1.4; font-weight: 600; }
-.layout-landscape .hg-side-ep { font-size: 10.5px; letter-spacing: 0.03em; color: rgba(255, 255, 255, 0.5); }
+.layout-landscape .hg-side-ep { font-size: 10.5px; letter-spacing: 0.03em; color: rgba(var(--ui-white-rgb), 0.5); }
 .layout-landscape .hg-side-play {
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(var(--ui-white-rgb), 0.16);
   background: rgba(10, 10, 10, 0.5);
   backdrop-filter: blur(8px);
 }
-.layout-landscape .hg-side-play:hover { background: var(--cinema-accent); border-color: var(--cinema-accent); }
+.layout-landscape .hg-side-play:hover { background: var(--cinema-accent); border-color: var(--cinema-accent); color: var(--ws-on-gold); }
 
 .layout-landscape .hg-hero-badge {
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(var(--ui-white-rgb), 0.08);
+  border: 1px solid rgba(var(--ui-white-rgb), 0.12);
   backdrop-filter: none;
   font-size: 10.5px;
   letter-spacing: 0.06em;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(var(--ui-white-rgb), 0.78);
 }
 .layout-landscape .hg-btn-primary {
   border-radius: 9999px;
-  box-shadow: 0 8px 22px rgba(229, 9, 20, 0.28);
+  color: var(--ws-on-gold);
+  box-shadow: var(--shadow-accent);
   transition: transform 0.16s var(--ws-ease), background-color 0.16s ease;
 }
 .layout-landscape .hg-btn-primary:active { transform: scale(0.97); }
 .layout-landscape .hg-btn-ghost {
   border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(var(--ui-white-rgb), 0.14);
+  background: rgba(var(--ui-white-rgb), 0.06);
 }
-.layout-landscape .hg-btn-ghost:hover { background: rgba(255, 255, 255, 0.12); }
+.layout-landscape .hg-btn-ghost:hover { background: rgba(var(--ui-white-rgb), 0.12); }
 
 .layout-landscape .hg-pill {
   padding: 6px 14px;
@@ -289,15 +451,15 @@
   font-size: 12px;
 }
 .layout-landscape .hg-pill.hg-pill-view.is-active {
-  background: #f4f2ef;
-  border-color: #f4f2ef;
-  color: #131313;
+  background: var(--ws-gold-soft);
+  border-color: var(--ws-gold-line);
+  color: var(--ws-gold);
   font-weight: 600;
 }
 .layout-landscape .hg-pill.is-active {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: #fff;
+  background: var(--ws-gold-soft);
+  border-color: var(--ws-gold-line);
+  color: var(--ws-gold);
   font-weight: 600;
 }
 .layout-landscape .hg-filter-more { border-radius: 9999px; }
@@ -313,17 +475,17 @@
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32);
 }
 .layout-landscape .hg-continue-row { border-radius: 10px; }
-.layout-landscape .hg-continue-row:hover { background: rgba(255, 255, 255, 0.05); }
+.layout-landscape .hg-continue-row:hover { background: rgba(var(--ui-white-rgb), 0.05); }
 .layout-landscape .hg-continue-bar { height: 2px; }
 
 .layout-landscape .hg-poster-card {
   border-radius: 12px;
-  border-color: rgba(255, 255, 255, 0.07);
+  border-color: rgba(var(--ui-white-rgb), 0.07);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
 }
 .layout-landscape .hg-poster-card:hover {
   transform: translateY(-3px);
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: rgba(var(--ui-white-rgb), 0.24);
   box-shadow: 0 18px 36px rgba(0, 0, 0, 0.55);
 }
 .layout-landscape .hg-poster-info { padding: 10px 11px 11px; }
@@ -338,22 +500,23 @@
   border-radius: 10px;
   transition: background-color 0.16s ease, transform 0.16s var(--ws-ease);
 }
-.layout-landscape .ranking-row:hover { background: rgba(255, 255, 255, 0.045); }
+.layout-landscape .ranking-row:hover { background: rgba(var(--ui-white-rgb), 0.045); }
 .layout-landscape .ranking-rank {
   font-family: "Space Grotesk", "Noto Sans SC", sans-serif;
   font-size: 14px;
   font-weight: 500;
   letter-spacing: -0.02em;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(var(--ui-white-rgb), 0.45);
   transition: color 0.16s ease;
 }
-.layout-landscape .ranking-row:hover .ranking-rank { color: rgba(255, 255, 255, 0.85); }
+.layout-landscape .ranking-row:hover .ranking-rank { color: rgba(var(--ui-white-rgb), 0.85); }
 .layout-landscape .ranking-heat-big { font-family: "Space Grotesk", sans-serif; }
 
 /* ---------- 追剧 ---------- */
-.layout-landscape .wh-page { gap: 18px; padding-top: 18px; }
+/* 四个追剧视图共用同一页头，页顶与间距跟收藏/预约页保持一致（pt-2 / gap-4）。 */
+.layout-landscape .wh-page { gap: 16px; padding-top: 8px; }
 .layout-landscape .studio-tab-track {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--ui-white-rgb), 0.03);
   border-color: var(--ws-line);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -392,7 +555,7 @@
 }
 .layout-landscape .acct-tile {
   border-radius: 12px !important;
-  background: rgba(255, 255, 255, 0.025) !important;
+  background: rgba(var(--ui-white-rgb), 0.025) !important;
   border-color: var(--ws-line) !important;
 }
 
@@ -428,17 +591,18 @@
   height: 40px;
   border-radius: 10px;
   border-color: var(--ws-line);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--ui-white-rgb), 0.04);
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 .layout-landscape .settings-card .input-field:hover,
 .layout-landscape .settings-card .select-field:hover { border-color: var(--ws-line-strong); }
 .layout-landscape .settings-card .input-field:focus,
 .layout-landscape .settings-card .select-field:focus {
-  border-color: rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: none;
-  outline: none;
+  border-color: var(--border-focus);
+  background: var(--surface-input);
+  box-shadow: 0 0 0 1px var(--border-focus);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .layout-landscape .settings-card select {
   appearance: none;
@@ -452,20 +616,20 @@
 .layout-landscape .settings-card .proxy-status-row {
   border-radius: 10px;
   border-color: var(--ws-line);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--ui-white-rgb), 0.03);
 }
 .layout-landscape .settings-card .btn { border-radius: 9999px; }
 .layout-landscape .settings-card .btn-primary { border-radius: 9999px; }
 
 /* ---------- 详情页：季切换退成安静视图页签 ---------- */
 .layout-landscape .main-content[data-page="detail"] .sd-season-tab.is-active {
-  background: #f4f2ef !important;
-  color: #131313 !important;
+  background: var(--action-primary) !important;
+  color: var(--text-on-gold) !important;
 }
 .layout-landscape .main-content[data-page="detail"] .sd-range-pill.is-active {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #fff !important;
+  background: var(--action-soft) !important;
+  border: 1px solid var(--action-soft-border);
+  color: var(--action-text) !important;
 }
 
 /* ---------- 动效收尾 ---------- */

@@ -337,7 +337,7 @@
   cursor: pointer;
   transition: background-color .15s ease, transform .15s ease;
 }
-.feed-play:hover { background: var(--cinema-accent); color: #ffffff; }
+.feed-play:hover { background: var(--cinema-accent); color: var(--text-on-gold); }
 .feed-play:active { transform: scale(0.95); }
 .feed-time {
   font-family: "JetBrains Mono", Consolas, monospace;
@@ -692,7 +692,7 @@
 
 .feed-control-pill.is-dm.is-active {
   background: var(--cinema-accent);
-  color: #ffffff;
+  color: var(--text-on-gold);
   border-color: transparent;
 }
 

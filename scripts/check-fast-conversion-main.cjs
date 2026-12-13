@@ -5,8 +5,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 const main = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
 const context = vm.createContext({ normalizeProxySettings: value => value,
-  normalizeTextExportKinds: value => value, validateStealthWakeRegion: value => value });
-vm.runInContext(main.slice(main.indexOf('const SETTINGS_KEYS ='), main.indexOf("ipcMain.handle('get-settings'")), context);
+  normalizeTextExportKinds: value => value, validateStealthWakeRegion: value => value,
+  registerProxyIpc: () => {}, registerSettingsIpc: () => {},
+  ipcMain: { handle: () => {} }, getCurrentSettings: () => ({}) });
+const settingsStart = main.indexOf('const SETTINGS_KEYS =');
+const settingsEnd = main.indexOf('// save-settings 通道改由 registerAll 统一注册', settingsStart);
+const settingsSource = main.slice(settingsStart, settingsEnd > settingsStart ? settingsEnd : main.indexOf("ipcMain.handle('get-settings'"));
+vm.runInContext(settingsSource, context);
 context.current = { fast_conversion: false, root: '/fixture' };
 context.patch = { fast_conversion: true };
 assert.equal(vm.runInContext('applyEditableSettings(current, patch).fast_conversion', context), true);

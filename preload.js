@@ -1,318 +1,184 @@
-// 红果短剧 8.5 正式版：版本及发行状态见 package.json 和 docs/release-8.5.md。
-// 红果短剧 6.2：桌面桥接入口，发行说明见 docs/release-6.0.md。
+'use strict';
+// AUTO-GENERATED FILE. 由 src/native/ipc-contract.js 生成，请勿手改。
+// 修改契约后运行：npm run gen:preload
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('electronAPI', {
-  getPublicDetails: (seriesId, vid) => ipcRenderer.invoke('get-public-details', seriesId, vid),
-  getPcComments: options => ipcRenderer.invoke('get-pc-comments', options),
-  accountHostStatus: () => ipcRenderer.invoke('account-host-status'),
-  accountHostQrStart: () => ipcRenderer.invoke('account-host-qr-start'),
-  accountHostQrPoll: sessionId => ipcRenderer.invoke('account-host-qr-poll', sessionId),
-  accountHostQrCommit: sessionId => ipcRenderer.invoke('account-host-qr-commit', sessionId),
-  accountHostQrCancel: sessionId => ipcRenderer.invoke('account-host-qr-cancel', sessionId),
-  accountHostSendCode: phone => ipcRenderer.invoke('account-host-send-code', phone),
-  accountHostLogin: (phone, code) => ipcRenderer.invoke('account-host-login', phone, code),
-  accountHostContinue: () => ipcRenderer.invoke('account-host-continue'),
-  accountHostLogout: () => ipcRenderer.invoke('account-host-logout'),
-  publishSocial: payload => ipcRenderer.invoke('publish-social', payload),
-  deleteSocialComment: payload => ipcRenderer.invoke('delete-social-comment', payload),
-  getEpisodeComments: options => ipcRenderer.invoke('get-episode-comments', options),
-  getEpisodeDanmaku: options => ipcRenderer.invoke('get-episode-danmaku', options),
-  onTextExportDone: cb => {
-    const listener = (_event, data) => cb(data);
-    ipcRenderer.on('text-export-done', listener);
-    return () => ipcRenderer.removeListener('text-export-done', listener);
-  },
-  setStealthMode: enabled => ipcRenderer.invoke('set-stealth-mode', enabled),
-  setFloatingPlayerAspectRatio: (width, height) => ipcRenderer.send('floating-player-aspect-ratio', { width, height }),
-  getBossKeyState: () => ipcRenderer.invoke('get-boss-key-state'),
-  setBossKey: value => ipcRenderer.invoke('set-boss-key', value),
-  onBossKeyState: cb => {
-    const listener = (_event, state) => cb(state);
-    ipcRenderer.on('boss-key-state', listener);
-    return () => ipcRenderer.removeListener('boss-key-state', listener);
-  },
-  onStealthState: cb => {
-    const listener = (_event, state) => cb(state);
-    ipcRenderer.on('stealth-state', listener);
-    return () => ipcRenderer.removeListener('stealth-state', listener);
-  },
-  // 应用信息 / 官网链接
-  checkAnnouncements: options => ipcRenderer.invoke('check-announcements', options),
-  getCurrentAnnouncement: () => ipcRenderer.invoke('get-current-announcement'),
-  acknowledgeAnnouncement: payload => ipcRenderer.invoke('acknowledge-announcement', payload),
-  dismissAnnouncement: payload => ipcRenderer.invoke('dismiss-announcement', payload),
-  getAnnouncementPreferences: () => ipcRenderer.invoke('get-announcement-preferences'),
-  setAnnouncementPreferences: patch => ipcRenderer.invoke('set-announcement-preferences', patch),
-  onAnnouncementPreferences: cb => {
-    const listener = (_event, preferences) => cb(preferences);
-    ipcRenderer.on('announcement-preferences-changed', listener);
-    return () => ipcRenderer.removeListener('announcement-preferences-changed', listener);
-  },
-  getSourcePackStatus: () => ipcRenderer.invoke('get-source-pack-status'),
-  setSourcePackEnabled: enabled => ipcRenderer.invoke('set-source-pack-enabled', enabled),
-  checkSourcePack: () => ipcRenderer.invoke('check-source-pack'),
-  rollbackSourcePack: () => ipcRenderer.invoke('rollback-source-pack'),
-  getPlaybackSourceOrder: () => ipcRenderer.invoke('get-playback-source-order'),
-  setPlaybackSourceOrder: order => ipcRenderer.invoke('set-playback-source-order', order),
-  onSourcePackStatus: cb => {
-    const listener = (_event, status) => cb(status);
-    ipcRenderer.on('source-pack-status', listener);
-    return () => ipcRenderer.removeListener('source-pack-status', listener);
-  },
-  checkAppUpdate: () => ipcRenderer.invoke('check-app-update'),
-  openAppUpdate: () => ipcRenderer.invoke('open-app-update'),
-  getAppUpdateState: () => ipcRenderer.invoke('get-app-update-state'),
-  downloadAppUpdate: () => ipcRenderer.invoke('download-app-update'),
-  cancelAppUpdate: () => ipcRenderer.invoke('cancel-app-update'),
-  installAppUpdate: () => ipcRenderer.invoke('install-app-update'),
-  onAppUpdateState: (cb) => {
-    const listener = (_event, state) => cb(state);
-    ipcRenderer.on('app-update-state', listener);
-    return () => ipcRenderer.removeListener('app-update-state', listener);
-  },
-  onAppUpdatePreference: cb => {
-    const listener = (_event, enabled) => cb(enabled);
-    ipcRenderer.on('app-update-preference', listener);
-    return () => ipcRenderer.removeListener('app-update-preference', listener);
-  },
-  getAppInfo: () => ipcRenderer.invoke('get-app-info'),
-  setInterfaceLanguage: language => ipcRenderer.invoke('set-interface-language', language),
-  openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
+const subscribe = (channel, callback) => {
+  const listener = (_event, data) => callback(data);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+};
 
+const api = {};
+api.getPublicDetails = (...args) => ipcRenderer.invoke('get-public-details', ...args.slice(0, 2));
+api.getPcComments = (...args) => ipcRenderer.invoke('get-pc-comments', ...args.slice(0, 1));
+api.accountHostStatus = () => ipcRenderer.invoke('account-host-status');
+api.accountHostQrStart = () => ipcRenderer.invoke('account-host-qr-start');
+api.accountHostQrPoll = (...args) => ipcRenderer.invoke('account-host-qr-poll', ...args.slice(0, 1));
+api.accountHostQrCommit = (...args) => ipcRenderer.invoke('account-host-qr-commit', ...args.slice(0, 1));
+api.accountHostQrCancel = (...args) => ipcRenderer.invoke('account-host-qr-cancel', ...args.slice(0, 1));
+api.accountHostSendCode = (...args) => ipcRenderer.invoke('account-host-send-code', ...args.slice(0, 1));
+api.accountHostLogin = (...args) => ipcRenderer.invoke('account-host-login', ...args.slice(0, 2));
+api.accountHostContinue = () => ipcRenderer.invoke('account-host-continue');
+api.accountHostLogout = () => ipcRenderer.invoke('account-host-logout');
+api.publishSocial = (...args) => ipcRenderer.invoke('publish-social', ...args.slice(0, 1));
+api.deleteSocialComment = (...args) => ipcRenderer.invoke('delete-social-comment', ...args.slice(0, 1));
+api.getEpisodeComments = (...args) => ipcRenderer.invoke('get-episode-comments', ...args.slice(0, 1));
+api.getEpisodeDanmaku = (...args) => ipcRenderer.invoke('get-episode-danmaku', ...args.slice(0, 1));
+api.onTextExportDone = callback => subscribe('text-export-done', callback);
+api.setStealthMode = (...args) => ipcRenderer.invoke('set-stealth-mode', ...args.slice(0, 1));
+api.setFloatingPlayerAspectRatio = (...args) => ipcRenderer.send('floating-player-aspect-ratio', { width: args[0], height: args[1] });
+api.getBossKeyState = () => ipcRenderer.invoke('get-boss-key-state');
+api.setBossKey = (...args) => ipcRenderer.invoke('set-boss-key', ...args.slice(0, 1));
+api.onBossKeyState = callback => subscribe('boss-key-state', callback);
+api.onStealthState = callback => subscribe('stealth-state', callback);
+api.checkAnnouncements = (...args) => ipcRenderer.invoke('check-announcements', ...args.slice(0, 1));
+api.getCurrentAnnouncement = () => ipcRenderer.invoke('get-current-announcement');
+api.acknowledgeAnnouncement = (...args) => ipcRenderer.invoke('acknowledge-announcement', ...args.slice(0, 1));
+api.dismissAnnouncement = (...args) => ipcRenderer.invoke('dismiss-announcement', ...args.slice(0, 1));
+api.getAnnouncementPreferences = () => ipcRenderer.invoke('get-announcement-preferences');
+api.setAnnouncementPreferences = (...args) => ipcRenderer.invoke('set-announcement-preferences', ...args.slice(0, 1));
+api.onAnnouncementPreferences = callback => subscribe('announcement-preferences-changed', callback);
+api.getSourcePackStatus = () => ipcRenderer.invoke('get-source-pack-status');
+api.setSourcePackEnabled = (...args) => ipcRenderer.invoke('set-source-pack-enabled', ...args.slice(0, 1));
+api.checkSourcePack = () => ipcRenderer.invoke('check-source-pack');
+api.rollbackSourcePack = () => ipcRenderer.invoke('rollback-source-pack');
+api.getPlaybackSourceOrder = () => ipcRenderer.invoke('get-playback-source-order');
+api.setPlaybackSourceOrder = (...args) => ipcRenderer.invoke('set-playback-source-order', ...args.slice(0, 1));
+api.onSourcePackStatus = callback => subscribe('source-pack-status', callback);
+api.checkAppUpdate = () => ipcRenderer.invoke('check-app-update');
+api.openAppUpdate = () => ipcRenderer.invoke('open-app-update');
+api.getAppUpdateState = () => ipcRenderer.invoke('get-app-update-state');
+api.downloadAppUpdate = () => ipcRenderer.invoke('download-app-update');
+api.cancelAppUpdate = () => ipcRenderer.invoke('cancel-app-update');
+api.installAppUpdate = () => ipcRenderer.invoke('install-app-update');
+api.onAppUpdateState = callback => subscribe('app-update-state', callback);
+api.onAppUpdatePreference = callback => subscribe('app-update-preference', callback);
+api.getAppInfo = () => ipcRenderer.invoke('get-app-info');
+api.setInterfaceLanguage = (...args) => ipcRenderer.invoke('set-interface-language', ...args.slice(0, 1));
+api.openExternalUrl = (...args) => ipcRenderer.invoke('open-external-url', ...args.slice(0, 1));
+api.hongguoResolve = (...args) => ipcRenderer.invoke('hongguo-resolve', ...args.slice(0, 1));
+api.hongguoDownloadBatch = (...args) => ipcRenderer.invoke('hongguo-download-batch', ...args.slice(0, 1));
+api.downloadSeriesToNas = (...args) => ipcRenderer.invoke('download-series-to-nas', ...args.slice(0, 3));
+api.onNasExportDone = callback => subscribe('nas-export-done', callback);
+api.searchSeries = (...args) => ipcRenderer.invoke('search-series', ...args.slice(0, 2));
+api.searchSeriesMore = (...args) => ipcRenderer.invoke('search-series-more', ...args.slice(0, 2));
+api.findSeriesSequels = (...args) => ipcRenderer.invoke('find-series-sequels', ...args.slice(0, 2));
+api.searchResolve = (...args) => ipcRenderer.invoke('search-resolve', ...args.slice(0, 2));
+api.searchWindowShow = (...args) => ipcRenderer.invoke('search-window-show', ...args.slice(0, 2));
+api.getSeriesList = (...args) => ipcRenderer.invoke('get-series-list', ...args.slice(0, 1));
+api.forgetSeries = (...args) => ipcRenderer.invoke('forget-series', ...args.slice(0, 2));
+api.removeWatchHistory = (...args) => ipcRenderer.invoke('remove-watch-history', ...args.slice(0, 1));
+api.cleanupWatchedEpisode = (...args) => ipcRenderer.invoke('cleanup-watched-episode', ...args.slice(0, 2));
+api.removeSeries = (...args) => ipcRenderer.invoke('remove-series', ...args.slice(0, 1));
+api.purgeEmptySeries = () => ipcRenderer.invoke('purge-empty-series');
+api.restoreDismissedSeries = () => ipcRenderer.invoke('restore-dismissed-series');
+api.dismissedCount = () => ipcRenderer.invoke('dismissed-count');
+api.rescanDownloads = () => ipcRenderer.invoke('rescan-downloads');
+api.prepareOnlinePlay = (...args) => ipcRenderer.invoke('prepare-online-play', ...args.slice(0, 1));
+api.promoteOnlinePlay = (...args) => ipcRenderer.invoke('promote-online-play', ...args.slice(0, 1));
+api.releaseOnlinePlay = (...args) => ipcRenderer.invoke('release-online-play', ...args.slice(0, 1));
+api.onlineCacheStatus = () => ipcRenderer.invoke('online-cache-status');
+api.discoverCastDevices = () => ipcRenderer.invoke('discover-cast-devices');
+api.startCasting = (...args) => ipcRenderer.invoke('start-casting', ...args.slice(0, 1));
+api.controlCasting = (...args) => ipcRenderer.invoke('control-casting', ...args.slice(0, 1));
+api.clearSeriesPlaybackCache = (...args) => ipcRenderer.invoke('clear-series-playback-cache', ...args.slice(0, 1));
+api.clearOnlineCache = () => ipcRenderer.invoke('clear-online-cache');
+api.onOnlinePlayProgress = callback => subscribe('online-play-progress', callback);
+api.transcodeForPlayback = (...args) => ipcRenderer.invoke('transcode-for-playback', ...args.slice(0, 1));
+api.cancelTranscodeForPlayback = (...args) => ipcRenderer.invoke('cancel-transcode-for-playback', ...args.slice(0, 1));
+api.compatCacheStatus = () => ipcRenderer.invoke('compat-cache-status');
+api.clearCompatCache = () => ipcRenderer.invoke('clear-compat-cache');
+api.decodeCapability = () => ipcRenderer.invoke('decode-capability');
+api.onTranscodeProgress = callback => subscribe('transcode-progress', callback);
+api.getCustomSources = () => ipcRenderer.invoke('get-custom-sources');
+api.saveCustomSource = (...args) => ipcRenderer.invoke('save-custom-source', ...args.slice(0, 1));
+api.deleteCustomSource = (...args) => ipcRenderer.invoke('delete-custom-source', ...args.slice(0, 1));
+api.testCustomSource = (...args) => ipcRenderer.invoke('test-custom-source', ...args.slice(0, 1));
+api.getMediaSources = () => ipcRenderer.invoke('get-media-sources');
+api.setBuiltinSourceEnabled = (...args) => ipcRenderer.invoke('set-builtin-source-enabled', ...args.slice(0, 2));
+api.onMediaSourcesChanged = callback => subscribe('media-sources-changed', callback);
+api.browseCategories = () => ipcRenderer.invoke('browse-categories');
+api.browseList = (...args) => ipcRenderer.invoke('browse-list', ...args.slice(0, 1));
+api.getRecommendFeed = (...args) => ipcRenderer.invoke('recommend-feed', ...args.slice(0, 1));
+api.getNewReleases = (...args) => ipcRenderer.invoke('get-new-releases', ...args.slice(0, 1));
+api.playSeries = (...args) => ipcRenderer.invoke('play-series', ...args.slice(0, 1));
+api.onNavigate = callback => subscribe('navigate', callback);
+api.getSeriesProgress = () => ipcRenderer.invoke('get-series-progress');
+api.warmSeriesProgress = (...args) => ipcRenderer.invoke('warm-series-progress', ...args.slice(0, 1));
+api.getSeriesEpisodes = (...args) => ipcRenderer.invoke('get-series-episodes', ...args.slice(0, 1));
+api.downloadSingleEpisode = (...args) => ipcRenderer.invoke('download-single-episode', ...args.slice(0, 3));
+api.downloadFollowingEpisodes = (...args) => ipcRenderer.invoke('download-following-episodes', ...args.slice(0, 3));
+api.savePlaybackPosition = (...args) => ipcRenderer.invoke('save-playback-position', ...args.slice(0, 4));
+api.getPlaybackPosition = (...args) => ipcRenderer.invoke('get-playback-position', ...args.slice(0, 1));
+api.getWatchHistory = () => ipcRenderer.invoke('get-watch-history');
+api.refreshWatchHistory = (...args) => ipcRenderer.invoke('refresh-watch-history', ...args.slice(0, 1));
+api.checkWatchHistoryItem = (...args) => ipcRenderer.invoke('check-watch-history-item', ...args.slice(0, 1));
+api.acknowledgeWatchUpdates = (...args) => ipcRenderer.invoke('acknowledge-watch-updates', ...args.slice(0, 2));
+api.onWatchHistoryUpdated = callback => subscribe('watch-history-updated', callback);
+api.onWatchHistoryProgress = callback => subscribe('watch-history-progress', callback);
+api.getAccountStatus = () => ipcRenderer.invoke('get-account-status');
+api.openAccountWebLogin = () => ipcRenderer.invoke('open-account-web-login');
+api.startAccountLogin = () => ipcRenderer.invoke('start-account-login');
+api.pollAccountLogin = (...args) => ipcRenderer.invoke('poll-account-login', ...args.slice(0, 1));
+api.cancelAccountLogin = (...args) => ipcRenderer.invoke('cancel-account-login', ...args.slice(0, 1));
+api.logoutAccount = () => ipcRenderer.invoke('logout-account');
+api.getAccountHistory = (...args) => ipcRenderer.invoke('get-account-history', ...args.slice(0, 1));
+api.getAccountFavorites = (...args) => ipcRenderer.invoke('get-account-favorites', ...args.slice(0, 1));
+api.setAccountFavorite = (...args) => ipcRenderer.invoke('set-account-favorite', ...args.slice(0, 1));
+api.uploadAccountProgress = (...args) => ipcRenderer.invoke('upload-account-progress', ...args.slice(0, 1));
+api.getAccountReservations = () => ipcRenderer.invoke('get-account-reservations');
+api.playAccountFavorite = (...args) => ipcRenderer.invoke('play-account-favorite', ...args.slice(0, 1));
+api.playAccountHistory = (...args) => ipcRenderer.invoke('play-account-history', ...args.slice(0, 1));
+api.onAccountUpdated = callback => subscribe('account-updated', callback);
+api.getFfmpegStatus = () => ipcRenderer.invoke('get-ffmpeg-status');
+api.mergeSeries = (...args) => ipcRenderer.invoke('merge-series', ...args.slice(0, 3));
+api.cancelMerge = (...args) => ipcRenderer.invoke('cancel-merge', ...args.slice(0, 1));
+api.getMergeTasks = () => ipcRenderer.invoke('get-merge-tasks');
+api.deleteMergeTask = (...args) => ipcRenderer.invoke('delete-merge-task', ...args.slice(0, 1));
+api.onMergeProgress = callback => subscribe('merge-progress', callback);
+api.onMergeTaskAdded = callback => subscribe('merge-task-added', callback);
+api.onMergeCompleted = callback => subscribe('merge-completed', callback);
+api.onMergeFailed = callback => subscribe('merge-failed', callback);
+api.selectFolder = () => ipcRenderer.invoke('select-folder');
+api.getWindowLayout = () => ipcRenderer.invoke('get-window-layout');
+api.setWindowLayout = (...args) => ipcRenderer.invoke('set-window-layout', ...args.slice(0, 1));
+api.setWindowChrome = (...args) => ipcRenderer.invoke('set-window-chrome', ...args.slice(0, 1));
+api.changeWindowZoom = (...args) => ipcRenderer.invoke('change-window-zoom', ...args.slice(0, 1));
+api.onInterfaceZoomChanged = callback => subscribe('interface-zoom-changed', callback);
+api.getAlwaysOnTop = () => ipcRenderer.invoke('get-always-on-top');
+api.setAlwaysOnTop = (...args) => ipcRenderer.invoke('set-always-on-top', ...args.slice(0, 1));
+api.windowControl = (...args) => ipcRenderer.invoke('window-control', ...args.slice(0, 1));
+api.setEpisodePanelOpen = (...args) => ipcRenderer.invoke('set-episode-panel-open', ...args.slice(0, 1));
+api.getSettings = () => ipcRenderer.invoke('get-settings');
+api.saveSettings = (...args) => ipcRenderer.invoke('save-settings', ...args.slice(0, 1));
+api.onStorageError = callback => subscribe('storage-error', callback);
+api.getProxyStatus = () => ipcRenderer.invoke('get-proxy-status');
+api.testProxy = (...args) => ipcRenderer.invoke('test-proxy', ...args.slice(0, 1));
+api.getDownloadTasks = (...args) => ipcRenderer.invoke('get-download-tasks', ...args.slice(0, 1));
+api.deleteTask = (...args) => ipcRenderer.invoke('delete-task', ...args.slice(0, 1));
+api.deleteTasks = (...args) => ipcRenderer.invoke('delete-tasks', ...args.slice(0, 1));
+api.deleteTaskWithFiles = (...args) => ipcRenderer.invoke('delete-task', args[0], { deleteFiles: args[1] });
+api.deleteTasksWithFiles = (...args) => ipcRenderer.invoke('delete-tasks', args[0], { deleteFiles: args[1] });
+api.deleteSeriesFiles = (...args) => ipcRenderer.invoke('delete-series-files', ...args.slice(0, 2));
+api.deleteEpisodeFile = (...args) => ipcRenderer.invoke('delete-episode-file', ...args.slice(0, 2));
+api.getStorageUsage = () => ipcRenderer.invoke('get-storage-usage');
+api.deleteAllDownloaded = () => ipcRenderer.invoke('delete-all-downloaded');
+api.stopDownload = (...args) => ipcRenderer.invoke('stop-download', ...args.slice(0, 1));
+api.retryTask = (...args) => ipcRenderer.invoke('retry-task', ...args.slice(0, 1));
+api.retryTasks = (...args) => ipcRenderer.invoke('retry-tasks', ...args.slice(0, 1));
+api.openFolder = (...args) => ipcRenderer.invoke('open-folder', ...args.slice(0, 1));
+api.showInFolder = (...args) => ipcRenderer.invoke('show-in-folder', ...args.slice(0, 1));
+api.openEpisodeExternal = (...args) => ipcRenderer.invoke('open-episode-external', ...args.slice(0, 2));
+api.pauseAll = () => ipcRenderer.invoke('pause-all');
+api.resumeAll = () => ipcRenderer.invoke('resume-all');
+api.getQueueStatus = () => ipcRenderer.invoke('get-queue-status');
+api.onDownloadProgress = callback => subscribe('download-progress', callback);
+api.onDownloadTaskAdded = callback => subscribe('download-task-added', callback);
+api.onDownloadCompleted = callback => subscribe('download-completed', callback);
+api.onDownloadFailed = callback => subscribe('download-failed', callback);
+api.onDownloadStopped = callback => subscribe('download-stopped', callback);
+api.onDownloadQueueChanged = callback => subscribe('download-queue-changed', callback);
+api.deleteSocialCommentStatus = (...args) => ipcRenderer.invoke('delete-social-comment-status', ...args.slice(0, 1));
 
-  // 红果解析与下载
-  hongguoResolve: (input) => ipcRenderer.invoke('hongguo-resolve', input),
-  hongguoDownloadBatch: (payload) => ipcRenderer.invoke('hongguo-download-batch', payload),
-  downloadSeriesToNas: (seriesId, quality, options) => ipcRenderer.invoke('download-series-to-nas', seriesId, quality, options),
-  onNasExportDone: cb => {
-    const listener = (_event, data) => cb(data);
-    ipcRenderer.on('nas-export-done', listener);
-    return () => ipcRenderer.removeListener('nas-export-done', listener);
-  },
-
-  // 搜索（内嵌浏览器嗅探）
-  searchSeries: (keyword, options) => ipcRenderer.invoke('search-series', keyword, options),
-  searchSeriesMore: (keyword, options) => ipcRenderer.invoke('search-series-more', keyword, options),
-  findSeriesSequels: (seriesId, options) => ipcRenderer.invoke('find-series-sequels', seriesId, options),
-  searchResolve: (seriesId, options) => ipcRenderer.invoke('search-resolve', seriesId, options),
-  searchWindowShow: (visible, sourceUrl) => ipcRenderer.invoke('search-window-show', visible, sourceUrl),
-  getSeriesList: (options) => ipcRenderer.invoke('get-series-list', options),
-  forgetSeries: (seriesId, options) => ipcRenderer.invoke('forget-series', seriesId, options),
-  removeWatchHistory: (seriesId) => ipcRenderer.invoke('remove-watch-history', seriesId),
-  cleanupWatchedEpisode: (seriesId, vidIndex) => ipcRenderer.invoke('cleanup-watched-episode', seriesId, vidIndex),
-  removeSeries: (seriesId) => ipcRenderer.invoke('remove-series', seriesId),
-  purgeEmptySeries: () => ipcRenderer.invoke('purge-empty-series'),
-  restoreDismissedSeries: () => ipcRenderer.invoke('restore-dismissed-series'),
-  dismissedCount: () => ipcRenderer.invoke('dismissed-count'),
-  rescanDownloads: () => ipcRenderer.invoke('rescan-downloads'),
-
-  // 在线播放（内存或临时磁盘缓存 + 自定义流协议）
-  prepareOnlinePlay: (payload) => ipcRenderer.invoke('prepare-online-play', payload),
-  promoteOnlinePlay: (payload) => ipcRenderer.invoke('promote-online-play', payload),
-  releaseOnlinePlay: (payload) => ipcRenderer.invoke('release-online-play', payload),
-  onlineCacheStatus: () => ipcRenderer.invoke('online-cache-status'),
-  discoverCastDevices: () => ipcRenderer.invoke('discover-cast-devices'),
-  startCasting: payload => ipcRenderer.invoke('start-casting', payload),
-  controlCasting: action => ipcRenderer.invoke('control-casting', action),
-  clearSeriesPlaybackCache: seriesId => ipcRenderer.invoke('clear-series-playback-cache', seriesId),
-  clearOnlineCache: () => ipcRenderer.invoke('clear-online-cache'),
-  onOnlinePlayProgress: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('online-play-progress', listener);
-    return () => ipcRenderer.removeListener('online-play-progress', listener);
-  },
-
-  // 兼容模式（HEVC -> H.264 转码，解决「黑屏有声」）
-  transcodeForPlayback: (payload) => ipcRenderer.invoke('transcode-for-playback', payload),
-  cancelTranscodeForPlayback: (payload) => ipcRenderer.invoke('cancel-transcode-for-playback', payload),
-  compatCacheStatus: () => ipcRenderer.invoke('compat-cache-status'),
-  clearCompatCache: () => ipcRenderer.invoke('clear-compat-cache'),
-  decodeCapability: () => ipcRenderer.invoke('decode-capability'),
-  onTranscodeProgress: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('transcode-progress', listener);
-    return () => ipcRenderer.removeListener('transcode-progress', listener);
-  },
-
-  // 浏览（分类页）
-  getCustomSources: () => ipcRenderer.invoke('get-custom-sources'),
-  saveCustomSource: draft => ipcRenderer.invoke('save-custom-source',draft),
-  deleteCustomSource: id => ipcRenderer.invoke('delete-custom-source',id),
-  testCustomSource: draft => ipcRenderer.invoke('test-custom-source',draft),
-  getMediaSources: () => ipcRenderer.invoke('get-media-sources'),
-  setBuiltinSourceEnabled: (id, enabled) => ipcRenderer.invoke('set-builtin-source-enabled', id, enabled),
-  onMediaSourcesChanged: cb => {
-    const listener = () => cb();
-    ipcRenderer.on('media-sources-changed', listener);
-    return () => ipcRenderer.removeListener('media-sources-changed', listener);
-  },
-  browseCategories: () => ipcRenderer.invoke('browse-categories'),
-  browseList: (options) => ipcRenderer.invoke('browse-list', options),
-  getRecommendFeed: (options) => ipcRenderer.invoke('recommend-feed', options),
-  getNewReleases: (options) => ipcRenderer.invoke('get-new-releases', options),
-  playSeries: (payload) => ipcRenderer.invoke('play-series', payload),
-  onNavigate: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('navigate', listener);
-    return () => ipcRenderer.removeListener('navigate', listener);
-  },
-
-  // 播放器
-  getSeriesProgress: () => ipcRenderer.invoke('get-series-progress'),
-  warmSeriesProgress: (seriesId) => ipcRenderer.invoke('warm-series-progress', seriesId),
-  getSeriesEpisodes: (seriesId) => ipcRenderer.invoke('get-series-episodes', seriesId),
-  downloadSingleEpisode: (seriesId, vidIndex, quality) =>
-    ipcRenderer.invoke('download-single-episode', seriesId, vidIndex, quality),
-  downloadFollowingEpisodes: (seriesId, vidIndex, quality) =>
-    ipcRenderer.invoke('download-following-episodes', seriesId, vidIndex, quality),
-  savePlaybackPosition: (seriesId, vidIndex, currentTime, metadata) =>
-    ipcRenderer.invoke('save-playback-position', seriesId, vidIndex, currentTime, metadata),
-  getPlaybackPosition: (seriesId) => ipcRenderer.invoke('get-playback-position', seriesId),
-
-  // 观看记录
-  getWatchHistory: () => ipcRenderer.invoke('get-watch-history'),
-  refreshWatchHistory: (options) => ipcRenderer.invoke('refresh-watch-history', options),
-  checkWatchHistoryItem: (seriesId) => ipcRenderer.invoke('check-watch-history-item', seriesId),
-  acknowledgeWatchUpdates: (seriesId, snapshot) => ipcRenderer.invoke('acknowledge-watch-updates', seriesId, snapshot),
-  onWatchHistoryUpdated: (cb) => {
-    const listener = (_event, data) => cb(data);
-    ipcRenderer.on('watch-history-updated', listener);
-    return () => ipcRenderer.removeListener('watch-history-updated', listener);
-  },
-  onWatchHistoryProgress: (cb) => {
-    const listener = (_event, data) => cb(data);
-    ipcRenderer.on('watch-history-progress', listener);
-    return () => ipcRenderer.removeListener('watch-history-progress', listener);
-  },
-
-  // 红果账号（网页扫码，只读同步 APP 观看记录）
-  getAccountStatus: () => ipcRenderer.invoke('get-account-status'),
-  openAccountWebLogin: () => ipcRenderer.invoke('open-account-web-login'),
-  startAccountLogin: () => ipcRenderer.invoke('start-account-login'),
-  pollAccountLogin: (loginId) => ipcRenderer.invoke('poll-account-login', loginId),
-  cancelAccountLogin: (loginId) => ipcRenderer.invoke('cancel-account-login', loginId),
-  logoutAccount: () => ipcRenderer.invoke('logout-account'),
-  getAccountHistory: (options) => ipcRenderer.invoke('get-account-history', options),
-  getAccountFavorites: (options) => ipcRenderer.invoke('get-account-favorites', options),
-  setAccountFavorite: (payload) => ipcRenderer.invoke('set-account-favorite', payload),
-  uploadAccountProgress: (payload) => ipcRenderer.invoke('upload-account-progress', payload),
-  getAccountReservations: () => ipcRenderer.invoke('get-account-reservations'),
-  playAccountFavorite: (seriesId) => ipcRenderer.invoke('play-account-favorite', seriesId),
-  playAccountHistory: (seriesId) => ipcRenderer.invoke('play-account-history', seriesId),
-  onAccountUpdated: (cb) => {
-    const listener = (_event, data) => cb(data);
-    ipcRenderer.on('account-updated', listener);
-    return () => ipcRenderer.removeListener('account-updated', listener);
-  },
-
-  // 一键合并
-  getFfmpegStatus: () => ipcRenderer.invoke('get-ffmpeg-status'),
-  mergeSeries: (seriesId, outputName, options) => ipcRenderer.invoke('merge-series', seriesId, outputName, options),
-  cancelMerge: (id) => ipcRenderer.invoke('cancel-merge', id),
-  getMergeTasks: () => ipcRenderer.invoke('get-merge-tasks'),
-  deleteMergeTask: (id) => ipcRenderer.invoke('delete-merge-task', id),
-  onMergeProgress: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('merge-progress', listener);
-    return () => ipcRenderer.removeListener('merge-progress', listener);
-  },
-  onMergeTaskAdded: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('merge-task-added', listener);
-    return () => ipcRenderer.removeListener('merge-task-added', listener);
-  },
-  onMergeCompleted: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('merge-completed', listener);
-    return () => ipcRenderer.removeListener('merge-completed', listener);
-  },
-  onMergeFailed: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('merge-failed', listener);
-    return () => ipcRenderer.removeListener('merge-failed', listener);
-  },
-
-  // 设置
-  selectFolder: () => ipcRenderer.invoke('select-folder'),
-  getWindowLayout: () => ipcRenderer.invoke('get-window-layout'),
-  setWindowLayout: (mode) => ipcRenderer.invoke('set-window-layout', mode),
-  setWindowChrome: (mode) => ipcRenderer.invoke('set-window-chrome', mode),
-  changeWindowZoom: (direction) => ipcRenderer.invoke('change-window-zoom', direction),
-  onInterfaceZoomChanged: (cb) => {
-    const listener = (_event, zoom) => cb(zoom);
-    ipcRenderer.on('interface-zoom-changed', listener);
-    return () => ipcRenderer.removeListener('interface-zoom-changed', listener);
-  },
-  getAlwaysOnTop: () => ipcRenderer.invoke('get-always-on-top'),
-  setAlwaysOnTop: (value) => ipcRenderer.invoke('set-always-on-top', value),
-  windowControl: (action) => ipcRenderer.invoke('window-control', action),
-  setEpisodePanelOpen: (value) => ipcRenderer.invoke('set-episode-panel-open', value),
-  getSettings: () => ipcRenderer.invoke('get-settings'),
-  saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
-  onStorageError: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('storage-error', listener);
-    return () => ipcRenderer.removeListener('storage-error', listener);
-  },
-
-  // 网络代理
-  getProxyStatus: () => ipcRenderer.invoke('get-proxy-status'),
-  testProxy: (draft) => ipcRenderer.invoke('test-proxy', draft),
-
-  // 下载管理
-  getDownloadTasks: (options) => ipcRenderer.invoke('get-download-tasks', options),
-  deleteTask: (taskId) => ipcRenderer.invoke('delete-task', taskId),
-  deleteTasks: (taskIds) => ipcRenderer.invoke('delete-tasks', taskIds),
-
-  // 文件清理
-  deleteTaskWithFiles: (taskId, deleteFiles) => ipcRenderer.invoke('delete-task', taskId, { deleteFiles }),
-  deleteTasksWithFiles: (taskIds, deleteFiles) => ipcRenderer.invoke('delete-tasks', taskIds, { deleteFiles }),
-  deleteSeriesFiles: (seriesId, options) => ipcRenderer.invoke('delete-series-files', seriesId, options),
-  deleteEpisodeFile: (seriesId, vidIndex) => ipcRenderer.invoke('delete-episode-file', seriesId, vidIndex),
-  getStorageUsage: () => ipcRenderer.invoke('get-storage-usage'),
-  deleteAllDownloaded: () => ipcRenderer.invoke('delete-all-downloaded'),
-  stopDownload: (taskId) => ipcRenderer.invoke('stop-download', taskId),
-  retryTask: (taskId) => ipcRenderer.invoke('retry-task', taskId),
-  retryTasks: (taskIds) => ipcRenderer.invoke('retry-tasks', taskIds),
-  openFolder: (taskId) => ipcRenderer.invoke('open-folder', taskId),
-  showInFolder: (filePath) => ipcRenderer.invoke('show-in-folder', filePath),
-  openEpisodeExternal: (seriesId, vidIndex) => ipcRenderer.invoke('open-episode-external', seriesId, vidIndex),
-
-  // 一键启动 / 一键暂停 / 队列状态
-  pauseAll: () => ipcRenderer.invoke('pause-all'),
-  resumeAll: () => ipcRenderer.invoke('resume-all'),
-  getQueueStatus: () => ipcRenderer.invoke('get-queue-status'),
-
-  // 事件监听
-  onDownloadProgress: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('download-progress', listener);
-    return () => ipcRenderer.removeListener('download-progress', listener);
-  },
-  onDownloadTaskAdded: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('download-task-added', listener);
-    return () => ipcRenderer.removeListener('download-task-added', listener);
-  },
-  onDownloadCompleted: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('download-completed', listener);
-    return () => ipcRenderer.removeListener('download-completed', listener);
-  },
-  onDownloadFailed: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('download-failed', listener);
-    return () => ipcRenderer.removeListener('download-failed', listener);
-  },
-  onDownloadStopped: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('download-stopped', listener);
-    return () => ipcRenderer.removeListener('download-stopped', listener);
-  },
-  onDownloadQueueChanged: (cb) => {
-    const listener = (_e, data) => cb(data);
-    ipcRenderer.on('download-queue-changed', listener);
-    return () => ipcRenderer.removeListener('download-queue-changed', listener);
-  },
-});
+contextBridge.exposeInMainWorld('electronAPI', api);

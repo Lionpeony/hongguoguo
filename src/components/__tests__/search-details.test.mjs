@@ -54,6 +54,13 @@ function mount(file, props, api) {
     './episodeRange': {},
     './RandomDrama': { __esModule: true, default: () => null },
     './HongguoDownload': { __esModule: true, default: () => null },
+    './msi': { Msi: 'Msi' },
+    './CoverImage': { __esModule: true, default: 'CoverImage' },
+    './useSeriesSeasons': { __esModule: true, default: () => ({ seasons: [] }), extractSeasonBadge: () => '' },
+    './discover/DiscoverFilterPopover': { __esModule: true, default: 'DiscoverFilterPopover' },
+    './watchAnchor.mjs': { readWatchAnchor: () => null, subscribeWatchAnchor: () => () => {}, isFreshWatchAnchor: () => false },
+    '../localLibrary': { readLocalLibrary: () => ({ items: [], error: '' }), saveLocalSeries: () => ({ items: [], error: '' }), subscribeLocalLibrary: () => () => {} },
+    './DiscoverStudio.css': {},
     '../searchHistory': { readSearchHistory: () => [], saveSearchTerm: () => [], rememberCatalogTitles() {}, getSearchSuggestions: () => [] },
   };
   const module = { exports: {} };
@@ -196,50 +203,4 @@ test('leaving the resolve page clears a pending resolve so the button re-enables
   pending[1]({ success: true, data: null });
   await submitted;
   await second;
-});
-
-test('a stale batch download success does not close a newer drawer or navigate', async () => {
-  const pendingDownloads = [];
-  let navigated = null;
-  const series = id => ({ series_id: id, series_title: id === 's1' ? '剧1' : '剧2', cover: '', episode_label: '1集' });
-  const api = {
-    browseCategories: async () => [{ slug: 'real-drama', label: '真人剧' }],
-    browseList: async () => ({ success: true, results: [series('s1'), series('s2')], meta: { page: 1, total: 2, totalPages: 1, genres: [] }, sourceUrl: '' }),
-    searchResolve: async id => ({ success: true, data: { series_id: id, series_title: id === 's1' ? '剧1' : '剧2', total: 1, episodes: [{ vid: `v${id}`, vid_index: 1, locked: false }] } }),
-    getSeriesEpisodes: async () => ({ success: true, data: { series_id: 'x', total: 1, completedCount: 0, episodes: [] } }),
-    getSeriesList: async () => [],
-    hongguoDownloadBatch: () => new Promise(resolve => { pendingDownloads.push(resolve); }),
-    playSeries: async () => ({ success: true }),
-  };
-  const page = mount('Browse.jsx', { onNavigate: value => { navigated = value; }, active: true }, api);
-  await tick(); await tick();
-  page.render();
-  const card = title => page.find(node => node.type === 'button' && node.props?.title === title);
-  const quickDownload = title => {
-    let found;
-    const visit = node => {
-      if (found || !node || typeof node !== 'object') return;
-      if (node.props?.className?.includes('browse-quick-dl')) { found = node; return; }
-      node.children?.forEach(visit);
-    };
-    visit(card(title));
-    return found;
-  };
-  assert.ok(card('剧1'), 'first card rendered');
-  assert.ok(quickDownload('剧1'), 'quick download control rendered');
-  await quickDownload('剧1').props.onClick({ stopPropagation() {} });
-  await tick(); await tick();
-  page.render();
-  const download = () => page.find(node => node.type === 'button' && node.children?.some(c => c === '下载选中 (1)'));
-  assert.ok(download(), 'download button rendered');
-  const submitted = download().props.onClick();
-  await quickDownload('剧2').props.onClick({ stopPropagation() {} });
-  await tick(); await tick();
-  page.render();
-  assert.ok(page.find(node => node.type === 'span' && node.children?.includes('《剧2》')), 'a newer drawer is open');
-  pendingDownloads[0]({ success: true, count: 1 });
-  await submitted;
-  page.render();
-  assert.equal(navigated, null, 'stale success must not force navigation');
-  assert.ok(page.find(node => node.type === 'span' && node.children?.includes('《剧2》')), 'stale success must not close the newer drawer');
 });

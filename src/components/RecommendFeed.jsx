@@ -11,18 +11,21 @@ import {
   normalizeFeedItem, rankRecommendedFeed, tabLabel,
 } from './feed/feedModel.mjs';
 const FeedComments = lazy(() => import('./feed/FeedComments'));
+const SoftwareVideo = lazy(() => import('./SoftwareVideo'));
 import CommentDanmaku, { useCommentDanmaku } from './CommentDanmaku';
 import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
 import { normalizeCover } from './coverUrl.mjs';
+import PlayerHint, { HintProvider } from './PlayerHint';
 import { CONTROLS_IDLE_MS } from './controlsIdle.mjs';
 import { writeWatchAnchor } from './watchAnchor.mjs';
 import { track } from '../lib/telemetry.mjs';
+import { readJsonPreference, readStringPreference, writeJsonPreference, writeStringPreference } from '../lib/preferences.mjs';
+import useFeedPrepare from './feed/useFeedPrepare';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
 import VideoEnhancement, { useVideoFps } from './VideoEnhancement';
 import useAudioLoudness from './useAudioLoudness';
 import PlayerStatsOverlay from './PlayerStatsOverlay';
-import { detectHevcSupport } from './mediaCapabilities';
 import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
 import './RecommendFeed.css';
 import './feed/feed-ui.css';
@@ -49,23 +52,19 @@ const writeEpCache = (seriesId, ep, contentType = '') => {
       keys.sort((a, b) => (cache[a]?.ts || 0) - (cache[b]?.ts || 0));
       for (const k of keys.slice(0, keys.length - 60)) delete cache[k];
     }
-    window.localStorage.setItem(EP_CACHE_KEY, JSON.stringify(cache));
+    writeJson(EP_CACHE_KEY, cache);
   } catch {}
 };
 
 const readSeenIds = () => {
-  try {
-    const list = JSON.parse(window.localStorage.getItem(SEEN_KEY) || '[]');
-    return Array.isArray(list) ? list.map(String) : [];
-  } catch { return []; }
+  const list = readJson(SEEN_KEY, []);
+  return Array.isArray(list) ? list.map(String) : [];
 };
 const recordSeenId = (seriesId) => {
   const id = String(seriesId || '').trim();
   if (!id) return;
-  try {
-    const next = [id, ...readSeenIds().filter(item => item !== id)].slice(0, 80);
-    window.localStorage.setItem(SEEN_KEY, JSON.stringify(next));
-  } catch {}
+  const next = [id, ...readSeenIds().filter(item => item !== id)].slice(0, 80);
+  writeJson(SEEN_KEY, next);
 };
 const QUALITY_OPTIONS = [
   { id: 'auto', label: '自动' },
@@ -75,6 +74,8 @@ const QUALITY_OPTIONS = [
 ];
 const RATE_OPTIONS = Array.from({ length: 11 }, (_, index) => 0.5 + index * 0.25);
 const formatRateLabel = value => `${Number(value).toFixed(2).replace(/0$/, '')}x`;
+// 音量图标：0 为关闭，低于一半为低音量，其余为正常音量。
+const volumeIcon = (value, isMuted) => isMuted || value <= 0 ? 'volume_off' : value < 0.5 ? 'volume_down' : 'volume_up';
 const QUALITY_MENU = ['auto', '720p', '1080p']
   .map(id => QUALITY_OPTIONS.find(option => option.id === id))
   .filter(Boolean);
@@ -91,15 +92,8 @@ const FIT_OPTIONS = [
   { id: 'fill', label: '拉伸' },
 ];
 
-const readJson = (key, fallback) => {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(key));
-    return value ?? fallback;
-  } catch { return fallback; }
-};
-const writeJson = (key, value) => {
-  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch {}
-};
+const readJson = (key, fallback) => readJsonPreference(key, fallback);
+const writeJson = (key, value) => writeJsonPreference(key, value);
 const readPrefs = () => {
   const saved = readJson(PREF_KEY, {});
   return {
@@ -109,16 +103,12 @@ const readPrefs = () => {
   };
 };
 const readQuality = () => {
-  try {
-    const value = window.localStorage.getItem(QUALITY_KEY);
-    return QUALITY_OPTIONS.some(option => option.id === value) ? value : 'auto';
-  } catch { return 'auto'; }
+  const value = readStringPreference(QUALITY_KEY, 'auto');
+  return QUALITY_OPTIONS.some(option => option.id === value) ? value : 'auto';
 };
 const readFit = () => {
-  try {
-    const value = window.localStorage.getItem(FIT_KEY);
-    return FIT_OPTIONS.some(option => option.id === value) ? value : 'contain';
-  } catch { return 'contain'; }
+  const value = readStringPreference(FIT_KEY, 'contain');
+  return FIT_OPTIONS.some(option => option.id === value) ? value : 'contain';
 };
 const withTimeout = (promise, ms, message) => {
   let timer;
@@ -139,16 +129,12 @@ const playable = episode => episode && !episode.locked && episode.vid
 const FEED_CACHE_KEY = 'hongguo:official-feed-cache:v2';
 const FEED_CACHE_TTL = 6 * 60 * 60 * 1000;
 const readFeedCache = () => {
-  try {
-    const raw = JSON.parse(window.localStorage.getItem(FEED_CACHE_KEY) || 'null');
-    if (raw && Array.isArray(raw.items) && raw.items.length && Date.now() - (raw.ts || 0) < FEED_CACHE_TTL) return raw.items;
-  } catch {}
+  const raw = readJson(FEED_CACHE_KEY, null);
+  if (raw && Array.isArray(raw.items) && raw.items.length && Date.now() - (raw.ts || 0) < FEED_CACHE_TTL) return raw.items;
   return null;
 };
 const writeFeedCache = (value) => {
-  try {
-    if (Array.isArray(value) && value.length) window.localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ ts: Date.now(), items: value }));
-  } catch {}
+  if (Array.isArray(value) && value.length) writeJson(FEED_CACHE_KEY, { ts: Date.now(), items: value });
 };
 
 // 剧名完整展示：按阶梯降字号直到不超行，绝不出现省略号。
@@ -179,7 +165,7 @@ function useFitTitle(ref, { maxLines = 3, sizes = FEED_TITLE_SIZES, fitKey = '' 
   }, [ref, maxLines, sizes, fitKey]);
 }
 
-export default function RecommendFeed({ active = true, theaterMode = false, onTheaterModeChange, onNavigate, onOpenSearch }) {
+export default function RecommendFeed({ active = true, theaterMode = false, theaterTarget = null, onTheaterModeChange, onNavigate, onOpenSearch }) {
   const language = useLanguage();
   const { sources, revision, loading: sourcesLoading } = useMediaSources();
   const [library, setLibrary] = useState(() => {
@@ -189,7 +175,13 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const [dismissed, setDismissed] = useState(() => new Set(readJson(DISMISS_KEY, [])));
   const [tab, setTab] = useState('recommended');
   const tabNavRef = useRef(null);
-  const tabBtnRefs = useRef({});
+  const WATCHED_VIDS_KEY = 'hongguo:watched-vids:v1';
+function readWatchedVids() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(WATCHED_VIDS_KEY) || '[]');
+    return new Set(Array.isArray(raw) ? raw.slice(-500).map(String) : []);
+  } catch { return new Set(); }
+}
   const [tabIndicator, setTabIndicator] = useState({ left: 0, width: 0 });
   const [initialFeed] = useState(readFeedCache);
   const [items, setItems] = useState(() => initialFeed || []);
@@ -197,8 +189,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const [loading, setLoading] = useState(() => !initialFeed);
   const [error, setError] = useState('');
   const [activeState, setActiveState] = useState({ status: 'idle', error: '' });
+  const [preparePhase, setPreparePhase] = useState('');
   const [detail, setDetail] = useState(null);
   const [episode, setEpisode] = useState(null);
+  const episodeRef = useRef(null);
+  episodeRef.current = episode;
   const [publicInfo, setPublicInfo] = useState(null);
   const [selectedVid, setSelectedVid] = useState('');
   const [introExpanded, setIntroExpanded] = useState(false);
@@ -212,6 +207,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const [seasonLoading, setSeasonLoading] = useState(false);
   const [time, setTime] = useState(0);
   const seekingRef = useRef(false);
+  const [seeking, setSeeking] = useState(false);
   const [duration, setDuration] = useState(0);
   const prefs = useMemo(readPrefs, []);
   const [volume, setVolume] = useState(prefs.volume);
@@ -231,8 +227,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const [hotComment, setHotComment] = useState({ status: 'idle', item: null, error: '' });
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [epDockRange, setEpDockRange] = useState(0);
-  const [watchedVids, setWatchedVids] = useState(() => new Set());
-  const [upNextDismissed, setUpNextDismissed] = useState(false);
+  const tabBtnRefs = useRef({});
+  const keyNavAtRef = useRef(0);
+  const [watchedVids, setWatchedVids] = useState(readWatchedVids);
+  const [softwareSrc, setSoftwareSrc] = useState('');
+  const softwareFallbackRef = useRef('');
   const [hud, setHud] = useState(null);
   const [danmakuSettingsOpen, setDanmakuSettingsOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
@@ -266,9 +265,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       window.removeEventListener('resize', measure);
     };
   }, [tab, theaterMode, fullscreen, language]);
-  const [videoEnhance, setVideoEnhance] = useState(() => {
-    try { return window.localStorage.getItem('hongguo:feed-enhance:v1') === '1'; } catch { return false; }
-  });
+  const [videoEnhance, setVideoEnhance] = useState(() => readStringPreference('hongguo:feed-enhance:v1', '0') === '1');
   const [statsOpen, setStatsOpen] = useState(false);
   const [streamMeta, setStreamMeta] = useState({});
   const feedEnhancement = useMemo(() => ({
@@ -278,14 +275,12 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       if (patch?.mode) {
         const next = patch.mode !== 'original';
         setVideoEnhance(next);
-        try { window.localStorage.setItem('hongguo:feed-enhance:v1', next ? '1' : '0'); } catch {}
+        writeStringPreference('hongguo:feed-enhance:v1', next ? '1' : '0');
       }
     },
     setStatus: () => {},
   }), [videoEnhance]);
-  const [autoNext, setAutoNext] = useState(() => {
-    try { return window.localStorage.getItem('hongguo:feed-autonext:v1') !== '0'; } catch { return true; }
-  });
+  const [autoNext, setAutoNext] = useState(() => readStringPreference('hongguo:feed-autonext:v1', '1') !== '0');
   const loadingMoreRef = useRef(false);
   const wheelLockRef = useRef(0);
   const scrollAnimUntilRef = useRef(0);
@@ -294,6 +289,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
   const scrollRef = useRef(null);
   const videoRef = useRef(null);
+  const clusterVolumeRef = useRef(null);
   const loudness = useAudioLoudness(videoRef, active);
   const liveFps = useVideoFps(videoRef, statsOpen && active && activeState.status === 'ready');
   const preloadVideoRef = useRef(null);
@@ -307,6 +303,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const pendingDetailRef = useRef(new Map());
   const streamCache = useRef(new Map());
   const pendingPrepareRef = useRef(new Map());
+  const prepareRequestRef = useRef('');
   const publicCache = useRef(new Map());
   const tabCache = useRef(new Map());
   const tabRef = useRef('recommended');
@@ -314,6 +311,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const loadedRevision = useRef(revision);
   const indexRef = useRef(0);
   const itemsRef = useRef([]);
+  // 当前 items 属于哪个频道：切换频道时必须先丢弃旧列表，不能拿上个频道的内容兜底。
+  const itemsTabRef = useRef(initialFeed && initialFeed.length ? 'recommended' : '');
   const volumeRef = useRef(volume);
   const mutedRef = useRef(muted);
   const rateRef = useRef(rate);
@@ -337,7 +336,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   activeRef.current = active;
   tabRef.current = tab;
 
-  const current = items[index] || null;
+  const [externalItem, setExternalItem] = useState(null);
+  const current = (theaterMode && theaterTarget && externalItem) ? externalItem : (items[index] || null);
   const currentCover = normalizeCover(current?.cover || (publicInfo && String(publicInfo.series_id) === String(current?.series_id) ? publicInfo.cover : ''));
   const currentId = current ? String(current.series_id) : '';
   // 只在打开选集面板时才拉分季，避免每换一部剧就打一次搜索（444 放大源）
@@ -382,11 +382,18 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const toggleAutoNext = useCallback(() => {
     setAutoNext(prev => {
       const next = !prev;
-      try { window.localStorage.setItem('hongguo:feed-autonext:v1', next ? '1' : '0'); } catch {}
+      writeStringPreference('hongguo:feed-autonext:v1', next ? '1' : '0');
       showNotice(next ? '已开启完播自动连播' : '已切换为单集循环');
       return next;
     });
   }, [showNotice]);
+
+  useEffect(() => () => {
+    clearTimeout(noticeTimer.current);
+    clearTimeout(hudTimer.current);
+    clearTimeout(hideTimer.current);
+    clearTimeout(likeBurstTimer.current);
+  }, []);
 
   const anyPop = qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen;
   const anyOverlayOpen = anyPop || episodesOpen || commentsOpen;
@@ -460,6 +467,9 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       position: Number(video?.currentTime) || 0,
       duration: Number(video?.duration) || 0,
     });
+    if (video && episode?.vid) {
+      reportProgress(video, episode, true);
+    }
   }, [active]);
   useEffect(() => () => { clearTimeout(noticeTimer.current); }, []);
 
@@ -536,10 +546,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, []);
 
   useEffect(() => {
-    try { window.localStorage.setItem(QUALITY_KEY, quality); } catch {}
+    writeStringPreference(QUALITY_KEY, quality);
   }, [quality]);
   useEffect(() => {
-    try { window.localStorage.setItem(FIT_KEY, fit); } catch {}
+    writeStringPreference(FIT_KEY, fit);
     if (videoRef.current) videoRef.current.style.objectFit = episodesOpen || commentsOpen ? 'contain' : fit;
   }, [fit, episodesOpen, commentsOpen]);
   useEffect(() => { writeJson(DISMISS_KEY, [...dismissed]); }, [dismissed]);
@@ -608,124 +618,29 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
   const firstPlayable = useCallback(data => (data?.episodes || []).find(playable) || null, []);
 
-  const prepare = useCallback(async (item, options = {}) => {
-    const id = itemKey(item);
-    const startedAt = performance.now();
-    const chosenQuality = options.quality || qualityRef.current;
-    const cachedEp = !options.vid && !options.episode && !detailCache.current.has(id) ? readEpCache()[id] : null;
+  const prepare = useFeedPrepare({
+    qualityRef,
+    detailCache,
+    streamCache,
+    pendingPrepareRef,
+    prepareRequestRef,
+    ensureDetail,
+    firstPlayable,
+    itemKey,
+    playable,
+    readEpCache,
+    withTimeout,
+  });
 
-    if (cachedEp?.vid && cachedEp?.vid_index) {
-      const fastKey = `${id}:${cachedEp.vid}:${chosenQuality}`;
-      const existingFast = streamCache.current.get(fastKey);
-      if (existingFast && detailCache.current.has(id)) {
-        const data = detailCache.current.get(id);
-        const chosen = (data.episodes || []).find(ep => String(ep.vid) === String(cachedEp.vid)) || cachedEp;
-        console.info('[Prepare]', id, 'path=cache', `${Math.round(performance.now() - startedAt)}ms`);
-        return { detail: data, episode: chosen, entry: existingFast };
-      }
-      if (!pendingPrepareRef.current.has(fastKey)) {
-        const fastTask = (async () => {
-          const requestId = crypto.randomUUID();
-          const detailPromise = ensureDetail(item);
-          const playPromise = withTimeout(window.electronAPI.prepareOnlinePlay({
-            requestId,
-            vid: cachedEp.vid,
-            seriesId: id,
-            vidIndex: cachedEp.vid_index,
-            contentType: item.content_type || cachedEp.content_type || '',
-            quality: chosenQuality,
-            allowLowerQuality: true,
-            hevcSupported: detectHevcSupport(),
-            prefetch: options.prefetch === true,
-          }), 60000, '准备片源超时');
-          try {
-            const [data, prepared] = await Promise.all([detailPromise, playPromise]);
-            if (prepared?.success) {
-              const chosen = (data.episodes || []).find(ep => String(ep.vid) === String(cachedEp.vid)) || firstPlayable(data) || cachedEp;
-              const entry = {
-                requestId, streamId: prepared.streamId, url: prepared.url, key: fastKey, quality: chosenQuality, vid: cachedEp.vid,
-                codec: prepared.codec || '', sourceProvider: prepared.sourceProvider || '',
-                resolvedQuality: prepared.quality || '', width: Number(prepared.width) || 0, height: Number(prepared.height) || 0,
-                cached: prepared.cached === true, streaming: prepared.streaming === true,
-              };
-              streamCache.current.set(fastKey, entry);
-              console.info('[Prepare]', id, 'path=online', `${Math.round(performance.now() - startedAt)}ms`,
-                `cached=${entry.cached} streaming=${entry.streaming} q=${entry.resolvedQuality || entry.quality}`);
-              return { detail: data, episode: chosen, entry };
-            }
-          } catch {}
-          // Fallback to normal serial resolution if cached vid failed
-          const data = await detailPromise;
-          const chosen = firstPlayable(data);
-          if (!playable(chosen)) throw new Error('暂无可播放分集');
-          const fallbackReqId = crypto.randomUUID();
-          const prepared = await withTimeout(window.electronAPI.prepareOnlinePlay({
-            requestId: fallbackReqId,
-            vid: chosen.vid,
-            seriesId: id,
-            vidIndex: chosen.vid_index,
-            contentType: item.content_type || chosen.content_type || '',
-            quality: chosenQuality,
-            allowLowerQuality: true,
-            hevcSupported: detectHevcSupport(),
-            prefetch: options.prefetch === true,
-          }), 60000, '准备片源超时');
-          if (!prepared?.success) throw new Error(prepared?.error || '准备片源失败');
-          const fbKey = `${id}:${chosen.vid}:${chosenQuality}`;
-          const entry = {
-            requestId: fallbackReqId, streamId: prepared.streamId, url: prepared.url, key: fbKey, quality: chosenQuality, vid: chosen.vid,
-            codec: prepared.codec || '', sourceProvider: prepared.sourceProvider || '',
-            resolvedQuality: prepared.quality || '', width: Number(prepared.width) || 0, height: Number(prepared.height) || 0,
-            cached: prepared.cached === true, streaming: prepared.streaming === true,
-          };
-          streamCache.current.set(fbKey, entry);
-          return { detail: data, episode: chosen, entry };
-        })().finally(() => {
-          pendingPrepareRef.current.delete(fastKey);
-        });
-        pendingPrepareRef.current.set(fastKey, fastTask);
-      }
-      return pendingPrepareRef.current.get(fastKey);
-    }
-
-    const data = await ensureDetail(item);
-    let chosen = options.vid
-      ? (data.episodes || []).find(ep => String(ep.vid) === String(options.vid))
-      : (options.episode || firstPlayable(data));
-    if (!playable(chosen) && options.vid) chosen = options.episode || firstPlayable(data);
-    if (!playable(chosen)) throw new Error('暂无可播放分集');
-    const key = `${id}:${chosen.vid}:${chosenQuality}`;
-    const existing = streamCache.current.get(key);
-    if (existing) return { detail: data, episode: chosen, entry: existing };
-    if (pendingPrepareRef.current.has(key)) return pendingPrepareRef.current.get(key);
-    const task = (async () => {
-      const requestId = crypto.randomUUID();
-      const prepared = await withTimeout(window.electronAPI.prepareOnlinePlay({
-        requestId,
-        vid: chosen.vid,
-        seriesId: id,
-        vidIndex: chosen.vid_index,
-        contentType: item.content_type || chosen.content_type || '',
-        quality: chosenQuality,
-        allowLowerQuality: true,
-        hevcSupported: detectHevcSupport(),
-        prefetch: options.prefetch === true,
-      }), 60000, '准备片源超时');
-      if (!prepared?.success) throw new Error(prepared?.error || '准备片源失败');
-      const entry = {
-        requestId, streamId: prepared.streamId, url: prepared.url, key, quality: chosenQuality, vid: chosen.vid,
-        codec: prepared.codec || '', sourceProvider: prepared.sourceProvider || '',
-        resolvedQuality: prepared.quality || '', width: Number(prepared.width) || 0, height: Number(prepared.height) || 0,
-        cached: prepared.cached === true, streaming: prepared.streaming === true,
-      };
-      streamCache.current.set(key, entry);
-      return { detail: data, episode: chosen, entry };
-    })().finally(() => {
-      pendingPrepareRef.current.delete(key);
+  // 准备阶段文案：主进程在真正取源前会先发 resolving，避免首屏一直停在“正在准备片源”。
+  useEffect(() => {
+    if (!window.electronAPI.onOnlinePlayProgress) return undefined;
+    return window.electronAPI.onOnlinePlayProgress(d => {
+      if (!d?.requestId || d.requestId !== prepareRequestRef.current) return;
+      const phase = typeof d.phase === 'string' ? d.phase : '';
+      setPreparePhase(prev => prev === phase ? prev : phase);
     });
-    pendingPrepareRef.current.set(key, task);
-    return task;
-  }, [ensureDetail, firstPlayable]);
+  }, []);
 
   const trimStreams = useCallback(keepKeys => {
     for (const [key, entry] of streamCache.current) {
@@ -780,13 +695,13 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     } catch {}
   }, []);
 
-  const fetchBrowse = useCallback(async (source, categories, page, force = false) => {
+  const fetchBrowse = useCallback(async (source, categories, page, force = false, timeoutMs = 9000) => {
     if ((blockedSources.get(source.id) || 0) > Date.now()) return [];
     for (const category of categories) {
       try {
         const result = await withTimeout(window.electronAPI.browseList({
           source: source.id, category, page, forceRefresh: Boolean(force),
-        }), 9000, '推荐加载超时');
+        }), timeoutMs, '推荐加载超时');
         if (result?.success && Array.isArray(result.results) && result.results.length) {
           return result.results.map(item => normalizeFeedItem({ ...item, source: source.id }, source.id)).filter(Boolean);
         }
@@ -814,20 +729,24 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
   const loadTab = useCallback(async (nextTab, options = {}) => {
     try { console.log('[BootR] loadTab', nextTab, 'force', Boolean(options.force), 'items', itemsRef.current.length, 'index', indexRef.current); } catch (_) {}
+    // 旧列表只有在属于同一个频道时才能参与合并或继续展示，否则会串频道。
+    const switching = itemsTabRef.current !== nextTab;
     const cached = tabCache.current.get(nextTab);
     if (!options.force && !options.advance && cached && cached.revision === revision) {
-      if (indexRef.current === 0 && items.length && items[0]?.series_id === cached.items[0]?.series_id) {
+      if (!switching && indexRef.current === 0 && items.length && items[0]?.series_id === cached.items[0]?.series_id) {
         return cached.items;
       }
       videoRef.current?.pause();
       videoRef.current?.removeAttribute('src');
       videoRef.current?.load();
       releaseAll();
+      itemsTabRef.current = nextTab;
       setItems(cached.items);
       setIndex(0);
       indexRef.current = 0;
       setDetail(null); setEpisode(null); setPublicInfo(null); setSelectedVid('');
       setActiveState({ status: 'idle', error: '' });
+      setError('');
       setLoading(false);
       scrollRef.current?.scrollTo({ top: 0 });
       return cached.items;
@@ -844,6 +763,16 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     video?.removeAttribute('src');
     video?.load();
     releaseAll();
+    if (switching) {
+      // 频道切换是原子操作：新频道数据到达前不再展示旧频道的封面、标题或进度。
+      itemsRef.current = [];
+      setItems([]);
+      setIndex(0);
+      indexRef.current = 0;
+      setDetail(null); setEpisode(null); setPublicInfo(null); setSelectedVid('');
+      scrollRef.current?.scrollTo({ top: 0 });
+    }
+    itemsTabRef.current = nextTab;
     const list = sources.length ? sources : [{ id: 'hongguo', label: '红果短剧' }];
     const localItems = mergeFeedItems(library.items || []);
     try {
@@ -869,13 +798,38 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           // 优先走官方「猜你喜欢」流：服务端个性化排序，会话游标跨批次续刷。
           // 10% 探索：跳过官方游标，用分类池换一批新内容（避免长期只看同质推荐）
           const exploreBatch = !options.force && Math.random() < 0.1;
-          const official = exploreBatch ? null : await fetchOfficialFeed(12, Boolean(options.resetFeed));
+          let official = null;
+          let officialStalled = false;
+          if (!exploreBatch) {
+            // 官方流 4s 无结果就不再干等：先让分类池顶上，避免弱网首屏被 15s 超时拖死。
+            let hedgeTimer;
+            const outcome = await Promise.race([
+              fetchOfficialFeed(12, Boolean(options.resetFeed)).then(items => ({ items }), () => ({ items: null })),
+              new Promise(resolve => { hedgeTimer = setTimeout(() => resolve({ stalled: true }), 4000); }),
+            ]);
+            clearTimeout(hedgeTimer);
+            official = outcome.items || null;
+            officialStalled = outcome.stalled === true;
+          }
           if (version !== loadVersion.current) return [];
           if (official && official.length) {
             // 看过的排后面：首屏优先显示没看过的，避免每次打开都是同一部。
             const seenSet = new Set(seenIds);
             const unseen = official.filter(item => !seenSet.has(itemKey(item)));
             next = unseen.length ? mergeFeedItems(unseen, official) : official;
+          } else if (officialStalled) {
+            // 官方流已等 4s，不再串行等主源；直接全源并行、每源三类目并行，首屏最坏约 10s。
+            const [historyRes, fallbackPages] = await Promise.all([
+              window.electronAPI.getWatchHistory?.().catch?.(() => null) || null,
+              Promise.all(list.map(source => Promise.all(
+                ['hot-drama', 'real-drama', 'comic-drama'].map(category => fetchBrowse(source, [category], 1, options.force, 6000)),
+              ))),
+            ]);
+            const watchedIds = [
+              ...localWatchedIds,
+              ...((historyRes?.results || []).map(row => String(row.series_id))),
+            ];
+            next = rankRecommendedFeed({ pools: fallbackPages.flat(), seenIds, watchedIds, preferredTags });
           } else {
             // 官方流不可用（网络/接口变化）时回退到分类逛片池排序，首屏始终有内容。
             const primarySource = list.find(source => source.id === 'hongguo') || list[0];
@@ -884,9 +838,9 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             const comicPage = 1 + Math.floor(Math.random() * 2);
             const [historyRes, ...primaryPages] = await Promise.all([
               window.electronAPI.getWatchHistory?.().catch?.(() => null) || null,
-              fetchBrowse(primarySource, ['hot-drama'], hotPage, options.force),
-              fetchBrowse(primarySource, ['real-drama'], realPage, options.force),
-              fetchBrowse(primarySource, ['comic-drama'], comicPage, options.force),
+              fetchBrowse(primarySource, ['hot-drama'], hotPage, options.force, 6000),
+              fetchBrowse(primarySource, ['real-drama'], realPage, options.force, 6000),
+              fetchBrowse(primarySource, ['comic-drama'], comicPage, options.force, 6000),
             ]);
             const watchedIds = [
               ...localWatchedIds,
@@ -899,7 +853,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               preferredTags,
             });
             if (!next.length) {
-              const fallbackPages = await Promise.all(list.map(source => fetchBrowse(source, ['hot-drama', 'real-drama', 'comic-drama'], 1, options.force)));
+              const fallbackPages = await Promise.all(list.map(source => fetchBrowse(source, ['hot-drama', 'real-drama', 'comic-drama'], 1, options.force, 6000)));
               next = rankRecommendedFeed({ pools: fallbackPages, seenIds, watchedIds, preferredTags });
             }
           }
@@ -917,8 +871,9 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         }
       }
       if (version !== loadVersion.current) return [];
-      // 同标签刷新时不允许"越刷越少"：源失败导致的缩水用旧列表补齐
-      if (nextTab === tabRef.current && next.length < itemsRef.current.length) {
+      // 同标签刷新时不允许"越刷越少"：源失败导致的缩水用旧列表补齐。
+      // 频道切换时旧列表属于别的频道，绝不能拿来补，否则会永久串频道。
+      if (!switching && next.length < itemsRef.current.length) {
         next = mergeFeedItems(next, itemsRef.current);
       }
       next = collapseSeriesFamilies(filterDismissed(next, dismissed)).slice(0, 30);
@@ -928,6 +883,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         tab: nextTab,
       };
       tabCache.current.set(nextTab, state);
+      itemsTabRef.current = nextTab;
       setItems(next);
       if (nextTab === 'recommended' && next.length) writeFeedCache(next);
       setIndex(0);
@@ -1026,9 +982,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
   const sourceSig = useMemo(() => sources.map(s => s.id).join(','), [sources]);
   const loadedSourceSig = useRef(sourceSig);
-  useEffect(() => {
+  // 用 layout effect 保证切频道时旧列表在下一帧绘制前就被清掉，不会出现“新频道标题 + 上个频道内容”的闪现。
+  useLayoutEffect(() => {
     if (!active) { prevActiveRef.current = false; return; }
-    if (sourcesLoading) return;
+    if (sourcesLoading && tab !== 'recommended') return;
     // 唯一硬规则：同一标签且已有内容时，本 effect 永不重载。
     // 重载只允许三种来源：切换标签、首次无内容、显式刷新(force)。
     if (loadedTabRef.current === tab && itemsRef.current.length > 0) return;
@@ -1063,43 +1020,113 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       }
       // 快照只负责秒开：随后按持久化游标推进一批（不 reset），用户还没滑动时静默替换，
       // 否则每次打开都停在同一批
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (indexRef.current === 0) loadTab('recommended', { advance: true }).catch(() => {});
       }, 0);
-      return;
+      return () => clearTimeout(timer);
     }
     loadTab(tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, sourcesLoading, revision, sourceSig, tab]);
 
   useEffect(() => {
-    if (!activeRef.current || !current) return undefined;    let cancelled = false;
+    const sid = theaterTarget ? String(theaterTarget.seriesId || theaterTarget.id || '').trim() : '';
+    if (!sid) { setExternalItem(null); return undefined; }
+    let cancelled = false;
+    (async () => {
+      try {
+        let info = null;
+        try {
+          const epRes = await window.electronAPI?.getSeriesEpisodes?.(sid);
+          if (epRes?.success && epRes.data) info = epRes.data;
+        } catch {}
+        if (!info || !Array.isArray(info.episodes) || !info.episodes.length) {
+          try {
+            const resolved = await window.electronAPI?.searchResolve?.(sid);
+            if (resolved?.success && resolved.data) info = resolved.data;
+          } catch {}
+        }
+        if (cancelled) return;
+        const eps = Array.isArray(info?.episodes) ? info.episodes : [];
+        let saved = null;
+        if (theaterTarget.resume && window.electronAPI?.getPlaybackPosition) {
+          try { saved = await window.electronAPI.getPlaybackPosition(sid); } catch {}
+        }
+        if (cancelled) return;
+        const wantIdx = Number(theaterTarget.vidIndex) || Number(saved?.vid_index) || 1;
+        const seekSec = Number(theaterTarget.startTime) > 0
+          ? Number(theaterTarget.startTime)
+          : (theaterTarget.resume && Number(saved?.currentTime) > 0 ? Number(saved.currentTime) : 0);
+        const targetEp = eps.find(e => Number(e.vid_index) === wantIdx) || eps[0] || null;
+        if (targetEp?.vid) {
+          preparedFromRef.current = sid;
+          selectedVidRef.current = String(targetEp.vid);
+          setSelectedVid(String(targetEp.vid));
+        }
+        resumeRef.current = { time: seekSec, playing: true };
+        setExternalItem({
+          series_id: sid,
+          series_title: info?.series_title || '',
+          cover: info?.cover || '',
+          episode_count: info?.total || eps.length || 0,
+          content_type: info?.content_type || '',
+          source: info?.source || '',
+        });
+      } catch {
+        if (!cancelled) setActiveState({ status: 'error', error: '加载剧集失败，请重试' });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [theaterTarget]);
+
+  useEffect(() => {
+    if (!activeRef.current || !current) return undefined;
+    const sameItem = preparedFromRef.current === currentId;
+    const existingVideo = videoRef.current;
+    // 从其他页切回推荐流且同一剧集已在播放载体上就绪时，保留进度不重新拉源归零
+    if (sameItem && existingVideo?.src && !softwareSrc && !resumeRef.current?.time && !retryTick) {
+      return () => {
+        if (videoRef.current && episodeRef.current) reportProgress(videoRef.current, episodeRef.current, true);
+        videoRef.current?.pause();
+      };
+    }
+    let cancelled = false;
+    let cleanupListeners = null;
+    const abortController = new AbortController();
     const video = videoRef.current;
+    if (video && episodeRef.current && sameItem) {
+      reportProgress(video, episodeRef.current, true);
+    }
     video?.pause();
     video?.removeAttribute('src');
     video?.load();
+    setSoftwareSrc('');
     setPlaying(false);
     setTime(0);
     setDuration(0);
-    setDetail(null);
-    setEpisode(null);
-    setPublicInfo(null);
+    if (!sameItem) {
+      setDetail(null);
+      setEpisode(null);
+      setPublicInfo(null);
+    }
     setActiveState({ status: 'preparing', error: '' });
+    setPreparePhase('');
     errorFallbackRef.current = '';
-    const sameItem = preparedFromRef.current === currentId;
+    softwareFallbackRef.current = '';
     const wantedVid = sameItem ? selectedVidRef.current : '';
     if (!sameItem) setSelectedVid('');
     preparedFromRef.current = currentId;
     const next = items[index + 1];
     if (next) prefetchPublic(next);
-    // 只与当前并行预热下一条；再往后等当前就绪后再补，避免抢带宽把可见条目拖慢
-    const firstUpcoming = items[index + 1];
-    if (firstUpcoming) prepare(firstUpcoming, { quality: qualityRef.current, prefetch: true }).catch(() => {});
     const resume = resumeRef.current;
     resumeRef.current = { time: 0, playing: false };
     (async () => {
       try {
-        const prepared = await prepare(current, { quality: qualityRef.current, vid: wantedVid || undefined });
+        const prepared = await prepare(current, {
+          quality: qualityRef.current,
+          vid: wantedVid || undefined,
+          signal: abortController.signal,
+        });
         if (cancelled) return;
         setDetail(prepared.detail);
         setEpisode(prepared.episode);
@@ -1111,7 +1138,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           width: prepared.entry.width || 0,
           height: prepared.entry.height || 0,
           cached: prepared.entry.cached === true,
-          streaming: prepared.entry.streaming === true,
           streaming: prepared.entry.streaming === true,
         });
         recordSeenId(current.series_id);
@@ -1129,11 +1155,15 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           };
           const onLoadedMeta = () => {
             v.removeEventListener('loadedmetadata', onLoadedMeta);
-            if (seek > 0) { try { v.currentTime = seek; } catch {} }
+            if (!cancelled && seek > 0) { try { v.currentTime = seek; } catch {} }
           };
           const onLoadedData = () => {
             v.removeEventListener('loadeddata', onLoadedData);
             markReady();
+          };
+          cleanupListeners = () => {
+            v.removeEventListener('loadedmetadata', onLoadedMeta);
+            v.removeEventListener('loadeddata', onLoadedData);
           };
           v.addEventListener('loadedmetadata', onLoadedMeta);
           v.addEventListener('loadeddata', onLoadedData);
@@ -1159,9 +1189,9 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             if (cachedEntry?.url) warmVideoUrl(cachedEntry.url);
           }
         });
-        // 当前就绪后再补更远的预取，错峰避免与可见条目抢带宽
-        [items[index + 2], items[index + 3]].filter(Boolean).forEach(upcoming => {
-          prepare(upcoming, { quality: qualityRef.current }).catch(() => {});
+        // 当前就绪后再补下一条与更远条目的预取，统一标记 prefetch: true 避免抢占带宽与误标会话
+        [items[index + 1], items[index + 2]].filter(Boolean).forEach(upcoming => {
+          prepare(upcoming, { quality: qualityRef.current, prefetch: true }).catch(() => {});
         });
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
         const neighborItems = [items[index - 1], ...nextTwo].filter(Boolean);
@@ -1172,15 +1202,22 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         }
         trimStreams(keep);
       } catch (cause) {
-        if (!cancelled) setActiveState({ status: 'error', error: cause.message || '准备失败' });
+        if (!cancelled && cause?.name !== 'AbortError') {
+          setActiveState({ status: 'error', error: cause.message || '准备失败' });
+        }
       }
     })();
     return () => {
       cancelled = true;
+      abortController.abort();
+      cleanupListeners?.();
+      if (videoRef.current && episodeRef.current) {
+        reportProgress(videoRef.current, episodeRef.current, true);
+      }
       videoRef.current?.pause();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentId, index, retryTick, quality]);
+  }, [active, currentId, index, retryTick, quality]);
 
   useEffect(() => {
     if (!active || !current || !selectedVid || !detail) return undefined;
@@ -1189,11 +1226,25 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
     const ep = epIdx >= 0 ? eps[epIdx] : null;
     if (!ep || !playable(ep) || String(episode?.vid || '') === String(ep.vid)) return undefined;
     let cancelled = false;
+    let cleanupListeners = null;
+    const abortController = new AbortController();
+    const prevVideo = videoRef.current;
+    if (prevVideo && episodeRef.current) reportProgress(prevVideo, episodeRef.current, true);
+    prevVideo?.pause();
+    prevVideo?.removeAttribute('src');
+    prevVideo?.load();
+    setSoftwareSrc('');
     setActiveState({ status: 'preparing', error: '' });
+    setPreparePhase('');
     errorFallbackRef.current = '';
+    softwareFallbackRef.current = '';
     (async () => {
       try {
-        const prepared = await prepare(current, { vid: ep.vid, quality: qualityRef.current });
+        const prepared = await prepare(current, {
+          vid: ep.vid,
+          quality: qualityRef.current,
+          signal: abortController.signal,
+        });
         if (cancelled) {
           // 用户在准备期间已切到别的集：释放这次过期准备，避免并发请求与流堆积。
           if (streamCache.current.get(prepared.entry.key) === prepared.entry) {
@@ -1203,6 +1254,15 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           return;
         }
         setEpisode(prepared.episode);
+        setStreamMeta({
+          codec: prepared.entry.codec || '',
+          sourceProvider: prepared.entry.sourceProvider || '',
+          quality: prepared.entry.resolvedQuality || prepared.entry.quality || '',
+          width: prepared.entry.width || 0,
+          height: prepared.entry.height || 0,
+          cached: prepared.entry.cached === true,
+          streaming: prepared.entry.streaming === true,
+        });
         const v = videoRef.current;
         if (v) {
           v.pause();
@@ -1213,6 +1273,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           v.style.objectFit = fit;
           const markReady = () => { if (!cancelled) setActiveState({ status: 'ready', error: '' }); };
           const onLoadedData = () => { v.removeEventListener('loadeddata', onLoadedData); markReady(); };
+          cleanupListeners = () => { v.removeEventListener('loadeddata', onLoadedData); };
           v.addEventListener('loadeddata', onLoadedData);
           v.load();
           v.play().catch(() => {});
@@ -1228,29 +1289,62 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             .catch(() => {});
         }
       } catch (cause) {
-        if (!cancelled) setActiveState({ status: 'error', error: cause.message || '切换分集失败' });
+        if (!cancelled && cause?.name !== 'AbortError') {
+          setActiveState({ status: 'error', error: cause.message || '切换分集失败' });
+        }
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      abortController.abort();
+      cleanupListeners?.();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedVid, detail, currentId, active]);
 
-  const reportProgress = useCallback((video, ep, force = false) => {
-    if (!currentId || !ep?.vid || !video || video.currentTime < 3) return;
+  const reportProgress = useCallback((video, ep, force = false, ended = false) => {
+    if (!currentId || !ep?.vid || !video) return;
+    const currentSec = Number(video.currentTime) || 0;
+    if (!force && currentSec < 3) return;
+    if (force && currentSec < 1 && !ended) return;
     const key = `${currentId}:${ep.vid}`;
-    setWatchedVids(prev => (prev.has(key) ? prev : new Set(prev).add(key)));
+    setWatchedVids(prev => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev).add(key);
+      try { window.localStorage.setItem(WATCHED_VIDS_KEY, JSON.stringify([...next].slice(-500))); } catch {}
+      return next;
+    });
     const now = Date.now();
     if (!force && lastProgressRef.current.key === key && now - lastProgressRef.current.at < 12000) return;
     lastProgressRef.current = { key, at: now };
+    const epIndex = ep.vid_index || 1;
+    const dur = Number(video.duration) || 0;
+    const isEnded = ended || video.ended === true;
+    if (window.electronAPI?.savePlaybackPosition) {
+      window.electronAPI.savePlaybackPosition(currentId, epIndex, currentSec, {
+        duration: dur,
+        ended: isEnded,
+        vid: ep.vid,
+        series: {
+          series_id: currentId,
+          series_title: current?.series_title || '',
+          cover: currentCover || '',
+          total,
+          content_type: current?.content_type || '',
+          episodes: detail?.episodes || [],
+        },
+      }).catch?.(() => {});
+      return;
+    }
     window.electronAPI?.uploadAccountProgress?.({
       seriesId: currentId,
       vid: ep.vid,
-      vidIndex: ep.vid_index || 1,
-      currentTime: video.currentTime,
-      duration: video.duration || 0,
+      vidIndex: epIndex,
+      currentTime: currentSec,
+      duration: dur,
       episodeCount: total,
     }).catch?.(() => {});
-  }, [currentId, total]);
+  }, [currentId, current, currentCover, total, detail]);
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
@@ -1295,7 +1389,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const prevEpisode = currentEpPos > 0 ? [...episodesList.slice(0, currentEpPos)].reverse().find(playable) : null;
 
   useEffect(() => {
-    setUpNextDismissed(false);
     setIntroExpanded(false);
     if (currentEpPos >= 0) setEpDockRange(Math.floor(currentEpPos / 20));
   }, [currentId, episode?.vid, currentEpPos]);
@@ -1335,9 +1428,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [onTheaterModeChange, nextEpisode, current, prepare]);
 
   const exitTheaterMode = useCallback(() => {
+    if (videoRef.current && episodeRef.current) reportProgress(videoRef.current, episodeRef.current, true);
     setEpisodesOpen(false);
     onTheaterModeChange?.(false);
-  }, [onTheaterModeChange]);
+  }, [onTheaterModeChange, reportProgress]);
 
   const playNextEpisode = useCallback(() => {
     if (!nextEpisode) {
@@ -1414,6 +1508,9 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
   const changeVolume = useCallback(value => {
     const next = Math.max(0, Math.min(1, Number(value) / 100));
+    // 同步 ref，连续滚轮/拖动时以最新值为基准，不必等下一次渲染。
+    volumeRef.current = next;
+    mutedRef.current = next === 0;
     setVolume(next);
     setMuted(next === 0);
     const video = videoRef.current;
@@ -1422,13 +1519,22 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
   const toggleMuted = useCallback(() => {
     const video = videoRef.current;
-    const next = video ? !video.muted : !muted;
-    if (video) {
-      if (!next && video.volume === 0) { video.volume = 0.5; setVolume(0.5); }
-      video.muted = next;
+    const currentlyMuted = video ? video.muted || video.volume === 0 : muted || volumeRef.current === 0;
+    const nextMuted = !currentlyMuted;
+    if (nextMuted) {
+      mutedRef.current = true;
+      setMuted(true);
+      if (video) video.muted = true;
+    } else {
+      // 从 0 恢复时给一个可听见的默认音量，而不是停在 0%。
+      const restored = volumeRef.current > 0 ? volumeRef.current : 0.5;
+      volumeRef.current = restored;
+      mutedRef.current = false;
+      setVolume(restored);
+      setMuted(false);
+      if (video) { video.volume = restored; video.muted = false; }
     }
-    setMuted(next);
-    showHud(next ? 'volume_off' : 'volume_up', next ? t('已静音') : `${Math.round((video?.volume ?? volumeRef.current) * 100)}%`);
+    showHud(nextMuted ? 'volume_off' : volumeIcon(volumeRef.current, false), nextMuted ? t('已静音') : `${Math.round(volumeRef.current * 100)}%`);
   }, [muted, showHud]);
 
   const changeRate = useCallback(value => {
@@ -1443,10 +1549,11 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const changeQuality = useCallback(next => {
     if (!QUALITY_OPTIONS.some(option => option.id === next) || next === quality) { setQualityOpen(false); return; }
     const video = videoRef.current;
+    if (video && episodeRef.current) reportProgress(video, episodeRef.current, true);
     resumeRef.current = { time: video && Number.isFinite(video.currentTime) ? video.currentTime : 0, playing: video ? !video.paused : false };
     setQuality(next);
     setQualityOpen(false);
-  }, [quality]);
+  }, [quality, reportProgress]);
 
   const toggleFullscreen = useCallback(async () => {
     try {
@@ -1475,6 +1582,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             favorite: wantAdd,
           });
           setLibrary(next);
+          if (next?.error) showNotice(next.error);
         }
         showNotice(wantAdd ? '已同步到红果官方收藏' : '已从红果官方收藏移除');
       } catch (err) {
@@ -1537,14 +1645,17 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       if (action) {
         if (event.repeat && !action.repeat && action.id !== 'forward') return;
         event.preventDefault();
-        if (action.id === 'next') {
-          if (theaterMode) playNextEpisode();
-          else goTo(indexRef.current + 1);
-          return;
-        }
-        if (action.id === 'previous') {
-          if (theaterMode) playPrevEpisode();
-          else goTo(indexRef.current - 1);
+        if (action.id === 'next' || action.id === 'previous') {
+          const now = Date.now();
+          if (now - keyNavAtRef.current < 300) return;
+          keyNavAtRef.current = now;
+          if (action.id === 'next') {
+            if (theaterMode) playNextEpisode();
+            else goTo(indexRef.current + 1);
+          } else {
+            if (theaterMode) playPrevEpisode();
+            else goTo(indexRef.current - 1);
+          }
           return;
         }
         if (action.id === 'autoNext') { toggleAutoNext(); return; }
@@ -1702,15 +1813,21 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [active, currentId, episode?.vid, episode?.vid_index]);
 
   const openInLibrary = useCallback(async () => {
-    if (!current) return;
+    if (!current || !currentId) return;
     const watched = Number(videoRef.current?.currentTime) || 0;
+    const payload = {
+      seriesId: currentId,
+      vidIndex: episode?.vid_index || 1,
+      resume: false,
+      startTime: watched >= 5 ? watched : 0,
+    };
     try {
-      const result = await window.electronAPI.playSeries({
-        seriesId: currentId,
-        vidIndex: episode?.vid_index || 1,
-        resume: false,
-        startTime: watched >= 5 ? watched : 0,
-      });
+      let result = await window.electronAPI.playSeries(payload);
+      if (!result?.success && result?.code === 'SERIES_NOT_FOUND' && window.electronAPI?.searchResolve) {
+        const resolved = await window.electronAPI.searchResolve(currentId, { contentType: current?.content_type });
+        if (!resolved?.success) throw new Error(resolved?.error || '打开剧库失败');
+        result = await window.electronAPI.playSeries(payload);
+      }
       if (!result?.success) throw new Error(result?.error || '打开剧库失败');
     } catch (cause) { showNotice(cause.message || '打开剧库失败'); }
   }, [current, currentId, episode, showNotice]);
@@ -1763,6 +1880,29 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   };
 
   const immersiveView = theaterMode || fullscreen;
+  // 预览控制簇的音量：滚轮直接调节，并阻止触发推荐流上下切条。
+  useEffect(() => {
+    if (immersiveView) return undefined;
+    const element = clusterVolumeRef.current;
+    if (!element) return undefined;
+    const onWheel = event => {
+      if (!event.deltaY) return;
+      event.preventDefault();
+      event.stopPropagation();
+      let pct;
+      if (mutedRef.current) {
+        if (event.deltaY > 0) return;
+        // 静音状态下向上滚先恢复上次音量，而不是从 0 开始一格格加。
+        pct = Math.round((volumeRef.current > 0 ? volumeRef.current : 0.5) * 100);
+      } else {
+        pct = Math.max(0, Math.min(100, Math.round(volumeRef.current * 100) + (event.deltaY < 0 ? 5 : -5)));
+      }
+      changeVolume(pct);
+      showHud(volumeIcon(pct / 100, false), `${pct}%`);
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, [immersiveView, changeVolume, showHud]);
   const copyTitleRef = useRef(null);
   const crumbTitleRef = useRef(null);
   const copyTitleText = current?.series_title || '';
@@ -1772,6 +1912,104 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   const effectiveFit = dockOpen ? 'contain' : fit;
   const qualityLabel = QUALITY_OPTIONS.find(option => option.id === quality)?.label || t('自动');
   const epRangesCount = Math.max(1, Math.ceil(episodesList.length / 20));
+
+  // HEVC 黑屏有声检测：播放超过 0.3s 但 videoWidth 仍为 0 时自动切换软解
+  useEffect(() => {
+    if (!active || !playing || softwareSrc || activeState.status !== 'ready') return undefined;
+    const epKey = `${currentId}:${episode?.vid || ''}`;
+    const timer = setTimeout(() => {
+      const v = videoRef.current;
+      if (!v || v.paused || v.videoWidth > 0 || v.currentTime <= 0.3) return;
+      if (!v.src || softwareFallbackRef.current === epKey) return;
+      softwareFallbackRef.current = epKey;
+      resumeRef.current = { time: v.currentTime || 0, playing: true };
+      setSoftwareSrc(v.src);
+      showNotice('检测到硬解画面异常，已自动切换软解播放');
+    }, 2600);
+    return () => clearTimeout(timer);
+  }, [active, playing, softwareSrc, activeState.status, currentId, episode?.vid, showNotice]);
+
+  const videoSharedProps = {
+    crossOrigin: 'anonymous',
+    preload: 'auto',
+    className: `feed-video${videoEnhance ? ' is-enhanced' : ''} transition-opacity duration-200 ${activeState.status === 'ready' ? 'opacity-100' : theaterMode && activeState.status !== 'error' ? 'opacity-45' : 'opacity-0'}`,
+    style: { objectFit: effectiveFit },
+    playsInline: true,
+    muted,
+    onPlay: () => { setPlaying(true); setBuffering(false); },
+    onWaiting: () => setBuffering(true),
+    onPlaying: () => setBuffering(false),
+    onCanPlay: () => setBuffering(false),
+    onPause: () => {
+      setPlaying(false);
+      reportProgress(videoRef.current, episode, true);
+    },
+    onTimeUpdate: event => {
+      const video = event.currentTarget;
+      if (!seekingRef.current) setTime(video.currentTime || 0);
+      reportProgress(video, episode, false);
+    },
+    onLoadedMetadata: event => {
+      const video = event.currentTarget;
+      setDuration(Number.isFinite(video.duration) ? video.duration : 0);
+      const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 0;
+      setVideoAspect(aspect);
+      video.volume = volumeRef.current;
+      video.muted = mutedRef.current || volumeRef.current === 0;
+      video.playbackRate = rateRef.current;
+      video.style.objectFit = episodesOpen || commentsOpen ? 'contain' : fit;
+      if (softwareSrc && Number.isFinite(resumeRef.current?.time) && resumeRef.current.time > 0) {
+        try { video.currentTime = resumeRef.current.time; } catch {}
+        resumeRef.current = { time: 0, playing: false };
+      }
+    },
+    onEnded: () => {
+      reportProgress(videoRef.current, episode, true, true);
+      if (theaterMode) {
+        if (autoNext && nextEpisode) {
+          setSelectedVid(String(nextEpisode.vid));
+        } else {
+          const v = videoRef.current;
+          if (v) { v.currentTime = 0; v.play().catch(() => {}); }
+        }
+      } else if (autoNext && index < items.length - 1) {
+        goTo(index + 1);
+      } else {
+        const v = videoRef.current;
+        if (v) { v.currentTime = 0; v.play().catch(() => {}); }
+      }
+    },
+    onClick: () => togglePlay(),
+    onDoubleClick: () => {
+      if (theaterMode || fullscreen) {
+        toggleFullscreen();
+      } else {
+        if (!likedNow) toggleLike();
+        showHud('favorite', t('已点赞'));
+      }
+    },
+    onError: () => {
+      const epKey = `${currentId}:${episode?.vid || ''}`;
+      if (qualityRef.current !== '720p' && errorFallbackRef.current !== epKey && !softwareSrc) {
+        errorFallbackRef.current = epKey;
+        const v = videoRef.current;
+        resumeRef.current = { time: v?.currentTime || 0, playing: true };
+        setQuality('720p');
+        writeStringPreference(QUALITY_KEY, '720p');
+        showNotice('当前清晰度播放异常，已自动切换 720P 重试');
+        return;
+      }
+      const v = videoRef.current;
+      if (!softwareSrc && v?.src && softwareFallbackRef.current !== epKey) {
+        softwareFallbackRef.current = epKey;
+        resumeRef.current = { time: v.currentTime || 0, playing: true };
+        setSoftwareSrc(v.src);
+        showNotice('硬件解码失败，已自动切换软解重试');
+        return;
+      }
+      setActiveState({ status: 'error', error: '播放失败，请重试本集' });
+    },
+  };
   const epInRange = episodesList.slice(epDockRange * 20, epDockRange * 20 + 20);
   const epVisible = epSortDesc ? [...epInRange].reverse() : epInRange;
   const isOtherSeason = Boolean(seasonTab) && seasonTab !== currentId;
@@ -1779,9 +2017,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   // 当前剧季徽标：没有季号就留空，不编造
   const currentSeasonNumber = extractSeasonNumber(current?.series_title) || 0;
   const currentSeasonShort = currentSeasonNumber > 0 ? `第${currentSeasonNumber}季` : '';
-  const upNextRemain = theaterMode && autoNext && nextEpisode && !upNextDismissed && playing && activeState.status === 'ready' && duration >= 15 && duration - displayTime > 0 && duration - displayTime <= 5
-    ? Math.max(1, Math.ceil(duration - displayTime))
-    : null;
   const showAmbientBackdrop = Boolean(currentCover && videoAspect > 0 && videoAspect < 1.15 && effectiveFit === 'contain');
   const videoFrame = useMemo(() => {
     const availH = stageBox.h;
@@ -1796,6 +2031,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
   }, [effectiveFit, videoAspect, stageBox]);
 
   return (
+    <HintProvider>
     <div
       ref={feedRef}
       className={`recommend-feed studio-feed ${fullscreen ? 'is-fullscreen' : ''} ${immersiveView ? 'is-immersive' : ''} ${chromeVisible ? '' : 'is-chrome-hidden'} ${immersiveView && !chromeVisible ? 'cursor-none' : ''}`}
@@ -1812,7 +2048,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       onPointerLeave={() => hideChromeSoon(600)}
     >
       <div
-        className="relative flex-1 h-full min-w-0 overflow-hidden transition-all duration-300 ease-out"
+        className="relative flex-1 h-full min-w-0 overflow-hidden transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)]"
         id="feed-stage"
         ref={feedStageRef}
         onPointerLeave={stopHoldSpeed}
@@ -1835,24 +2071,31 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         <header
           onPointerEnter={showChrome}
           onPointerMove={showChrome}
-          className={`feed-cinema-top ${immersiveView ? 'is-immersive' : 'is-home'} studio-drag-region absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-4 transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
+          className={`feed-cinema-top ${immersiveView ? 'is-immersive' : 'is-home'} studio-drag-region absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-4 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${immersiveView && !chromeVisible ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
           {immersiveView ? (
             <div className="feed-cinema-left min-w-0">
-              <button
-                type="button"
-                aria-label={t(theaterMode ? '退出窗口全集' : '退出全屏')}
-                title={t(theaterMode ? '退出窗口全集' : '退出全屏')}
-                onClick={() => (fullscreen ? toggleFullscreen() : exitTheaterMode())}
-                className="feed-cinema-back studio-no-drag"
-              >
-                <Msi className="material-symbols-outlined" aria-hidden="true">arrow_back</Msi>
-                <span>{t('返回')}</span>
-              </button>
+              <PlayerHint label={t(theaterMode ? '返回' : '退出全屏')}>
+                <button
+                  type="button"
+                  aria-label={t(theaterMode ? '退出窗口全集' : '退出全屏')}
+                  title={t(theaterMode ? '退出窗口全集' : '退出全屏')}
+                  onClick={() => (fullscreen ? toggleFullscreen() : exitTheaterMode())}
+                  className="feed-cinema-back studio-no-drag"
+                >
+                  <Msi className="material-symbols-outlined" aria-hidden="true">arrow_back</Msi>
+                </button>
+              </PlayerHint>
             </div>
           ) : (
-            <div className="feed-cinema-brand">
-              <Msi className="material-symbols-outlined" aria-hidden="true">eco</Msi>
-              <span>{t('红果短剧')}</span>
+            <div className="feed-cinema-brand" aria-label={t('红果映')}>
+              <svg className="feed-cinema-brand-dots" viewBox="0 0 18 16" fill="none" aria-hidden="true">
+                <circle cx="4" cy="3.5" r="2" fill="#C9A74D" fillOpacity="0.65" />
+                <circle cx="4" cy="12.5" r="2" fill="#C9A74D" fillOpacity="0.65" />
+                <circle cx="13" cy="8" r="2.5" fill="#E7C365" />
+              </svg>
+              <span className="feed-cinema-brand-name">{t('红果映')}</span>
+              <i className="feed-cinema-brand-sep" aria-hidden="true" />
+              <span className="feed-cinema-brand-sub">CINE</span>
             </div>
           )}
 
@@ -1907,28 +2150,48 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
                   <DropdownMenu.Content className="feed-cinema-menu" side="bottom" align="end" sideOffset={10} aria-label={t('更多功能')}>
-                    <DropdownMenu.Item className="feed-popover-option" onSelect={() => onNavigate?.('calendar', { followTab: 'favorites' })}>
-                      <span>{t('我的收藏')}</span>
-                      <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">bookmark</Msi>
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item className="feed-popover-option" onSelect={() => onNavigate?.('history')}>
-                      <span>{t('观看历史')}</span>
-                      <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">history</Msi>
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item className="feed-popover-option" onSelect={() => onNavigate?.('settings')}>
-                      <span>{t('播放设置')}</span>
-                      <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">settings</Msi>
-                    </DropdownMenu.Item>
-                    <DropdownMenu.CheckboxItem className={`feed-popover-option${loudness.enabled ? ' is-active' : ''}`}
-                      checked={loudness.enabled} onCheckedChange={() => loudness.toggle()}>
-                      <span>{t('响度均衡')}</span>
-                      <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">{loudness.enabled ? 'check' : 'graphic_eq'}</Msi>
-                    </DropdownMenu.CheckboxItem>
-                    <DropdownMenu.CheckboxItem className={`feed-popover-option${statsOpen ? ' is-active' : ''}`}
-                      checked={statsOpen} onCheckedChange={(v) => setStatsOpen(v)}>
-                      <span>{t('媒体诊断')}</span>
-                      <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">{statsOpen ? 'check' : 'monitoring'}</Msi>
-                    </DropdownMenu.CheckboxItem>
+                    <div className="feed-cinema-menu-group">
+                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => onNavigate?.('calendar', { followTab: 'favorites' })}>
+                        <span className="feed-cinema-menu-left">
+                          <Msi className="material-symbols-outlined" aria-hidden="true">bookmark</Msi>
+                          <span>{t('我的收藏')}</span>
+                        </span>
+                        <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => onNavigate?.('history', { followTab: 'history' })}>
+                        <span className="feed-cinema-menu-left">
+                          <Msi className="material-symbols-outlined" aria-hidden="true">history</Msi>
+                          <span>{t('观看历史')}</span>
+                        </span>
+                        <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => onNavigate?.('settings')}>
+                        <span className="feed-cinema-menu-left">
+                          <Msi className="material-symbols-outlined" aria-hidden="true">settings</Msi>
+                          <span>{t('播放设置')}</span>
+                        </span>
+                        <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
+                      </DropdownMenu.Item>
+                    </div>
+                    <DropdownMenu.Separator className="feed-cinema-menu-sep" />
+                    <div className="feed-cinema-menu-group">
+                      <DropdownMenu.CheckboxItem className={`feed-cinema-menu-item${loudness.enabled ? ' is-active' : ''}`}
+                        checked={loudness.enabled} onCheckedChange={() => loudness.toggle()}>
+                        <span className="feed-cinema-menu-left">
+                          <Msi className="material-symbols-outlined" aria-hidden="true">graphic_eq</Msi>
+                          <span>{t('响度均衡')}</span>
+                        </span>
+                        <span className="feed-cinema-menu-state">{t(loudness.enabled ? '已开启' : '关闭')}</span>
+                      </DropdownMenu.CheckboxItem>
+                      <DropdownMenu.CheckboxItem className={`feed-cinema-menu-item${statsOpen ? ' is-active' : ''}`}
+                        checked={statsOpen} onCheckedChange={(v) => setStatsOpen(Boolean(v))}>
+                        <span className="feed-cinema-menu-left">
+                          <Msi className="material-symbols-outlined" aria-hidden="true">monitoring</Msi>
+                          <span>{t('媒体诊断')}</span>
+                        </span>
+                        <span className="feed-cinema-menu-state">{t(statsOpen ? '已开启' : '关闭')}</span>
+                      </DropdownMenu.CheckboxItem>
+                    </div>
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
@@ -1945,15 +2208,15 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 <Msi className="material-symbols-outlined" aria-hidden="true">explore</Msi>
                 <span className="feed-cinema-nav-text">{t('推荐')}</span>
               </button>
-              <button type="button" className="feed-cinema-nav-item" aria-label={t('找剧')} title={t('找剧')} onClick={() => onNavigate?.('browse')}>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('片库')} title={t('片库')} onClick={() => onNavigate?.('browse')}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">movie_filter</Msi>
-                <span className="feed-cinema-nav-text">{t('找剧')}</span>
+                <span className="feed-cinema-nav-text">{t('片库')}</span>
               </button>
-              <button type="button" className="feed-cinema-nav-item" aria-label={t('排行')} title={t('排行')} onClick={() => onNavigate?.('rankings')}>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('榜单')} title={t('榜单')} onClick={() => onNavigate?.('rankings')}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">leaderboard</Msi>
-                <span className="feed-cinema-nav-text">{t('排行')}</span>
+                <span className="feed-cinema-nav-text">{t('榜单')}</span>
               </button>
-              <button type="button" className="feed-cinema-nav-item" aria-label={t('新剧')} title={t('新剧')} onClick={() => onNavigate?.('calendar')}>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('新剧')} title={t('新剧')} onClick={() => onNavigate?.('calendar', { followTab: 'new' })}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">new_releases</Msi>
                 <span className="feed-cinema-nav-text">{t('新剧')}</span>
               </button>
@@ -1961,13 +2224,9 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             <span className="feed-cinema-nav-divider" aria-hidden="true" />
             <div className="feed-cinema-nav-group">
               <span className="feed-cinema-nav-label">{t('我的')}</span>
-              <button type="button" className="feed-cinema-nav-item" aria-label={t('收藏')} title={t('收藏')} onClick={() => onNavigate?.('calendar', { followTab: 'favorites' })}>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('追剧')} title={t('追剧')} onClick={() => onNavigate?.('history', { followTab: 'following' })}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">bookmark</Msi>
-                <span className="feed-cinema-nav-text">{t('收藏')}</span>
-              </button>
-              <button type="button" className="feed-cinema-nav-item" aria-label={t('历史')} title={t('历史')} onClick={() => onNavigate?.('history')}>
-                <Msi className="material-symbols-outlined" aria-hidden="true">history</Msi>
-                <span className="feed-cinema-nav-text">{t('历史')}</span>
+                <span className="feed-cinema-nav-text">{t('追剧')}</span>
               </button>
             </div>
             <div className="feed-cinema-nav-group feed-cinema-nav-foot">
@@ -2005,76 +2264,13 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             aria-hidden="true"
             className="pointer-events-none fixed w-0 h-0 opacity-0"
           />
-          <video
-            ref={videoRef}
-            crossOrigin="anonymous"
-            preload="auto"
-            className={`feed-video${videoEnhance ? ' is-enhanced' : ''} transition-opacity duration-200 ${activeState.status === 'ready' ? 'opacity-100' : theaterMode && activeState.status !== 'error' ? 'opacity-45' : 'opacity-0'}`}
-            style={{ objectFit: effectiveFit }}
-            playsInline
-            muted={muted}
-            onPlay={() => { setPlaying(true); setBuffering(false); }}
-            onWaiting={() => setBuffering(true)}
-            onPlaying={() => setBuffering(false)}
-            onCanPlay={() => setBuffering(false)}
-            onPause={() => {
-              setPlaying(false);
-              reportProgress(videoRef.current, episode, true);
-            }}
-            onTimeUpdate={event => {
-              const video = event.currentTarget;
-              if (!seekingRef.current) setTime(video.currentTime || 0);
-              reportProgress(video, episode, false);
-            }}
-            onLoadedMetadata={event => {
-              const video = event.currentTarget;
-              setDuration(Number.isFinite(video.duration) ? video.duration : 0);
-              const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 0;
-              setVideoAspect(aspect);
-              video.volume = volumeRef.current;
-              video.muted = mutedRef.current || volumeRef.current === 0;
-              video.playbackRate = rateRef.current;
-              video.style.objectFit = episodesOpen || commentsOpen ? 'contain' : fit;
-            }}
-            onEnded={() => {
-              reportProgress(videoRef.current, episode, true);
-              if (theaterMode) {
-                if (autoNext && nextEpisode) {
-                  setSelectedVid(String(nextEpisode.vid));
-                } else {
-                  const v = videoRef.current;
-                  if (v) { v.currentTime = 0; v.play().catch(() => {}); }
-                }
-              } else if (autoNext && index < items.length - 1) {
-                goTo(index + 1);
-              } else {
-                const v = videoRef.current;
-                if (v) { v.currentTime = 0; v.play().catch(() => {}); }
-              }
-            }}
-            onClick={() => togglePlay()}
-            onDoubleClick={() => {
-              if (theaterMode || fullscreen) {
-                toggleFullscreen();
-              } else {
-                if (!likedNow) toggleLike();
-                showHud('favorite', likedNow ? t('已点赞') : t('已点赞'));
-              }
-            }}
-            onError={() => {
-              const epKey = `${currentId}:${episode?.vid || ''}`;
-              if (qualityRef.current !== '720p' && errorFallbackRef.current !== epKey) {
-                errorFallbackRef.current = epKey;
-                const v = videoRef.current;
-                resumeRef.current = { time: v?.currentTime || 0, playing: true };
-                setQuality('720p');
-                try { window.localStorage.setItem(QUALITY_KEY, '720p'); } catch {}
-                showNotice('当前清晰度播放异常，已自动切换 720P 重试');
-                return;
-              }
-              setActiveState({ status: 'error', error: '播放失败，请重试本集' });
-            }}
-          />
+          {softwareSrc ? (
+            <Suspense fallback={null}>
+              <SoftwareVideo videoRef={videoRef} src={softwareSrc} {...videoSharedProps} />
+            </Suspense>
+          ) : (
+            <video ref={videoRef} {...videoSharedProps} />
+          )}
           {activeState.status === 'ready' && !playing && !loading && !anyOverlayOpen && (
             <div className="feed-cinema-paused">
               <button
@@ -2086,10 +2282,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               >
                 <Msi className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1, 'wght' 400" }} aria-hidden="true">play_arrow</Msi>
               </button>
-              <div className="feed-cinema-paused-copy" role="status">
-                <strong>{t('已暂停')}</strong>
-                <span>{t(immersiveView ? '空格继续 · Esc 退出' : '空格继续播放')}</span>
-              </div>
             </div>
           )}
           {videoFrame && <div className="feed-cinema-frame" style={videoFrame} aria-hidden="true" />}
@@ -2105,14 +2297,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             available={active && activeState.status === 'ready'}
             fit={fit}
             enhancement={feedEnhancement}
-          />
-          <PlayerStatsOverlay
-            open={statsOpen}
-            onClose={() => setStatsOpen(false)}
-            videoRef={videoRef}
-            stats={{ ...streamMeta, software: false }}
-            fps={liveFps}
-            loudness={loudness}
           />
           <div className="feed-danmaku" aria-hidden="true">
             {danmakuSource === 'official'
@@ -2186,7 +2370,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
         {/* 右侧互动栏：推荐流与全集播放态统一保留在右侧（仅在展开右侧抽屉或空闲渐隐时收起） */}
         {!episodesOpen && !commentsOpen && (
-        <aside aria-label={t('推荐操作')} className={`feed-actions feed-cinema-rail absolute right-9 bottom-24 z-20 flex flex-col items-center gap-0.5 transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
+        <aside aria-label={t('推荐操作')} className={`feed-actions feed-cinema-rail absolute right-9 bottom-24 z-20 flex flex-col items-center gap-0.5 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${immersiveView && !chromeVisible ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
           <div className="feed-cinema-rail-actions">
           <button type="button" className={`feed-action-btn group ${likedNow ? 'is-active' : ''}`} aria-pressed={likedNow}
             aria-label={t('点赞')} title={t('点赞')} onClick={toggleLike}>
@@ -2232,35 +2416,56 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         {/* 沉浸态隐藏底栏时的极细底部进度提示 */}
         {immersiveView && !chromeVisible && duration > 0 && (
           <div className="feed-cinema-hidden-progress pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px] bg-white/10">
-            <div className="h-full bg-white/70 transition-all duration-150" style={{ width: `${seekPercent}%` }} />
+            <div className="h-full bg-white/70 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-150" style={{ width: `${seekPercent}%` }} />
           </div>
         )}
 
-        {/* 右下预览控制簇：弹幕开关 · 静音 · 全屏 · 上下滑（设计稿从右轨移出） */}
+        {/* 右下预览控制簇：弹幕开关 · 音量 · 全屏 · 上下滑（设计稿从右轨移出） */}
         {!immersiveView && (
           <aside aria-label={t('预览控制')} className="feed-cinema-bottom-cluster absolute right-7 bottom-14 z-30 flex items-center gap-2.5">
             {danmaku && (
-              <button type="button" role="switch" aria-checked={Boolean(danmaku.enabled)}
-                aria-label={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} title={t('弹幕开关')}
-                className={`feed-cinema-danmaku-toggle${danmaku.enabled ? ' is-on' : ''}`}
-                onClick={() => { if (danmaku.toggle) danmaku.toggle(); else danmaku.setEnabled?.(!danmaku.enabled); }}>
-                <Msi className="material-symbols-outlined" aria-hidden="true">subtitles</Msi>
-                <span>{t('弹幕')}</span>
-              </button>
+              <PlayerHint label={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')}>
+                <button type="button" role="switch" aria-checked={Boolean(danmaku.enabled)}
+                  aria-label={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')} title={t('弹幕开关')}
+                  className={`feed-cinema-danmaku-toggle${danmaku.enabled ? ' is-on' : ''}`}
+                  onClick={() => { if (danmaku.toggle) danmaku.toggle(); else danmaku.setEnabled?.(!danmaku.enabled); }}>
+                  <Msi className="material-symbols-outlined" aria-hidden="true">subtitles</Msi>
+                </button>
+              </PlayerHint>
             )}
-            <button type="button" className="feed-cinema-cluster-icon" aria-label={t(muted ? '取消静音' : '静音')} title={t(muted ? '取消静音' : '静音')} onClick={toggleMuted}>
-              <Msi className="material-symbols-outlined" aria-hidden="true">{muted ? 'volume_off' : 'volume_up'}</Msi>
-            </button>
-            <button type="button" className="feed-cinema-cluster-icon" aria-label={t(fullscreen ? '退出全屏' : '全屏')} title={t(fullscreen ? '退出全屏' : '全屏')} onClick={toggleFullscreen}>
+            <div className="feed-cinema-cluster-volume" ref={clusterVolumeRef}>
+              <PlayerHint label={t(muted ? '取消静音' : '静音')}>
+              <button type="button" className="feed-cinema-cluster-icon" aria-label={t(muted ? '取消静音' : '静音')} onClick={toggleMuted}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">{volumeIcon(volume, muted)}</Msi>
+              </button>
+              </PlayerHint>
+              <input
+                type="range" min="0" max="100" step="1"
+                className="feed-cinema-cluster-volume-slider"
+                aria-label={t('音量')}
+                aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+                title={`${t('音量')} ${Math.round((muted ? 0 : volume) * 100)}%`}
+                value={Math.round((muted ? 0 : volume) * 100)}
+                style={{ '--feed-volume': `${Math.round((muted ? 0 : volume) * 100)}%` }}
+                onChange={event => changeVolume(event.target.value)}
+              />
+            </div>
+            <PlayerHint label={t(fullscreen ? '退出全屏' : '全屏')}>
+            <button type="button" className="feed-cinema-cluster-icon" aria-label={t(fullscreen ? '退出全屏' : '全屏')} onClick={toggleFullscreen}>
               <Msi className="material-symbols-outlined" aria-hidden="true">{fullscreen ? 'fullscreen_exit' : 'fullscreen'}</Msi>
             </button>
+            </PlayerHint>
             <div className="feed-cinema-step-group">
-              <button type="button" className="feed-cinema-cluster-icon" aria-label={t('上一条推荐')} title={t('上一条推荐')} onClick={() => goTo(Math.max(0, index - 1))}>
+              <PlayerHint label={t('上一条推荐')}>
+              <button type="button" className="feed-cinema-cluster-icon" aria-label={t('上一条推荐')} onClick={() => goTo(Math.max(0, index - 1))}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</Msi>
               </button>
-              <button type="button" className="feed-cinema-cluster-icon" aria-label={t('下一条推荐')} title={t('下一条推荐')} onClick={() => goTo(index + 1)}>
+              </PlayerHint>
+              <PlayerHint label={t('下一条推荐')}>
+              <button type="button" className="feed-cinema-cluster-icon" aria-label={t('下一条推荐')} onClick={() => goTo(index + 1)}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</Msi>
               </button>
+              </PlayerHint>
               <span className="feed-cinema-step-label">{t('上下滑')}</span>
             </div>
           </aside>
@@ -2272,7 +2477,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           onPointerEnter={showChrome}
           onPointerMove={showChrome}
           onPointerLeave={() => hideChromeSoon(700)}
-          className={`feed-footer feed-cinema-footer${immersiveView ? ' is-immersive' : ''} absolute inset-x-0 bottom-0 z-20 flex flex-col${immersiveView ? '' : ' gap-3'} transition-all duration-300 ${immersiveView && !chromeVisible ? 'opacity-0 translate-y-3 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
+          className={`feed-footer feed-cinema-footer${immersiveView ? ' is-immersive' : ''} absolute inset-x-0 bottom-0 z-20 flex flex-col${immersiveView ? '' : ' gap-3'} transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${immersiveView && !chromeVisible ? 'opacity-0 translate-y-3 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
           {(qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen) && (
             <div className="fixed inset-0 z-30" aria-hidden="true"
               onPointerDown={() => { setQualityOpen(false); setRateOpen(false); setMoreOpen(false); setDanmakuSettingsOpen(false); }} />
@@ -2280,7 +2485,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           <div className={`feed-cinema-seek-main${immersiveView ? ' is-immersive' : ''}`}>
             {immersiveView && <span className="feed-cinema-seek-time">{formatTime(displayTime)}</span>}
             <div
-              className="feed-cinema-seek-wrap relative w-full py-1.5 -my-1.5 cursor-pointer group select-none"
+              className={`feed-cinema-seek-wrap relative w-full py-1.5 -my-1.5 cursor-pointer group select-none${seeking ? ' is-seeking' : ''}`}
             role="slider" tabIndex={0} aria-label={t('播放进度')} aria-valuemin={0} aria-valuemax={Math.round(duration) || 0} aria-valuenow={Math.round(displayTime) || 0}
             aria-valuetext={`${formatTime(displayTime)} / ${formatTime(duration)}`}
             onKeyDown={event => {
@@ -2306,6 +2511,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               if (!duration) return;
               const track = event.currentTarget;
               seekingRef.current = true;
+              setSeeking(true);
               const calcRatio = clientX => {
                 const rect = track.getBoundingClientRect();
                 return Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
@@ -2323,16 +2529,19 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               const up = upEvent => {
                 window.removeEventListener('pointermove', move);
                 window.removeEventListener('pointerup', up);
+                window.removeEventListener('pointercancel', up);
                 ratio = calcRatio(upEvent.clientX);
                 targetTime = ratio * duration;
                 const video = videoRef.current;
                 if (video) video.currentTime = targetTime;
                 setTime(targetTime);
                 seekingRef.current = false;
+                setSeeking(false);
                 setHoverProgress(null);
               };
               window.addEventListener('pointermove', move);
-              window.addEventListener('pointerup', up, { once: true });
+              window.addEventListener('pointerup', up);
+              window.addEventListener('pointercancel', up);
             }}
           >
             {hoverProgress && duration > 0 && (
@@ -2343,10 +2552,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 {formatTime(hoverProgress.sec)}
               </div>
             )}
-            <div className="studio-track feed-cinema-seek relative w-full rounded-[9999px] transition-all duration-150">
-              <div className="feed-cinema-seek-fill absolute inset-y-0 left-0 rounded-[9999px] pointer-events-none transition-all duration-100" style={{ width: `${seekPercent}%` }} />
+            <div className="studio-track feed-cinema-seek relative w-full rounded-[9999px] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-150">
+              <div className="feed-cinema-seek-fill absolute inset-y-0 left-0 rounded-[9999px] pointer-events-none transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-100" style={{ width: `${seekPercent}%` }} />
               <div
-                className="studio-thumb feed-cinema-thumb absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-[9999px] pointer-events-none transition-all duration-150"
+                className="studio-thumb feed-cinema-thumb absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-[9999px] pointer-events-none transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-150"
                 style={{ left: `${seekPercent}%` }}
               />
             </div>
@@ -2390,18 +2599,21 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
               <div className="feed-cinema-divider" aria-hidden="true" />
 
-              <button type="button" role="switch" aria-checked={Boolean(danmaku?.enabled)}
-                aria-label={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')} title={t('弹幕开关')}
-                className={`feed-cinema-danmaku-toggle${danmaku?.enabled ? ' is-on' : ''}`}
-                onClick={() => { if (danmaku?.toggle) danmaku.toggle(); else danmaku?.setEnabled?.(!danmaku?.enabled); }}>
-                <Msi className="material-symbols-outlined" aria-hidden="true">subtitles</Msi>
-                <span>{t('弹幕')}</span>
-              </button>
+              <PlayerHint label={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')}>
+                <button type="button" role="switch" aria-checked={Boolean(danmaku?.enabled)}
+                  aria-label={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')} title={t('弹幕开关')}
+                  className={`feed-cinema-danmaku-toggle${danmaku?.enabled ? ' is-on' : ''}`}
+                  onClick={() => { if (danmaku?.toggle) danmaku.toggle(); else danmaku?.setEnabled?.(!danmaku?.enabled); }}>
+                  <Msi className="material-symbols-outlined" aria-hidden="true">subtitles</Msi>
+                </button>
+              </PlayerHint>
               <div className="relative feed-danmaku-settings">
-                <button type="button" aria-label={t('弹幕设置')} title={t('弹幕设置')} aria-haspopup="dialog" aria-expanded={danmakuSettingsOpen}
+                <PlayerHint label={t('弹幕设置')}>
+                <button type="button" aria-label={t('弹幕设置')} aria-haspopup="dialog" aria-expanded={danmakuSettingsOpen}
                   className="feed-cinema-icon" onClick={() => { setDanmakuSettingsOpen(open => !open); setQualityOpen(false); setRateOpen(false); }}>
                   <Msi className="material-symbols-outlined" aria-hidden="true">tune</Msi>
                 </button>
+                </PlayerHint>
                 {danmakuSettingsOpen && (
                   <span className="feed-cinema-panel-anchor" aria-hidden="true" />
                 )}
@@ -2410,10 +2622,12 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
             <div className="feed-cinema-tools">
               {theaterMode && (
-                <button type="button" className={`feed-cinema-text feed-cinema-episodes-toggle${episodesOpen ? ' is-active' : ''}`} aria-label={t('选集')} title={t('选集')} aria-expanded={episodesOpen}
-                  onClick={() => { setCommentsOpen(false); setEpisodesOpen(v => !v); setQualityOpen(false); setRateOpen(false); setDanmakuSettingsOpen(false); }}>
-                  {t('选集')}
-                </button>
+                <PlayerHint label={t('选集')}>
+                  <button type="button" className={`feed-cinema-icon feed-cinema-episodes-toggle${episodesOpen ? ' is-active' : ''}`} aria-label={t('选集')} title={t('选集')} aria-expanded={episodesOpen}
+                    onClick={() => { setCommentsOpen(false); setEpisodesOpen(v => !v); setQualityOpen(false); setRateOpen(false); setDanmakuSettingsOpen(false); }}>
+                    <Msi className="material-symbols-outlined" aria-hidden="true">video_library</Msi>
+                  </button>
+                </PlayerHint>
               )}
               <button type="button" title={t('清晰度')} aria-expanded={qualityOpen}
                 className={`feed-cinema-text feed-cinema-quality${qualityOpen ? ' is-active' : ''}`}
@@ -2425,18 +2639,22 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 onClick={() => { setRateOpen(v => !v); setQualityOpen(false); }}>
                 {formatRateLabel(rate).replace('x', '×')}
               </button>
-              <button type="button" role="switch" aria-checked={autoNext} aria-label={t('自动连播')} title={t('自动连播')}
-                className={`feed-cinema-autonext-btn${autoNext ? ' is-on' : ''}`}
-                onClick={() => toggleAutoNext()}>
-                {t('自动连播')}
-              </button>
+              <PlayerHint label={t(autoNext ? '自动连播：已开启' : '自动连播：已关闭')}>
+                <button type="button" role="switch" aria-checked={autoNext} aria-label={t('自动连播')} title={t('自动连播')}
+                  className={`feed-cinema-autonext-btn${autoNext ? ' is-on' : ''}`}
+                  onClick={() => toggleAutoNext()}>
+                  <Msi className="material-symbols-outlined" aria-hidden="true">repeat</Msi>
+                </button>
+              </PlayerHint>
               <div className="feed-cinema-divider" aria-hidden="true" />
               <div className="feed-cinema-volume group/vol">
+                <PlayerHint label={t(muted ? '取消静音' : '静音')}>
                 <button type="button" aria-label={t(muted ? '取消静音' : '静音')}
                   className="feed-cinema-icon"
                   onClick={toggleMuted}>
-                  <Msi className="material-symbols-outlined" aria-hidden="true">{muted || volume === 0 ? 'volume_off' : 'volume_up'}</Msi>
+                  <Msi className="material-symbols-outlined" aria-hidden="true">{volumeIcon(volume, muted)}</Msi>
                 </button>
+                </PlayerHint>
                 <input
                   type="range" min="0" max="100" step="1"
                   aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
@@ -2446,7 +2664,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                   onChange={event => changeVolume(event.target.value)}
                 />
               </div>
-              <button type="button" aria-label={t('画中画')} title={t('画中画')}
+              <PlayerHint label={t('画中画')}>
+              <button type="button" aria-label={t('画中画')}
                 className="feed-cinema-icon feed-cinema-pip"
                 onClick={async () => {
                   const video = videoRef.current;
@@ -2458,11 +2677,14 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
                 }}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">picture_in_picture_alt</Msi>
               </button>
-              <button type="button" aria-label={t(fullscreen ? '退出全屏' : '全屏')} title={t(fullscreen ? '退出全屏' : '全屏')}
+              </PlayerHint>
+              <PlayerHint label={t(fullscreen ? '退出全屏' : '全屏')}>
+              <button type="button" aria-label={t(fullscreen ? '退出全屏' : '全屏')}
                 className="feed-cinema-icon feed-cinema-fullscreen"
                 onClick={toggleFullscreen}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">{fullscreen ? 'fullscreen_exit' : 'fullscreen'}</Msi>
               </button>
+              </PlayerHint>
             </div>
           </div>
 
@@ -2497,29 +2719,14 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
           </div>
         </div>
 
-        {upNextRemain !== null && (
-          <div className="studio-no-drag absolute bottom-24 right-24 z-20 flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-[9999px] bg-[#141418]/90 backdrop-blur-xl border border-white/12 shadow-2xl">
-            <span className="text-xs text-white/85 tabular-nums">
-              {t('即将播放 第 {0} 集', [String(nextEpisode.vid_index).padStart(2, '0')])}
-              <span className="text-white/50 ml-1">({upNextRemain}s)</span>
-            </span>
-            <button
-              type="button"
-              onClick={playNextEpisode}
-              className="px-2.5 py-0.5 rounded-[9999px] bg-white hover:bg-white/90 text-[11px] font-semibold text-[#111113] transition-colors cursor-pointer"
-            >
-              {t('立即播放')}
-            </button>
-            <button
-              type="button"
-              aria-label={t('取消提示')}
-              onClick={() => setUpNextDismissed(true)}
-              className="w-5 h-5 rounded-[9999px] hover:bg-white/10 text-white/55 hover:text-white flex items-center justify-center cursor-pointer"
-            >
-              <Msi className="material-symbols-outlined text-[14px]">close</Msi>
-            </button>
-          </div>
-        )}
+        <PlayerStatsOverlay
+          open={statsOpen}
+          onClose={() => setStatsOpen(false)}
+          videoRef={videoRef}
+          stats={{ ...streamMeta, software: false }}
+          fps={liveFps}
+          loudness={loudness}
+        />
 
         {(holdSpeeding || hud) && (
           <div
@@ -2538,8 +2745,8 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               <span className="arc" />
               <span className="core" />
             </div>
-            <strong>{t(loading && !items.length ? '正在加载推荐' : '正在准备片源')}</strong>
-            <span>{t(loading && !items.length ? tabLabel(tab) : '稍候，马上播放')}</span>
+            <strong>{t(loading && !items.length ? '正在加载推荐' : preparePhase === 'resolving' ? '正在解析片源' : '正在准备片源')}</strong>
+            <span>{t(loading && !items.length ? tabLabel(tab) : preparePhase === 'resolving' ? '正在连接可用来源…' : '稍候，马上播放')}</span>
           </div>
         )}
         {activeState.status === 'error' && !loading && (
@@ -2580,14 +2787,24 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
             </button>
           </div>
           <div className="feed-panel-body">
-            {QUALITY_MENU.map(option => (
+            {QUALITY_MENU.map(option => {
+              const activeOpt = quality === option.id;
+              return (
               <button key={option.id} type="button"
-                className={`feed-panel-opt${quality === option.id ? ' is-active' : ''}`}
+                className={`feed-panel-opt${activeOpt ? ' is-active' : ''}`}
                 onClick={() => { changeQuality(option.id); setQualityOpen(false); }}>
-                <span className="feed-panel-opt-title">{t(QUALITY_DESC[option.id]?.[0] || option.label)}</span>
-                <span className="feed-panel-opt-desc">{t(QUALITY_DESC[option.id]?.[1] || '')}</span>
+                <div className="feed-panel-opt-main">
+                  <span className="feed-panel-opt-title">{t(QUALITY_DESC[option.id]?.[0] || option.label)}</span>
+                  <span className="feed-panel-opt-desc">{t(QUALITY_DESC[option.id]?.[1] || '')}</span>
+                </div>
+                {activeOpt && (
+                  <svg className="feed-panel-opt-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                )}
               </button>
-            ))}
+              );
+            })}
           </div>
           <div className="feed-panel-foot"><span>{t('暖黑影院调色')}</span><span>HDR10</span></div>
         </div>
@@ -2634,10 +2851,10 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
 
       {/* 弹幕设置浮层 */}
       {danmakuSettingsOpen && (
-        <div className="feed-panel feed-panel--danmaku" role="dialog" aria-label={t('弹幕设置')}>
+        <div className="feed-panel feed-panel--danmaku" role="dialog" aria-label={t('弹幕设置与发送')}>
           <div className="feed-panel-head">
             <div className="feed-panel-title">
-              {t('弹幕设置')}<span className="feed-panel-badge">{settingsDanmaku.settings.opacity}%</span>
+              {t('弹幕设置与发送')}<span className="feed-panel-badge">{settingsDanmaku.settings.opacity}%</span>
             </div>
             <button type="button" className="feed-panel-close" aria-label={t('关闭弹幕面板')} onClick={() => setDanmakuSettingsOpen(false)}>
               <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
@@ -2684,28 +2901,30 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
               ))}
             </div>
           </div>
-          <div className="feed-panel-group">
-            <span className="feed-panel-group-label">{t('字体大小')}</span>
-            <div className="feed-panel-grid is-3">
-              {[[16, '小'], [22, '标准'], [28, '大']].map(([value, label]) => (
-                <button key={value} type="button"
-                  className={`feed-panel-chip${settingsDanmaku.settings.fontSize === value ? ' is-active' : ''}`}
-                  onClick={() => settingsDanmaku.update({ fontSize: value })}>
-                  {t(label)}
-                </button>
-              ))}
+          <div className="feed-panel-split">
+            <div className="feed-panel-group">
+              <span className="feed-panel-group-label">{t('字体大小')}</span>
+              <div className="feed-panel-grid is-3">
+                {[[16, '小'], [22, '标准'], [28, '大']].map(([value, label]) => (
+                  <button key={value} type="button"
+                    className={`feed-panel-chip${settingsDanmaku.settings.fontSize === value ? ' is-active' : ''}`}
+                    onClick={() => settingsDanmaku.update({ fontSize: value })}>
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="feed-panel-group">
-            <span className="feed-panel-group-label">{t('弹幕速度')}</span>
-            <div className="feed-panel-grid is-3">
-              {[[0.5, '慢'], [1, '标准'], [2, '快']].map(([value, label]) => (
-                <button key={value} type="button"
-                  className={`feed-panel-chip${settingsDanmaku.settings.speed === value ? ' is-active' : ''}`}
-                  onClick={() => settingsDanmaku.update({ speed: value })}>
-                  {t(label)}
-                </button>
-              ))}
+            <div className="feed-panel-group">
+              <span className="feed-panel-group-label">{t('弹幕速度')}</span>
+              <div className="feed-panel-grid is-3">
+                {[[0.5, '慢'], [1, '标准'], [2, '快']].map(([value, label]) => (
+                  <button key={value} type="button"
+                    className={`feed-panel-chip${settingsDanmaku.settings.speed === value ? ' is-active' : ''}`}
+                    onClick={() => settingsDanmaku.update({ speed: value })}>
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
           <div className="feed-panel-group">
@@ -2747,7 +2966,7 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
       )}
 
       {(episodesOpen || commentsOpen) && (
-      <div className="feed-cinema-dock-float">
+      <div className={`feed-cinema-dock-float${episodesOpen && !commentsOpen ? ' is-episodes' : ' is-comments'}`}>
       <TheaterDock open={episodesOpen || commentsOpen} label={t('选集与评论侧栏')} className="player-cinema-dock">
 
         {episodesOpen && !commentsOpen ? (
@@ -2920,5 +3139,6 @@ export default function RecommendFeed({ active = true, theaterMode = false, onTh
         ) : null}
       />
     </div>
+    </HintProvider>
   );
 }

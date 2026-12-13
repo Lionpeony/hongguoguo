@@ -65,6 +65,17 @@ test('unsafe covers are dropped and HTML entities are decoded', () => {
   assert.equal(parsed.results[1].cover, 'http://img.example/c.png');
 });
 
+test('cover_url and thumb_url fill covers when series_cover is absent', () => {
+  const parsed = parseSearchResponse({
+    searchList: [
+      { video_data: { series_id: '3333333', series_title: '丁', cover_url: 'https://img.example/d.jpg' } },
+      { keyword: '4444444', name: '戊', thumb_url: 'https://img.example/e.jpg', video_data: {} },
+    ],
+  });
+  assert.equal(parsed.results[0].cover, 'https://img.example/d.jpg');
+  assert.equal(parsed.results[1].cover, 'https://img.example/e.jpg');
+});
+
 test('missing searchList is a format error so the caller can fall back to page sniffing', () => {
   assert.throws(() => parseSearchResponse({}), (error) => error instanceof HongguoSearchError && error.kind === 'format' && error.fallback === true);
   assert.throws(() => parseSearchResponse({ searchList: null }), (error) => error.kind === 'format' && error.fallback === true);

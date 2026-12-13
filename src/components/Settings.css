@@ -26,15 +26,19 @@
   margin-bottom: 4px;
 }
 
-.settings-header h2 {
+.settings-header h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.25;
   font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 .settings-card {
   min-width: 0;
-  background: rgba(24, 24, 28, 0.72);
+  background: rgba(23, 20, 15, 0.72);
   backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(var(--ui-white-rgb), 0.07);
   border-radius: 16px;
   padding: 16px 22px;
   display: flex;

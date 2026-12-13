@@ -22,7 +22,7 @@ function load({ appEnabled = true, appSearch = unexpectedSearch, webSearch = une
   const electron = { app, ipcMain: { handle: (name, fn) => { handlers[name] = fn; } }, protocol: { registerSchemesAsPrivileged() {} } };
   const overrides = {
     electron,
-    './src/store': { getSettings: () => ({ search_app_enabled: appEnabled }) },
+    './src/store': { getSettings: () => ({ search_app_enabled: appEnabled, builtin_sources: { hema: true, xifan: true } }) },
     './src/native/hongguo-search': { searchHongguo: webSearch },
     './src/native/hongguo-app-search': { searchApp: appSearch },
     './src/native/hongguo-app-new': {

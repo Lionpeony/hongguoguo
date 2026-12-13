@@ -25,6 +25,9 @@ import './Player.css';
 import './studio/studio.css';
 import './player-cinema.css';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
+import { allowsLowerQuality } from '../playbackQualityPolicy.mjs';
+import { readJsonPreference, readStringPreference, writeJsonPreference, writeStringPreference } from '../lib/preferences.mjs';
+import usePlaybackProgress from './usePlaybackProgress';
 import { Play, Film, Download, Check, RefreshCw, Layers, Trash2, ChevronDown, ChevronUp, ChevronLeft, Zap, X, Heart, Share2, MessageSquare, Danmaku, Info, Settings, Bookmark } from './icons';
 
 const localMediaKey = (seriesId, episode) => JSON.stringify([seriesId, episode?.vid, episode?.vid_index, episode?.fileUrl, episode?.fileSize, episode?.taskId]);
@@ -40,12 +43,28 @@ const rejectsPlaybackSource = result => /^(?:DEVICE_REGISTRATION_FAILED|BUSINESS
     && /^(?:DEVICE_REGISTRATION_FAILED|HTTP_(?:403|429)|BUSINESS_REJECTED|SECURITY_BLOCKED)$/.test(item.code));
 // Every quality asks for the same complete model; a different tier cannot repair an empty response.
 const stopsQualityFallback = result => result?.cancelled === true || result?.code === 'ERR_CANCELED' || rejectsPlaybackSource(result)
-  || result?.code === 'EMPTY_RESPONSE' || Array.isArray(result?.sources)
+  || result?.code === 'EMPTY_RESPONSE' || result?.code === 'PREPARE_TIMEOUT' || Array.isArray(result?.sources)
     && result.sources.some(item => item.source === 'app' && item.code === 'EMPTY_RESPONSE');
+// 主进程有 45s 总预算；渲染层再兜一层，IPC 卡住时也能落到“可控失败”并释放会话。
+const prepareOnlineWithBudget = async (payload, timeoutMs) => {
+  let timer;
+  try {
+    return await Promise.race([
+      window.electronAPI.prepareOnlinePlay(payload),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error('准备片源超时，请重试'), { code: 'PREPARE_TIMEOUT' })), timeoutMs);
+      }),
+    ]);
+  } catch (error) {
+    window.electronAPI.releaseOnlinePlay?.({ requestId: payload.requestId }).catch?.(() => {});
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 const PLAYBACK_PREFERENCES_KEY = 'hongguo:playback-preferences';
 const readPlaybackPreferences = () => {
-  let saved;
-  try { saved = JSON.parse(window.localStorage.getItem(PLAYBACK_PREFERENCES_KEY)); } catch {}
+  const saved = readJsonPreference(PLAYBACK_PREFERENCES_KEY, null);
   return {
     rate: Number.isFinite(saved?.rate) && saved.rate >= 0.25 && saved.rate <= 4 ? saved.rate : 1,
     volume: Number.isFinite(saved?.volume) && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 0.5,
@@ -94,16 +113,16 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [seriesList, setSeriesList] = useState([]);
   const [activeSeriesId, setActiveSeriesId] = useState('');
   const [pictureChoice, setPictureChoice] = useState(null);
-  const savedPictureMode = useMemo(() => {
-    try { return window.localStorage.getItem(`hongguo:picture-mode:${activeSeriesId}`) === 'width' ? 'width' : 'fit'; }
-    catch { return 'fit'; }
-  }, [activeSeriesId]);
+  const savedPictureMode = useMemo(() => (
+    readStringPreference(`hongguo:picture-mode:${activeSeriesId}`, 'fit') === 'width' ? 'width' : 'fit'
+  ), [activeSeriesId]);
   const pictureMode = pictureChoice?.seriesId === activeSeriesId ? pictureChoice.mode : savedPictureMode;
   const changePictureMode = mode => {
     if (!activeSeriesId || !['fit', 'width'].includes(mode)) return;
     setPictureChoice({ seriesId: activeSeriesId, mode });
-    try { window.localStorage.setItem(`hongguo:picture-mode:${activeSeriesId}`, mode); }
-    catch { showToast('画面模式已切换，但未能保存；下次打开可能恢复默认'); }
+    if (!writeStringPreference(`hongguo:picture-mode:${activeSeriesId}`, mode)) {
+      showToast('画面模式已切换，但未能保存；下次打开可能恢复默认');
+    }
   };
   const [detail, setDetail] = useState(null); // { series_title, episodes: [...], total, completedCount }
   const [detailError, setDetailError] = useState('');
@@ -111,17 +130,15 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [epViewMode, setEpViewMode] = useState('list');
   const isWinPlatform = window.electronAPI?.platform === 'win32' || (!window.electronAPI?.platform && /Win/.test(navigator.platform));
   const [skipOutroSec, setSkipOutroSec] = useState(() => {
-    try {
-      const v = Number(window.localStorage.getItem('hongguo:skip-outro-sec'));
-      return [0, 5, 8, 12].includes(v) ? v : 0;
-    } catch { return 0; }
+    const v = Number(readStringPreference('hongguo:skip-outro-sec', '0'));
+    return [0, 5, 8, 12].includes(v) ? v : 0;
   });
   const skipOutroTriggeredRef = useRef('');
   const cycleSkipOutro = () => {
     const order = [0, 5, 8, 12];
     const next = order[(order.indexOf(skipOutroSec) + 1) % order.length];
     setSkipOutroSec(next);
-    try { window.localStorage.setItem('hongguo:skip-outro-sec', String(next)); } catch {}
+    writeStringPreference('hongguo:skip-outro-sec', String(next));
     showToast(next > 0 ? `已开启自动跳过片尾 ${next} 秒` : '已关闭自动跳过片尾');
   };
   const [nativePictureInPicture, setNativePictureInPicture] = useState(false);
@@ -143,8 +160,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [followingDownload, setFollowingDownload] = useState(false);
   const followingDownloadRef = useRef(false);
   const [onlineQualityChoice, setOnlineQualityChoice] = useState(() => {
-    try { const value = window.localStorage.getItem('hongguo:online-quality'); return ['720p', '1080p', 'compat'].includes(value) ? value : 'auto'; }
-    catch { return 'auto'; }
+    const value = readStringPreference('hongguo:online-quality', 'auto');
+    return ['720p', '1080p', 'compat'].includes(value) ? value : 'auto';
   });
   const supportsOnlineQuality = !/^(xifan|hema|reelshort|dramabox|custom):/.test(activeSeriesId);
   const onlineQuality = supportsOnlineQuality ? onlineQualityChoice : 'auto';
@@ -208,9 +225,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
 
   // 兼容模式：本机解不了 HEVC 时转码为 H.264
   const [autoCompat, setAutoCompat] = useState(true);
-  const [softwareDecode, setSoftwareDecode] = useState(() => {
-    try { return window.localStorage.getItem('hongguo:software-decode') === 'true'; } catch { return false; }
-  });
+  const [softwareDecode, setSoftwareDecode] = useState(() => (
+    readStringPreference('hongguo:software-decode', 'false') === 'true'
+  ));
   const [fastConversion, setFastConversion] = useState(false);
   const VideoElement = softwareDecode ? SoftwareVideo : 'video';
   const [compatMap, setCompatMap] = useState({});         // vidIndex -> 转码后 url
@@ -364,30 +381,13 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   }, []);
 
   // 只有收到当前片源的 metadata 后才保存，避免旧元素的 pause 覆盖新集断点。
-  const persistPosition = useCallback((force = false, ended = false) => {
-    const media = loadedMediaRef.current;
-    if (!media?.played || media.version !== mediaVersion.current) return;
-    // SoftwareVideo destroys the element's currentTime accessor on unmount; a later
-    // persist would read the native media-free clock and overwrite the real position.
-    if (media.element.__softwareDestroyed) return;
-    const seconds = media.element.currentTime;
-    if (!Number.isFinite(seconds) || seconds < 0) return;
-    if (!force && Math.abs(seconds - lastSavedRef.current) < 3) return;
-    lastSavedRef.current = seconds;
-    window.electronAPI.savePlaybackPosition(media.seriesId, media.vidIndex, seconds,
-      { duration: media.element.duration, ended: ended || media.element.ended === true }).catch(() => {});
-  }, []);
-
-  // 切后台/最小化时暂停并落盘；画中画或悬浮播放时不打断。
-  useEffect(() => {
-    const onVisibility = () => {
-      if (!document.hidden || document.pictureInPictureElement || floatingPlayer.floating) return;
-      persistPosition(true);
-      videoRef.current?.pause();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [persistPosition, floatingPlayer.floating]);
+  const persistPosition = usePlaybackProgress({
+    loadedMediaRef,
+    mediaVersionRef: mediaVersion,
+    lastSavedRef,
+    videoRef,
+    floating: floatingPlayer.floating,
+  });
 
   useEffect(() => window.electronAPI.onWatchHistoryUpdated?.(payload => {
     const media = loadedMediaRef.current;
@@ -502,8 +502,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   }, []);
 
   const savePlaybackPreferences = useCallback(() => {
-    try { window.localStorage.setItem(PLAYBACK_PREFERENCES_KEY, JSON.stringify({ rate: preferredRateRef.current, volume: volumeRef.current, muted: mutedRef.current })); }
-    catch { showToast('播放偏好已生效，但未能保存；下次打开可能恢复默认'); }
+    if (!writeJsonPreference(PLAYBACK_PREFERENCES_KEY, {
+      rate: preferredRateRef.current, volume: volumeRef.current, muted: mutedRef.current,
+    })) showToast('播放偏好已生效，但未能保存；下次打开可能恢复默认');
   }, [showToast]);
 
   const changePlaybackRate = useCallback((value, notify = true, persist = true) => {
@@ -823,8 +824,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     const apply = saved => {
       changeSoftwareDecode(software);
       setFastConversion(saved);
-      try { window.localStorage.setItem('hongguo:software-decode', String(software)); }
-      catch { showToast('解码方式已切换，但未能保存'); }
+      if (!writeStringPreference('hongguo:software-decode', String(software))) {
+        showToast('解码方式已切换，但未能保存');
+      }
     };
     if (mobile) return apply(false);
     return savePlaybackSetting('fast_conversion', fast, apply);
@@ -981,13 +983,15 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const canPlay = !!(playbackRequested && !playbackError && !onlineProgress && !needsCompat && current && !current.locked && (compatUrl || usableLocal(current, String(activeSeriesId)) && localUrl || isOnlinePlaying));
   const bufferingPoster = current?.cover || detail?.cover || '';
   const loadingPercent = Math.max(0, Math.min(100, Number(onlineProgress?.percent) || 0));
-  const loadingMeter = !!onlineProgress && !['preparing', 'queued'].includes(onlineProgress.phase);
+  const loadingMeter = !!onlineProgress && !['preparing', 'queued', 'resolving'].includes(onlineProgress.phase);
   const loadingTitle = onlineProgress?.phase === 'preparing' ? '正在获取片源'
+    : onlineProgress?.phase === 'resolving' ? '正在解析片源'
     : onlineProgress?.phase === 'queued' ? '正在排队准备'
     : onlineProgress?.phase === 'transcoding' ? '正在转换格式'
     : onlineProgress?.phase === 'decrypting' ? '正在准备播放'
     : '正在准备片源';
   const loadingMeta = onlineProgress?.phase === 'preparing' ? '连接来源中…'
+    : onlineProgress?.phase === 'resolving' ? '正在连接可用来源…'
     : onlineProgress?.phase === 'queued' ? '轮到本集后自动开始'
     : onlineProgress?.phase === 'decrypting' || loadingPercent >= 100 ? '即将开始'
     : `${loadingPercent}%`;
@@ -1090,21 +1094,17 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   };
 
   useEffect(() => {
-    try {
-      const list = JSON.parse(window.localStorage.getItem('hongguo:player-liked:v1') || '[]');
-      setLiked(Array.isArray(list) && list.map(String).includes(String(activeSeriesId)));
-    } catch { setLiked(false); }
+    const list = readJsonPreference('hongguo:player-liked:v1', []);
+    setLiked(Array.isArray(list) && list.map(String).includes(String(activeSeriesId)));
   }, [activeSeriesId]);
 
   const toggleLike = () => {
-    try {
-      const list = JSON.parse(window.localStorage.getItem('hongguo:player-liked:v1') || '[]');
-      const values = new Set((Array.isArray(list) ? list : []).map(String));
-      if (values.has(String(activeSeriesId))) values.delete(String(activeSeriesId));
-      else values.add(String(activeSeriesId));
-      window.localStorage.setItem('hongguo:player-liked:v1', JSON.stringify([...values]));
-      setLiked(values.has(String(activeSeriesId)));
-    } catch { setLiked(value => !value); }
+    const list = readJsonPreference('hongguo:player-liked:v1', []);
+    const values = new Set((Array.isArray(list) ? list : []).map(String));
+    if (values.has(String(activeSeriesId))) values.delete(String(activeSeriesId));
+    else values.add(String(activeSeriesId));
+    writeJsonPreference('hongguo:player-liked:v1', [...values]);
+    setLiked(values.has(String(activeSeriesId)));
   };
 
   const shareSeries = async () => {
@@ -1336,13 +1336,13 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           request.playbackQuality = qualities[index];
           setOnlineProgress({ vid: ep.vid, percent: 0, phase: 'preparing' });
           try {
-            res = await window.electronAPI.prepareOnlinePlay({
+            res = await prepareOnlineWithBudget({
               requestId: request.requestId, vid: ep.vid, seriesId: activeSeriesId, vidIndex,
               contentType: request.contentType || ep.content_type || '',
-              quality: qualities[index], allowLowerQuality: stateRef.current.onlineQuality === 'auto', force,
+              quality: qualities[index], allowLowerQuality: allowsLowerQuality(stateRef.current.onlineQuality), force,
               hevcSupported: detectHevcSupport(),
               sdkBatchVids,
-            });
+            }, 35000);
           } catch (error) { res = { success: false, error: error?.message || String(error), code: error?.code }; }
           if (onlineRequestRef.current !== request) break;
           if (!res?.success && !stopsQualityFallback(res) && index + 1 < qualities.length) {
@@ -1472,7 +1472,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     const autoplay = loadedMediaRef.current ? !loadedMediaRef.current.element.paused : pendingAutoplayRef.current;
     setOnlineQualityChoice(quality);
     stateRef.current.onlineQuality = quality;
-    try { window.localStorage.setItem('hongguo:online-quality', quality); } catch { showToast('本次清晰度已切换，但未能保存'); }
+    if (!writeStringPreference('hongguo:online-quality', quality)) showToast('本次清晰度已切换，但未能保存');
     fallbackAttemptRef.current = null;
     reconnectAttemptRef.current = null;
     autoCompatExhaustedRef.current = null;
@@ -1579,14 +1579,14 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         request.qualityIndex = index;
         request.playbackQuality = qualities[index];
         try {
-          result = await window.electronAPI.prepareOnlinePlay({
+          result = await prepareOnlineWithBudget({
             requestId: request.requestId, vid: request.vid, seriesId: request.seriesId,
             vidIndex: request.vidIndex, contentType: request.contentType || '',
-            quality: qualities[index], allowLowerQuality: onlineQuality === 'auto',
+            quality: qualities[index], allowLowerQuality: allowsLowerQuality(onlineQuality),
             hevcSupported: detectHevcSupport(),
             prefetch: onlineRequestRef.current !== request,
             sdkBatchVids,
-          });
+          }, onlineRequestRef.current === request ? 35000 : 25000);
         } catch (error) { result = { success: false, error: error?.message || String(error), code: error?.code }; }
         if (rejectsPlaybackSource(result) && (prefetchRef.current.includes(request) || onlineRequestRef.current === request)) {
           prefetchRejectedRef.current = true;
@@ -1716,18 +1716,6 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       });
     }
   }, [findNext, goToEpisode, showToast, autoDelete, episodes, refreshCacheInfo, loadDetail, persistPosition, holdVideoFrame, resetPlayback, releaseOnline]);
-
-  // 离开页面、暂停和关闭窗口强制保存最后一秒。
-  useEffect(() => {
-    const timer = setInterval(persistPosition, 15000);
-    const save = () => persistPosition(true);
-    window.addEventListener('beforeunload', save);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('beforeunload', save);
-      save();
-    };
-  }, [persistPosition]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -2197,6 +2185,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   };
 
   useDialogKeyboard(active && !!(confirmAsk || mergeAsk), () => { setConfirmAsk(null); closeMergeDialog(); }, '.player-confirm');
+  useDialogKeyboard(active && infoOpen, () => setInfoOpen(false), '.player-info-card');
 
   useEffect(() => {
     if (actionsHidden || !active || !portrait) {
@@ -2276,6 +2265,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
 
   return (
     <div className={`player-container ${episodesOpen ? '' : 'episodes-collapsed'} ${episodesRailOpen ? '' : 'episodes-rail-collapsed'}`}>
+      <h1 className="ui-sr-only">
+        {t('{0} · 第 {1} 集', [detail?.series_title || t('红果短剧'), currentIndex])}
+      </h1>
       {/* 极简单行影院顶条：剧名 + 切换剧集 + 毛玻璃播放设置浮层 + 下载直达 */}
 
       {pickerOpen && !actionsHidden && (
@@ -2443,7 +2435,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
 
       {infoOpen && (
         <div className="player-info-backdrop" onClick={() => setInfoOpen(false)}>
-          <section className="player-info-card" role="dialog" aria-modal="true" aria-labelledby="player-info-title"
+          <section className="player-info-card" role="dialog" aria-modal="true" aria-labelledby="player-info-title" tabIndex={-1}
             onClick={event => event.stopPropagation()}>
             <header className="player-info-head">
               <h3 id="player-info-title">{detail?.series_title || ''}</h3>
@@ -2996,7 +2988,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                               disabled={isCur}
                               onClick={() => switchSeries(season.series_id, 1, false, true)}
                               className={`px-3 py-1 rounded-full text-[11px] font-medium shrink-0 cursor-pointer ${
-                                isCur ? 'bg-white/15 text-white/70 cursor-default' : 'bg-[var(--cinema-accent)] text-white hover:opacity-90'
+                                isCur ? 'bg-white/15 text-white/70 cursor-default' : 'bg-[var(--cinema-accent)] text-[var(--action-on-primary)] hover:opacity-90'
                               }`}
                             >
                               {isCur ? t('当前') : t('播放')}

@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Bookmark, Globe, NavHistory, RefreshCw, Shield, User, X } from './icons';
 import './AccountManagement.css';
 import './studio-pages.css';
+import useDialogKeyboard from './useDialogKeyboard';
 
 const QUALITY_OPTIONS = [
   { id: 'auto', label: '自动' },
@@ -31,6 +32,10 @@ export default function AccountManagement({ active = true }) {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [clearCache, setClearCache] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+
+  // 两个账号 modal 都接入统一焦点陷阱；关闭后焦点回到触发按钮。
+  useDialogKeyboard(qrOpen, () => { setQrOpen(false); setQrTab('qr'); }, '.account-modal');
+  useDialogKeyboard(logoutOpen, () => setLogoutOpen(false), '.account-modal');
   const request = useRef(0);
   const historyRequest = useRef(0);
   const favoritesRequest = useRef(0);
@@ -172,6 +177,7 @@ export default function AccountManagement({ active = true }) {
       if (token !== generation.current) return;
       if (!result?.success) throw new Error(result?.error || '二维码获取失败');
       setQr({ id: result.loginId, image: result.image, expiresIn: Number(result.expiresIn) || 120 });
+      setBusy(false);
       setStatus(`请用手机红果 App 扫码，并在手机上确认登录。二维码约 ${Number(result.expiresIn) || 120} 秒有效。`);
       schedulePoll(result.loginId, token);
     } catch (failure) {
@@ -337,71 +343,68 @@ export default function AccountManagement({ active = true }) {
   }
 
   const totalCloudItems = rows.length + favorites.length;
-  const ringCircumference = 301.59;
-  const ringOffset = signedIn ? (totalCloudItems > 0 ? 18 : 120) : ringCircumference;
+  const historyRatio = totalCloudItems > 0 ? Math.round((rows.length / totalCloudItems) * 100) : 0;
   const syncTimeText = lastSyncedAt
     ? lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : t('待同步');
 
   return (
-    <div className="account-page stitch-page relative h-full overflow-y-auto px-4 md:px-6 lg:px-7 pb-5 pt-2 w-full">
-      <div className="max-w-7xl mx-auto flex flex-col gap-3.5 min-h-full">
+    <div className="account-page stitch-page relative h-full overflow-y-auto px-4 md:px-6 lg:px-7 pb-6 pt-2 w-full">
+      <div className="max-w-7xl mx-auto flex flex-col gap-4 min-h-full">
 
-        {/* 1. Borderless Gradient Identity Banner */}
-        <section className="acct-hero rounded-[20px] bg-gradient-to-r from-[var(--cinema-accent)]/[0.09] via-[#151417]/90 to-[#121215]/90 backdrop-blur-2xl border border-white/[0.06] px-6 py-4 flex flex-wrap lg:flex-nowrap items-center justify-between gap-4 relative overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.45)] shrink-0">
-          <div className="pointer-events-none absolute -left-10 -bottom-12 w-56 h-56 rounded-full bg-[var(--cinema-accent)]/12 blur-3xl" aria-hidden="true" />
-
-          <div className="flex items-center gap-4 min-w-0 relative z-10">
+        {/* 1. 观影身份横幅：暖黑实体面 + 衬线昵称 + 克制动作区 */}
+        <section className="rounded-[14px] bg-[#17140F] border border-[#2E281F] px-6 py-4 flex flex-wrap lg:flex-nowrap items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-4 min-w-0">
             <div className="relative shrink-0">
-              <div className="w-14 h-14 rounded-[18px] bg-gradient-to-br from-[var(--cinema-accent)] to-[#6e060c] flex items-center justify-center text-xl font-bold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] ring-1 ring-white/15">
-                {signedIn ? avatarChar : <User size={24} className="text-white/90" />}
+              <div className="w-13 h-13 rounded-[12px] bg-[#C9A74D]/[0.14] border border-[#E7C365]/40 flex items-center justify-center font-serif text-xl font-semibold text-[#E7C365]">
+                {signedIn ? avatarChar : <User size={22} className="text-[#B8AFA0]" />}
               </div>
               {signedIn && (
-                <span className="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-[#151417] absolute -bottom-0.5 -right-0.5 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#E7C365] border-2 border-[#17140F] absolute -bottom-0.5 -right-0.5" />
               )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-xl font-bold text-white tracking-tight truncate m-0">
+                <h1 className="font-serif text-[20px] font-semibold text-[#F7F3EA] tracking-tight truncate m-0">
                   {signedIn ? account.nickname : t('访客模式 · 未登录')}
                 </h1>
                 {signedIn ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#C9A74D]/[0.12] border border-[#E7C365]/30 text-[#E7C365] text-[11px] font-medium">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#E7C365]" />
                     {t('红果 App 已实时连接')}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.06] text-white/60 text-xs font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-zinc-500" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-[#2E281F] text-[#B8AFA0] text-[11px] font-medium">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#6E6659]" />
                     {t('尚未连接红果 App')}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2.5 mt-1 text-xs text-white/55 flex-wrap">
-                <span className="font-display tabular-nums">{uid}</span>
-                <span className="text-white/25">·</span>
-                <span>{t(`上次云端对齐：${syncTimeText}`)}</span>
+              <div className="flex items-center gap-2.5 mt-1 text-xs text-[#B8AFA0] flex-wrap">
+                <span className="tabular-nums">{uid}</span>
+                <span className="text-[#4A4030]">·</span>
+                <span className="tabular-nums">{t(`上次云端对齐：${syncTimeText}`)}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0 relative z-10 flex-wrap">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
             {signedIn ? (
               <>
                 <button
                   type="button"
                   disabled={busy || historyLoading || favoritesLoading}
                   onClick={alignDevices}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs font-semibold shadow-[0_6px_20px_var(--cinema-accent-glow)] transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#C9A74D] hover:bg-[#E7C365] text-[#17140F] text-xs font-semibold transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer disabled:opacity-50"
                 >
-                  <RefreshCw size={15} className={busy || historyLoading || favoritesLoading ? 'spin' : ''} />
+                  <RefreshCw size={14} className={busy || historyLoading || favoritesLoading ? 'spin' : ''} />
                   <span>{t(busy || historyLoading || favoritesLoading ? '同步中…' : '立即同步')}</span>
                 </button>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={openQrModal}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.08] text-white text-xs font-medium transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-white/[0.04] hover:bg-white/[0.08] border border-[#2E281F] text-[#F7F3EA] text-xs font-medium transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer disabled:opacity-50"
                 >
                   <span>{t('切换账号')}</span>
                 </button>
@@ -411,7 +414,7 @@ export default function AccountManagement({ active = true }) {
                   aria-label={t('退出登录')}
                   title={t('安全登出')}
                   onClick={openLogoutModal}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-white/[0.04] hover:bg-rose-500/15 text-white/65 hover:text-rose-300 text-xs font-medium transition-all cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-[10px] bg-transparent hover:bg-rose-500/12 text-[#B8AFA0] hover:text-rose-300 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer disabled:opacity-50"
                 >
                   <span>{t('退出')}</span>
                 </button>
@@ -422,16 +425,16 @@ export default function AccountManagement({ active = true }) {
                   type="button"
                   disabled={busy}
                   onClick={() => { window.electronAPI.openAccountWebLogin?.().catch(() => {}); }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.08] text-white text-xs font-medium transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-white/[0.04] hover:bg-white/[0.08] border border-[#2E281F] text-[#F7F3EA] text-xs font-medium transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer disabled:opacity-50"
                 >
-                  <Globe size={15} />
+                  <Globe size={14} />
                   <span>{t('官网登录')}</span>
                 </button>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={openQrModal}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs font-semibold shadow-[0_6px_20px_var(--cinema-accent-glow)] transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#C9A74D] hover:bg-[#E7C365] text-[#17140F] text-xs font-semibold transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer disabled:opacity-50"
                 >
                   <span>{t('扫码登录')}</span>
                 </button>
@@ -443,13 +446,13 @@ export default function AccountManagement({ active = true }) {
         {(status || error) && (
           <div className="flex items-center gap-2 flex-wrap">
             {status && (
-              <p className="inline-flex items-center gap-1.5 m-0 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs" role="status">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              <p className="inline-flex items-center gap-1.5 m-0 px-3 py-1 rounded-[8px] bg-[#C9A74D]/[0.12] border border-[#E7C365]/30 text-[#E7C365] text-xs" role="status">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#E7C365]" />
                 {t(status)}
               </p>
             )}
             {error && (
-              <p className="inline-flex items-center gap-1.5 m-0 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs" role="alert">
+              <p className="inline-flex items-center gap-1.5 m-0 px-3 py-1 rounded-[8px] bg-rose-500/12 border border-rose-500/30 text-rose-300 text-xs" role="alert">
                 <AlertCircle size={14} />
                 {t(error)}
               </p>
@@ -457,61 +460,61 @@ export default function AccountManagement({ active = true }) {
           </div>
         )}
 
-        {/* 2. Main 12-Col Asymmetric Layout */}
+        {/* 2. 主体双栏（去嵌套卡：实体面板 + 发丝线分隔列表） */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
-          {/* Left 7 Cols: Devices + Sync Scope */}
-          <div className="lg:col-span-7 flex flex-col gap-3.5 min-h-0">
-            {/* Primary Card 1: 已登录设备 */}
-            <div className="acct-panel rounded-[20px] bg-[#16161a]/85 backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col gap-3 shadow-[0_16px_36px_rgba(0,0,0,0.45)]">
-              <div className="flex items-center justify-between gap-2">
+          {/* 左栏 7 列：设备与同步范围 */}
+          <div className="lg:col-span-7 flex flex-col gap-4 min-h-0">
+            {/* 区块 A：已登录设备 */}
+            <div className="rounded-[14px] bg-[#17140F] border border-[#2E281F] overflow-hidden">
+              <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-[#2E281F]">
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-semibold text-white m-0">{t('已登录设备')}</h2>
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--cinema-accent)]/20 text-[var(--cinema-accent-text)] text-[11px] font-display font-semibold tabular-nums">
+                  <h2 className="text-sm font-semibold text-[#F7F3EA] m-0">{t('已登录设备')}</h2>
+                  <span className="text-xs text-[#E7C365] font-medium tabular-nums">
                     {signedIn ? 2 : 1}
                   </span>
                 </div>
-                <span className="text-xs text-white/45">{t('支持跨端断点续播与片单合并')}</span>
+                <span className="text-xs text-[#8C8375]">{t('支持跨端断点续播与片单合并')}</span>
               </div>
 
-              <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-[14px] bg-black/25 border border-white/[0.08]">
+              <div className="divide-y divide-[#2E281F]">
+                <div className="flex items-center justify-between gap-3 px-5 py-3.5">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-[12px] bg-[var(--cinema-accent)]/20 border border-[var(--cinema-accent)]/30 flex items-center justify-center text-[var(--cinema-accent-text)] shrink-0">
-                      <User size={19} />
+                    <div className="w-9 h-9 rounded-[10px] bg-[#C9A74D]/[0.12] border border-[#E7C365]/30 flex items-center justify-center text-[#E7C365] shrink-0">
+                      <User size={17} />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-white truncate">{t('本机桌面端 · 红果 STUDIO')}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">{t('当前在线')}</span>
+                        <span className="text-sm font-medium text-[#F7F3EA] truncate">{t('本机桌面端 · 红果映')}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#C9A74D]/[0.12] text-[#E7C365] text-[11px] font-medium">{t('当前在线')}</span>
                       </div>
-                      <p className="text-xs text-white/50 mt-0.5 truncate m-0">{t(`${platformName} · 本机安全凭据已锁定`)}</p>
+                      <p className="text-xs text-[#8C8375] mt-0.5 truncate m-0">{t(`${platformName} · 本机安全凭据已锁定`)}</p>
                     </div>
                   </div>
-                  <span className="px-3 py-1.5 rounded-full bg-white/[0.05] text-xs text-white/65 shrink-0">{t('本机受保护')}</span>
+                  <span className="text-xs text-[#8C8375] shrink-0">{t('本机受保护')}</span>
                 </div>
 
                 {signedIn && (
-                  <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-[14px] bg-black/25 border border-white/[0.08]">
+                  <div className="flex items-center justify-between gap-3 px-5 py-3.5">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-[12px] bg-white/[0.07] border border-white/[0.1] flex items-center justify-center text-white/85 shrink-0">
-                        <Shield size={19} />
+                      <div className="w-9 h-9 rounded-[10px] bg-white/[0.04] border border-[#2E281F] flex items-center justify-center text-[#B8AFA0] shrink-0">
+                        <Shield size={17} />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-semibold text-white truncate">{t('红果短剧移动 App')}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-white/75 text-[11px] font-medium">{t('手机端')}</span>
+                          <span className="text-sm font-medium text-[#F7F3EA] truncate">{t('红果短剧移动 App')}</span>
+                          <span className="text-[11px] text-[#8C8375]">{t('手机端')}</span>
                         </div>
-                        <p className="text-xs text-white/50 mt-0.5 truncate m-0">
+                        <p className="text-xs text-[#8C8375] mt-0.5 truncate m-0 tabular-nums">
                           {t(`已授权同步 · ${rows.length} 部观看记录 / ${favorites.length} 部收藏`)}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         disabled={busy || historyLoading || favoritesLoading}
                         onClick={alignDevices}
-                        className="px-3.5 py-1.5 rounded-full bg-white/[0.1] hover:bg-white/[0.18] text-xs font-medium text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1.5 rounded-[8px] bg-white/[0.05] hover:bg-white/[0.1] border border-[#2E281F] text-xs font-medium text-[#F7F3EA] transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] cursor-pointer disabled:opacity-50"
                       >
                         {t('立即对齐')}
                       </button>
@@ -521,9 +524,9 @@ export default function AccountManagement({ active = true }) {
                         aria-label={t('刷新移动端授权')}
                         title={t('重新扫码授权')}
                         onClick={openQrModal}
-                        className="p-1.5 rounded-full hover:bg-white/[0.08] text-white/45 hover:text-white transition-all cursor-pointer"
+                        className="p-1.5 rounded-[8px] hover:bg-white/[0.06] text-[#8C8375] hover:text-[#F7F3EA] transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer"
                       >
-                        <RefreshCw size={15} />
+                        <RefreshCw size={14} />
                       </button>
                     </div>
                   </div>
@@ -531,178 +534,166 @@ export default function AccountManagement({ active = true }) {
               </div>
             </div>
 
-            {/* Primary Card 2: 移动端授权与同步范围 */}
-            <div className="acct-panel rounded-[20px] bg-[#16161a]/85 backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col gap-3 shadow-[0_16px_36px_rgba(0,0,0,0.45)] justify-between">
-              <div className="flex items-center justify-between gap-3">
+            {/* 区块 B：移动端授权与同步范围（紧凑发丝线清单，零嵌套小框） */}
+            <div className="rounded-[14px] bg-[#17140F] border border-[#2E281F] overflow-hidden flex-1 flex flex-col">
+              <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[#2E281F]">
                 <div className="flex items-center gap-2.5">
-                  <Shield size={18} className="text-emerald-400" />
-                  <div>
-                    <h2 className="text-sm font-semibold text-white m-0">{t('移动端授权与同步范围')}</h2>
-                    <p className="text-xs text-white/45 mt-0.5 m-0">{t('实时双向同步数据范围')}</p>
-                  </div>
+                  <Shield size={16} className={signedIn ? 'text-[#E7C365]' : 'text-[#8C8375]'} />
+                  <h2 className="text-sm font-semibold text-[#F7F3EA] m-0">{t('移动端授权与同步范围')}</h2>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-display tabular-nums ${signedIn ? 'bg-emerald-500/12 text-emerald-300' : 'bg-white/[0.06] text-white/55'}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${signedIn ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+                <div className="flex items-center gap-2.5">
+                  <span className={`hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium ${signedIn ? 'text-[#E7C365]' : 'text-[#8C8375]'}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${signedIn ? 'bg-[#E7C365]' : 'bg-[#6E6659]'}`} />
                     {t(signedIn ? '通道已授权' : '未连接')}
                   </span>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={openQrModal}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.13] text-xs font-medium text-white transition-all shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] bg-white/[0.05] hover:bg-white/[0.1] border border-[#2E281F] text-xs font-medium text-[#F7F3EA] transition-[background-color,transform] duration-150 active:scale-[0.97] shrink-0 cursor-pointer"
                   >
-                    <RefreshCw size={13} />
+                    <RefreshCw size={12} />
                     <span>{t(signedIn ? '重新扫码' : '扫码登录')}</span>
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="divide-y divide-[#2E281F] flex-1 flex flex-col justify-center">
                 {[
-                  { icon: NavHistory, title: '观看进度续播', desc: signedIn ? `${rows.length} 部记录对齐` : '登录后自动同步' },
-                  { icon: Bookmark, title: '云端收藏片单', desc: signedIn ? `${favorites.length} 部片单同步` : '登录后双向同步' },
-                  { icon: RefreshCw, title: '追更上新提醒', desc: signedIn ? '与本地片库联动' : '登录后自动检测' },
+                  { icon: NavHistory, title: '观看进度续播', desc: signedIn ? `${rows.length} 部记录实时对齐` : '登录后自动同步观看断点' },
+                  { icon: Bookmark, title: '云端收藏片单', desc: signedIn ? `${favorites.length} 部片单双向同步` : '登录后双向同步官方收藏夹' },
+                  { icon: RefreshCw, title: '追更上新提醒', desc: signedIn ? '已与本地追剧片库联动' : '登录后自动检测更新集数' },
                 ].map(({ icon: ScopeIcon, title, desc }) => (
-                  <div
-                    key={title}
-                    className={`text-left p-3 rounded-[14px] border transition-all ${
-                      signedIn
-                        ? 'bg-[var(--cinema-accent)]/[0.1] border-[var(--cinema-accent)]/35'
-                        : 'bg-white/[0.03] border-white/[0.06] opacity-75'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <ScopeIcon size={17} className={signedIn ? 'text-[var(--cinema-accent-text)]' : 'text-white/50'} />
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                        signedIn ? 'bg-[var(--cinema-accent)]/25 text-[var(--cinema-accent-text)]' : 'bg-white/[0.06] text-white/50'
-                      }`}>
-                        {t(signedIn ? '已开启' : '待登录')}
-                      </span>
+                  <div key={title} className="flex items-center justify-between gap-4 px-5 py-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ScopeIcon size={16} className={signedIn ? 'text-[#C9A74D] shrink-0' : 'text-[#6E6659] shrink-0'} />
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium text-[#F7F3EA]">{t(title)}</div>
+                        <div className="text-xs text-[#8C8375] tabular-nums">{t(desc)}</div>
+                      </div>
                     </div>
-                    <div className="mt-2.5 text-xs font-semibold text-white">{t(title)}</div>
-                    <div className="text-[11px] text-white/55 mt-0.5 tabular-nums">{t(desc)}</div>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0 ${
+                      signedIn ? 'bg-[#C9A74D]/[0.12] text-[#E7C365]' : 'bg-white/[0.04] text-[#8C8375]'
+                    }`}>
+                      {t(signedIn ? '已开启' : '待登录')}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
 
-          {/* Right 5 Cols: Precision Cinema Stat Ring + Playback Preferences */}
-          <div className="lg:col-span-5 flex flex-col gap-3.5 min-h-0">
-            {/* Visual Focal Anchor Card: 云端同步概览 */}
-            <div className="acct-panel rounded-[20px] bg-gradient-to-b from-[#1a1618]/90 via-[#151417]/95 to-[#121215]/95 backdrop-blur-xl border border-white/[0.08] p-4 flex flex-col items-center justify-between gap-3 shadow-[0_18px_40px_rgba(0,0,0,0.45)] relative overflow-hidden">
-              <div className="pointer-events-none absolute top-0 inset-x-0 h-24 bg-gradient-to-b from-[var(--cinema-accent)]/[0.08] to-transparent" aria-hidden="true" />
-              <div className="w-full flex items-center justify-between relative z-10">
-                <span className="text-sm font-semibold text-white">{t('云端同步概览')}</span>
-                <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${signedIn ? 'text-emerald-300' : 'text-white/50'}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${signedIn ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+          {/* 右栏 5 列：云端片单资产 + 画质与播放偏好 */}
+          <div className="lg:col-span-5 flex flex-col gap-4 min-h-0">
+            {/* 区块 C：云端同步概览（衬线大数字 + 真实比例条，摒弃装饰假圆环） */}
+            <div className="rounded-[14px] bg-[#17140F] border border-[#2E281F] overflow-hidden flex flex-col justify-between">
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2E281F]">
+                <h2 className="text-sm font-semibold text-[#F7F3EA] m-0">{t('云端同步概览')}</h2>
+                <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${signedIn ? 'text-[#E7C365]' : 'text-[#8C8375]'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${signedIn ? 'bg-[#E7C365]' : 'bg-[#6E6659]'}`} />
                   {t(signedIn ? '全通道已授权' : '登录后启用')}
                 </span>
               </div>
 
-              {/* Precision Crimson Tick Ring Metric */}
-              <div className="relative w-32 h-32 flex items-center justify-center my-0.5 z-10">
-                <div className="absolute inset-3 rounded-full bg-[var(--cinema-accent)]/12 blur-xl" />
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="accountRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor='var(--cinema-accent)' />
-                      <stop offset="60%" stopColor="#ff6b78" />
-                      <stop offset="100%" stopColor="#ffb4aa" />
-                    </linearGradient>
-                  </defs>
-                  <circle cx="60" cy="60" r="56" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" strokeDasharray="1.5 6" />
-                  <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="6" />
-                  <circle
-                    cx="60"
-                    cy="60"
-                    r="48"
-                    fill="none"
-                    stroke="url(#accountRingGrad)"
-                    strokeWidth="6"
-                    strokeLinecap="round"
-                    strokeDasharray={ringCircumference}
-                    strokeDashoffset={ringOffset}
+              <div className="px-5 py-5 flex flex-col gap-4">
+                <div className="flex items-baseline justify-between gap-4">
+                  <div>
+                    <div className="text-xs text-[#8C8375]">{t('云端总剧目')}</div>
+                    <div className="mt-1 font-serif text-4xl font-semibold text-[#F7F3EA] tabular-nums tracking-tight leading-none">
+                      {signedIn ? totalCloudItems : '—'}
+                      {signedIn && <span className="font-sans text-xs font-normal text-[#B8AFA0] ml-1.5">{t('部')}</span>}
+                    </div>
+                  </div>
+                  {signedIn && totalCloudItems > 0 && (
+                    <span className="text-xs text-[#B8AFA0] tabular-nums">
+                      {t(`观看占比 ${historyRatio}%`)}
+                    </span>
+                  )}
+                </div>
+
+                {/* 真实占比进度线 */}
+                <div className="w-full h-1.5 rounded-full bg-[#2E281F] overflow-hidden flex">
+                  <div
+                    className="h-full bg-[#E7C365] transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                    style={{ width: `${signedIn ? historyRatio : 0}%` }}
                   />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-[11px] text-white/55">{t('云端总剧目')}</span>
-                  <span className="text-2xl font-display font-bold text-white tabular-nums tracking-tight">
-                    {signedIn ? totalCloudItems : '—'}
-                    {signedIn && <span className="text-xs font-normal text-white/60 ml-0.5">{t('部')}</span>}
-                  </span>
+                  <div
+                    className="h-full bg-[#C9A74D]/45 transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                    style={{ width: `${signedIn && totalCloudItems > 0 ? 100 - historyRatio : 0}%` }}
+                  />
                 </div>
               </div>
 
-              <div className="w-full grid grid-cols-3 gap-2 relative z-10">
-                <div className="rounded-[12px] bg-black/35 border border-white/[0.06] py-2 px-2 text-center">
-                  <div className="text-sm font-display font-bold text-white tabular-nums">
-                    {signedIn ? rows.length : '—'} {signedIn && <span className="text-[11px] font-normal text-white/55">{t('部')}</span>}
+              <div className="grid grid-cols-3 divide-x divide-[#2E281F] border-t border-[#2E281F]">
+                <div className="py-3 px-3 text-center">
+                  <div className="text-sm font-semibold text-[#F7F3EA] tabular-nums">
+                    {signedIn ? rows.length : '—'} {signedIn && <span className="text-[11px] font-normal text-[#8C8375]">{t('部')}</span>}
                   </div>
-                  <div className="text-[11px] text-white/45 mt-0.5">{t('APP 观看记录')}</div>
+                  <div className="text-[11px] text-[#8C8375] mt-0.5">{t('APP 观看记录')}</div>
                 </div>
-                <div className="rounded-[12px] bg-black/35 border border-white/[0.06] py-2 px-2 text-center">
-                  <div className="text-sm font-display font-bold text-white tabular-nums">
-                    {signedIn ? favorites.length : '—'} {signedIn && <span className="text-[11px] font-normal text-white/55">{t('部')}</span>}
+                <div className="py-3 px-3 text-center">
+                  <div className="text-sm font-semibold text-[#F7F3EA] tabular-nums">
+                    {signedIn ? favorites.length : '—'} {signedIn && <span className="text-[11px] font-normal text-[#8C8375]">{t('部')}</span>}
                   </div>
-                  <div className="text-[11px] text-white/45 mt-0.5">{t('官方收藏夹')}</div>
+                  <div className="text-[11px] text-[#8C8375] mt-0.5">{t('官方收藏夹')}</div>
                 </div>
-                <div className="rounded-[12px] bg-black/35 border border-white/[0.06] py-2 px-2 text-center">
-                  <div className="text-sm font-display font-bold text-emerald-300 tabular-nums">
-                    {signedIn ? 2 : 1} <span className="text-[11px] font-normal text-white/55">{t('台')}</span>
+                <div className="py-3 px-3 text-center">
+                  <div className="text-sm font-semibold text-[#E7C365] tabular-nums">
+                    {signedIn ? 2 : 1} <span className="text-[11px] font-normal text-[#8C8375]">{t('台')}</span>
                   </div>
-                  <div className="text-[11px] text-white/45 mt-0.5">{t('在线设备')}</div>
+                  <div className="text-[11px] text-[#8C8375] mt-0.5">{t('在线设备')}</div>
                 </div>
               </div>
             </div>
 
-            {/* Playback Preferences Panel */}
-            <div className="acct-panel rounded-[20px] bg-[#121215]/80 border border-white/[0.05] p-4 flex flex-col justify-between gap-3 flex-1">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white m-0">{t('画质与播放偏好')}</h2>
-                <span className="text-[11px] text-white/45">{t('全局生效')}</span>
+            {/* 区块 D：画质与播放偏好 */}
+            <div className="rounded-[14px] bg-[#17140F] border border-[#2E281F] overflow-hidden flex flex-col justify-between flex-1">
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2E281F]">
+                <h2 className="text-sm font-semibold text-[#F7F3EA] m-0">{t('画质与播放偏好')}</h2>
+                <span className="text-[11px] text-[#8C8375]">{t('全局生效')}</span>
               </div>
 
-              <div className="flex items-center justify-between gap-3 py-1.5 border-b border-white/[0.05]">
-                <span className="text-xs font-medium text-white/85">{t('默认分辨率')}</span>
-                <div className="ws-segment shrink-0">
-                  {QUALITY_OPTIONS.map((opt) => {
-                    const on = prefs.download_quality === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => selectQuality(opt.id)}
-                        className={on ? 'is-active' : ''}
-                      >
-                        {t(opt.label)}
-                      </button>
-                    );
-                  })}
+              <div className="px-5 py-3 flex flex-col divide-y divide-[#2E281F] flex-1 justify-center">
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <span className="text-xs font-medium text-[#F7F3EA]">{t('默认分辨率')}</span>
+                  <div className="ws-segment shrink-0">
+                    {QUALITY_OPTIONS.map((opt) => {
+                      const on = prefs.download_quality === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => selectQuality(opt.id)}
+                          className={on ? 'is-active' : ''}
+                        >
+                          {t(opt.label)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <span className="text-xs font-medium text-[#F7F3EA]">{t('缓存下一集 · 连播更顺滑')}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={prefs.cache_next_episode}
+                    aria-label={t('缓存下一集')}
+                    onClick={toggleCacheNext}
+                    className={`relative w-10 h-5 rounded-full transition-colors duration-150 shrink-0 cursor-pointer ${prefs.cache_next_episode ? 'bg-[#C9A74D]' : 'bg-[#2E281F]'}`}
+                  >
+                    <span className={`block w-4 h-4 rounded-full bg-[#F7F3EA] shadow transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${prefs.cache_next_episode ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                  </button>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 py-0.5">
-                <span className="text-xs font-medium text-white/85">{t('缓存下一集 · 连播更顺滑')}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.cache_next_episode}
-                  aria-label={t('缓存下一集')}
-                  onClick={toggleCacheNext}
-                  className={`relative w-10 h-5 rounded-full transition-colors shrink-0 cursor-pointer ${prefs.cache_next_episode ? 'bg-[var(--cinema-accent)]' : 'bg-white/20'}`}
-                >
-                  <span className={`block w-4 h-4 rounded-full bg-white shadow transform transition-transform ${prefs.cache_next_episode ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-1.5 border-t border-white/[0.05] text-xs">
-                <div className="flex items-center gap-1.5 text-white/60">
-                  <Shield size={14} className="text-emerald-400" />
+              <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-[#2E281F] text-xs">
+                <div className="flex items-center gap-1.5 text-[#B8AFA0]">
+                  <Shield size={13} className="text-[#C9A74D]" />
                   <span>{t('OS 安全凭据加密')}</span>
                 </div>
-                <span className="text-white/45">{t(`${platformName} 原生流式引擎`)}</span>
+                <span className="text-[#8C8375]">{t(`${platformName} 原生流式引擎`)}</span>
               </div>
             </div>
           </div>
@@ -718,7 +709,7 @@ export default function AccountManagement({ active = true }) {
           aria-labelledby="account-qr-title"
           onClick={(event) => { if (event.target === event.currentTarget) closeQrModal(); }}
         >
-          <div className="account-modal relative w-full max-w-sm rounded-[24px] bg-[#16161a]/95 backdrop-blur-2xl border border-white/[0.1] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] flex flex-col items-center text-center gap-4 overflow-hidden">
+          <div className="account-modal relative w-full max-w-sm rounded-[24px] bg-[var(--surface-panel)] backdrop-blur-2xl border border-white/[0.1] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] flex flex-col items-center text-center gap-4 overflow-hidden" tabIndex={-1}>
             <div className="pointer-events-none absolute -top-16 inset-x-0 h-32 bg-gradient-to-b from-[var(--cinema-accent)]/15 to-transparent" aria-hidden="true" />
             <div className="w-full flex items-center justify-between relative z-10">
               <div className="flex items-center gap-2">
@@ -739,14 +730,14 @@ export default function AccountManagement({ active = true }) {
               <button
                 type="button"
                 onClick={() => { setQrTab('qr'); setError(''); if (!qr) beginLogin(); }}
-                className={`py-1.5 rounded-full text-center font-label-sm text-label-sm transition-all cursor-pointer border-0 ${qrTab === 'qr' ? 'bg-[var(--cinema-accent)] text-white font-semibold shadow-md' : 'bg-transparent text-white/65 hover:text-white hover:bg-white/[0.05]'}`}
+                className={`py-1.5 rounded-full text-center font-label-sm text-label-sm transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer border-0 ${qrTab === 'qr' ? 'bg-[var(--cinema-accent)] text-[var(--action-on-primary)] font-semibold shadow-md' : 'bg-transparent text-white/65 hover:text-[var(--text-primary)] hover:bg-white/[0.05]'}`}
               >
                 {t('扫码登录')}
               </button>
               <button
                 type="button"
                 onClick={() => { setQrTab('web'); setError(''); }}
-                className={`py-1.5 rounded-full text-center font-label-sm text-label-sm transition-all cursor-pointer border-0 ${qrTab === 'web' ? 'bg-[var(--cinema-accent)] text-white font-semibold shadow-md' : 'bg-transparent text-white/65 hover:text-white hover:bg-white/[0.05]'}`}
+                className={`py-1.5 rounded-full text-center font-label-sm text-label-sm transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer border-0 ${qrTab === 'web' ? 'bg-[var(--cinema-accent)] text-[var(--action-on-primary)] font-semibold shadow-md' : 'bg-transparent text-white/65 hover:text-[var(--text-primary)] hover:bg-white/[0.05]'}`}
               >
                 {t('官网登录')}
               </button>
@@ -755,7 +746,7 @@ export default function AccountManagement({ active = true }) {
             {qrTab === 'qr' ? (
               <div className="w-full flex flex-col items-center gap-3 relative z-10">
                 <div
-                  className="relative p-3.5 rounded-[20px] bg-white shadow-inner cursor-pointer group"
+                  className="relative p-3.5 rounded-[20px] bg-[#fff] shadow-inner cursor-pointer group"
                   onClick={() => beginLogin()}
                   title={t('点击刷新二维码')}
                   role="button"
@@ -808,7 +799,7 @@ export default function AccountManagement({ active = true }) {
                       setError(failure.message || '打开官网登录失败');
                     }
                   }}
-                  className="px-5 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-xs font-semibold transition-all active:scale-95 cursor-pointer border-0"
+                  className="px-5 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-[var(--action-on-primary)] text-xs font-semibold transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer border-0"
                 >
                   {t('打开官网登录页')}
                 </button>
@@ -851,7 +842,7 @@ export default function AccountManagement({ active = true }) {
                   type="button"
                   disabled={busy}
                   onClick={() => beginLogin()}
-                  className="flex-1 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-[var(--action-on-primary)] shadow-[0_6px_20px_var(--cinema-accent-glow)] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {t('刷新二维码')}
                 </button>
@@ -870,7 +861,7 @@ export default function AccountManagement({ active = true }) {
           aria-labelledby="account-logout-title"
           onClick={(event) => { if (event.target === event.currentTarget) closeLogoutModal(); }}
         >
-          <div className="account-modal relative w-full max-w-sm rounded-[24px] bg-[#16161a]/95 backdrop-blur-2xl border border-white/[0.1] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] flex flex-col gap-4 overflow-hidden">
+          <div className="account-modal relative w-full max-w-sm rounded-[24px] bg-[var(--surface-panel)] backdrop-blur-2xl border border-white/[0.1] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] flex flex-col gap-4 overflow-hidden" tabIndex={-1}>
             <div className="pointer-events-none absolute -top-16 inset-x-0 h-28 bg-gradient-to-b from-rose-500/12 to-transparent" aria-hidden="true" />
             <div className="flex items-start gap-3.5 relative z-10">
               <div className="w-10 h-10 rounded-[14px] bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 shrink-0">
@@ -907,7 +898,7 @@ export default function AccountManagement({ active = true }) {
                 type="button"
                 disabled={logoutBusy}
                 onClick={logout}
-                className="flex-1 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-white shadow-[0_6px_20px_var(--cinema-accent-glow)] transition-colors cursor-pointer disabled:opacity-60"
+                className="flex-1 py-2 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-[var(--action-on-primary)] shadow-[0_6px_20px_var(--cinema-accent-glow)] transition-colors cursor-pointer disabled:opacity-60"
               >
                 {t(logoutBusy ? '正在退出…' : '确认安全退出')}
               </button>

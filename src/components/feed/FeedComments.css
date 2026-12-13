@@ -71,7 +71,7 @@
   transition: background .15s, color .15s, box-shadow .15s;
 }
 .feed-comments-tabs button:hover { color: var(--cinema-text-primary); }
-.feed-comments-tabs button.is-active { background: var(--cinema-accent); color: #ffffff; box-shadow: 0 2px 10px color-mix(in srgb, var(--cinema-accent) 45%, transparent); }
+.feed-comments-tabs button.is-active { background: var(--cinema-accent); color: var(--text-on-gold); box-shadow: 0 2px 10px color-mix(in srgb, var(--cinema-accent) 45%, transparent); }
 .feed-comments-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 16px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .16) transparent; }
 .feed-comments-body::-webkit-scrollbar { width: 5px; }
 .feed-comments-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 99px; border: 0; }
@@ -303,7 +303,7 @@
   line-height: 1.5;
   transition: border-color .15s ease;
 }
-.feed-composer-row textarea:focus-visible { outline: 0; border-color: var(--cinema-accent); }
+.feed-composer-row textarea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-color: var(--border-focus); }
 .feed-composer-row textarea::placeholder { color: rgba(200, 198, 197, .6); }
 .feed-composer-send { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .feed-composer-send .btn-primary {
@@ -311,11 +311,11 @@
   padding: 0 16px;
   border-radius: 12px;
   background: var(--cinema-accent);
-  color: #ffffff;
+  color: var(--text-on-gold);
   font-weight: 600;
   box-shadow: 0 2px 12px color-mix(in srgb, var(--cinema-accent) 40%, transparent);
 }
-.feed-composer-send .btn-primary:hover:not(:disabled) { background: #f43f5e; }
+.feed-composer-send .btn-primary:hover:not(:disabled) { background: var(--action-primary-hover); }
 .feed-composer-send span { font-size: 10.5px; color: var(--cinema-text-tertiary); font-variant-numeric: tabular-nums; }
 .feed-composer-send span.is-over { color: var(--cinema-text-danger); }
 .feed-composer-confirm {

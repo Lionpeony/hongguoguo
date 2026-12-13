@@ -5,6 +5,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { exportSeriesText } = require('./text-export');
 
+const symlinkTest = (() => {
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hg-symlink-check-'));
+    fs.writeFileSync(path.join(dir, 'a'), '');
+    fs.symlinkSync(path.join(dir, 'a'), path.join(dir, 'b'));
+    fs.rmSync(dir, { recursive: true, force: true });
+    return test;
+  } catch {
+    return (name, fn) => test(name, { skip: '当前环境不允许创建符号链接' }, fn);
+  }
+})();
+
+
 const SID = '7503745441910017049';
 const VID = '7503780574541122622';
 const tally = (ok = 0, fail = 0, skipped = 0, partial = 0, items = ok, empty = 0, unavailable = 0) => ({ ok, fail, skipped, partial, items, empty, unavailable });
@@ -190,7 +203,7 @@ test('等待期间出现外来同名target不覆盖，保留未知文件且不�
   assert.deepEqual(fs.readdirSync(path.dirname(target)), [path.basename(target)]);
 });
 
-test('写入成功时使用随机临时文件，不跟随固定.tmp符号链接', async t => {
+symlinkTest('写入成功时使用随机临时文件，不跟随固定.tmp符号链接', async t => {
   const { target, options, fetchers } = setup(t);
   options.kinds = { danmaku: true };
   fs.mkdirSync(path.dirname(target), { recursive: true });

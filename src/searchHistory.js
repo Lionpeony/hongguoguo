@@ -1,3 +1,5 @@
+import { readJsonPreference, removePreference, writeJsonPreference } from './lib/preferences.mjs';
+
 const STORAGE_KEY = 'hongguo-experience-preview:search-history';
 const catalogTitles = new Set();
 
@@ -6,28 +8,24 @@ function normalizeTerms(values) {
 }
 
 export function readSearchHistory() {
-  try {
-    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '[]');
-    return Array.isArray(stored) ? normalizeTerms(stored).slice(0, 12) : [];
-  } catch {
-    return [];
-  }
+  const stored = readJsonPreference(STORAGE_KEY, []);
+  return Array.isArray(stored) ? normalizeTerms(stored).slice(0, 12) : [];
 }
 
 export function saveSearchTerm(term) {
   const history = normalizeTerms([term, ...readSearchHistory()]).slice(0, 12);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+  writeJsonPreference(STORAGE_KEY, history);
   return history;
 }
 
 export function removeSearchTerm(term) {
   const history = readSearchHistory().filter(value => value !== term);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+  writeJsonPreference(STORAGE_KEY, history);
   return history;
 }
 
 export function clearSearchHistory() {
-  window.localStorage.removeItem(STORAGE_KEY);
+  removePreference(STORAGE_KEY);
 }
 
 export function rememberCatalogTitles(results) {

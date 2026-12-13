@@ -2,7 +2,6 @@
 'use strict';
 
 const SOURCE_IDS = Object.freeze(['openhongguo', 'sdk', 'app', 'web']);
-let activeOrder = [...SOURCE_IDS];
 
 function normalizeSourceOrder(input) {
   const requested = Array.isArray(input) ? input.map(String) : [];
@@ -14,13 +13,28 @@ function normalizeSourceOrder(input) {
   return order;
 }
 
+// 每个实例拥有独立顺序，测试与多运行时互不影响；默认单例保持既有调用方式。
+function createSourceOrderStore(initial = SOURCE_IDS) {
+  let activeOrder = normalizeSourceOrder(initial);
+  return {
+    setSourceOrder(value) {
+      activeOrder = normalizeSourceOrder(value);
+      return [...activeOrder];
+    },
+    getSourceOrder() {
+      return [...activeOrder];
+    },
+  };
+}
+
+const defaultStore = createSourceOrderStore();
+
 function setSourceOrder(value) {
-  activeOrder = normalizeSourceOrder(value);
-  return [...activeOrder];
+  return defaultStore.setSourceOrder(value);
 }
 
 function getSourceOrder() {
-  return [...activeOrder];
+  return defaultStore.getSourceOrder();
 }
 
-module.exports = { SOURCE_IDS, normalizeSourceOrder, setSourceOrder, getSourceOrder };
+module.exports = { SOURCE_IDS, normalizeSourceOrder, createSourceOrderStore, setSourceOrder, getSourceOrder };

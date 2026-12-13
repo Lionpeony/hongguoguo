@@ -20,15 +20,25 @@ const { normalizeDownloadQuality, meetsDownloadQuality } = require('./download-q
 const localId = () => String(1000000000000000n + BigInt('0x' + crypto.randomBytes(6).toString('hex')));
 const PROCESS_NONCE = crypto.randomBytes(18).toString('base64url');
 const PROCESS_STARTED = Date.now();
-let playbackQueue = Promise.resolve();
-let playbackReadyAt = 0;
-let playbackRejection = null;
-let playbackEmptyRounds = 0;
-let playbackIdentityResetAt = 0;
-let preferredPlaybackRoute = '';
-let preferredPlaybackPolicyRevision = 0;
-let playbackV8CooldownUntil = 0;
-let playbackV8Probe = null;
+// 取源运行态集中管理：队列、冷却与首选路由不再散落为模块级 let。
+// 测试可通过 resetPlaybackRuntime() 获得干净起点。
+function createPlaybackRuntime() {
+  return {
+    queue: Promise.resolve(),
+    readyAt: 0,
+    rejection: null,
+    emptyRounds: 0,
+    identityResetAt: 0,
+    preferredRoute: '',
+    policyRevision: 0,
+    v8CooldownUntil: 0,
+    v8Probe: null,
+  };
+}
+const playbackRuntime = createPlaybackRuntime();
+function resetPlaybackRuntime() {
+  Object.assign(playbackRuntime, createPlaybackRuntime());
+}
 const V8_EMPTY_COOLDOWN_MS = 60 * 1000;
 const VIDEO_API = 'https://api5-normal-sinfonlineb.fqnovel.com/novel/player/multi_video_model/v1/';
 const VIDEO_DETAIL_API = 'https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_detail/v1/';
@@ -55,15 +65,15 @@ const PLAYBACK_DEVICE = { ...DEVICE, version_code: '74332', version_name: '7.4.3
 const PLAYBACK_UA = VIDEO_UA.replace(DEVICE.version_code, PLAYBACK_DEVICE.version_code);
 
 function beginPlaybackV8Probe() {
-    if (Date.now() < playbackV8CooldownUntil) return { skip: true };
-    if (playbackV8Probe) return { waiting: playbackV8Probe };
+    if (Date.now() < playbackRuntime.v8CooldownUntil) return { skip: true };
+    if (playbackRuntime.v8Probe) return { waiting: playbackRuntime.v8Probe };
     let resolve;
     const promise = new Promise(done => { resolve = done; });
-    playbackV8Probe = promise;
+    playbackRuntime.v8Probe = promise;
     return {
         leader: true,
         settle(state) {
-            if (playbackV8Probe === promise) playbackV8Probe = null;
+            if (playbackRuntime.v8Probe === promise) playbackRuntime.v8Probe = null;
             resolve(state);
         },
     };
@@ -587,7 +597,7 @@ async function fetchAppPlayUrl(vid, options = {}) {
         const preferred = await trySdk();
         if (preferred) return preferred;
     }
-    const previousRejection = playbackRejection;
+    const previousRejection = playbackRuntime.rejection;
     // When SDK is orchestrated outside app-source (allowSdk=false), skip V8-to-SDK circuit-break probing
     // and run the dynamic route list directly in one pass without double-probing route #1.
     const v8Probe = (options.preferSdk || !allowSdk) ? null : beginPlaybackV8Probe();
@@ -607,10 +617,10 @@ async function fetchAppPlayUrl(vid, options = {}) {
     }
     const v8Options = allowSdk ? options : { ...options, v8Fallback: true };
     // Playback, prefetch and downloads share one paced turn, including registration.
-    const pending = playbackQueue.then(async () => {
+    const pending = playbackRuntime.queue.then(async () => {
         throwIfAborted(options.signal);
-        if (playbackRejection !== previousRejection) throw playbackRejection;
-        const wait = playbackReadyAt - Date.now();
+        if (playbackRuntime.rejection !== previousRejection) throw playbackRuntime.rejection;
+        const wait = playbackRuntime.readyAt - Date.now();
         if (wait > 0) {
             try { await delay(wait, undefined, { signal: options.signal }); }
             catch (error) { throwIfAborted(options.signal); throw error; }
@@ -639,10 +649,10 @@ async function fetchAppPlayUrl(vid, options = {}) {
                     }
                     if (empty && !allowSdk) throw error;
                     if (identityRotated || (!empty && !rejected)) throw error;
-                    if (empty && Date.now() - playbackIdentityResetAt < 30000) throw error;
+                    if (empty && Date.now() - playbackRuntime.identityResetAt < 30000) throw error;
                     playbackDevice.resetPlaybackDevice?.();
-                    playbackIdentityResetAt = Date.now();
-                    playbackEmptyRounds = 0;
+                    playbackRuntime.identityResetAt = Date.now();
+                    playbackRuntime.emptyRounds = 0;
                     identityRotated = true;
                 }
             }
@@ -652,13 +662,13 @@ async function fetchAppPlayUrl(vid, options = {}) {
             const retryIdentity = ['EMPTY_RESPONSE', 'ETIMEDOUT', 'ECONNABORTED'].includes(error.code)
                 || error.code === 'BUSINESS_REJECTED' && Number(error.businessCode) === 110001;
             if (retryIdentity) {
-                playbackEmptyRounds++;
+                playbackRuntime.emptyRounds++;
                 const now = Date.now();
                 if (error.code === 'BUSINESS_REJECTED' && Number(error.businessCode) === 110001
-                    || playbackEmptyRounds >= 2 && now - playbackIdentityResetAt >= 30000) {
+                    || playbackRuntime.emptyRounds >= 2 && now - playbackRuntime.identityResetAt >= 30000) {
                     playbackDevice.resetPlaybackDevice?.();
-                    playbackIdentityResetAt = now;
-                    playbackEmptyRounds = 0;
+                    playbackRuntime.identityResetAt = now;
+                    playbackRuntime.emptyRounds = 0;
                 }
             }
             if (!options.preferSdk && allowSdk) {
@@ -674,14 +684,14 @@ async function fetchAppPlayUrl(vid, options = {}) {
             }
             if (sdkFailure) error.sdkFailure = sdkFailure;
             // An explicit refusal also stops work queued before it was received.
-            if ([403, 429].includes(error.status) || error.code === 'BUSINESS_REJECTED' && Number(error.businessCode) !== 110001
+            if ([403, 429, 444].includes(error.status) || error.code === 'BUSINESS_REJECTED' && Number(error.businessCode) !== 110001
                 || (error.code === 'DEVICE_REGISTRATION_FAILED'
-                  && ['BUSINESS_REJECTED', 'HTTP_403', 'HTTP_429'].includes(error.registrationFailure))) playbackRejection = error;
+                  && ['BUSINESS_REJECTED', 'HTTP_403', 'HTTP_429', 'HTTP_444'].includes(error.registrationFailure))) playbackRuntime.rejection = error;
             throw error;
         }
-        finally { playbackReadyAt = Math.max(playbackReadyAt, Date.now() + 1000); }
+        finally { playbackRuntime.readyAt = Math.max(playbackRuntime.readyAt, Date.now() + 1000); }
     }).finally(() => settleV8Probe('ok'));
-    playbackQueue = pending.catch(() => {});
+    playbackRuntime.queue = pending.catch(() => {});
     if (!options.signal) return pending;
     let cancel;
     try {
@@ -711,9 +721,9 @@ async function fetchAppPlayUrlFresh(vid, options) {
     const { signal } = request;
     try {
         const policyRevision = sourcePolicy.getPolicy().revision;
-        if (policyRevision !== preferredPlaybackPolicyRevision) {
-            preferredPlaybackRoute = '';
-            preferredPlaybackPolicyRevision = policyRevision;
+        if (policyRevision !== playbackRuntime.policyRevision) {
+            playbackRuntime.preferredRoute = '';
+            playbackRuntime.policyRevision = policyRevision;
         }
         const candidates = sourcePolicy.applyRoutes([
             { id: 'preload_current', order: 10, auth: 'v5', create: () => preloadRequest(identity, vid, contentType, 'preload_current') },
@@ -730,11 +740,11 @@ async function fetchAppPlayUrlFresh(vid, options) {
                 return legacy;
             } },
         ]);
-        const preferred = candidates.find(route => route.id === preferredPlaybackRoute);
+        const preferred = candidates.find(route => route.id === playbackRuntime.preferredRoute);
         const routes = preferred ? [preferred, ...candidates.filter(route => route !== preferred)] : candidates;
         let response, lastError, successfulRoute = '', model = null;
         const rememberPreferredRoute = () => Promise.resolve().then(() => {
-            if (!signal.aborted && successfulRoute) preferredPlaybackRoute = successfulRoute;
+            if (!signal.aborted && successfulRoute) playbackRuntime.preferredRoute = successfulRoute;
         });
         for (const routeCandidate of routes) {
             throwIfAborted(signal);
@@ -749,7 +759,7 @@ async function fetchAppPlayUrlFresh(vid, options) {
                     lastError = error;
                     if (error.code !== 'EMPTY_RESPONSE') throw error;
                     if (!options.v8Fallback) {
-                        playbackV8CooldownUntil = Date.now() + V8_EMPTY_COOLDOWN_MS;
+                        playbackRuntime.v8CooldownUntil = Date.now() + V8_EMPTY_COOLDOWN_MS;
                         error.v8CircuitBreak = true;
                         throw error;
                     }
@@ -783,8 +793,8 @@ async function fetchAppPlayUrlFresh(vid, options) {
                 code: 'EMPTY_RESPONSE', status: 200, emptyResponse: true,
             });
         }
-        playbackV8CooldownUntil = 0;
-        playbackEmptyRounds = 0;
+        playbackRuntime.v8CooldownUntil = 0;
+        playbackRuntime.emptyRounds = 0;
         const inline = model.video_list && typeof model.video_list === 'object' && Object.keys(model.video_list).length > 0;
         const readFallback = async ({ codec = '', forceCodec = '' } = {}) => {
             let fallback = parseFallback(model.fallback_api);
@@ -1071,4 +1081,4 @@ async function fetchAppEpisodeList(seriesId, options = {}) {
     };
 }
 
-module.exports = { fetchAppPlayUrl, fetchAppEpisodeList, signedSearchRequest, signedMetadataRequest, signedAccountRequest, parseSearchInteger, preserveLargeJsonIntegers, requestJson, SEARCH_API, SEARCH_UA, METADATA_HOSTS };
+module.exports = { fetchAppPlayUrl, fetchAppEpisodeList, signedSearchRequest, signedMetadataRequest, signedAccountRequest, parseSearchInteger, preserveLargeJsonIntegers, requestJson, resetPlaybackRuntime, SEARCH_API, SEARCH_UA, METADATA_HOSTS };

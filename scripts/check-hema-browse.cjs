@@ -78,7 +78,7 @@ async function check() {
   assert.match((await browseList()).error, /超时/);
 
   const browse = fs.readFileSync(path.join(root, 'src/components/Browse.jsx'), 'utf8');
-  assert.match(browse, /mediaSources\.map\(\(\{ id, label \}\) => <option key=\{id\} value=\{id\}>\{id\.startsWith\('custom:'\) \? label : t\(label\)\}<\/option>\)/);
+  assert.match(browse, /mediaSources\.map\(\(\{ id, label \}\) => \(\s*<button key=\{id\} type="button" className=\{source === id \? 'active' : ''\} aria-pressed=\{source === id\} onClick=\{\(\) => switchSource\(id\)\}>\s*\{id\.startsWith\('custom:'\) \? label : t\(label\)\}/s);
   assert.match(fs.readFileSync(path.join(root, 'src/components/mediaSourcesModel.mjs'), 'utf8'), /id: 'hema', label: '河马短剧'/);
   assert.match(browse, /西饭热播榜暂未接入/);
   // Rendered pagination is covered with the actual component in check-ui-state.cjs.
@@ -92,7 +92,7 @@ async function check() {
   vm.runInNewContext(main.slice(routeStart, routeEnd), {
     ipcMain: { handle: (_channel, callback) => { handler = callback; } },
     proxyStartupFallback: false,
-    getCurrentSettings: () => ({ proxy_enabled: false }),
+    getCurrentSettings: () => ({ proxy_enabled: false, builtin_sources: { hema: true, xifan: true, reelshort: true, dramabox: true } }),
     resolveProxyConfig: () => ({ mode: 'direct' }),
     require: name => ({ browseList: options => ({ name, options }) }),
   });

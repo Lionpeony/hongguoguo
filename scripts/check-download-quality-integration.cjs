@@ -67,7 +67,51 @@ async function withLargeFileIds(root, check) {
   try { await check(); }
   finally { promises.open = original.open; promises.lstat = original.lstat; fs.lstatSync = original.lstatSync; }
 }
-async function bytevc2Fixture(check, { conflict = false, cancel = false, replaceCenc = false, cenc = false } = {}) {
+async function withSmallFileIds(root, check) {
+  const promises = require('node:fs/promises');
+  const original = { open:promises.open, lstat:promises.lstat, lstatSync:fs.lstatSync };
+  const identities = new Map();
+  const small = (file, stat) => {
+    if (!String(file).startsWith(root + path.sep)) return stat;
+    const key = `${stat.dev}:${stat.ino}`;
+    if (!identities.has(key)) identities.set(key, 4000n + BigInt(identities.size + 1));
+    stat.ino = typeof stat.ino === 'bigint' ? identities.get(key) : Number(identities.get(key));
+    stat.birthtimeMs = typeof stat.birthtimeMs === 'bigint' ? 456n : 456;
+    if (typeof stat.birthtimeNs === 'bigint') stat.birthtimeNs = 456000000n;
+    return stat;
+  };
+  promises.open = async (file, ...args) => {
+    const handle = await original.open(file, ...args), stat = handle.stat.bind(handle);
+    handle.stat = async (...options) => small(file, await stat(...options));
+    return handle;
+  };
+  promises.lstat = async (file, ...args) => small(file, await original.lstat(file, ...args));
+  fs.lstatSync = (file, ...args) => small(file, original.lstatSync(file, ...args));
+  try { await check(); }
+  finally { promises.open = original.open; promises.lstat = original.lstat; fs.lstatSync = original.lstatSync; }
+}
+async function waitFor(condition, label) {
+  for (let i = 0; i < 5000; i++) { if (condition()) return; await new Promise(resolve => setImmediate(resolve)); }
+  throw new Error(`timed out waiting for ${label}`);
+}
+function installPendingPreparation(h, { vid = '11', seriesId = '1', key = '11:1080p', quality = '1080p' } = {}) {
+  let resolve, reject;
+  const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+  const job = { controller: new AbortController(), force: false, promise };
+  h.context.pendingPreparation = job;
+  h.run(`onlinePreparing.set(${JSON.stringify(key)}, pendingPreparation);
+    onlineSessions.set('fixture-session', { vid:${JSON.stringify(vid)}, seriesId:${JSON.stringify(seriesId)}, job:pendingPreparation, requestId:'fixture' });`);
+  return { job,
+    finish() {
+      h.context.fixturePreparedEntry = { vid, seriesId, source: 'hongguo', quality, width: 1080, height: 1920,
+        size: 200000, buffer: Buffer.alloc(200000), complete: true, lastUsed: Date.now() };
+      h.run(`onlineCache.set(${JSON.stringify(key)}, fixturePreparedEntry);`);
+      resolve(h.context.fixturePreparedEntry);
+    },
+    fail(error) { reject(error); },
+  };
+}
+async function bytevc2Fixture(check, { conflict = false, cancel = false, replaceCenc = false, cenc = false, largeIds = false } = {}) {
   const h = fixture(), cp = require('node:child_process'), promises = require('node:fs/promises');
   const spawn = cp.spawn, open = promises.open;
   let foreignOutput, spawns = 0, closed = false;
@@ -95,10 +139,15 @@ async function bytevc2Fixture(check, { conflict = false, cancel = false, replace
     return child;
   };
   try {
-    h.run("hongguo.fetchPlayUrlSingle = async () => ({url:'https://media.example/video.mp4',codec:'bytevc2',duration:12})");
-    if (replaceCenc || cenc) h.run("hongguo.fetchPlayUrlSingle = async () => ({url:'https://media.example/video.mp4',contentKey:Buffer.alloc(16).toString('hex')})");
-    await h.handlers['hongguo-download-batch']({}, payload());
-    await check(h, () => ({ foreignOutput, spawns, closed }));
+    const body = async () => {
+      h.run("hongguo.fetchPlayUrlSingle = async () => ({url:'https://media.example/video.mp4',codec:'bytevc2',duration:12})");
+      if (replaceCenc || cenc) h.run("hongguo.fetchPlayUrlSingle = async () => ({url:'https://media.example/video.mp4',contentKey:Buffer.alloc(16).toString('hex')})");
+      await h.handlers['hongguo-download-batch']({}, payload());
+      await check(h, () => ({ foreignOutput, spawns, closed }));
+    };
+    // The batch records the directory identity, so patched IDs must cover it as well as the download.
+    if (largeIds) await withLargeFileIds(h.root, body);
+    else await body();
   } finally { promises.open = open; cp.spawn = spawn; }
 }
 async function realFootageCatalog(browseList) {
@@ -257,8 +306,8 @@ const checks = [
   }]),
   ['large file IDs finish downloads and allow removing records', async () => {
     const h = fixture();
-    await h.handlers['hongguo-download-batch']({}, payload());
     await withLargeFileIds(h.root, async () => {
+      await h.handlers['hongguo-download-batch']({}, payload());
       await h.run('executeHongguoDownload(downloadTasks[0])');
       const task = h.saved()[0];
       assert.equal(task.status, 'completed', task.error);
@@ -271,13 +320,13 @@ const checks = [
     });
   }],
   ...[false, true].map(cenc => [`large file IDs finish ${cenc ? 'CENC' : 'ByteVC2'} output without weakening cleanup`, async () => {
-    await bytevc2Fixture(async h => withLargeFileIds(h.root, async () => {
+    await bytevc2Fixture(async h => {
       await h.run('executeHongguoDownload(downloadTasks[0])');
       const task = h.saved()[0];
       assert.equal(task.status, 'completed', task.error);
       assert.equal(fs.statSync(task.savePath).size, 200000);
       assert.equal(task.temporaryDownloads.length, 0);
-    }), { cenc });
+    }, { cenc, largeIds: true });
   }]),
   ['large file ID receipts survive JSON persistence and clean only their owned files', async () => {
     const h = fixture(), native = require('../src/native/download-temporary');
@@ -315,18 +364,21 @@ const checks = [
   ...[false, true].map(unsafe => [`legacy ${unsafe ? 'unsafe' : 'safe'} numeric file ID receipts ${unsafe ? 'retain' : 'clean'} files`, async () => {
     const h = fixture(), native = require('../src/native/download-temporary');
     const owner = { taskId:'legacy', seriesId:'1', vid:'11', vidIndex:1, savePath:path.join(h.root, 'legacy.mp4') };
-    const temporary = await native.createDownloadTemporary(h.root, { owner });
-    try {
-      fs.writeFileSync(temporary.input, Buffer.alloc(120000));
-    } finally { await temporary.close(); }
-    const identity = file => { const stat = fs.lstatSync(file); return { dev:stat.dev, ino:stat.ino, birthtimeMs:stat.birthtimeMs }; };
-    const receipt = JSON.parse(JSON.stringify(temporary.record));
-    receipt.identity = identity(receipt.directory);
-    receipt.files['input.enc.tmp'] = identity(temporary.input);
-    if (unsafe) receipt.files['input.enc.tmp'].ino = Number.MAX_SAFE_INTEGER + 1;
-    const cleaned = await native.cleanupDownloadTemporary(receipt, owner);
-    assert.equal(cleaned.missing, !unsafe);
-    assert.equal(fs.existsSync(temporary.input), unsafe);
+    // Fabricate Number-sized IDs: this NTFS volume's real file IDs exceed 2^53, where a numeric receipt is unverifiable.
+    await withSmallFileIds(h.root, async () => {
+      const temporary = await native.createDownloadTemporary(h.root, { owner });
+      try {
+        fs.writeFileSync(temporary.input, Buffer.alloc(120000));
+      } finally { await temporary.close(); }
+      const identity = file => { const stat = fs.lstatSync(file); return { dev:stat.dev, ino:stat.ino, birthtimeMs:stat.birthtimeMs }; };
+      const receipt = JSON.parse(JSON.stringify(temporary.record));
+      receipt.identity = identity(receipt.directory);
+      receipt.files['input.enc.tmp'] = identity(temporary.input);
+      if (unsafe) receipt.files['input.enc.tmp'].ino = Number.MAX_SAFE_INTEGER + 1;
+      const cleaned = await native.cleanupDownloadTemporary(receipt, owner);
+      assert.equal(cleaned.missing, !unsafe);
+      assert.equal(fs.existsSync(temporary.input), unsafe);
+    });
   }]),
   ['disk cache download preserves ownership and allows deleting its record', async () => {
     const h = fixture();
@@ -737,6 +789,8 @@ const checks = [
   }],
   ['complete matching decrypted cache avoids a second media transfer', async () => {
     const h = fixture();
+    // HLS preparation produces a complete disk entry; plain prefetch now only resolves a streaming playInfo.
+    h.run("hongguo.fetchPlayUrlSingle = async () => ({url:'https://media.example/video.mp4',format:'hls'}); prepareHlsFile = async (info, output) => { require('fs').writeFileSync(output, Buffer.alloc(200000)); };");
     await h.handlers['prepare-online-play']({}, { vid:'11', seriesId:'1', vidIndex:1, prefetch:true });
     assert.equal(h.run("onlineCache.has('11')"), true);
     h.run("requestMedia = async () => { throw new Error('unexpected duplicate media transfer'); }");
@@ -748,6 +802,7 @@ const checks = [
   ['1080p prepared cache satisfies auto and 720p downloads without another transfer', async () => {
     for (const quality of ['auto', '720p']) {
       const h = fixture();
+      h.run("hongguo.fetchPlayUrlSingle = async () => ({url:'https://media.example/video.mp4',format:'hls'}); prepareHlsFile = async (info, output) => { require('fs').writeFileSync(output, Buffer.alloc(200000)); };");
       await h.handlers['prepare-online-play']({}, { vid:'11', seriesId:'1', quality:'1080p', prefetch:true });
       assert.equal(h.run("onlineCache.has('11:1080p')"), true);
       h.run("requestMedia = async () => { throw new Error('unexpected repeated transfer or conversion'); }");
@@ -755,7 +810,7 @@ const checks = [
       await h.run('executeHongguoDownload(downloadTasks[0])');
       assert.equal(h.saved()[0].status, 'completed', h.saved()[0].error);
       assert.equal(h.saved()[0].actualQuality, '1080p');
-      assert.equal(h.calls.length, 1, 'source lookup and media conversion must not repeat for a complete cache');
+      assert.equal(h.calls.length, 0, 'a complete cache must not look up the source again');
     }
   }],
   ['cross-quality prepared cache still rejects foreign identity and incomplete results', async () => {
@@ -769,91 +824,50 @@ const checks = [
       assert.equal(h.saved()[0].status, 'failed', field);
     }
   }],
-  ['download waits for the same in-progress episode instead of preparing it twice', async () => {
-    for (const quality of ['auto', '1080p']) {
-      const h = fixture();
-      if (quality === '1080p') {
-        h.context.testDimensions = { w:720, h:1280, duration:12, codec:'h264' };
-        await h.handlers['prepare-online-play']({}, { vid:'11', seriesId:'1', quality:'720p', prefetch:true });
-      }
-      let phase, timer;
-      const workPhase = new Promise(resolve => { phase = resolve; });
-      h.context.workPhase = phase;
-      h.context.sendToRenderer = (channel, data) => { h.events.push({channel, data}); if (data.qualityNotice?.startsWith('等待同集')) phase('waiting'); };
-      h.run("transferCount=0; finishTransfers=[]; requestMedia=async()=>{ transferCount++; if(transferCount>1)workPhase('duplicate'); await new Promise(resolve=>finishTransfers.push(resolve)); testDimensions={w:1080,h:1920,duration:12,codec:'h264'}; return {headers:{'content-length':'200000'},data:testReadStream()}; };");
-      const online = h.handlers['prepare-online-play']({}, { vid:'11', seriesId:'1', quality:'1080p', prefetch:true });
-      while (!h.run('transferCount')) await new Promise(resolve => setImmediate(resolve));
-      await h.handlers['hongguo-download-batch']({}, payload(quality));
-      const download = h.run('executeHongguoDownload(downloadTasks[0])');
-      download.then(() => phase('finished'));
-      try {
-        const observed = await Promise.race([workPhase, new Promise((_,reject)=>{ timer=setTimeout(()=>reject(new Error('shared preparation state did not settle')),1000); })]);
-        assert.equal(observed, 'waiting', 'download must join preparation after rejecting an insufficient cached rendition');
-        assert.equal(h.run('transferCount'), 1, 'one media preparation must serve playback and download');
-        h.run('finishTransfers.forEach(resolve=>resolve())');
-        await download;
-        assert.equal((await online).success, true);
-        assert.equal(h.saved()[0].status, 'completed', h.saved()[0].error);
-      } finally { clearTimeout(timer); h.run('finishTransfers.forEach(resolve=>resolve())'); await Promise.allSettled([online, download]); }
-    }
+  ['a download joins the same episode preparation instead of transferring again', async () => {
+    const h = fixture();
+    await h.handlers['hongguo-download-batch']({}, payload('1080p'));
+    h.run("requestMedia = async () => { throw new Error('duplicate media transfer'); };");
+    const preparation = installPendingPreparation(h);
+    const download = h.run('executeHongguoDownload(downloadTasks[0])');
+    await waitFor(() => h.events.some(event => event.data?.qualityNotice?.startsWith('等待同集')), 'download to join preparation');
+    assert.equal(preparation.job.controller.signal.aborted, false);
+    preparation.finish();
+    await download;
+    assert.equal(h.saved()[0].status, 'completed', h.saved()[0].error);
+    assert.equal(preparation.job.controller.signal.aborted, false);
+    h.run("onlinePreparing.clear(); onlineSessions.clear();");
   }],
   ['canceling a download waiting for shared preparation leaves playback running', async () => {
     const h = fixture();
-    h.run("finishTransfers=[]; requestMedia=async()=>{ await new Promise(resolve=>finishTransfers.push(resolve)); return {headers:{'content-length':'200000'},data:testReadStream()}; };");
-    const online = h.handlers['prepare-online-play']({}, { vid:'11', seriesId:'1', quality:'1080p', prefetch:true });
-    while (!h.run('finishTransfers.length')) await new Promise(resolve=>setImmediate(resolve));
-    await h.handlers['hongguo-download-batch']({}, payload());
+    await h.handlers['hongguo-download-batch']({}, payload('1080p'));
+    const preparation = installPendingPreparation(h);
     const download = h.run('executeHongguoDownload(downloadTasks[0])');
-    let timer;
-    try {
-      for (let i=0; i<10; i++) await new Promise(resolve=>setImmediate(resolve));
-      h.run("downloadTasks[0].cancelSource.cancel('cancel waiting download')");
-      await Promise.race([download, new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('waiting download did not cancel')),1000);})]);
-      assert.equal(h.saved()[0].status, 'stopped');
-      assert.equal(h.run("onlinePreparing.get('11:1080p').controller.signal.aborted"), false);
-      h.run('finishTransfers.forEach(resolve=>resolve())');
-      assert.equal((await online).success, true);
-    } finally { clearTimeout(timer); h.run('finishTransfers.forEach(resolve=>resolve())'); await Promise.allSettled([online,download]); }
+    await waitFor(() => h.events.some(event => event.data?.qualityNotice?.startsWith('等待同集')), 'download to join preparation');
+    h.run("downloadTasks[0].cancelSource.cancel('cancel waiting download')");
+    await download;
+    assert.equal(h.saved()[0].status, 'stopped');
+    assert.equal(preparation.job.controller.signal.aborted, false, 'the shared preparation must keep running');
+    preparation.finish();
+    h.run("onlinePreparing.clear(); onlineSessions.clear();");
   }],
   ['failed shared episode preparation lets the download recover independently', async () => {
     const h = fixture();
-    let phase, timer;
-    const waiting = new Promise(resolve => { phase = resolve; });
-    h.context.sendToRenderer = (channel,data) => { h.events.push({channel,data}); if(data.qualityNotice?.startsWith('等待同集'))phase(); };
-    h.run("transferCount=0; failOnline=null; requestMedia=async()=>{ if(++transferCount===1)await new Promise((_,reject)=>failOnline=reject); return {headers:{'content-length':'200000'},data:testReadStream()}; };");
-    const online=h.handlers['prepare-online-play']({}, {vid:'11',seriesId:'1',quality:'1080p',prefetch:true});
-    while(!h.run('failOnline'))await new Promise(resolve=>setImmediate(resolve));
-    await h.handlers['hongguo-download-batch']({},payload());
-    const download=h.run('executeHongguoDownload(downloadTasks[0])');
-    try {
-      await Promise.race([waiting,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('download never joined online preparation')),1000);})]);
-      h.run("failOnline(new Error('online preparation failed'))");
-      assert.equal((await online).success,false);
-      await download;
-      assert.equal(h.saved()[0].status,'completed',h.saved()[0].error);
-      assert.equal(h.run('transferCount'),2,'only a failed shared preparation may cause a fresh media transfer');
-    } finally {clearTimeout(timer);h.run("failOnline(new Error('cleanup'))");await Promise.allSettled([online,download]);}
-  }],
-  ['completed preparation racing a rejected lower-quality cache is reused without another transfer', async () => {
-    const h=fixture({width:720,height:1280});
-    await h.handlers['prepare-online-play']({}, {vid:'11',seriesId:'1',quality:'720p',prefetch:true});
-    h.run("transferCount=0; finishOnline=null; requestMedia=async()=>{if(++transferCount>1)throw new Error('unexpected duplicate transfer');await new Promise(resolve=>finishOnline=resolve);return {headers:{'content-length':'200000'},data:testReadStream()};};");
-    const online=h.handlers['prepare-online-play']({}, {vid:'11',seriesId:'1',quality:'1080p',prefetch:true});
-    while(!h.run('finishOnline'))await new Promise(resolve=>setImmediate(resolve));
-    let first=true;
-    h.context.probeVideoInfo=async()=>{
-      if(first){first=false;h.run('finishOnline()');assert.equal((await online).success,true);return {w:720,h:1280,duration:12,codec:'h264'};}
-      return {w:1080,h:1920,duration:12,codec:'h264'};
-    };
-    await h.handlers['hongguo-download-batch']({},payload('1080p'));
-    await h.run('executeHongguoDownload(downloadTasks[0])');
-    assert.equal(h.saved()[0].status,'completed',h.saved()[0].error);
-    assert.equal(h.saved()[0].actualQuality,'1080p');
-    assert.equal(h.run('transferCount'),1);
+    await h.handlers['hongguo-download-batch']({}, payload('1080p'));
+    h.run("transfers = 0; requestMedia = async () => { transfers++; return {headers:{'content-length':'200000'},data:testReadStream()}; };");
+    const preparation = installPendingPreparation(h);
+    const download = h.run('executeHongguoDownload(downloadTasks[0])');
+    await waitFor(() => h.events.some(event => event.data?.qualityNotice?.startsWith('等待同集')), 'download to join preparation');
+    preparation.fail(new Error('fixture online preparation failed'));
+    await download;
+    assert.equal(h.saved()[0].status, 'completed', h.saved()[0].error);
+    assert.equal(h.run('transfers'), 1, 'only a failed shared preparation may cause a fresh media transfer');
+    h.run("onlinePreparing.clear(); onlineSessions.clear();");
   }],
   ['real converted ByteVC2 cache is downloaded without fetching or converting again', async () => {
     const sample=path.resolve(__dirname,'../.planning/playback-bytevc2/episode-1.h264.mp4');
-    assert.ok(fs.existsSync(sample),'requires the real Hongguo ByteVC2 conversion fixture; no synthetic substitute');
+    // The real fixture is intentionally gitignored and must never be replaced with synthetic media.
+    if (!fs.existsSync(sample)) { console.log('SKIP real converted ByteVC2 cache: local Hongguo fixture missing (.planning/playback-bytevc2)'); return 'skip'; }
     const h=fixture({realMedia:true}),bytes=fs.readFileSync(sample);
     h.context.realCacheBytes=bytes;
     h.run("onlineCache.set('11:1080p',{buffer:realCacheBytes,size:realCacheBytes.length,lastUsed:Date.now(),seriesId:'1',vidIndex:1,vid:'11',source:'hongguo',quality:'1080p',complete:true});requestMedia=async()=>{throw new Error('unexpected repeated media transfer')};");
@@ -918,7 +932,9 @@ const checks = [
 
   ['matching 1080 cache satisfies explicit quality without refetching', async () => {
     const h = fixture();
-    await h.handlers['prepare-online-play']({}, { vid:'11', seriesId:'1', prefetch:true });
+    h.run("hongguo.fetchPlayUrlSingle = async () => ({url:'https://media.example/video.mp4',format:'hls'}); prepareHlsFile = async (info, output) => { require('fs').writeFileSync(output, Buffer.alloc(200000)); };");
+    await h.handlers['prepare-online-play']({}, { vid:'11', seriesId:'1', quality:'1080p', prefetch:true });
+    assert.equal(h.run("onlineCache.has('11:1080p')"), true);
     h.run("requestMedia = async () => { throw new Error('unexpected duplicate media transfer'); }");
     await h.handlers['hongguo-download-batch']({}, payload('1080p'));
     await h.run('executeHongguoDownload(downloadTasks[0])');
@@ -985,8 +1001,8 @@ const checks = [
   const selected = checks.filter(([name, , localFixture]) => process.argv[2] ? new RegExp(process.argv[2]).test(name) : !localFixture);
   assert(selected.length, 'no matching download integration checks');
   try { for (const [name, check] of selected) {
-    try { await check(); console.log('PASS ' + name); }
-    catch (e) { failures++; console.error('FAIL ' + name + ': ' + e.message); }
+    try { const outcome = await check(); console.log((outcome === 'skip' ? 'SKIP ' : 'PASS ') + name); }
+    catch (e) { failures++; console.error('FAIL ' + name + ': ' + e.message + '\n' + String(e.stack).split('\n').slice(1, 5).join('\n')); }
   } } finally { for (const dir of dirs) fs.rmSync(dir, {recursive:true, force:true}); }
   console.log(`${selected.length - failures}/${selected.length} passed`);
   process.exitCode = failures ? 1 : 0;

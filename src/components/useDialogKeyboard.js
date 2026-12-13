@@ -32,7 +32,14 @@ export default function useDialogKeyboard(open, close, selector, root) {
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      if (trigger?.isConnected) trigger.focus();
+      if (!trigger?.isConnected) return;
+      if (document.activeElement === trigger) return;
+      const restore = () => {
+        const active = document.activeElement;
+        if (trigger.isConnected && (active === document.body || active === null || !active?.isConnected)) trigger.focus();
+      };
+      restore();
+      requestAnimationFrame(restore);
     };
   }, [open, selector, root]);
 }

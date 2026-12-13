@@ -949,14 +949,7 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
   line-height: 1.25;
 }
 
-/* 本地内置 Material Symbols：随包哈希、离线可用、首屏即出图标，避免走 Google Fonts 网络导致连字文字闪现。 */
-@font-face {
-  font-family: "Material Symbols Outlined";
-  font-style: normal;
-  font-weight: 100 700;
-  font-display: block;
-  src: url("./assets/material-symbols-outlined.woff2") format("woff2");
-}
+/* 图标已全面收口至 lucide-react SVG，不再随首屏打包 4MB Material Symbols 字体。 */
 
 /* Stitch 设计稿使用的 Material Symbols 图标字体。放在 base 层，允许 text-[Npx] 工具类覆盖字号。 */
 @layer base {
@@ -1274,7 +1267,7 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
 }
 .feed-count-roll {
   display: inline-block;
-  animation: feedCountRoll 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.12);
+  animation: feedCountRoll 0.24s var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
 @keyframes feedLikePop {
   0% { transform: scale(1); }

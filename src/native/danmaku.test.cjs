@@ -385,12 +385,13 @@ test('主进程与预加载桥接接入受信任 IPC，且不接受测试注入'
   const fs = require('node:fs');
   const path = require('node:path');
   const main = fs.readFileSync(path.join(__dirname, '../../main.js'), 'utf8');
+  const appInfo = fs.readFileSync(path.join(__dirname, '../main/modules/app-info.js'), 'utf8');
   const preload = fs.readFileSync(path.join(__dirname, '../../preload.js'), 'utf8');
-  assert.match(main, /ipcMain\.handle\('get-episode-danmaku'/);
-  assert.match(main, /fetchDanmaku\(\{ seriesId, vid, fresh, limit \}\)/);
+  assert.match(appInfo, /ipc\.handle\('get-episode-danmaku'/);
+  assert.match(appInfo, /fetchDanmaku\(\{ seriesId, vid, fresh, limit \}\)/);
   assert.match(main, /createIpcBoundary\(/);
   assert.match(main, /isTrustedSender: \(event, win\) => rendererSecurity\.isTrustedSender\(event, win\)/);
-  assert.match(preload, /getEpisodeDanmaku: options => ipcRenderer\.invoke\('get-episode-danmaku', options\)/);
+  assert.match(preload, /api\.getEpisodeDanmaku = \(\.\.\.args\) => ipcRenderer\.invoke\('get-episode-danmaku', \.\.\.args\.slice\(0, 1\)\)/);
 });
 
 const flushCancellation = () => new Promise(resolve => setImmediate(resolve));

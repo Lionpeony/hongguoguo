@@ -131,6 +131,7 @@ function fixture({ wrongVid = false, fallback = 'https://vod.snssdk.com/info', m
       if (name === './request-signal') return require(path.join(nativeDir, 'request-signal'));
       if (name === 'node:zlib') return zlib;
       if (name === 'node:timers/promises') return require(name);
+      if (name === 'https' || name === 'node:https') return { Agent: class Agent { constructor(options) { this.options = options; } } };
       if (name === 'node:crypto') return { ...crypto, createHash(name, ...args) {
         assert.notEqual(name.toLowerCase(), 'sm3', 'must not depend on OpenSSL SM3');
         return crypto.createHash(name, ...args);
@@ -188,10 +189,13 @@ const checks = [
     assert.deepEqual(emptyV5.calls.map(call => call.method || 'GET'),
       ['POST', 'POST', 'POST', 'GET', 'GET', 'POST', 'POST', 'POST', 'POST', 'POST']);
   }],
-  ['App H264 takes priority over higher-resolution HEVC', async () => {
-    const result = await appRows({ hd: { main_url: mediaUrl('hevc'), codec_type: 'hevc', quality_desc: '1080P' },
-      sd: { main_url: mediaUrl('avc'), codec_type: 'h264', quality_desc: '720P' } });
-    assert.equal(result.url, mediaUrl('avc'));
+  ['App prefers the best available resolution and falls back to H264 when HEVC is unsupported', async () => {
+    const videoList = { hd: { main_url: mediaUrl('hevc'), codec_type: 'hevc', quality_desc: '1080P' },
+      sd: { main_url: mediaUrl('avc'), codec_type: 'h264', quality_desc: '720P' } };
+    assert.equal((await fixture({ videoList, encrypted: false }).fetch('11')).url, mediaUrl('hevc'),
+      'HEVC-capable playback must keep the higher-resolution rendition');
+    assert.equal((await fixture({ videoList, encrypted: false }).fetch('11', { hevcSupported: false })).url, mediaUrl('avc'),
+      'software decoding must prefer H264 over a higher-resolution HEVC rendition');
   }],
   ['App invalid or missing main URL keeps validated same-stream backup', async () => {
     for (const main_url of ['', 'https://127.0.0.1/private', 'https://v3-reading.qznovelvod.com.attacker.test/video', 'http://v3-reading.qznovelvod.com/video']) {

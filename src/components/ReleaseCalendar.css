@@ -2,7 +2,7 @@
 
 .release-studio-page {
   position: relative;
-  color: #e5e2e1;
+  color: var(--ws-text, var(--text-primary));
 }
 
 /* Tailwind preflight 未启用：仅为声明了边框宽度的工具类补上 border-style。 */
@@ -31,7 +31,7 @@
   height: 20px;
   border-radius: 4px;
   background: rgba(11, 13, 17, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(var(--ui-white-rgb), 0.25);
   display: inline-grid;
   place-content: center;
   cursor: pointer;
@@ -42,19 +42,21 @@
   content: "";
   width: 10px;
   height: 10px;
-  transform: scale(0);
-  transition: transform 0.12s ease-in-out;
+  transform: scale(0.8);
+  opacity: 0;
+  transition: transform 0.14s var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), opacity 0.12s var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
   clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
-  background: #0b0d11;
+  background: var(--ws-on-gold, var(--surface-panel));
 }
 
 .release-studio-page .rs-batch-check:checked {
-  background: #ffffff;
-  border-color: #ffffff;
+  background: var(--ws-gold-deep);
+  border-color: var(--ws-gold-deep);
 }
 
 .release-studio-page .rs-batch-check:checked::before {
   transform: scale(1);
+  opacity: 1;
 }
 
 .release-studio-page .rs-remove-btn {
@@ -64,9 +66,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(var(--ui-white-rgb), 0.14);
   background: rgba(11, 13, 17, 0.66);
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(var(--ui-white-rgb), 0.72);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   cursor: pointer;
@@ -74,7 +76,7 @@
 }
 
 .release-studio-page .rs-remove-btn:hover {
-  color: #ffffff;
+  color: var(--ws-on-gold, var(--surface-panel));
   background: color-mix(in srgb, var(--cinema-accent) 85%, transparent);
   border-color: color-mix(in srgb, var(--cinema-accent) 90%, transparent);
 }
@@ -104,20 +106,20 @@
   padding: 58px 24px;
   border-radius: 20px;
   text-align: center;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(var(--ui-white-rgb), 0.03);
+  border: 1px solid var(--ws-line, var(--border-subtle));
 }
 
 .release-studio-page .release-studio-empty .rs-empty-icon {
   font-size: 34px;
-  color: rgba(255, 255, 255, 0.34);
+  color: rgba(var(--ui-white-rgb), 0.34);
 }
 
 .release-studio-page .release-studio-empty h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: #e5e2e1;
+  color: var(--ws-text, var(--text-primary));
 }
 
 .release-studio-page .release-studio-empty p {
@@ -125,7 +127,7 @@
   max-width: 460px;
   font-size: 13px;
   line-height: 1.7;
-  color: #8e8e9a;
+  color: var(--ws-faint, rgba(var(--ui-white-rgb),.45));
 }
 
 .release-studio-page .release-studio-empty .rs-empty-cta {
@@ -134,7 +136,7 @@
   border-radius: 999px;
   border: 0;
   background: var(--cinema-accent);
-  color: #ffffff;
+  color: var(--ws-on-gold, var(--surface-panel));
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -143,7 +145,7 @@
 }
 
 .release-studio-page .release-studio-empty .rs-empty-cta:hover {
-  background: #ff1e29;
+  background: var(--cinema-accent-hover);
 }
 
 .release-studio-page .release-studio-empty .rs-empty-cta:active {

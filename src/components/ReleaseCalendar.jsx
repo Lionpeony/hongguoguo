@@ -31,6 +31,7 @@ export default function ReleaseCalendar({
   onClearLiveQuery,
   followTab = '',
   onFollowTabChange,
+  hideHubHeader = false,
 }) {
   useLanguage();
   const hasCloudApi = typeof window !== 'undefined' && typeof window.electronAPI?.getAccountFavorites === 'function';
@@ -39,7 +40,7 @@ export default function ReleaseCalendar({
   const [library, setLibrary] = useState(readLocalLibrary);
   const [viewMode, setViewMode] = useState(hasCloudApi ? 'favorites' : 'new'); // 'favorites' | 'new'
   useEffect(() => {
-    if (followTab === 'reservations') setViewMode('new');
+    if (followTab === 'new' || followTab === 'reservations') setViewMode('new');
     else if (followTab === 'favorites' && hasCloudApi) setViewMode('favorites');
   }, [followTab, hasCloudApi]);
   const [genreFilter, setGenreFilter] = useState('all');
@@ -435,10 +436,10 @@ export default function ReleaseCalendar({
               type="button"
               disabled={addingId === sid}
               onClick={(event) => toggleShelfFavorite(item, event)}
-              className={`absolute top-3 right-3 px-2.5 py-1 rounded-full backdrop-blur-md border text-[11px] font-medium transition-all z-10 cursor-pointer ${
+              className={`absolute top-3 right-3 px-2.5 py-1 rounded-full backdrop-blur-md border text-[11px] font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] z-10 cursor-pointer ${
                 inShelf
-                  ? 'bg-[var(--cinema-accent)]/85 border-[var(--cinema-accent)] text-white'
-                  : 'bg-black/60 border-white/15 text-white/90 hover:bg-[var(--cinema-accent)] hover:border-[var(--cinema-accent)] md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100'
+                  ? 'bg-[var(--cinema-accent)]/85 border-[var(--cinema-accent)] text-[var(--action-on-primary)]'
+                  : 'bg-black/60 border-white/15 text-white/90 hover:bg-[var(--cinema-accent)] hover:border-[var(--cinema-accent)] hover:text-[var(--action-on-primary)] md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100'
               }`}
             >
               {inShelf ? t('✓ 已在片单') : t('+ 片单')}
@@ -465,7 +466,7 @@ export default function ReleaseCalendar({
               type="button"
               aria-label={t(`播放《${title}》`)}
               disabled={!canPlay}
-              className="studio-press absolute inset-0 m-auto w-12 h-12 rounded-full bg-white text-[#0B0D11] flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 shadow-2xl border-0 cursor-pointer disabled:opacity-0"
+              className="studio-press absolute inset-0 m-auto w-12 h-12 rounded-full bg-[var(--action-primary)] text-[var(--text-on-gold)] flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 shadow-2xl border-0 cursor-pointer disabled:opacity-0"
               onClick={(event) => { event?.stopPropagation?.(); playItem(item); }}
             >
               <Play size={20} style={{ fill: 'currentColor' }} />
@@ -491,7 +492,7 @@ export default function ReleaseCalendar({
       <div
         key={`spot-${sid}`}
         onClick={() => playItem(item)}
-        className="group relative rounded-xl overflow-hidden bg-white/[0.04] border border-white/[0.08] hover:border-white/20 transition-all h-24 cursor-pointer"
+        className="group relative rounded-xl overflow-hidden bg-white/[0.04] border border-white/[0.08] hover:border-white/20 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] h-24 cursor-pointer"
       >
         {item.cover && (
           <CoverImage
@@ -518,10 +519,10 @@ export default function ReleaseCalendar({
             onClick={(event) => { event?.stopPropagation?.(); playItem(item); }}
             title={t('立即播放')}
             aria-label={t(`播放《${title}》`)}
-            className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-95 cursor-pointer ${
+            className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer ${
               idx === 0
-                ? 'bg-white text-[#0B0D11] hover:bg-[var(--cinema-accent)] hover:text-white'
-                : 'bg-white/[0.12] text-white hover:bg-[var(--cinema-accent)]'
+                ? 'bg-[var(--action-primary)] text-[var(--text-on-gold)] hover:bg-[var(--action-primary-hover)]'
+                : 'bg-white/[0.12] text-white hover:bg-[var(--cinema-accent)] hover:text-[var(--action-on-primary)]'
             }`}
           >
             <Play size={16} style={{ fill: 'currentColor' }} />
@@ -555,18 +556,19 @@ export default function ReleaseCalendar({
 
   return (
     <section className="stitch-page release-studio-page px-4 md:px-6 lg:px-7 pb-6 pt-2 max-w-[1680px] w-full mx-auto flex flex-col gap-4">
-      {/* Hub header：桌面端与观看记录共用「追剧」四视图；其他入口保留原页头。 */}
-      {onFollowTabChange ? (
+      {/* Hub header：桌面端由 App.jsx 共享渲染唯一实例以保证 4-Tab 滑块丝滑；「发现 → 新剧」保持独立无 Tab 页头。 */}
+      {onFollowTabChange && followTab !== 'new' && !hideHubHeader ? (
         <FollowHubHeader
           active={followTab === 'reservations' ? 'reservations' : 'favorites'}
           onSelect={onFollowTabChange}
-          subtitle={t('同步红果账号收藏，查看预约与近 7 天首发短剧。')}
+          title="追剧"
+          subtitle={t(followTab === 'reservations' ? '查看预约与近 7 天首发短剧。' : '同步红果账号收藏，管理我的片单。')}
           actions={(
             <>
               {viewMode === 'favorites' && cloudState.signedIn && (
                 <button
                   type="button"
-                  className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-xl border font-label-md text-label-md transition-all duration-200 active:scale-95 cursor-pointer ${batchManage ? 'bg-white/[0.12] border-white/30 text-white' : 'bg-white/[0.04] border-white/[0.08] text-white/85 hover:bg-white/[0.09]'}`}
+                  className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-xl border font-label-md text-label-md transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#e7c365]/[0.34] text-[#e7c365]' : 'bg-white/[0.04] border-white/[0.08] text-white/85 hover:bg-white/[0.09]'}`}
                   aria-pressed={batchManage}
                   onClick={() => {
                     if (batchManage) { exitBatch(); return; }
@@ -580,7 +582,7 @@ export default function ReleaseCalendar({
               )}
               <button
                 type="button"
-                className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 disabled={refreshBusy}
                 onClick={refreshCurrent}
               >
@@ -590,35 +592,12 @@ export default function ReleaseCalendar({
             </>
           )}
         />
-      ) : (
-      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white tracking-tight m-0">{t('收藏与上新')}</h1>
-          <p className="text-xs md:text-sm text-white/50 mt-1 m-0">{t('同步红果 App 收藏片单与近 7 天首发短剧')}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex p-1 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08]" role="group" aria-label={t('视图切换')}>
-            <button
-              type="button"
-              className={`whitespace-nowrap px-5 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-all duration-200 tabular-nums ${viewMode === 'favorites' ? 'bg-white/[0.14] text-white shadow-sm' : 'bg-transparent text-white/55 hover:text-white'}`}
-              aria-pressed={viewMode === 'favorites'}
-              onClick={() => switchView('favorites')}
-            >
-              {t('我的片单')}{cloudState.signedIn || favItems.length ? ` ${favItems.length}` : ''}
-            </button>
-            <button
-              type="button"
-              className={`whitespace-nowrap px-5 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-all duration-200 tabular-nums ${viewMode === 'new' ? 'bg-white/[0.14] text-white shadow-sm' : 'bg-transparent text-white/55 hover:text-white'}`}
-              aria-pressed={viewMode === 'new'}
-              onClick={() => switchView('new')}
-            >
-              {t('近期上新')}{newReleases.items.length ? ` ${newReleases.items.length}` : ''}
-            </button>
-          </div>
+      ) : onFollowTabChange && followTab !== 'new' && hideHubHeader ? (
+        <div className="flex flex-wrap items-center justify-end gap-3">
           {viewMode === 'favorites' && cloudState.signedIn && (
             <button
               type="button"
-              className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-xl border font-label-md text-label-md transition-all duration-200 active:scale-95 cursor-pointer ${batchManage ? 'bg-white/[0.12] border-white/30 text-white' : 'bg-white/[0.04] border-white/[0.08] text-white/85 hover:bg-white/[0.09]'}`}
+              className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-xl border font-label-md text-label-md transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#e7c365]/[0.34] text-[#e7c365]' : 'bg-white/[0.04] border-white/[0.08] text-white/85 hover:bg-white/[0.09]'}`}
               aria-pressed={batchManage}
               onClick={() => {
                 if (batchManage) { exitBatch(); return; }
@@ -632,7 +611,75 @@ export default function ReleaseCalendar({
           )}
           <button
             type="button"
-            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            disabled={refreshBusy}
+            onClick={refreshCurrent}
+          >
+            <RefreshCw size={15} className={refreshBusy ? 'spin' : ''} />
+            <span>{t(refreshBusy ? '同步中…' : '刷新同步')}</span>
+          </button>
+        </div>
+      ) : followTab === 'new' ? (
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-[28px] leading-none font-bold text-white tracking-[-0.02em] m-0">{t('新剧')}</h1>
+          <p className="text-[13px] leading-relaxed text-white/55 mt-2 m-0">{t('近 7 天首发短剧与近期上新剧单。')}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            disabled={refreshBusy}
+            onClick={refreshCurrent}
+          >
+            <RefreshCw size={15} className={refreshBusy ? 'spin' : ''} />
+            <span>{t(refreshBusy ? '同步中…' : '刷新同步')}</span>
+          </button>
+        </div>
+      </header>
+      ) : (
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-white tracking-tight m-0">{t('收藏与上新')}</h1>
+          <p className="text-xs md:text-sm text-white/50 mt-1 m-0">{t('同步红果 App 收藏片单与近 7 天首发短剧')}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex p-1 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08]" role="group" aria-label={t('视图切换')}>
+            <button
+              type="button"
+              className={`whitespace-nowrap px-5 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 tabular-nums ${viewMode === 'favorites' ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] shadow-sm' : 'bg-transparent text-white/55 hover:text-[var(--text-primary)]'}`}
+              aria-pressed={viewMode === 'favorites'}
+              onClick={() => switchView('favorites')}
+            >
+              {t('我的片单')}{cloudState.signedIn || favItems.length ? ` ${favItems.length}` : ''}
+            </button>
+            <button
+              type="button"
+              className={`whitespace-nowrap px-5 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 tabular-nums ${viewMode === 'new' ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] shadow-sm' : 'bg-transparent text-white/55 hover:text-[var(--text-primary)]'}`}
+              aria-pressed={viewMode === 'new'}
+              onClick={() => switchView('new')}
+            >
+              {t('近期上新')}{newReleases.items.length ? ` ${newReleases.items.length}` : ''}
+            </button>
+          </div>
+          {viewMode === 'favorites' && cloudState.signedIn && (
+            <button
+              type="button"
+              className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-xl border font-label-md text-label-md transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#e7c365]/[0.34] text-[#e7c365]' : 'bg-white/[0.04] border-white/[0.08] text-white/85 hover:bg-white/[0.09]'}`}
+              aria-pressed={batchManage}
+              onClick={() => {
+                if (batchManage) { exitBatch(); return; }
+                setBatchSelected(new Set());
+                setBatchManage(true);
+              }}
+            >
+              <CheckSquare size={16} />
+              <span>{t('批量管理')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             disabled={refreshBusy}
             onClick={refreshCurrent}
           >
@@ -660,7 +707,7 @@ export default function ReleaseCalendar({
                   <button
                     type="button"
                     onClick={() => setGenreFilter('all')}
-                    className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] whitespace-nowrap cursor-pointer ${
                       genreFilter === 'all'
                         ? 'bg-white/12 text-white border-white/10'
                         : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
@@ -673,7 +720,7 @@ export default function ReleaseCalendar({
                       key={genre}
                       type="button"
                       onClick={() => setGenreFilter(genre)}
-                      className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                      className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] whitespace-nowrap cursor-pointer ${
                         genreFilter === genre
                           ? 'bg-white/12 text-white border-white/10'
                           : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
@@ -693,7 +740,7 @@ export default function ReleaseCalendar({
                 {onNavigate && (
                   <button
                     type="button"
-                    className="px-3.5 py-1 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-white text-[11px] font-semibold transition-all cursor-pointer"
+                    className="px-3.5 py-1 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-[var(--action-on-primary)] text-[11px] font-semibold transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer"
                     onClick={() => onNavigate('account')}
                   >
                     {t('去登录同步')}
@@ -764,7 +811,7 @@ export default function ReleaseCalendar({
                         <div
                           key={sid}
                           onClick={() => playItem(item)}
-                          className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/[0.05] transition-all group cursor-pointer"
+                          className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/[0.05] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] group cursor-pointer"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <div className="w-9 h-12 rounded-lg overflow-hidden shrink-0 border border-white/10 bg-white/[0.04]">
@@ -786,10 +833,10 @@ export default function ReleaseCalendar({
                             type="button"
                             disabled={addingId === sid}
                             onClick={(e) => toggleShelfFavorite(item, e)}
-                            className={`shrink-0 px-2.5 py-1 rounded-full border text-[11px] font-medium transition-all cursor-pointer inline-flex items-center gap-1 ${
+                            className={`shrink-0 px-2.5 py-1 rounded-full border text-[11px] font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer inline-flex items-center gap-1 ${
                               inShelf
                                 ? 'bg-[var(--cinema-accent)]/20 border-[var(--cinema-accent)]/45 text-[var(--cinema-accent-text)]'
-                                : 'bg-white/[0.06] border-white/10 text-white/85 hover:bg-[var(--cinema-accent)] hover:border-[var(--cinema-accent)] hover:text-white'
+                                : 'bg-white/[0.06] border-white/10 text-white/85 hover:bg-[var(--cinema-accent)] hover:border-[var(--cinema-accent)] hover:text-[var(--action-on-primary)]'
                             }`}
                           >
                             {inShelf ? <Check size={11} /> : <Plus size={11} />}
@@ -824,7 +871,7 @@ export default function ReleaseCalendar({
                   <button
                     type="button"
                     onClick={() => setNewGenreFilter('all')}
-                    className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] whitespace-nowrap cursor-pointer ${
                       newGenreFilter === 'all'
                         ? 'bg-white/12 text-white border-white/10'
                         : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
@@ -837,7 +884,7 @@ export default function ReleaseCalendar({
                       key={genre}
                       type="button"
                       onClick={() => setNewGenreFilter(genre)}
-                      className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer ${
+                      className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] whitespace-nowrap cursor-pointer ${
                         newGenreFilter === genre
                           ? 'bg-white/12 text-white border-white/10'
                           : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
@@ -917,7 +964,7 @@ export default function ReleaseCalendar({
       )}
 
       {batchManage && viewMode === 'favorites' && (
-        <div id="batch-action-bar" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-5 py-3 rounded-full bg-[#141518]/90 backdrop-blur-xl border border-white/10 shadow-2xl">
+        <div id="batch-action-bar" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-5 py-3 rounded-full bg-[var(--surface-panel)] backdrop-blur-xl border border-white/10 shadow-2xl">
           <div className="flex items-center gap-2 pr-2 border-r border-white/10">
             <span className="w-2 h-2 rounded-full bg-[var(--cinema-accent)]" />
             <span className="font-label-md text-label-md text-white whitespace-nowrap tabular-nums">
@@ -930,7 +977,7 @@ export default function ReleaseCalendar({
               id="batch-remove-btn"
               disabled={!batchSelected.size || batchRemoving}
               onClick={removeBatchFavorites}
-              className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[var(--cinema-accent)]/85 hover:bg-[var(--cinema-accent)] text-white font-label-md text-label-md transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed border-0 cursor-pointer"
+              className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[var(--cinema-accent)]/85 hover:bg-[var(--cinema-accent)] text-[var(--action-on-primary)] font-label-md text-label-md transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed border-0 cursor-pointer"
             >
               <Trash2 size={15} />
               <span>{batchRemoving ? t('移除中…') : t('移出片单')}</span>
@@ -939,7 +986,7 @@ export default function ReleaseCalendar({
               type="button"
               id="batch-cancel-btn"
               onClick={exitBatch}
-              className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-white/85 font-label-md text-label-md transition-all duration-200 active:scale-95 cursor-pointer"
+              className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-white/85 font-label-md text-label-md transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 cursor-pointer"
             >
               <span>{t('取消管理')}</span>
             </button>

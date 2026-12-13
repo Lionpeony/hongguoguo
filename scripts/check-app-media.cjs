@@ -62,7 +62,7 @@ function load(url, mode = 'ok', key = contentKey) {
     const response = await h.protocols['hongguo-stream'](new Request(p.url));
     assert.equal(await response.text(), clearBytes.toString()); assert.equal(h.children.length, 1);
     assert.deepEqual(fs.readdirSync(h.dir), [], 'prepare temporary files must be removed');
-    h.context.clearOnlineCache();
+    h.run('clearOnlineCache()');
   });
   await check('app download publishes decrypted bytes and removes intermediate files', async () => {
     const h = load(url), task = { id: 'download', type: 'hongguo', filename: 'final.mp4', customDir: h.dir,
