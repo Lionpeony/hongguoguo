@@ -43,9 +43,11 @@ function recordPlayback(previous, series, index, time, now = Date.now(), metadat
   if (!Number.isInteger(index) || index < 1 || !Number.isFinite(time) || time < 0) throw new Error('无效的播放进度');
   const baseline = previous?.knownTotal ?? totalEpisodes(series);
   const duration = metadata?.duration;
-  const completed = metadata?.ended === true && Number.isFinite(duration) && duration > 0
-    && time >= duration - Math.min(1, duration * 0.01) && time <= duration + 1
-    && index === Math.max(totalEpisodes(series), baseline);
+  // 跳过片尾时 time 可能距结尾还有几秒，但播放器已明确标记 completed，同样算看完。
+  const reachedEnd = metadata?.completed === true
+    || (metadata?.ended === true && Number.isFinite(duration) && duration > 0
+      && time >= duration - Math.min(1, duration * 0.01) && time <= duration + 1);
+  const completed = reachedEnd && index === Math.max(totalEpisodes(series), baseline);
   return { ...previous, vid_index: index, currentTime: time, updatedAt: now, watched: true,
     ...(completed ? { completedEpisode: Math.max(Number.isInteger(previous?.completedEpisode) ? previous.completedEpisode : 0, index) } : {}),
     knownTotal: baseline, acknowledgedTotal: previous?.acknowledgedTotal ?? baseline };

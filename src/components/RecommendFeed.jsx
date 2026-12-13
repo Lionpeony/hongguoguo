@@ -1116,7 +1116,7 @@ function readWatchedVids() {
     const wantedVid = sameItem ? selectedVidRef.current : '';
     if (!sameItem) setSelectedVid('');
     preparedFromRef.current = currentId;
-    const next = items[index + 1];
+    const next = theaterMode ? null : items[index + 1];
     if (next) prefetchPublic(next);
     const resume = resumeRef.current;
     resumeRef.current = { time: 0, playing: false };
@@ -1174,7 +1174,16 @@ function readWatchedVids() {
           setActiveState({ status: 'ready', error: '' });
         }
         loadPublic(current, prepared.episode);
-        const nextTwo = [items[index + 1], items[index + 2]].filter(Boolean);
+        // 剧院模式播放的是当前剧的分集，不是推荐流条目：预取下一集而不是下一部剧。
+        const theaterEpisodes = theaterMode ? (prepared.detail?.episodes || []) : [];
+        const theaterPos = theaterEpisodes.findIndex(item => String(item.vid) === String(prepared.episode.vid));
+        const theaterNext = theaterPos >= 0 ? theaterEpisodes.slice(theaterPos + 1).find(playable) : null;
+        if (theaterNext) {
+          prepare(current, { vid: theaterNext.vid, quality: qualityRef.current, prefetch: true })
+            .then(res => { if (!cancelled && res?.entry?.url) warmVideoUrl(res.entry.url); })
+            .catch(() => {});
+        }
+        const nextTwo = theaterMode ? [] : [items[index + 1], items[index + 2]].filter(Boolean);
         // 顺带预热下一部封面，滑动时海报不再等图片请求。
         nextTwo.forEach(item => {
           const src = normalizeCover(item.cover);
@@ -1190,11 +1199,14 @@ function readWatchedVids() {
           }
         });
         // 当前就绪后再补下一条与更远条目的预取，统一标记 prefetch: true 避免抢占带宽与误标会话
-        [items[index + 1], items[index + 2]].filter(Boolean).forEach(upcoming => {
-          prepare(upcoming, { quality: qualityRef.current, prefetch: true }).catch(() => {});
-        });
+        if (!theaterMode) {
+          [items[index + 1], items[index + 2]].filter(Boolean).forEach(upcoming => {
+            prepare(upcoming, { quality: qualityRef.current, prefetch: true }).catch(() => {});
+          });
+        }
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
-        const neighborItems = [items[index - 1], ...nextTwo].filter(Boolean);
+        if (theaterNext) keep.push(`${currentId}:${theaterNext.vid}:${qualityRef.current}`);
+        const neighborItems = theaterMode ? [] : [items[index - 1], ...nextTwo].filter(Boolean);
         for (const neighbor of neighborItems) {
           const nextDetail = detailCache.current.get(itemKey(neighbor));
           const nextEp = nextDetail ? firstPlayable(nextDetail) : null;

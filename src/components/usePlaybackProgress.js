@@ -13,6 +13,9 @@ export default function usePlaybackProgress({
 }) {
   const retryQueueRef = useRef(new Map());
   const retryTimerRef = useRef(null);
+  // 跳过片尾/自然结束后，resetPlayback 可能再用 ended=false 保存同一集；
+  // 按集记住结束态，直到该集被回看或切到新集，避免“已看完”被覆盖。
+  const endedMemoryRef = useRef({ key: '', time: 0, ended: false, completed: false });
 
   const flushRetries = useCallback(() => {
     clearTimeout(retryTimerRef.current);
@@ -37,7 +40,7 @@ export default function usePlaybackProgress({
     });
   }, []);
 
-  const persistPosition = useCallback((force = false, ended = false) => {
+  const persistPosition = useCallback((force = false, ended = false, completed = false) => {
     const media = loadedMediaRef.current;
     if (!media?.played || media.version !== mediaVersionRef.current) return;
     // SoftwareVideo destroys the element's currentTime accessor on unmount.
@@ -46,7 +49,22 @@ export default function usePlaybackProgress({
     if (!Number.isFinite(seconds) || seconds < 0) return;
     if (!force && Math.abs(seconds - lastSavedRef.current) < 3) return;
     lastSavedRef.current = seconds;
-    const metadata = { duration: media.element.duration, ended: ended || media.element.ended === true };
+    const key = `${media.seriesId}:${media.vidIndex}`;
+    const memory = endedMemoryRef.current;
+    const sameEpisode = memory.key === key && memory.time > 0 && seconds >= memory.time - 2;
+    const endedNow = ended || media.element.ended === true || (sameEpisode && memory.ended);
+    const completedNow = completed === true || (sameEpisode && memory.completed);
+    if (endedNow || completedNow) {
+      endedMemoryRef.current = {
+        key,
+        time: Math.max(seconds, sameEpisode ? memory.time : seconds),
+        ended: endedNow,
+        completed: completedNow,
+      };
+    } else if (memory.key !== key || memory.time > 0) {
+      endedMemoryRef.current = { key: '', time: 0, ended: false, completed: false };
+    }
+    const metadata = { duration: media.element.duration, ended: endedNow, ...(completedNow ? { completed: true } : {}) };
     const enqueueRetry = () => {
       const key = `${media.seriesId}:${media.vidIndex}`;
       retryQueueRef.current.set(key, { seriesId: media.seriesId, vidIndex: media.vidIndex, seconds, metadata, attempt: 0 });

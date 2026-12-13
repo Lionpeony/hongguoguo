@@ -134,6 +134,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     return [0, 5, 8, 12].includes(v) ? v : 0;
   });
   const skipOutroTriggeredRef = useRef('');
+  const softwareDecodeWatchdogRef = useRef(null);
   const cycleSkipOutro = () => {
     const order = [0, 5, 8, 12];
     const next = order[(order.indexOf(skipOutroSec) + 1) % order.length];
@@ -228,6 +229,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [softwareDecode, setSoftwareDecode] = useState(() => (
     readStringPreference('hongguo:software-decode', 'false') === 'true'
   ));
+  const softwareDecodeRef = useRef(softwareDecode);
+  softwareDecodeRef.current = softwareDecode;
   const [fastConversion, setFastConversion] = useState(false);
   const VideoElement = softwareDecode ? SoftwareVideo : 'video';
   const [compatMap, setCompatMap] = useState({});         // vidIndex -> 转码后 url
@@ -457,6 +460,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     setPlaybackVersion(mediaVersion.current);
     autoCompatAttemptRef.current = null;
     clearTimeout(decodeTimer.current);
+    clearTimeout(softwareDecodeWatchdogRef.current);
     cancelCompat();
     releaseOnline();
     onlineQualityRef.current = null;
@@ -493,6 +497,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     clearTimeout(decodeTimer.current);
     clearTimeout(toastTimer.current);
     clearTimeout(rateNoticeTimer.current);
+    clearTimeout(softwareDecodeWatchdogRef.current);
   }, [persistPosition, releaseOnline, cancelCompat, releasePrefetch]);
 
   const showToast = useCallback((text) => {
@@ -812,8 +817,20 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     if (loadedMediaRef.current) pendingAutoplayRef.current = !loadedMediaRef.current.element.paused;
     persistPosition(true); holdVideoFrame(); videoRef.current?.pause(); loadedMediaRef.current = null;
     setSoftwareDecode(next);
+    clearTimeout(softwareDecodeWatchdogRef.current);
     if (current?.status === 'completed' && (playbackError || decodeFailed || !usableLocal(current, String(activeSeriesId)))) {
       void retryPlayback(pendingAutoplayRef.current);
+    } else if (next && canPlay && activeRef.current) {
+      // 软解切换后新的 <video> 可能不再触发 loadedmetadata；5s 内没有可用画面就重载当前集。
+      const version = mediaVersion.current;
+      softwareDecodeWatchdogRef.current = setTimeout(() => {
+        if (!mountedRef.current || !activeRef.current || mediaVersion.current !== version
+          || softwareDecodeRef.current !== next) return;
+        const media = loadedMediaRef.current;
+        const video = videoRef.current;
+        if (media && media.version === mediaVersion.current && video && video.readyState > 0) return;
+        retryPlayback(pendingAutoplayRef.current);
+      }, 5000);
     }
   };
 
@@ -1675,7 +1692,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const handleEnded = useCallback(async () => {
     const { currentIndex: ci, autoNext: an, activeSeriesId: sid } = stateRef.current;
     const next = an ? findNext(ci) : null;
-    persistPosition(true, true);
+    persistPosition(true, true, true);
     const released = autoDelete && sid ? releaseOnline() : null;
     if (autoDelete && sid) {
       if (next) holdVideoFrame();
@@ -1758,6 +1775,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     // before play), so onCanPlay never fires and the buffering overlay would block clicks.
     if (softwareDecode) setMediaBuffering(false);
     loadedMediaRef.current = { element: v, seriesId: activeSeriesId, vidIndex: currentIndex, version: mediaVersion.current, played: false };
+    clearTimeout(softwareDecodeWatchdogRef.current);
     v.defaultPlaybackRate = playbackRateRef.current;
     v.playbackRate = playbackRateRef.current;
     const seekTo = Math.max(0, Number(pendingSeekRef.current) || 0);
