@@ -391,25 +391,48 @@ function loadDownloadTasks() {
       qualityNotice: task.status === 'completed' ? task.qualityNotice || '' : '',
     };
   });
-  let migrated = false;
-  for (const task of downloadTasks) {
-    if (task.status !== 'completed' || !task.savePath) continue;
+}
+
+let identityMigrationRunning = false;
+// 启动只做内存装载；文件身份迁移在窗口出现后分批执行，避免 NAS/外置盘阻塞首屏。
+// 全程使用异步文件读取：单个慢盘文件也不会卡住主线程。
+function migrateDownloadFileIdentities() {
+  if (identityMigrationRunning) return;
+  identityMigrationRunning = true;
+  let index = 0, migrated = false;
+  const step = async () => {
     try {
-      if (!task.fileIdentity) {
-        if (!legacyFileMatches(task, task.savePath)) continue;
-        task.fileIdentity = readFileIdentity(task.savePath);
-        migrated = true;
-      } else if (!task.fileIdentity.contentHash) {
-        const current = readFileIdentity(task.savePath);
-        if (!sameFileObject(task.fileIdentity, current)) continue;
-        task.fileIdentity = { ...task.fileIdentity, contentHash: current.contentHash };
-        migrated = true;
+      // 每次只处理 2 个文件，给窗口加载和用户操作让出主线程。
+      for (let processed = 0; processed < 2 && index < downloadTasks.length; processed++, index++) {
+        const task = downloadTasks[index];
+        if (task.status !== 'completed' || !task.savePath) continue;
+        try {
+          if (!task.fileIdentity) {
+            if (!await legacyFileMatchesAsync(task, task.savePath)) continue;
+            task.fileIdentity = await readFileIdentityAsync(task.savePath);
+            migrated = true;
+          } else if (!task.fileIdentity.contentHash) {
+            const current = await readFileIdentityAsync(task.savePath);
+            if (!sameFileObject(task.fileIdentity, current)) continue;
+            task.fileIdentity = { ...task.fileIdentity, contentHash: current.contentHash };
+            migrated = true;
+          }
+        } catch (_) {}
       }
-    } catch (_) {}
-  }
-  if (migrated) {
-    try { saveDownloadTasks(); } catch (_) { /* The next user-approved save will retry the migration. */ }
-  }
+    } finally {
+      if (index < downloadTasks.length) {
+        const timer = setTimeout(step, 24);
+        timer.unref?.();
+        return;
+      }
+      identityMigrationRunning = false;
+      if (migrated) {
+        try { saveDownloadTasks(); } catch (_) { /* The next user-approved save will retry the migration. */ }
+      }
+    }
+  };
+  const timer = setTimeout(step, 0);
+  timer.unref?.();
 }
 
 /**
@@ -505,13 +528,16 @@ function restoreQueueTasks(snapshot) {
 let seriesRegistry = [];
 const SERIES_PROGRESS_TTL_MS = 3 * 60 * 1000;
 const SERIES_SCAN_REACHABILITY_MS = 4000;
+const SERIES_VIEW_TTL_MS = 10000;
 const seriesProgressCache = new Map();
 const seriesEpisodeJobs = new Map();
+const seriesViewCache = new Map();
 let seriesProgressRevision = 0;
 
 function invalidateSeriesProgress() {
   seriesProgressRevision++;
   seriesProgressCache.clear();
+  seriesViewCache.clear();
 }
 
 function loadSeriesRegistry() {
@@ -554,6 +580,8 @@ function upsertSeriesRegistry(data) {
   if (idx === -1) seriesRegistry.unshift(entry);
   else seriesRegistry[idx] = { ...seriesRegistry[idx], ...entry, dismissed: false };
   saveSeriesRegistry();
+  // 分集列表变化后不能继续用旧的扫描结果。
+  seriesViewCache.clear();
   return seriesRegistry.find(item => String(item.series_id) === sid);
 }
 
@@ -2000,6 +2028,18 @@ ipcMain.handle('search-resolve', async (event, seriesId, options = {}) => {
       ...options, deadline: Number(options?.deadline) || Date.now() + 18000,
     });
     upsertSeriesRegistry(data);
+    // 播放页需要本地分集状态时，直接在同一次调用里返回合并后的分集视图，
+    // 省掉紧随其后的第二次 get-series-episodes 往返与重扫。
+    if (options?.withLocal === true) {
+      try {
+        const local = await seriesEpisodesData(String(seriesId));
+        if (Array.isArray(local?.episodes) && local.episodes.length > 0) {
+          return { success: true, data: local, local: true };
+        }
+      } catch (error) {
+        console.warn('[Search] 合并本地分集失败，回退到远端列表:', seriesId, error.message);
+      }
+    }
     return { success: true, data };
   } catch (error) {
     console.error('[Search] 拉取分集失败:', seriesId, error.message);
@@ -2758,16 +2798,22 @@ async function completeTaskFileForList(task, conflicts) {
 }
 
 async function scanSeriesEpisodes(seriesId, seriesTitle, tasks, entry) {
+  // 整个扫描共用一个预算：SMB 目录 lstat 卡住时也要在有限时间内返回可用的分集视图。
+  const deadline = Date.now() + SERIES_SCAN_REACHABILITY_MS;
   const conflicts = pathConflicts(downloadTasks);
   const byIndex = new Map(), failures = new Map();
   for (let offset = 0; offset < tasks.length; offset += 6) {
+    if (deadline - Date.now() <= 0) break;
     const batch = tasks.slice(offset, offset + 6);
-    const checked = await Promise.all(batch.map(task => completeTaskFileForList(task, conflicts)));
+    const checked = await Promise.all(batch.map(task => withDeadline(
+      completeTaskFileForList(task, conflicts).catch(() => ({ error: 'stat-error' })), deadline,
+    ).catch(() => null)));
     batch.forEach((task, index) => {
       const complete = checked[index];
+      if (!complete) return; // 校验超时：按未扫描处理，不把已下载的集误标为失败
       const idx = Number(task.hongguoInfo?.vid_index) || 0;
-      if (!complete || complete.error) {
-        if (idx && task.status === 'completed') failures.set(task.id, complete?.error || 'incomplete');
+      if (complete.error) {
+        if (idx && task.status === 'completed') failures.set(task.id, complete.error || 'incomplete');
         return;
       }
       if (!idx || !ownsEpisodeFiles(task.savePath, tasks)) {
@@ -2783,7 +2829,6 @@ async function scanSeriesEpisodes(seriesId, seriesTitle, tasks, entry) {
     });
   }
 
-  const deadline = Date.now() + SERIES_SCAN_REACHABILITY_MS;
   const dir = await resolveSeriesDirAsync(seriesId, seriesTitle, tasks, deadline);
   let names = [], scanFailed = 0, dirIdentity = null;
   if (dir) {
@@ -2822,10 +2867,11 @@ async function scanSeriesEpisodes(seriesId, seriesTitle, tasks, entry) {
     return { idx, full, name };
   }).filter(Boolean);
   for (let offset = 0; offset < candidates.length; offset += 6) {
+    if (deadline - Date.now() <= 0) break;
     const batch = candidates.slice(offset, offset + 6);
     const checked = await Promise.all(batch.map(async item => {
       try {
-        const stat = await fsp.lstat(item.full);
+        const stat = await withDeadline(fsp.lstat(item.full), deadline);
         return stat.isFile() && !stat.isSymbolicLink() && stat.size > 1024 * 100 ? stat.size : null;
       } catch (_) { return null; }
     }));
@@ -2852,6 +2898,11 @@ function seriesEpisodeBase(seriesId, entry, tasks) {
 
 function getSeriesView(seriesId) {
   const revision = seriesProgressRevision;
+  // 同一 revision 内复用扫描结果；二次打开/切集不再重扫 118 个文件。
+  const cachedView = seriesViewCache.get(seriesId);
+  if (cachedView && cachedView.revision === revision && Date.now() - cachedView.at < SERIES_VIEW_TTL_MS) {
+    return cachedView.promise;
+  }
   const existing = seriesEpisodeJobs.get(seriesId);
   if (existing?.revision === revision) return existing.promise;
   const jobEntry = { revision, promise: null };
@@ -2866,8 +2917,15 @@ function getSeriesView(seriesId) {
       baseEpisodes: seriesEpisodeBase(seriesId, seriesEntry, tasks),
       scan: await scanSeriesEpisodes(seriesId, seriesTitle, tasks, seriesEntry),
     };
-  })().finally(() => { if (seriesEpisodeJobs.get(seriesId) === jobEntry) seriesEpisodeJobs.delete(seriesId); });
+  })();
   jobEntry.promise = job;
+  job.then(view => {
+    if (seriesProgressRevision === revision) {
+      seriesViewCache.set(seriesId, { revision, at: Date.now(), promise: job });
+    }
+  }, () => {}).finally(() => {
+    if (seriesEpisodeJobs.get(seriesId) === jobEntry) seriesEpisodeJobs.delete(seriesId);
+  }).catch(() => {});
   seriesEpisodeJobs.set(seriesId, jobEntry);
   return job;
 }
@@ -6307,6 +6365,8 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
     bootMark('before createWindow');
     createWindow();
     bootMark('after createWindow (returned, load kicked off)');
+    // 窗口已在加载后再迁移文件身份；分批执行，不阻塞首屏。
+    migrateDownloadFileIdentities();
     // 预热首页推荐：窗口已在加载，后台并行预取，UI 挂载时直接取现成结果（不阻塞启动）。
     setTimeout(() => {
       try {

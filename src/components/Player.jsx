@@ -550,8 +550,11 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       .catch(error => ({ success: false, error: error.message }));
     const hasEpisodes = Array.isArray(res?.data?.episodes) && res.data.episodes.length > 0;
     if ((!res?.success || !hasEpisodes) && window.electronAPI?.searchResolve) {
-      const resolved = await window.electronAPI.searchResolve(String(seriesId)).catch(() => null);
-      if (resolved?.success) {
+      // withLocal 让主进程在解析远端分集后直接返回合并好的本地状态，避免再取一次。
+      const resolved = await window.electronAPI.searchResolve(String(seriesId), { withLocal: true }).catch(() => null);
+      if (resolved?.success && resolved.local === true && Array.isArray(resolved.data?.episodes)) {
+        res = resolved;
+      } else if (resolved?.success) {
         res = await window.electronAPI.getSeriesEpisodes(seriesId)
           .catch(error => ({ success: false, error: error.message }));
       }

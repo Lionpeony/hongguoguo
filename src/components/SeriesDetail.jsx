@@ -27,7 +27,11 @@ const writeFollowing = (set) => {
 
 export default function SeriesDetail({ onNavigate, target }) {
   const [seriesId, setSeriesId] = useState(() => String(target?.seriesId || ''));
-  const [loading, setLoading] = useState(true);
+  const [publicLoading, setPublicLoading] = useState(true);
+  const [episodesLoading, setEpisodesLoading] = useState(true);
+  const [episodeError, setEpisodeError] = useState('');
+  const [retryTick, setRetryTick] = useState(0);
+  const [reloadTick, setReloadTick] = useState(0);
   const [error, setError] = useState('');
   const [publicInfo, setPublicInfo] = useState(null);
   const [episodes, setEpisodes] = useState([]);
@@ -47,7 +51,15 @@ export default function SeriesDetail({ onNavigate, target }) {
   const scrollRef = useRef(null);
   const reqRef = useRef(0);
   const playLockRef = useRef(false);
+  const publicInfoRef = useRef(null);
+  const resolvedMetaRef = useRef(null);
+  const resumeRef = useRef(0);
+  const metaRankRef = useRef(0);
   const { seasons } = useSeriesSeasons(seriesId, { autoRemote: true, seriesTitle: title });
+
+  const syncPublicInfo = useCallback(() => {
+    setPublicInfo(publicInfoRef.current || resolvedMetaRef.current || null);
+  }, []);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -68,9 +80,15 @@ export default function SeriesDetail({ onNavigate, target }) {
         const sid = String(first?.series_id || first?.seriesId || '');
         if (!alive) return;
         if (sid) setSeriesId(sid);
-        else { setLoading(false); setError('还没有可展示的剧集，先去推荐流看一部吧。'); }
+        else {
+          setPublicLoading(false); setEpisodesLoading(false);
+          setError('还没有可展示的剧集，先去推荐流看一部吧。');
+        }
       } catch {
-        if (alive) { setLoading(false); setError('加载失败，请稍后重试。'); }
+        if (alive) {
+          setPublicLoading(false); setEpisodesLoading(false);
+          setError('加载失败，请稍后重试。');
+        }
       }
     })();
     return () => { alive = false; };
@@ -86,48 +104,50 @@ export default function SeriesDetail({ onNavigate, target }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.seriesId]);
 
-  // 加载真实剧集数据 + 猜你喜欢。
+  // 公开信息 / 观看记录 / 猜你喜欢互相独立，谁先回来谁先渲染：
+  // 不再等最长 18 秒的分集解析，详情首屏公开信息 ≤1s 可见。
   useEffect(() => {
     if (!seriesId) return undefined;
     let alive = true;
     const version = ++reqRef.current;
-    setLoading(true); setError('');
-    setPublicInfo(null); setEpisodes([]); setGuess([]); setExpanded(false); setPage(0);
+    setPublicLoading(true); setError('');
+    setPublicInfo(null); setEpisodes([]); setEpisodeError('');
+    setGuess([]); setExpanded(false); setPage(0);
+    setCurrentEpisode(1);
+    publicInfoRef.current = null; resolvedMetaRef.current = null; resumeRef.current = 0; metaRankRef.current = 0;
     scrollRef.current?.scrollTo?.({ top: 0 });
 
-    (async () => {
-      try {
-        const [publicRes, resolvedRes, historyRes] = await Promise.all([
-          window.electronAPI.getPublicDetails?.(seriesId).catch(() => null),
-          window.electronAPI.searchResolve?.(seriesId).catch(() => null),
-          window.electronAPI.getWatchHistory?.().catch(() => null),
-        ]);
+    const applyMeta = (nextTitle, nextCover, rank) => {
+      if (!alive || version !== reqRef.current || rank < metaRankRef.current) return;
+      metaRankRef.current = rank;
+      if (nextTitle) setTitle(nextTitle);
+      if (nextCover) { setCover(normalizeCover(nextCover)); setCoverBroken(false); }
+    };
+
+    Promise.resolve(window.electronAPI.getPublicDetails?.(seriesId))
+      .then((res) => {
         if (!alive || version !== reqRef.current) return;
+        if (res?.success) {
+          publicInfoRef.current = res;
+          syncPublicInfo();
+          applyMeta(res.series_title || res.title, res.cover || res.series_cover, 1);
+        }
+      })
+      .catch(() => {})
+      .finally(() => { if (alive && version === reqRef.current) setPublicLoading(false); });
 
-        const eps = Array.isArray(resolvedRes?.data?.episodes) ? resolvedRes.data.episodes : [];
-        const pub = publicRes?.success ? publicRes : (resolvedRes?.data || null);
-        setPublicInfo(pub || null);
-        setEpisodes(eps);
-
-        const histList = Array.isArray(historyRes) ? historyRes : (historyRes?.results || []);
-        const histItem = histList.find((x) => String(x?.series_id || x?.seriesId) === seriesId);
-        const nextTitle = histItem?.series_title || histItem?.title
-          || resolvedRes?.data?.series_title || pub?.series_title || pub?.title || '';
-        const nextCover = normalizeCover(histItem?.cover || pub?.cover || pub?.series_cover || resolvedRes?.data?.cover || '');
-        if (nextTitle) setTitle(nextTitle);
-        if (nextCover) { setCover(nextCover); setCoverBroken(false); }
-
-        const resumeIdx = Number(histItem?.vid_index || histItem?.episodeIndex) || 0;
-        const firstPlayable = eps.find(playableEp);
-        setCurrentEpisode(resumeIdx || firstPlayable?.vid_index || 1);
-
-        if (!eps.length && !pub) setError('暂未获取到该剧集信息。');
-      } catch (e) {
-        if (alive && version === reqRef.current) setError(e?.message || '加载剧集失败');
-      } finally {
-        if (alive && version === reqRef.current) setLoading(false);
-      }
-    })();
+    Promise.resolve(window.electronAPI.getWatchHistory?.())
+      .then((res) => {
+        if (!alive || version !== reqRef.current) return;
+        const list = Array.isArray(res) ? res : (res?.results || []);
+        const item = list.find((x) => String(x?.series_id || x?.seriesId) === seriesId);
+        if (!item) return;
+        applyMeta(item.series_title || item.title, item.cover, 2);
+        const resumeIdx = Number(item.vid_index || item.episodeIndex) || 0;
+        resumeRef.current = resumeIdx;
+        if (resumeIdx) setCurrentEpisode(resumeIdx);
+      })
+      .catch(() => {});
 
     (async () => {
       try {
@@ -138,7 +158,52 @@ export default function SeriesDetail({ onNavigate, target }) {
     })();
 
     return () => { alive = false; };
-  }, [seriesId]);
+  }, [seriesId, reloadTick, syncPublicInfo]);
+
+  // 分集单独加载：失败只影响选集区，可原地重试，且不会清空已显示的公开信息。
+  useEffect(() => {
+    if (!seriesId) return undefined;
+    let alive = true;
+    const version = reqRef.current;
+    setEpisodesLoading(true); setEpisodeError(''); setPage(0);
+
+    (async () => {
+      try {
+        const resolved = await window.electronAPI.searchResolve?.(seriesId).catch(() => null);
+        if (!alive || version !== reqRef.current) return;
+        let eps = Array.isArray(resolved?.data?.episodes) ? resolved.data.episodes : [];
+        let meta = resolved?.success && resolved.data ? resolved.data : null;
+        if (!eps.length) {
+          const local = await window.electronAPI.getSeriesEpisodes?.(seriesId).catch(() => null);
+          if (!alive || version !== reqRef.current) return;
+          if (Array.isArray(local?.data?.episodes) && local.data.episodes.length) {
+            eps = local.data.episodes;
+            meta = meta || local.data;
+          }
+        }
+        // 先落地公开信息：即使分集失败，详情首屏仍可显示标题/封面/简介。
+        if (meta) {
+          resolvedMetaRef.current = meta;
+          syncPublicInfo();
+          if ((meta.series_title || meta.cover) && metaRankRef.current < 1) {
+            metaRankRef.current = 1;
+            if (meta.series_title) setTitle(meta.series_title);
+            if (meta.cover) setCover((prev) => prev || normalizeCover(meta.cover));
+          }
+        }
+        if (!eps.length) throw new Error(resolved?.error || '暂未获取到分集列表，请重试。');
+        setEpisodes(eps);
+        const firstPlayable = eps.find(playableEp);
+        setCurrentEpisode(resumeRef.current || firstPlayable?.vid_index || 1);
+      } catch (e) {
+        if (alive && version === reqRef.current) setEpisodeError(e?.message || '分集加载失败，请重试');
+      } finally {
+        if (alive && version === reqRef.current) setEpisodesLoading(false);
+      }
+    })();
+
+    return () => { alive = false; };
+  }, [seriesId, reloadTick, retryTick, syncPublicInfo]);
 
   // 收藏与追更态与本机库实时同步（操作后能在「收藏与上新/追剧与历史」看到）。
   useEffect(() => {
@@ -156,6 +221,11 @@ export default function SeriesDetail({ onNavigate, target }) {
     read();
     return subscribeLocalLibrary(read);
   }, [seriesId]);
+
+  // 首屏只要有一路信息即可渲染；两路都空才落整页错误。
+  const pageError = error || (!publicLoading && !episodesLoading && !publicInfo && episodes.length === 0
+    ? (episodeError || '暂未获取到该剧集信息。') : '');
+  const loading = !pageError && !publicInfo && episodes.length === 0 && (publicLoading || episodesLoading);
 
   const total = episodes.length || Number(publicInfo?.total) || Number(publicInfo?.episode_count) || 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -324,15 +394,24 @@ export default function SeriesDetail({ onNavigate, target }) {
                 <div className="w-10 h-10 rounded-[9999px] border-2 border-white/15 border-t-[var(--cinema-accent)] animate-spin" />
                 <span className="text-sm text-white/60">正在加载剧集…</span>
               </div>
-            ) : error ? (
+            ) : pageError ? (
               <div className="flex flex-col items-center justify-center gap-4 px-8 text-center" style={{ height: 'calc(100% - 70px)' }}>
                 <Msi className="material-symbols-outlined text-[40px] text-white/35">movie</Msi>
-                <p className="text-sm text-white/70">{error}</p>
-                <button type="button" onClick={() => onNavigate?.('recommend')}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-[var(--action-on-primary)] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95">
-                  <Msi className="material-symbols-outlined text-[18px]">arrow_back</Msi>
-                  <span>返回推荐流</span>
-                </button>
+                <p className="text-sm text-white/70">{pageError}</p>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {seriesId && (
+                    <button type="button" onClick={() => { setError(''); setReloadTick((t) => t + 1); }}
+                      className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-semibold text-white/85 cursor-pointer">
+                      <Msi className="material-symbols-outlined text-[18px]">refresh</Msi>
+                      <span>重试</span>
+                    </button>
+                  )}
+                  <button type="button" onClick={() => onNavigate?.('recommend')}
+                    className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-[var(--action-on-primary)] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95">
+                    <Msi className="material-symbols-outlined text-[18px]">arrow_back</Msi>
+                    <span>返回推荐流</span>
+                  </button>
+                </div>
               </div>
             ) : (
               <main className="max-w-[1200px] mx-auto px-8 pb-14 pt-3 space-y-9">
@@ -430,15 +509,16 @@ export default function SeriesDetail({ onNavigate, target }) {
                       <div className="flex items-center gap-1.5">
                         <input value={jump} onChange={(e) => setJump(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') handleJump(); }}
-                          className="w-24 px-3 py-1.5 rounded-[8px] bg-white/[0.04] border border-white/[0.09] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[var(--cinema-accent)]/60"
+                          disabled={!total}
+                          className="w-24 px-3 py-1.5 rounded-[8px] bg-white/[0.04] border border-white/[0.09] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[var(--cinema-accent)]/60 disabled:opacity-40"
                           max={total || undefined} min="1" placeholder="跳转集数" type="number" />
-                        <button type="button" onClick={handleJump}
-                          className="studio-press px-3.5 py-1.5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/85 cursor-pointer">定位</button>
+                        <button type="button" onClick={handleJump} disabled={!total}
+                          className="studio-press px-3.5 py-1.5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/85 cursor-pointer disabled:opacity-40 disabled:cursor-default">定位</button>
                       </div>
                     </div>
                   </div>
 
-                  {pageCount > 1 && (
+                  {pageCount > 1 && episodes.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
                       {Array.from({ length: pageCount }, (_, i) => {
                         const rStart = i * PAGE_SIZE + 1;
@@ -456,6 +536,21 @@ export default function SeriesDetail({ onNavigate, target }) {
                     </div>
                   )}
 
+                  {episodes.length === 0 && episodesLoading ? (
+                    <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 xl:grid-cols-10 gap-2" aria-hidden="true">
+                      {Array.from({ length: 20 }, (_, i) => (
+                        <div key={i} className="h-10 rounded-[10px] border border-white/[0.05] bg-white/[0.04] animate-pulse" />
+                      ))}
+                    </div>
+                  ) : episodes.length === 0 ? (
+                    <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-white/[0.08] bg-white/[0.03] px-4 py-3">
+                      <Msi className="material-symbols-outlined text-[18px] text-white/45">cloud_off</Msi>
+                      <p className="min-w-0 flex-1 text-xs text-white/70">{episodeError || '暂未获取到分集列表。'}</p>
+                      <button type="button" onClick={() => setRetryTick((t) => t + 1)}
+                        className="studio-press shrink-0 px-3.5 py-1.5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/85 cursor-pointer">重试</button>
+                    </div>
+                  ) : (
+                    <>
                   <div className={`grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 xl:grid-cols-10 gap-2 ${view === 'grid' ? '' : 'hidden'}`}>
                     {pageEps.map((ep) => {
                       const isCurrent = ep.vid_index === currentEpisode;
@@ -492,6 +587,8 @@ export default function SeriesDetail({ onNavigate, target }) {
                       );
                     })}
                   </div>
+                    </>
+                  )}
                 </section>
 
                   </div>

@@ -106,11 +106,17 @@ function series() {
   assert.equal(detail.success, true);
   assert.equal(detail.data.completedCount, 1);
   assert.match(detail.data.episodes[0].fileUrl, /^hongguo-local:\/\/f\//);
-  assert.equal(readdirCalls, 2, 'opening episode details must revalidate the filesystem');
+  assert.equal(readdirCalls, 1, 'opening episode details reuses the warmed scan within the view TTL');
+  const again = await h.handlers['get-series-episodes']({}, 'S');
+  assert.equal(again.success, true);
+  assert.equal(readdirCalls, 1, 'a second detail open inside the TTL must not rescan the episode directory');
 
   h.run('saveDownloadTasks()');
   const invalidated = await h.handlers['get-series-progress']({});
   assert.equal(invalidated.pending.join(','), 'S');
+  const rescanned = await h.handlers['get-series-episodes']({}, 'S');
+  assert.equal(rescanned.success, true);
+  assert.equal(readdirCalls, 2, 'a task change must force the next detail open to rescan');
 
   const held = fixture();
   const heldTask = episodeTask(held.dir);
