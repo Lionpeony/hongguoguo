@@ -386,21 +386,26 @@ function signedMetadataRequest(apiPath, values = {}, payload = null, options = {
     const customIdentity = options?.identity && [options.identity.device_id, options.identity.iid].every(v => typeof v === 'string' && /^\d{1,30}$/.test(v))
         && typeof options.identity.cdid === 'string' && /^[a-f0-9-]{36}$/i.test(options.identity.cdid)
         ? options.identity : null;
+    const signedFeed = options?.feedSigned === true;
     const device = apiPath === '/novel/player/album_detail/v1/'
         ? { ...metadataDevice, iid: localId(), device_id: localId() }
+        : signedFeed ? { ...metadataDevice, version_code: '74332', version_name: '7.4.3.32',
+            manifest_version_code: '74332', update_version_code: '74332', pv_player: '74332' }
         : customIdentity ? { ...metadataDevice, ...customIdentity } : metadataDevice;
+    // 登录 feed（对齐 hongguoTV）：URL 参数不带 device_id/iid/cdid——带固定设备号反而回 110。
+    const queryDevice = signedFeed ? (({ device_id, iid, cdid, ...rest }) => rest)(device) : device;
     const body = payload === null ? null : Buffer.from(JSON.stringify(payload));
     const khronos = Math.floor(Date.now() / 1000), ticketBase = Date.now();
     let query, url, requestTicket;
     for (let n = 0; n < 128; n += 1) {
         requestTicket = ticketBase + n;
-        query = pythonUrlEncode({ ...values, ...device, ts: String(khronos), _rticket: String(requestTicket) });
+        query = pythonUrlEncode({ ...values, ...queryDevice, ts: String(khronos), _rticket: String(requestTicket) });
         url = `${host}${apiPath}?${query}`;
         if (branchOf(url, body, khronos) === 0) break;
         if (n === 127) throw new Error('无法生成 App 目录请求签名');
     }
     const headers = {
-        'User-Agent': VIDEO_UA.replace('71332', '73532'), Accept: 'application/json', 'Accept-Encoding': 'identity',
+        'User-Agent': VIDEO_UA.replace('71332', signedFeed ? '74332' : '73532'), Accept: 'application/json', 'Accept-Encoding': 'identity',
         'x-xs-from-web': '0', 'sdk-version': '2', 'x-ss-dp': '8662', 'x-tt-store-region': 'cn', 'x-tt-store-region-src': 'did',
         'x-ss-req-ticket': String(requestTicket), 'x-khronos': String(khronos),
         'x-gorgon': xGorgon(query, body, khronos, Math.floor(Math.random() * 65536)),
@@ -411,33 +416,49 @@ function signedMetadataRequest(apiPath, values = {}, payload = null, options = {
     return { url, headers, body };
 }
 
-// Account reads & bookshelf writes use the registered device identity plus the website login cookie.
-function signedAccountRequest(apiPath, values = {}, identity, body = null) {
-    if (!['/reading/user/info/v1/', '/reading/bookapi/read_history/list/v1/', '/reading/bookapi/read_progress/list/v1/',
-        '/reading/bookapi/multi-detail/v1/', '/reading/bookapi/bookshelf/video/info/v1/',
-        '/reading/bookapi/bookshelf/video/update/v1/', '/reading/bookapi/read_progress/upload/v1/',
-        '/reading/user/subscribe/list/v0/'].includes(apiPath)) {
-        throw new Error('不支持的账号接口');
-    }
+// Account reads/writes use the registered device identity plus the website login cookie.
+// Reads are GET; some collections (official favorites folders) are JSON POST, which need the
+// body folded into the signature and an x-ss-stub digest. `payload` enables that POST shape.
+const ACCOUNT_API_ALLOWLIST = [
+    '/reading/user/info/v1/',
+    '/reading/bookapi/read_history/list/v1/',
+    '/reading/bookapi/read_progress/list/v1/',
+    '/reading/bookapi/multi-detail/v1/',
+    '/reading/bookapi/bookshelf/video/info/v1/',
+    '/reading/bookapi/bookshelf/video/list/v1/',
+    '/reading/bookapi/bookshelf/video/update/v1/',
+    '/reading/bookapi/read_progress/upload/v1/',
+    '/reading/user/subscribe/list/v0/',
+    '/reading/distribution/bookshelf_folder/list/v1/',
+    '/reading/distribution/bookshelf_folder/detail/v1/',
+    '/reading/distribution/bookshelf_folder/item/update/v1/',
+];
+function signedAccountRequest(apiPath, values = {}, identity, { payload = null, gzip = false, host = 'api5-normal-sinfonlinea.fqnovel.com' } = {}) {
+    if (!ACCOUNT_API_ALLOWLIST.includes(apiPath)) throw new Error('不支持的账号接口');
     if (![identity?.device_id, identity?.iid].every(value => typeof value === 'string' && /^\d{1,30}$/.test(value) && /[1-9]/.test(value))
         || typeof identity?.cdid !== 'string' || !/^[a-f0-9-]{36}$/i.test(identity.cdid)) {
         throw new Error('账号设备身份无效');
     }
-    const verCode = body != null ? '73932' : '72232';
-    const verName = body != null ? '7.3.9.32' : '7.2.2.32';
-    const device = { ...DEVICE, version_code: verCode, version_name: verName, manifest_version_code: verCode,
-        update_version_code: verCode, pv_player: verCode, iid: identity.iid, device_id: identity.device_id, cdid: identity.cdid };
+    // POST collection endpoints are served under the newer app profile; plain reads keep the older one.
+    const write = payload !== null;
+    const versionCode = write ? '73932' : '72232';
+    const versionName = write ? '7.3.9.32' : '7.2.2.32';
+    const device = { ...DEVICE, version_code: versionCode, version_name: versionName, manifest_version_code: versionCode,
+        update_version_code: versionCode, pv_player: versionCode, iid: identity.iid, device_id: identity.device_id, cdid: identity.cdid };
+    // payload 允许传原始 JSON 文本：19 位大整数用 Number 序列化会丢精度。
+    const rawBody = write ? Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload)) : null;
+    const body = rawBody ? (gzip ? gzipSync(rawBody) : rawBody) : null;
     const khronos = Math.floor(Date.now() / 1000), ticketBase = Date.now();
     let query, url, requestTicket;
     for (let n = 0; n < 128; n += 1) {
         requestTicket = ticketBase + n;
         query = pythonUrlEncode({ ...values, ...device, ts: String(khronos), _rticket: String(requestTicket) });
-        url = `https://api5-normal-sinfonlinea.fqnovel.com${apiPath}?${query}`;
+        url = `https://${host}${apiPath}?${query}`;
         if (branchOf(url, body, khronos) === 0) break;
         if (n === 127) throw new Error('无法生成账号请求签名');
     }
     const headers = {
-        'User-Agent': SEARCH_UA, Accept: 'application/json; charset=utf-8,application/x-protobuf',
+        'User-Agent': SEARCH_UA.replace('72232', versionCode), Accept: 'application/json; charset=utf-8,application/x-protobuf',
         'x-ss-req-ticket': String(requestTicket), 'x-tt-request-tag': 't=0;n=0', 'sdk-version': '2',
         'passport-sdk-version': '50561', 'x-xs-from-web': '0', 'x-khronos': String(khronos),
         'x-ladon': be32(khronos).toString('base64'), 'x-argus': le32(khronos).toString('base64'),
@@ -445,9 +466,10 @@ function signedAccountRequest(apiPath, values = {}, identity, body = null) {
         'x-helios': helios(khronos),
         'x-medusa': buildMedusa(url, body, khronos, device), 'x-tt-dt': '',
     };
-    if (body != null) {
+    if (body) {
         headers['Content-Type'] = 'application/json; charset=utf-8';
         headers['x-ss-stub'] = md5(body);
+        if (gzip) headers['Content-Encoding'] = 'gzip';
     }
     return { url, headers, body };
 }

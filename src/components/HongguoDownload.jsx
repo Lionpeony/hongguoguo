@@ -86,7 +86,7 @@ function HongguoDownload({ onNavigate, active = true, embedded = false, focusSig
     let cancelled = false;
     setQualityLoading(true);
     window.electronAPI.getSettings().then((settings) => {
-      if (!cancelled) setDownloadQuality(['1080p', '720p'].includes(settings?.download_quality) ? settings.download_quality : 'auto');
+      if (!cancelled) setDownloadQuality(['1080p', '720p', '540p', '360p'].includes(settings?.download_quality) ? settings.download_quality : 'auto');
       if (!cancelled && !exportInitialized.current) {
         const et = settings?.export_text || {};
         setExportKinds({ danmaku: et.danmaku === true, comments: et.comments === true, reviews: et.reviews === true });
@@ -142,7 +142,6 @@ function HongguoDownload({ onNavigate, active = true, embedded = false, focusSig
       try {
         const result = await window.electronAPI.playSeries({ seriesId: data.series_id, resume: true });
         if (!result?.success) throw new Error(result?.error || '打开播放器失败，请重试');
-        onNavigate?.('player');
       } finally { playPending.current = false; }
       return;
     }

@@ -17,10 +17,49 @@ const MAX_ROUNDS = 4;        // 会话重置轮数上限，避免无限刷
 const MAX_COLLECT_MS = 18000; // 单次取数总预算：渲染层超时后不再在后台无限重试
 const MAX_SEEN = 2000;
 const MAX_BATCH = 30;
-const FILTER_IDS_LIMIT = 200; // filter_ids 只带最近看过的 ID，避免查询串过长
+const MAX_FILTER_IDS = 540; // Android 实测 540 条（约 12.6 KiB URL）仍返回 200
+const FILTER_IDS_MAX_CHARS = 12000;
+
+const EPISODE_VID = /^\d{1,30}$/;
+/** 推荐卡里的首集提示：优先 first_vid/video_list，最低 vid_index，供播放器跳过完整分集解析。 */
+function extractFirstEpisode(outer, row) {
+  const direct = String(row?.first_vid || outer?.first_vid || '').trim();
+  if (EPISODE_VID.test(direct)) return { vid: direct, index: 1 };
+  const list = Array.isArray(row?.video_list) ? row.video_list
+    : Array.isArray(outer?.video_list) ? outer.video_list : [];
+  let best = '', bestIndex = Number.MAX_SAFE_INTEGER;
+  for (const item of list) {
+    const vid = String(item?.vid || '').trim();
+    if (!EPISODE_VID.test(vid)) continue;
+    const index = Number(item?.vid_index) || 0;
+    if (!best || (index > 0 && index < bestIndex)) {
+      best = vid;
+      bestIndex = index > 0 ? index : bestIndex;
+      if (bestIndex === 1) break;
+    }
+  }
+  if (best) return { vid: best, index: bestIndex === Number.MAX_SAFE_INTEGER ? 1 : bestIndex };
+  const fallback = String(outer?.vid || row?.vid || '').trim();
+  return EPISODE_VID.test(fallback) ? { vid: fallback, index: 1 } : { vid: '', index: 0 };
+}
+
+/** 从最近看过的 ID 往前取，保证 query 长度可控；顺序保持由旧到新。 */
+function selectFilterIds(seen, maxChars = FILTER_IDS_MAX_CHARS) {
+  const ids = [...seen];
+  const out = [];
+  let length = 0;
+  for (let i = ids.length - 1; i >= 0 && out.length < MAX_FILTER_IDS; i -= 1) {
+    const id = ids[i];
+    const cost = id.length + (out.length ? 1 : 0);
+    if (length + cost > maxChars) break;
+    out.push(id);
+    length += cost;
+  }
+  return out.reverse();
+}
 
 const appError = (message, code = 'APP_SCHEMA') => Object.assign(new Error(message), { code });
-const state = { session: '', offset: 0, cellFlow: null, seen: new Set(), queue: [], hostIndex: 0, ownerKey: '', unsignedFallback: false };
+const state = { session: '', offset: 0, cellFlow: null, seen: new Set(), queue: [], hostIndex: 0, ownerKey: '', unsignedFallback: false, ownerCheckpoints: new Map(), tabType: '16', lastTabs: [] };
 let pending = Promise.resolve();
 
 // 跨启动持久化：参考 hongguoTV 的 cursor 快照 + hongguo-android 的 seen 历史。
@@ -38,14 +77,22 @@ function initRecommend(filePath) {
     if (!persistPath || !fs.existsSync(persistPath)) return;
     const raw = JSON.parse(fs.readFileSync(persistPath, 'utf8'));
     if (!raw || typeof raw !== 'object') return;
-    if (typeof raw.session === 'string' && raw.session.length <= 4096) state.session = raw.session;
+    if (typeof raw.session === 'string' && raw.session.length <= 4096 && !/[\r\n\0]/.test(raw.session)) state.session = raw.session;
     if (Number.isSafeInteger(raw.offset) && raw.offset >= 0 && raw.offset <= 1_000_000) state.offset = raw.offset;
     if (raw.cellFlow && typeof raw.cellFlow === 'object') {
-      const { cellId, planId, versionTag } = raw.cellFlow;
-      if (cellId && planId && versionTag) state.cellFlow = { cellId: String(cellId), planId: String(planId), versionTag: String(versionTag) };
+      const cellId = String(raw.cellFlow.cellId || '');
+      const planId = String(raw.cellFlow.planId || '');
+      const versionTag = String(raw.cellFlow.versionTag || '');
+      // 只接受与冷启动一致的单列续刷标识，避免损坏存档把分页带偏。
+      if (/^[1-9]\d{0,29}$/.test(cellId) && /^[1-9]\d{0,29}$/.test(planId)
+        && versionTag && versionTag.length <= 4096 && !/[\r\n\0]/.test(versionTag)) {
+        state.cellFlow = { cellId, planId, versionTag };
+      }
     }
     if (Array.isArray(raw.seen)) {
-      for (const id of raw.seen.slice(-MAX_SEEN_PERSIST)) if (typeof id === 'string' && id) state.seen.add(id);
+      for (const id of raw.seen.slice(-MAX_SEEN_PERSIST)) {
+        if (typeof id === 'string' && id && id.length <= 32) state.seen.add(id);
+      }
     }
   } catch { /* 损坏的存档忽略，退回冷启动 */ }
 }
@@ -66,6 +113,7 @@ function resetRecommend() {
   state.cellFlow = null;
   state.queue.length = 0;
   state.hostIndex = 0;
+  state.ownerCheckpoints.clear();
   persistRecommend();
 }
 
@@ -83,7 +131,9 @@ function rememberSeen(id) {
 /** tab_type=16 的 tab 节点；续刷响应先归一化成同构再解析。 */
 function feedTab(payload) {
   if (!payload || typeof payload !== 'object' || Number(payload.code) !== 0) {
-    throw appError(`推荐暂不可用（错误码 ${Number(payload?.code ?? -1)}）`, 'APP_BUSINESS');
+    const error = appError(`推荐暂不可用（错误码 ${Number(payload?.code ?? -1)}）`, 'APP_BUSINESS');
+    error.appCode = Number(payload?.code ?? -1);
+    throw error;
   }
   const tabs = payload?.data?.tab_item;
   const tab = Array.isArray(tabs) ? tabs.find((item) => String(item?.tab_type) === '16') : null;
@@ -117,19 +167,22 @@ function parseFeed(payload) {
   if (session.length > 4096 || /[\r\n\0]/.test(session)) throw appError('推荐分页标记无效');
   const rows = (Array.isArray(tab.cell_data) ? tab.cell_data : []).flatMap((cell) =>
     (Array.isArray(cell?.cell_data) ? cell.cell_data : []).flatMap((card) =>
-      (Array.isArray(card?.video_data) ? card.video_data : []).map((video) => video?.video_detail || video)));
+      (Array.isArray(card?.video_data) ? card.video_data : []).map((video) => ({ outer: video, row: video?.video_detail || video }))));
   const items = [];
   const seenHere = new Set();
-  for (const row of rows) {
+  for (const { outer, row } of rows) {
     const id = String(row?.series_id || row?.book_id || '');
     const title = cleanTitle(row?.series_title || row?.book_name || row?.title);
     if (!/^\d{1,24}$/.test(id) || !title || seenHere.has(id) || state.seen.has(id)) continue;
     seenHere.add(id);
+    const first = extractFirstEpisode(outer, row);
     items.push({
       series_id: id,
       series_title: title,
       cover: catalogCover(String(row?.series_cover || row?.cover || '')),
       episode_count: parseSearchInteger(row?.episode_cnt) || 0,
+      first_vid: first.vid,
+      first_vid_index: first.index,
       description: cleanTitle(row?.series_intro || row?.video_desc),
       tags: Array.isArray(row?.sub_title_list)
         ? row.sub_title_list.map((item) => cleanTitle(item?.content)).filter(Boolean).slice(0, 4) : [],
@@ -138,19 +191,40 @@ function parseFeed(payload) {
     });
   }
   const nextOffset = Number(payload?.data?.next_offset);
+  // 官方 feed 会返回多个真实推荐频道；透传给顶部 tab，避免本地写死类型。
+  const rawTabs = Array.isArray(payload?.data?.tab_item) ? payload.data.tab_item : [];
+  const tabSeen = new Set();
+  const tabs = [];
+  for (const entry of rawTabs) {
+    const tabType = parseSearchInteger(entry?.tab_type);
+    const title = cleanTitle(entry?.tab_title || entry?.tab_name || entry?.title || entry?.name
+      || entry?.tab_desc || entry?.show_name || entry?.select_name || entry?.content);
+    if (!tabType || !title || tabSeen.has(String(tabType))) continue;
+    tabSeen.add(String(tabType));
+    tabs.push({ tab_type: tabType, title });
+  }
+  // 诊断：官方真实返回了几个频道、字段名是什么，便于确认顶部 tab 是否为官方真值。
+  try {
+    if (rawTabs.length) console.log('[Feed] official tabs', rawTabs.length, 'parsed', tabs.length,
+      tabs.map(tab => `${tab.tab_type}:${tab.title}`).join(' | ') || '(none)',
+      'keys', rawTabs.slice(0, 3).map(tab => Object.keys(tab || {}).join(',')).join(' / '));
+  } catch { /* 日志失败忽略 */ }
   return {
     items,
     session,
     rawCount: rows.length,
     cellFlow: discoverCellFlow(tab),
     nextOffset: Number.isSafeInteger(nextOffset) && nextOffset > 0 ? nextOffset : 0,
+    tabs,
   };
 }
 
 async function fetchBatch(auth = null) {
-  const flow = state.cellFlow;
+  const activeTabType = String(state.tabType || '16');
+  // 仅默认真人单列（tab_type=16）支持 cell/change 续刷；其它频道走 tab 分页。
+  const flow = activeTabType === '16' ? state.cellFlow : null;
   const values = {
-    tab_type: '16', bottom_tab_type: '7', landing_bottom_tab_type: '7',
+    tab_type: activeTabType, bottom_tab_type: '7', landing_bottom_tab_type: '7',
     offset: String(state.offset), client_req_type: state.offset === 0 ? '1' : '2',
   };
   if (state.session) values.session_id = state.session;
@@ -161,7 +235,7 @@ async function fetchBatch(auth = null) {
     values.client_template = '7';
     values.change_type = '0';
     values.client_req_type = '2';
-    values.filter_ids = [...state.seen].slice(-FILTER_IDS_LIMIT).join(',');
+    values.filter_ids = selectFilterIds(state.seen).join(',');
   }
   const host = METADATA_HOSTS[state.hostIndex % METADATA_HOSTS.length];
   const useAuth = Boolean(auth?.cookie && !state.unsignedFallback);
@@ -190,6 +264,7 @@ async function fetchBatch(auth = null) {
     throw error;
   }
   state.session = parsed.session || state.session;
+  if (Array.isArray(parsed.tabs) && parsed.tabs.length) state.lastTabs = parsed.tabs;
   if (flow) {
     // 续刷游标由服务端给出；不前进就当作会话失效，交给上层重置。
     if (parsed.nextOffset > state.offset && parsed.nextOffset <= 1_000_000) state.offset = parsed.nextOffset;
@@ -213,8 +288,8 @@ async function collect(size, auth = null) {
     try {
       items = await fetchBatch(auth);
     } catch (error) {
-      // 登录态请求遇风控拒绝时，自动降级匿名设备重试（对齐 hongguoTV unsignedFallback）。
-      if (auth?.cookie && !state.unsignedFallback && (error.code === 'APP_BUSINESS' || error.code === 'APP_SCHEMA')) {
+      // 仅 110（身份/风控拒绝）才降级匿名设备；其它业务错误按会话失效处理。
+      if (auth?.cookie && !state.unsignedFallback && error.appCode === 110) {
         state.unsignedFallback = true;
         restartSession();
         continue;
@@ -270,29 +345,50 @@ function nextRecommendations(count = 12, options = {}) {
   const size = Math.min(MAX_BATCH, Math.max(1, Math.floor(Number(count) || 12)));
   const auth = options?.auth || null;
   const nextOwner = String(auth?.ownerKey || '');
+  const requestedTab = options?.tabType != null && Number(options.tabType) > 0 ? String(options.tabType) : '';
   const task = pending.then(async () => {
-    if (nextOwner !== state.ownerKey) {
-      state.ownerKey = nextOwner;
-      state.unsignedFallback = false;
-      restartSession();
+    if (requestedTab && requestedTab !== state.tabType) {
+      // 不同推荐频道的分页游标不能混用，切换频道即重置本频道会话。
+      state.tabType = requestedTab;
       state.queue.length = 0;
       prefetched = null;
+      restartSession();
+    }
+    if (nextOwner !== state.ownerKey) {
+      // 同一账号切换回来时继续原会话，避免每次切账号都从冷启动第一批重刷。
+      if (state.ownerKey) {
+        state.ownerCheckpoints.set(state.ownerKey, {
+          session: state.session, offset: state.offset, cellFlow: state.cellFlow,
+        });
+      }
+      state.ownerKey = nextOwner;
+      state.unsignedFallback = false;
+      state.queue.length = 0;
+      prefetched = null;
+      const saved = state.ownerCheckpoints.get(nextOwner);
+      if (saved) {
+        state.session = saved.session;
+        state.offset = saved.offset;
+        state.cellFlow = saved.cellFlow;
+      } else {
+        restartSession();
+      }
     }
     if (prefetched && prefetched.length) {
       const out = prefetched.slice(0, size);
       prefetched = null;
-      return { success: true, items: out };
+      return { success: true, items: out, tabs: state.lastTabs || [] };
     }
     try {
       const items = await collect(size, auth);
       if (!items || !items.length) {
-        return { success: false, items: [], error: '推荐暂时刷不出新内容，请稍后再试' };
+        return { success: false, items: [], tabs: state.lastTabs || [], error: '推荐暂时刷不出新内容，请稍后再试' };
       }
-      return { success: true, items };
+      return { success: true, items, tabs: state.lastTabs || [] };
     } catch (error) {
       const message = /TIMEOUT|ETIMEDOUT|ECONNABORTED/.test(error.code || '') ? '推荐加载超时，请重试'
         : error.code?.startsWith('APP_') ? error.message : '推荐网络请求失败，请稍后重试';
-      return { success: false, items: [], error: message };
+      return { success: false, items: [], tabs: state.lastTabs || [], error: message };
     }
   });
   pending = task.then(() => {});

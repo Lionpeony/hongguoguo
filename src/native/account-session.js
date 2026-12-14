@@ -3,6 +3,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { signedAccountRequest, requestJson } = require('./app-source');
 const { getPlaybackDevice } = require('./playback-device');
+const { isPublicMediaUrl } = require('./web-media-guard');
 
 const WEB_BASE = 'https://hongguoduanju.com';
 const WEB_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
@@ -38,7 +39,7 @@ function cleanText(value) {
 function cleanCover(value) {
   const text = String(value || '').trim();
   const url = text.startsWith('//') ? `https:${text}` : text;
-  if (!/^https?:\/\//i.test(url)) return '';
+  if (!isPublicMediaUrl(url)) return '';
   try {
     const parsed = new URL(url);
     if (/\.heic$/i.test(parsed.pathname) && /-reading-sign\.fqnovelpic\.com$/i.test(parsed.hostname)) {
@@ -63,39 +64,62 @@ function responseData(payload) {
 }
 
 /**
- * 解析官方「我的 → 收藏」返回的剧集书架。
- *
- * 接口 `/reading/bookapi/bookshelf/video/info/v1/` 返回 `data.video_shelf_info` 数组，
- * 每项里真正的剧集信息放在 `video_data` 里，外层另带收藏时间、简介与标签。
- * 字段名在不同版本间有出入，这里按「外层优先、内层兜底」的顺序逐个尝试。
+ * 与 responseData 相同，但把 `data:null` 视为「空」而不是错误。
+ */
+function responseDataAllowingEmpty(payload) {
+  if (!payload || typeof payload !== 'object') throw new Error('红果账号接口返回格式异常');
+  if (payload.message && String(payload.message).trim().toLowerCase() !== 'success') {
+    const description = payload.data?.description || payload.message;
+    throw new Error(cleanText(description) || '红果账号操作未完成');
+  }
+  if (payload.code !== undefined && Number(payload.code) !== 0) {
+    throw new Error(cleanText(payload.message || payload.msg) || `红果账号接口返回错误（${payload.code}）`);
+  }
+  if (payload.data === null || payload.data === undefined) return null;
+  if (typeof payload.data !== 'object') throw new Error('红果账号接口返回格式异常');
+  return payload.data;
+}
+
+function pickField(source, keys) {
+  for (const key of keys) {
+    const value = source?.[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  }
+  return '';
+}
+
+function pickNumber(source, keys) {
+  for (const key of keys) {
+    const value = Number(source?.[key]);
+    if (Number.isFinite(value) && value > 0) return value;
+  }
+  return 0;
+}
+
+/**
+ * 解析官方「我的 → 收藏」云端书架（新版 list 接口；data:null 视为空书架）。
  */
 function parseFavorites(payload) {
-  const data = responseData(payload);
-  // 空书架时官方给的是 null；有条目时是数组。两者含义不同，不能混为一谈。
+  const data = responseDataAllowingEmpty(payload);
+  if (data === null) return [];
   if (!Object.prototype.hasOwnProperty.call(data, 'video_shelf_info')) {
     throw new Error('官方收藏数据格式已变化');
   }
   const rows = data.video_shelf_info == null ? [] : data.video_shelf_info;
   if (!Array.isArray(rows)) throw new Error('官方收藏数据格式已变化');
-  const pick = (source, keys) => {
-    for (const key of keys) {
-      const value = source?.[key];
-      if (typeof value === 'string' && value.trim()) return value.trim();
-      if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-    }
-    return '';
-  };
   const parsed = rows.map(row => {
     const video = row?.video_data && typeof row.video_data === 'object' ? row.video_data : row;
-    const seriesId = pick(video, ['series_id']) || pick(row, ['series_id', 'book_id']);
-    const title = pick(row, ['series_title']) || pick(video, ['title']) || pick(row, ['book_name']);
+    const seriesId = pickField(video, ['series_id']) || pickField(row, ['series_id', 'book_id']);
+    const title = pickField(row, ['series_title']) || pickField(video, ['title']) || pickField(row, ['book_name']);
     if (!/^\d{1,30}$/.test(seriesId) || !title) return null;
-    const cover = cleanCover(pick(row, ['series_cover_url']) || pick(video, ['cover', 'cover_url', 'thumb_url']) || pick(row, ['thumb_url']));
+    const cover = cleanCover(pickField(row, ['series_cover_url']) || pickField(video, ['cover', 'cover_url', 'thumb_url']) || pickField(row, ['thumb_url']));
     const rawCount = Number(video?.episode_cnt ?? video?.episode_count ?? row?.episode_cnt ?? 0);
-    const intro = cleanText(pick(row, ['series_intro']) || pick(video, ['video_desc']) || pick(row, ['abstract']));
-    const stamp = Number(row?.collect_time ?? 0);
+    const intro = cleanText(pickField(row, ['series_intro']) || pickField(video, ['video_desc']) || pickField(row, ['abstract']));
+    const stamp = Number(row?.collect_time ?? row?.modify_time ?? 0);
     return {
       series_id: seriesId,
+      itemId: pickField(row, ['book_id_str', 'book_id', 'series_id_str', 'series_id']) || seriesId,
       series_title: title,
       cover,
       intro,
@@ -103,13 +127,200 @@ function parseFavorites(payload) {
       // collect_time 有秒和毫秒两种口径：10 位以内是秒，更长的是毫秒，统一成毫秒。
       collectedAt: stamp > 0 && stamp < 10_000_000_000 ? stamp * 1000 : stamp,
       account: true,
+      onShelf: true,
+      bookType: Math.max(1, Math.floor(Number(row?.book_type ?? video?.book_type) || 2)),
+      contentType: Math.max(1, Math.floor(Number(row?.content_type ?? video?.content_type) || 1)),
+      folderMemberships: [],
+      folderIds: [],
+      folderNames: [],
+      folderId: '',
+      folderName: '',
     };
   }).filter(Boolean)
     .sort((a, b) => b.collectedAt - a.collectedAt)
     .filter((row, index, list) => list.findIndex(item => item.series_id === row.series_id) === index);
-  // 有条目却一条都解析不出来，多半是官方改了字段，需要如实报错而不是显示空列表。
   if (rows.length > 0 && parsed.length === 0) throw new Error('官方收藏条目格式已变化');
   return parsed;
+}
+
+/** 官方收藏夹列表（POST /reading/distribution/bookshelf_folder/list/v1/）。 */
+function parseBookshelfFolders(payload) {
+  const data = responseDataAllowingEmpty(payload);
+  if (data === null) return [];
+  const rows = Array.isArray(data.folders) ? data.folders : [];
+  return rows.map(row => {
+    const id = pickNumber(row, ['folder_id']);
+    const name = pickField(row, ['folder_name', 'name']);
+    if (!id || !name) return null;
+    const covers = [];
+    const preview = Array.isArray(row?.items) ? row.items : [];
+    for (const item of preview.slice(0, 4)) {
+      const cover = cleanCover(
+        pickField(item, ['series_cover_url', 'thumb_url', 'cover_url', 'cover']) ||
+        pickField(item?.video_detail, ['series_cover_url', 'thumb_url', 'cover_url', 'cover']) ||
+        pickField(item?.video_detail?.video_data, ['cover', 'cover_url', 'thumb_url']),
+      );
+      if (cover) covers.push(cover);
+    }
+    const own = cleanCover(pickField(row, ['folder_cover', 'cover', 'cover_url']));
+    if (!covers.length && own) covers.push(own);
+    return {
+      folder_id: String(id),
+      folder_name: name,
+      item_count: Math.floor(pickNumber(row, ['item_count', 'count'])),
+      covers,
+    };
+  }).filter(Boolean);
+}
+
+/** 收藏夹内一条短剧（POST /reading/distribution/bookshelf_folder/detail/v1/）。 */
+function parseBookshelfFolderItem(row, folder) {
+  const video = row?.video_detail && typeof row.video_detail === 'object' ? row.video_detail : null;
+  const videoData = video?.video_data && typeof video.video_data === 'object' ? video.video_data : null;
+  const seriesId = pickField(videoData, ['series_id_str', 'series_id', 'book_id_str', 'book_id'])
+    || pickField(video, ['series_id_str', 'series_id', 'book_id_str', 'book_id'])
+    || pickField(row, ['series_id_str', 'series_id', 'book_id_str', 'book_id']);
+  if (!/^\d{1,30}$/.test(seriesId)) return null;
+  const title = pickField(row, ['series_title', 'book_name', 'title'])
+    || pickField(video, ['series_title', 'book_name', 'title'])
+    || pickField(videoData, ['title', 'book_name', 'series_title']);
+  const cover = cleanCover(
+    pickField(row, ['series_cover_url', 'thumb_url', 'cover_url', 'cover']) ||
+    pickField(video, ['series_cover_url', 'thumb_url', 'cover_url', 'cover']) ||
+    pickField(videoData, ['cover', 'cover_url', 'thumb_url']),
+  );
+  const rawCount = Math.max(
+    pickNumber(row, ['episode_cnt', 'episode_count']),
+    pickNumber(video, ['episode_cnt', 'episode_count']),
+    pickNumber(videoData, ['episode_cnt', 'episode_count']),
+  );
+  return {
+    series_id: seriesId,
+    itemId: pickField(row, ['item_id_str', 'item_id', 'book_id_str', 'book_id']) || seriesId,
+    series_title: title || `剧集 ${seriesId}`,
+    cover,
+    intro: '',
+    total: rawCount > 0 ? Math.floor(rawCount) : 0,
+    collectedAt: 0,
+    account: true,
+    onShelf: false,
+    bookType: Math.max(1, Math.floor(Number(row?.book_type ?? video?.book_type) || 2)),
+    contentType: Math.max(1, Math.floor(Number(row?.content_type ?? video?.content_type) || 1)),
+    folderMemberships: folder?.folder_id ? [{
+      folderId: folder.folder_id,
+      folderName: folder.folder_name,
+      itemId: pickField(row, ['item_id_str', 'item_id', 'book_id_str', 'book_id']) || seriesId,
+      contentType: Math.max(1, Math.floor(Number(row?.content_type ?? video?.content_type) || 1)),
+      bookType: Math.max(1, Math.floor(Number(row?.book_type ?? video?.book_type) || 2)),
+    }] : [],
+    folderIds: folder?.folder_id ? [folder.folder_id] : [],
+    folderNames: folder?.folder_name ? [folder.folder_name] : [],
+    folderId: folder?.folder_id || '',
+    folderName: folder?.folder_name || '',
+  };
+}
+
+/** 收藏夹条目可能来自多个夹，按剧号去重并合并收藏夹归属。 */
+function mergeFavorites(shelfRows, folderRows) {
+  const merged = [];
+  const byId = new Map();
+  const put = row => {
+    const existing = byId.get(row.series_id);
+    if (!existing) {
+      const copy = {
+        ...row,
+        folderMemberships: [...(row.folderMemberships || [])],
+        folderIds: [...(row.folderIds || [])],
+        folderNames: [...(row.folderNames || [])],
+      };
+      byId.set(row.series_id, copy);
+      merged.push(copy);
+      return;
+    }
+    if (!existing.folderName && row.folderName) { existing.folderName = row.folderName; existing.folderId = row.folderId; }
+    for (const id of row.folderIds || []) if (!existing.folderIds.includes(id)) existing.folderIds.push(id);
+    for (const name of row.folderNames || []) if (!existing.folderNames.includes(name)) existing.folderNames.push(name);
+    for (const membership of row.folderMemberships || []) {
+      if (!existing.folderMemberships.some(item => (
+        String(item.folderId) === String(membership.folderId) && String(item.itemId) === String(membership.itemId)
+      ))) existing.folderMemberships.push({ ...membership });
+    }
+    if (!existing.itemId && row.itemId) existing.itemId = row.itemId;
+    if (row.onShelf) existing.onShelf = true;
+    if (!existing.bookType && row.bookType) existing.bookType = row.bookType;
+    if (!existing.contentType && row.contentType) existing.contentType = row.contentType;
+    if (!existing.cover && row.cover) existing.cover = row.cover;
+    if (!existing.total && row.total) existing.total = row.total;
+    if (!existing.intro && row.intro) existing.intro = row.intro;
+    existing.collectedAt = Math.max(existing.collectedAt || 0, row.collectedAt || 0);
+  };
+  for (const row of shelfRows) put(row);
+  for (const row of folderRows) put(row);
+  return merged.sort((a, b) => b.collectedAt - a.collectedAt);
+}
+
+function favoriteUpdatePayload(seriesId, favorite, modifyTime = Date.now()) {
+  const id = String(seriesId || '');
+  if (!/^\d{1,30}$/.test(id) || !/[1-9]/.test(id)) throw new Error('红果收藏剧集编号无效');
+  const entry = {
+    book_id: id,
+    book_type: 2,
+    modify_time: Number(modifyTime) || Date.now(),
+    video_shelf_operate_type: favorite ? 0 : 1,
+  };
+  if (!favorite) entry.group_name = '';
+  return {
+    is_cancelled: false,
+    ...(favorite ? {
+      shark_extra: {
+        enter_from: 'MainFragmentActivity',
+        previous_page: '',
+        page_list: 'MainFragmentActivity',
+        is_active_behavior: 'true',
+        inactive_type: '0',
+      },
+    } : {}),
+    update_bookshelf_video_list: [entry],
+  };
+}
+
+function folderMovePayload({
+  itemId, sourceFolderId, targetFolderId, content_type, book_type = 2, modifyTime = Date.now(),
+} = {}) {
+  const item = String(itemId || '');
+  const source = Number(sourceFolderId);
+  const target = Number(targetFolderId);
+  if (!/^\d{1,30}$/.test(item) || !/[1-9]/.test(item)) throw new Error('收藏条目编号无效');
+  if (!Number.isSafeInteger(source) || source <= 0 || !Number.isSafeInteger(target) || target <= 0 || source === target) {
+    throw new Error('请选择不同的来源和目标收藏夹');
+  }
+  return {
+    operators: [{
+      operate_type: 3,
+      item_id: item,
+      folder_id: target,
+      book_type: Math.max(1, Math.floor(Number(book_type) || 2)),
+      content_type: Math.max(1, Math.floor(Number(content_type) || 1)),
+      origin_folder_id: source,
+      modify_time: Number(modifyTime) || Date.now(),
+    }],
+  };
+}
+
+function folderRemovePayload(itemId, folderIds, { content_type, book_type = 2 } = {}) {
+  const item = String(itemId || '');
+  if (!/^\d{1,30}$/.test(item) || !/[1-9]/.test(item)) throw new Error('收藏条目编号无效');
+  const ids = [...new Set((folderIds || []).map(Number).filter(id => Number.isSafeInteger(id) && id > 0))];
+  if (!ids.length) throw new Error('未找到收藏夹成员关系');
+  return {
+    operators: ids.map(folder_id => ({
+      operate_type: 2,
+      item_id: item,
+      folder_id,
+      book_type: Math.max(1, Math.floor(Number(book_type) || 2)),
+      content_type: Math.max(1, Math.floor(Number(content_type) || 1)),
+    })),
+  };
 }
 
 function parseQr(payload) {  const data = responseData(payload);
@@ -260,8 +471,6 @@ function createAccountService({
   let profile = null;
   let history = [];
   let historyLoaded = false;
-  let favoritesCache = [];
-  let favoritesLoaded = false;
   let restorePromise = null;
   let generation = 0;
   let login = null;
@@ -278,11 +487,11 @@ function createAccountService({
     } : await withTimeout(identityRequest(accountRequest), 10000, '账号设备初始化超时，请重试');
     if (targetCredentials !== credentials) throw new Error('账号已退出，请重新登录');
     const bodyText = body == null ? null : (typeof body === 'string' ? body : JSON.stringify(body));
-    const signed = signedAccountRequest(apiPath, params, identity, bodyText);
+    const signed = signedAccountRequest(apiPath, params, identity, bodyText == null ? {} : { payload: bodyText });
     const deadline = Date.now() + 12000;
     return accountRequest(signed.url, {
-      method: bodyText == null ? 'GET' : 'POST',
-      ...(bodyText == null ? {} : { data: bodyText }),
+      method: signed.body ? 'POST' : 'GET',
+      ...(signed.body ? { data: signed.body } : {}),
       headers: { ...signed.headers, Cookie: targetCredentials.cookie },
       preserveLargeIntegerFields: ['vid', 'video_id', 'item_id'],
     }, deadline, AbortSignal.timeout(12000));
@@ -313,8 +522,6 @@ function createAccountService({
           profile = null;
           history = [];
           historyLoaded = false;
-          favoritesCache = [];
-          favoritesLoaded = false;
           restorePromise = Promise.resolve(publicAccount());
           try { sessionStore.clear(); } catch {}
           onAccountExpired();
@@ -462,6 +669,12 @@ function createAccountService({
     },
 
     async logout() {
+      // 退出前必须先清掉本机凭据；清不掉就如实失败，避免“已退出”但下此仍自动登录。
+      try {
+        sessionStore.clear();
+      } catch {
+        return { ...publicAccount(), success: false, error: '退出账号失败，无法清除本机登录凭据；请关闭占用后重试。' };
+      }
       loginGeneration++;
       generation++;
       credentials = null;
@@ -470,9 +683,7 @@ function createAccountService({
       historyLoaded = false;
       login = null;
       restorePromise = Promise.resolve(publicAccount());
-      let storageWarning = '';
-      try { sessionStore.clear(); } catch (error) { storageWarning = safeMessage(error); }
-      return publicAccount({ storageWarning });
+      return publicAccount();
     },
 
     async refreshHistory() {
@@ -501,59 +712,228 @@ function createAccountService({
       return publicAccount({ results: history.map(row => ({ ...row })) });
     },
 
-    /** 官方「我的 → 收藏」里的剧集书架（云端，不是本机收藏）。 */
-    async favorites({ refresh = false } = {}) {
+    /**
+     * 官方「我的 → 收藏」：云端书架（追剧）+ 官方收藏夹，合并后返回。
+     */
+    async favorites() {
       await ensureRestored();
       const current = credentials;
       if (!current || !profile) return { success: true, signedIn: false, account: null, results: [] };
-      if (favoritesLoaded && !refresh) return publicAccount({ results: favoritesCache.map(row => ({ ...row })) });
       const token = generation;
-      const rows = parseFavorites(await accountJson(current, '/reading/bookapi/bookshelf/video/info/v1/'));
+      const targetUserId = String(profile.id || '');
+
+      const readShelf = async () => {
+        try {
+          const params = /^\d{1,30}$/.test(targetUserId) ? { target_user_id: targetUserId } : {};
+          return parseFavorites(await accountJson(current, '/reading/bookapi/bookshelf/video/list/v1/', params));
+        } catch (listError) {
+          if (token !== generation) throw listError;
+        }
+        return parseFavorites(await accountJson(current, '/reading/bookapi/bookshelf/video/info/v1/'));
+      };
+
+      const readFolders = async () => {
+        const deadline = now() + 20000;
+        const folders = [];
+        let offset = 0;
+        let foldersComplete = false;
+        let folderListError = '';
+        for (let page = 0; page < 10; page += 1) {
+          if (now() >= deadline) { folderListError = '收藏夹列表读取超时'; break; }
+          let raw;
+          try {
+            raw = await accountJson(current, '/reading/distribution/bookshelf_folder/list/v1/', {}, {
+              offset, count: 50, preview_items_limit: 4, has_detail: true,
+            });
+          } catch (error) {
+            if (token !== generation) throw error;
+            return { items: [], folders, complete: false, error: safeMessage(error) };
+          }
+          folders.push(...parseBookshelfFolders(raw));
+          const data = responseDataAllowingEmpty(raw) || {};
+          if (data.has_more !== true) { foldersComplete = true; break; }
+          const next = Number(data.next_offset);
+          if (!Number.isFinite(next) || next <= offset) {
+            folderListError = '收藏夹列表分页数据无效，无法确认完整收藏';
+            break;
+          }
+          offset = next;
+        }
+        if (!foldersComplete) {
+          return { items: [], folders, complete: false, error: folderListError || '收藏夹列表分页数据无效，无法确认完整收藏' };
+        }
+        const items = [];
+        let complete = true;
+        let partialError = '';
+        for (const folder of folders) {
+          if (now() >= deadline) {
+            complete = false;
+            partialError = '收藏夹读取超时，已显示已读取部分';
+            break;
+          }
+          let itemOffset = 0;
+          let itemsComplete = false;
+          let itemError = '';
+          for (let page = 0; page < 10; page += 1) {
+            if (now() >= deadline) {
+              itemError = `收藏夹 ${folder.folder_name || folder.folder_id} 读取超时`;
+              break;
+            }
+            let raw;
+            try {
+              raw = await accountJson(current, '/reading/distribution/bookshelf_folder/detail/v1/', {}, {
+                folder_id: Number(folder.folder_id), offset: itemOffset, limit: 50, has_detail: true,
+              });
+            } catch (error) {
+              if (token !== generation) throw error;
+              complete = false;
+              partialError ||= safeMessage(error);
+              break;
+            }
+            const data = responseDataAllowingEmpty(raw) || {};
+            const list = Array.isArray(data.items) ? data.items : [];
+            for (const item of list) {
+              const parsed = parseBookshelfFolderItem(item, folder);
+              if (parsed) items.push(parsed);
+            }
+            if (data.has_more !== true) { itemsComplete = true; break; }
+            const next = Number(data.next_offset);
+            if (!Number.isFinite(next) || next <= itemOffset) {
+              itemError = `收藏夹 ${folder.folder_name || folder.folder_id} 分页数据无效，无法确认完整收藏`;
+              break;
+            }
+            itemOffset = next;
+          }
+          if (!itemsComplete) {
+            complete = false;
+            partialError ||= itemError || `收藏夹 ${folder.folder_name || folder.folder_id} 分页数据无效，无法确认完整收藏`;
+          }
+        }
+        return { items, folders, complete, error: partialError };
+      };
+
+      const shelfRows = await readShelf();
+      if (token !== generation) return { success: true, signedIn: false, account: null, results: [], complete: false };
+      let folderRows = [];
+      let folders = [];
+      let folderError = null;
+      let folderComplete = true;
+      try {
+        const folderResult = await readFolders();
+        folderRows = folderResult.items;
+        folders = folderResult.folders;
+        folderComplete = folderResult.complete !== false;
+        if (!folderComplete) folderError = new Error(folderResult.error || '收藏夹读取未完成');
+      } catch (error) { folderError = error; }
       if (token !== generation) return { success: true, signedIn: false, account: null, results: [] };
-      favoritesCache = rows.map(row => ({ ...row }));
-      favoritesLoaded = true;
-      return publicAccount({ results: favoritesCache.map(row => ({ ...row })) });
+      const merged = mergeFavorites(shelfRows, folderRows);
+      if (!merged.length && folderError && folderComplete && ![404, 405].includes(Number(folderError?.status))) throw folderError;
+      const folderDegraded = folderError && ![404, 405].includes(Number(folderError?.status));
+      return publicAccount({
+        results: merged.map(row => ({ ...row })),
+        folders,
+        complete: !folderDegraded && folderComplete,
+        warning: folderDegraded ? safeMessage(folderError) : '',
+      });
     },
 
-    /** 写入红果官方「我的 → 收藏」云端书架（add=true 收藏，add=false 取消收藏）。 */
-    async setFavorite({ seriesId, add = true } = {}) {
+    /** 写入官方收藏；写入后重新读取云端确认，未确认时不报成功。 */
+    async setFavorite(input, favoriteArg = true) {
       await ensureRestored();
       const current = credentials;
       if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const isObject = input && typeof input === 'object';
+      const seriesId = isObject ? input.seriesId : input;
+      const favorite = isObject ? input.add !== false : favoriteArg !== false;
       const sid = String(seriesId || '').trim();
-      if (!/^\d{1,30}$/.test(sid)) return { success: false, signedIn: true, error: '剧集编号无效' };
-      const isAdd = add !== false;
-      const entry = {
-        book_id: sid,
-        book_type: 2,
-        modify_time: now(),
-        video_shelf_operate_type: isAdd ? 0 : 1,
-        ...(isAdd ? {} : { group_name: '' }),
-      };
-      const payload = {
-        is_cancelled: false,
-        update_bookshelf_video_list: [entry],
-        ...(isAdd ? {
-          shark_extra: {
-            enter_from: 'MainFragmentActivity',
-            previous_page: '',
-            page_list: 'MainFragmentActivity',
-            is_active_behavior: 'true',
-            inactive_type: '0',
-          },
-        } : {}),
-      };
       const token = generation;
-      const res = await accountJson(current, '/reading/bookapi/bookshelf/video/update/v1/', {}, payload);
-      const code = Number(res?.code ?? -1);
-      if (code !== 0) throw new Error(`云端收藏写入失败（错误码 ${code}）`);
-      if (token !== generation) return { success: false, signedIn: false, error: '账号已退出' };
-      // 写入后立刻回读官方书架校验并刷新缓存
-      const rows = parseFavorites(await accountJson(current, '/reading/bookapi/bookshelf/video/info/v1/'));
-      if (token !== generation) return { success: false, signedIn: false, error: '账号已退出' };
-      favoritesCache = rows.map(row => ({ ...row }));
-      favoritesLoaded = true;
-      return publicAccount({ added: isAdd, results: favoritesCache.map(row => ({ ...row })) });
+      let before;
+      try { before = await this.favorites(); }
+      catch (error) { return { success: false, signedIn: false, confirmed: false, error: safeMessage(error) }; }
+      if (token !== generation) return { success: false, signedIn: false, confirmed: false, error: '账号已切换，请刷新收藏' };
+      if (!before.success) return before;
+      if (before.complete === false) {
+        return { ...before, success: false, confirmed: false, error: before.warning || '官方收藏读取不完整，未执行修改' };
+      }
+      const row = before.results.find(item => item.series_id === sid);
+      if (favorite && row?.onShelf) return { ...before, confirmed: true, favorite: true };
+      if (!favorite && !row) return { ...before, confirmed: true, favorite: false };
+      let writeError = null;
+      if (favorite) {
+        try {
+          responseDataAllowingEmpty(await accountJson(current, '/reading/bookapi/bookshelf/video/update/v1/', {}, favoriteUpdatePayload(sid, true, now())));
+        } catch (error) { writeError = error; }
+      } else {
+        if (row.onShelf) {
+          try {
+            responseDataAllowingEmpty(await accountJson(current, '/reading/bookapi/bookshelf/video/update/v1/', {}, favoriteUpdatePayload(sid, false, now())));
+          } catch (error) { writeError = error; }
+        }
+        const folderItems = new Map();
+        for (const membership of row.folderMemberships || []) {
+          const itemId = String(membership.itemId || row.itemId || sid);
+          const ids = folderItems.get(itemId) || [];
+          ids.push(membership.folderId);
+          folderItems.set(itemId, ids);
+        }
+        for (const [itemId, folderIds] of folderItems) {
+          const membership = row.folderMemberships.find(item => String(item.itemId) === itemId);
+          try {
+            responseDataAllowingEmpty(await accountJson(current, '/reading/distribution/bookshelf_folder/item/update/v1/', {}, folderRemovePayload(itemId, folderIds, {
+              content_type: membership?.contentType ?? row.contentType,
+              book_type: membership?.bookType ?? row.bookType,
+            })));
+          } catch (error) { writeError ||= error; }
+        }
+      }
+      if (token !== generation) return { success: false, signedIn: false, error: '账号已切换，请刷新收藏' };
+      let after;
+      try { after = await this.favorites(); }
+      catch (error) { return { success: false, signedIn: false, confirmed: false, error: safeMessage(error) }; }
+      if (token !== generation) return { success: false, signedIn: false, confirmed: false, error: '账号已切换，请刷新收藏' };
+      const matchingRows = after.results.filter(item => item.series_id === sid);
+      const present = matchingRows.length > 0;
+      const onShelf = matchingRows.some(item => item.onShelf === true);
+      const confirmed = after.complete !== false && (favorite ? onShelf : !present);
+      return {
+        ...after,
+        success: confirmed,
+        confirmed,
+        favorite,
+        ...(confirmed ? {} : { error: safeMessage(writeError, favorite ? '加入收藏结果未确认，请刷新后重试' : '取消收藏结果未确认，请刷新后重试') }),
+      };
+    },
+
+    async moveFavorite({ itemId, sourceFolderId, targetFolderId, content_type, book_type } = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const token = generation;
+      let payload;
+      try { payload = folderMovePayload({ itemId, sourceFolderId, targetFolderId, content_type, book_type, modifyTime: now() }); }
+      catch (error) { return { success: false, signedIn: true, error: safeMessage(error) }; }
+      let writeError = null;
+      try {
+        responseDataAllowingEmpty(await accountJson(current, '/reading/distribution/bookshelf_folder/item/update/v1/', {}, payload));
+      } catch (error) { writeError = error; }
+      if (token !== generation) return { success: false, signedIn: false, error: '账号已切换，请刷新收藏' };
+      let after;
+      try { after = await this.favorites(); }
+      catch (error) { return { success: false, signedIn: false, confirmed: false, error: safeMessage(error) }; }
+      if (token !== generation) return { success: false, signedIn: false, confirmed: false, error: '账号已切换，请刷新收藏' };
+      const row = after.results.find(item => (
+        item.itemId === String(itemId)
+        || (item.folderMemberships || []).some(membership => String(membership.itemId) === String(itemId))
+      ));
+      const source = String(sourceFolderId);
+      const target = String(targetFolderId);
+      const confirmed = after.complete !== false && row?.folderIds?.includes(target) && !row.folderIds.includes(source);
+      return {
+        ...after,
+        success: confirmed,
+        confirmed,
+        ...(confirmed ? {} : { error: safeMessage(writeError, '移动收藏夹结果未确认，请刷新后重试') }),
+      };
     },
 
     /** 上报本机观看进度至红果云端（实现电脑 ↔ 手机 App 进度互通）。 */
@@ -660,5 +1040,7 @@ function createAccountService({
 }
 
 module.exports = {
-  createAccountService, secureSessionStore, parseQr, parsePassportProfile, parseHistory, parseFavorites, safeMessage,
+  createAccountService, secureSessionStore, parseQr, parsePassportProfile, parseHistory, parseFavorites,
+  parseBookshelfFolders, parseBookshelfFolderItem, mergeFavorites,
+  favoriteUpdatePayload, folderMovePayload, folderRemovePayload, safeMessage,
 };

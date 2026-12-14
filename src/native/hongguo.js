@@ -126,7 +126,7 @@ async function apiCall(apiPath, body, retries = 3, timeout = 25000, deadline = 0
       }
       const text = buf.toString('utf8');
       try {
-        return JSON.parse(text);
+        return JSON.parse(preserveLargeJsonIntegers(text, ['vid', 'video_id', 'series_id']));
       } catch (e) {
         const err = new Error(`响应不是合法 JSON（HTTP 200，${buf.length} 字节）: ${text.slice(0, 100)}`);
         err.detail = signal;
@@ -236,6 +236,11 @@ function normalizeVideoUrl(raw) {
     .replace(/&amp;/g, '&')
     .replace(/([?&])Range=[^&]*/gi, '$1')
     .replace(/[?&]$/, '');
+}
+
+function preserveLargeJsonIntegers(raw, fields) {
+  const names = fields.map(field => String(field).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return raw.replace(new RegExp(`("(?:${names})"\\s*:\\s*)(-?\\d{16,})(?=\\s*[,}\\]])`, 'g'), '$1"$2"');
 }
 
 /** 拉取官网页面 HTML */
@@ -739,50 +744,58 @@ function describeListSourceError(error) {
 }
 
 async function fetchEpisodeListFresh(seriesId, { deadline = 0, content_type } = {}) {
-  let sdkError;
   const remaining = deadline ? deadline - Date.now() : OPENHONGGUO_LIST_TIMEOUT_MS;
   if (deadline && remaining <= 0) {
-    sdkError = Object.assign(new Error('请求超时'), { code: 'ETIMEDOUT' });
-  } else {
-    const sdkTimeout = deadline
-      ? Math.min(OPENHONGGUO_LIST_TIMEOUT_MS, Math.max(1, Math.floor(remaining * 0.5)))
-      : OPENHONGGUO_LIST_TIMEOUT_MS;
-    const budget = boundedSignal(undefined, sdkTimeout);
-    try {
-      return await require('./openhongguo-source').fetchEpisodeList(seriesId, {
-        deadline,
-        content_type,
-        signal: budget.signal,
-      });
-    } catch (error) {
-      sdkError = budget.signal.aborted ? abortError(budget.signal) : error;
-    } finally {
-      budget.dispose();
-    }
+    throw Object.assign(new Error('请求超时'), { code: 'ETIMEDOUT' });
   }
-  let appError = null;
+  // openhongguo 与 App 详情并行竞速：任一来源拿到完整分集即可开播，
+  // 慢源不再串行独占首屏预算（原先是 9s + 9s）。
+  const sdkTimeout = deadline
+    ? Math.min(OPENHONGGUO_LIST_TIMEOUT_MS, Math.max(1, Math.floor(remaining * 0.5)))
+    : OPENHONGGUO_LIST_TIMEOUT_MS;
+  const appTimeout = deadline
+    ? Math.min(APP_DETAIL_LIST_TIMEOUT_MS, Math.max(1, Math.floor(remaining * 0.6)))
+    : APP_DETAIL_LIST_TIMEOUT_MS;
+  const raceAbort = new AbortController();
+  const sdkBudget = boundedSignal(raceAbort.signal, sdkTimeout);
+  const appBudget = boundedSignal(raceAbort.signal, appTimeout);
+  const settle = (budget, factory) => Promise.resolve().then(factory).then(
+    value => { budget.dispose(); return value; },
+    error => {
+      const reason = budget.signal.aborted ? abortError(budget.signal) : error;
+      budget.dispose();
+      throw reason;
+    },
+  );
+  const sdkTask = settle(sdkBudget, () => require('./openhongguo-source').fetchEpisodeList(seriesId, {
+    deadline,
+    content_type,
+    signal: sdkBudget.signal,
+  }));
   const appSource = require('./app-source');
+  let appTask;
   if (typeof appSource?.fetchAppEpisodeList === 'function') {
-    const appRemaining = deadline ? deadline - Date.now() : APP_DETAIL_LIST_TIMEOUT_MS;
-    if (deadline && appRemaining <= 0) {
-      appError = Object.assign(new Error('请求超时'), { code: 'ETIMEDOUT' });
-    } else {
-      const appTimeout = deadline
-        ? Math.min(APP_DETAIL_LIST_TIMEOUT_MS, Math.max(1, Math.floor(appRemaining * 0.6)))
-        : APP_DETAIL_LIST_TIMEOUT_MS;
-      const appBudget = boundedSignal(undefined, appTimeout);
-      try {
-        return await appSource.fetchAppEpisodeList(seriesId, {
-          deadline: Date.now() + appTimeout,
-          content_type,
-          signal: appBudget.signal,
-        });
-      } catch (error) {
-        appError = appBudget.signal.aborted ? abortError(appBudget.signal) : error;
-      } finally {
-        appBudget.dispose();
-      }
-    }
+    appTask = settle(appBudget, () => appSource.fetchAppEpisodeList(seriesId, {
+      deadline: Date.now() + appTimeout,
+      content_type,
+      signal: appBudget.signal,
+    }));
+  } else {
+    appBudget.dispose();
+    appTask = Promise.reject(Object.assign(new Error('App 详情不可用'), { code: 'SDK_UNAVAILABLE' }));
+  }
+  sdkTask.catch(() => {});
+  appTask.catch(() => {});
+  let sdkError = null, appError = null;
+  try {
+    const value = await Promise.any([sdkTask, appTask]);
+    raceAbort.abort(); // 取消落败任务，避免白打一次上游请求
+    return value;
+  } catch (aggregate) {
+    raceAbort.abort();
+    const errors = Array.isArray(aggregate?.errors) ? aggregate.errors : [aggregate];
+    sdkError = errors[0] || new Error('openhongguo 未返回分集');
+    appError = errors.slice(1).find(Boolean) || null;
   }
   let webError;
   try {
@@ -822,15 +835,24 @@ async function fetchEpisodeListFresh(seriesId, { deadline = 0, content_type } = 
   if (vl.some(item => item?.series_id && String(item.series_id) !== sid)) {
     throw new Error("备用接口返回了其他剧集的分集");
   }
-  const eps = vl.map((item) => ({
-    vid: String(item.vid),
-    vid_index: item.vid_index || 0,
-    title: item.title || '',
-    series_id: String(item.series_id || sid),
-    series_title: vd.series_title || '',
-    cover: vd.series_cover || vd.cover_url || item.cover_url || '',
-  }));
+  const eps = vl.map((item, index) => {
+    const vid = String(item.vid);
+    if (!/^\d{1,30}$/.test(vid)) throw new Error('备用接口分集编号无效');
+    const vidIndex = Number(item.vid_index);
+    return {
+      vid,
+      vid_index: Number.isSafeInteger(vidIndex) && vidIndex > 0 ? vidIndex : index + 1,
+      title: item.title || '',
+      series_id: String(item.series_id || sid),
+      series_title: vd.series_title || '',
+      cover: vd.series_cover || vd.cover_url || item.cover_url || '',
+    };
+  });
   if (!eps.length) throw new Error('备用接口分集列表为空');
+  if (new Set(eps.map(item => item.vid)).size !== eps.length
+      || new Set(eps.map(item => item.vid_index)).size !== eps.length) {
+    throw new Error('备用接口分集编号重复');
+  }
   eps.sort((a, b) => a.vid_index - b.vid_index);
   return {
     series_id: String(sid),
@@ -997,7 +1019,7 @@ function classifySourceFailure(source, error) {
     message: network.networkFailure ? `${networkDetails[network.networkFailure]}，请稍后重试` : '网络连接失败，请稍后重试' };
   if (code === 'PREVIEW_ONLY') return { source, code, message: '网页仅提供预览，未作为完整片源' };
   if (code === 'ANONYMOUS_LIMITED') return { source, code, message: '匿名设备暂时受限，已短暂跳过该来源' };
-  if (code === 'QUALITY_UNAVAILABLE') return { source, code, message: ['720p', '1080p'].includes(error?.quality)
+  if (code === 'QUALITY_UNAVAILABLE') return { source, code, message: ['720p', '1080p', '540p', '360p'].includes(error?.quality)
     ? `本集暂无尺寸可确认且满足 ${error.quality} 的 H.264/HEVC 片源，未降级` : '未取得满足所选清晰度的片源，未降级' };
   if (code === 'NO_COMPATIBLE_SOURCE') return { source, code, message: '本集暂未提供兼容的 H.264/HEVC 片源' };
   if (code === 'BUSINESS_REJECTED') return { source, code, message: '接口暂时拒绝本次请求' };
@@ -1068,7 +1090,7 @@ async function fetchPlayUrlFresh(vid, sid, skipWeb = false, signal, quality = 'a
 
   // Per-provider timeout budgets prevent stalled early providers from exhausting the 30s outer deadline.
   // SDK retains 20s to accommodate Windows PyInstaller/Unicorn cold-start on first episode.
-  const providerBudgets = { openhongguo: 9000, sdk: 20000, app: 12000, web: 8000 };
+  const providerBudgets = { openhongguo: 8000, sdk: 12000, app: 8000, web: 8000 };
   const sdkHedgeMs = Math.max(0, Number(extras.sdkHedgeMs) || 0);
   const attempted = new Set();
 

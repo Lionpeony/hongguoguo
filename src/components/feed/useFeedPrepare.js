@@ -85,6 +85,8 @@ export default function useFeedPrepare({
       height: Number(prepared.height) || 0,
       cached: prepared.cached === true,
       streaming: prepared.streaming === true,
+      stream: prepared.stream === true,
+      extension: prepared.extension || '',
     });
 
     if (cachedEp?.vid && cachedEp?.vid_index) {
@@ -158,32 +160,79 @@ export default function useFeedPrepare({
       return pendingPrepareRef.current.get(fastKey);
     }
 
-    const data = await ensureDetail(item);
-    let chosen = options.vid
-      ? (data.episodes || []).find(ep => String(ep.vid) === String(options.vid))
-      : (options.episode || firstPlayable(data));
-    if (!playable(chosen) && options.vid) chosen = options.episode || firstPlayable(data);
-    if (!playable(chosen)) throw new Error('暂无可播放分集');
-    const key = `${id}:${chosen.vid}:${chosenQuality}`;
-    const existing = streamCache.current.get(key);
-    if (existing) return { detail: data, episode: chosen, entry: existing };
-    if (pendingPrepareRef.current.has(key)) return pendingPrepareRef.current.get(key);
-    const task = (async () => {
-      const { requestId, prepared } = await request({
-        vid: chosen.vid,
-        vidIndex: chosen.vid_index,
-        contentType: item.content_type || chosen.content_type || '',
-        prefetch: options.prefetch,
+    const normal = async data => {
+      let chosen = options.vid
+        ? (data.episodes || []).find(ep => String(ep.vid) === String(options.vid))
+        : (options.episode || firstPlayable(data));
+      if (!playable(chosen) && options.vid) chosen = options.episode || firstPlayable(data);
+      if (!playable(chosen)) throw new Error('暂无可播放分集');
+      const key = `${id}:${chosen.vid}:${chosenQuality}`;
+      const existing = streamCache.current.get(key);
+      if (existing) return { detail: data, episode: chosen, entry: existing };
+      if (pendingPrepareRef.current.has(key)) return pendingPrepareRef.current.get(key);
+      const task = (async () => {
+        const { requestId, prepared } = await request({
+          vid: chosen.vid,
+          vidIndex: chosen.vid_index,
+          contentType: item.content_type || chosen.content_type || '',
+          prefetch: options.prefetch,
+        });
+        if (!prepared?.success) throw new Error(prepared?.error || '准备片源失败');
+        const entry = entryFrom(requestId, prepared, key, chosen.vid);
+        streamCache.current.set(key, entry);
+        return { detail: data, episode: chosen, entry };
+      })().finally(() => {
+        pendingPrepareRef.current.delete(key);
       });
-      if (!prepared?.success) throw new Error(prepared?.error || '准备片源失败');
-      const entry = entryFrom(requestId, prepared, key, chosen.vid);
-      streamCache.current.set(key, entry);
-      return { detail: data, episode: chosen, entry };
-    })().finally(() => {
-      pendingPrepareRef.current.delete(key);
-    });
-    pendingPrepareRef.current.set(key, task);
-    return task;
+      pendingPrepareRef.current.set(key, task);
+      return task;
+    };
+
+    // 推荐卡带 first_vid 时先直接起播，完整分集在后台补齐；失败再回退正常解析。
+    const hintVid = !options.vid && !options.episode ? String(options.hintVid || '') : '';
+    if (hintVid) {
+      const dataPromise = ensureDetail(item);
+      dataPromise.catch(() => {});
+      const hintKey = `${id}:${hintVid}:${chosenQuality}`;
+      const provisional = {
+        vid: hintVid,
+        vid_index: Number(options.hintVidIndex) || 1,
+        series_id: id,
+        series_title: item.series_title || '',
+        cover: item.cover || '',
+        content_type: item.content_type || '',
+      };
+      const existingHint = streamCache.current.get(hintKey);
+      if (existingHint) return { detail: null, episode: provisional, entry: existingHint, detailPromise: dataPromise };
+      if (!pendingPrepareRef.current.has(hintKey)) {
+        const hintTask = (async () => {
+          try {
+            const { requestId, prepared } = await request({
+              vid: hintVid,
+              vidIndex: provisional.vid_index,
+              contentType: item.content_type || '',
+              prefetch: options.prefetch,
+            });
+            if (prepared?.success) {
+              const entry = entryFrom(requestId, prepared, hintKey, hintVid);
+              streamCache.current.set(hintKey, entry);
+              return { detail: null, episode: provisional, entry, detailPromise: dataPromise };
+            }
+          } catch (error) {
+            if (error?.name === 'AbortError') throw error;
+          }
+          const data = await dataPromise;
+          return normal(data);
+        })().finally(() => {
+          pendingPrepareRef.current.delete(hintKey);
+        });
+        pendingPrepareRef.current.set(hintKey, hintTask);
+      }
+      return pendingPrepareRef.current.get(hintKey);
+    }
+
+    const data = await ensureDetail(item);
+    return normal(data);
   }, [qualityRef, detailCache, streamCache, pendingPrepareRef, prepareRequestRef, ensureDetail, firstPlayable, itemKey, playable, readEpCache, withTimeout]);
 
   return prepare;

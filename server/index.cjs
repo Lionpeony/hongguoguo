@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { Storage, fail, safeError, assertFields, numericId } = require('./storage.cjs');
+const { DOWNLOAD_QUALITY_OPTIONS } = require('../src/native/download-quality');
 const defaultMedia = require('./media.cjs');
 const { search: searchHongguo } = require('./search.cjs');
 const PUBLIC = path.join(__dirname, 'public');
@@ -124,7 +125,7 @@ function createApp({ token, dataRoot, downloadRoot, media = defaultMedia, search
         assertFields(payload, ['seriesId', 'episodeIds', 'quality']); numericId(payload.seriesId);
         store.checkRoot();
         if (!Array.isArray(payload.episodeIds) || !payload.episodeIds.length || payload.episodeIds.length > 1000 || payload.episodeIds.some(id => typeof id !== 'string' || !/^\d{1,30}$/.test(id)) || new Set(payload.episodeIds).size !== payload.episodeIds.length) throw fail('请选择有效且不重复的分集');
-        const quality = payload.quality || 'auto'; if (!['auto', '720p', '1080p'].includes(quality)) throw fail('画质无效');
+        const quality = payload.quality || 'auto'; if (!DOWNLOAD_QUALITY_OPTIONS.includes(quality)) throw fail('画质无效');
         if (reading >= 2) throw fail('上游查询繁忙，请稍后重试', 429);
         let detail; reading++; try { detail = await media.series(payload.seriesId); } finally { reading--; }
         const selected = detail.episodes.filter(item => payload.episodeIds.includes(item.vid));

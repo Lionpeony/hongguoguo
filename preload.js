@@ -125,7 +125,8 @@ api.cancelAccountLogin = (...args) => ipcRenderer.invoke('cancel-account-login',
 api.logoutAccount = () => ipcRenderer.invoke('logout-account');
 api.getAccountHistory = (...args) => ipcRenderer.invoke('get-account-history', ...args.slice(0, 1));
 api.getAccountFavorites = (...args) => ipcRenderer.invoke('get-account-favorites', ...args.slice(0, 1));
-api.setAccountFavorite = (...args) => ipcRenderer.invoke('set-account-favorite', ...args.slice(0, 1));
+api.setAccountFavorite = (...args) => ipcRenderer.invoke('set-account-favorite', ...args.slice(0, 2));
+api.moveAccountFavorite = (...args) => ipcRenderer.invoke('move-account-favorite', ...args.slice(0, 1));
 api.uploadAccountProgress = (...args) => ipcRenderer.invoke('upload-account-progress', ...args.slice(0, 1));
 api.getAccountReservations = () => ipcRenderer.invoke('get-account-reservations');
 api.playAccountFavorite = (...args) => ipcRenderer.invoke('play-account-favorite', ...args.slice(0, 1));

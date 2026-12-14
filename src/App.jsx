@@ -1,6 +1,6 @@
 import { t, useLanguage } from './i18n';
 // 红果短剧：版本及发行状态见 package.json 和 docs/release-6.4.md。
-import React, { Suspense, lazy, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useLayoutEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import { Film, Settings, Play, Home, Search, Clock, User, BarChart3, X } from './components/icons';
 import { initializeTheme } from './theme';
 import useStealthWindow from './components/useStealthWindow';
@@ -12,6 +12,7 @@ import DiscoverTopBar from './components/discover/DiscoverTopBar';
 import FollowHubHeader from './components/follow/FollowHubHeader';
 import useDialogKeyboard from './components/useDialogKeyboard';
 import { pauseHiddenMedia } from './pageLifecycle.mjs';
+import { startAccountSync, subscribeAccountSync, getAccountSync, invalidateAccountSync } from './account-sync';
 
 const RecommendFeed = lazy(() => import('./components/RecommendFeed'));
 const HongguoDownload = lazy(() => import('./components/HongguoDownload'));
@@ -40,6 +41,11 @@ const MENU = [
 export default function App({ platformPages = {} }) {
   useLanguage();
   const mobile = window.electronAPI.platform === 'android';
+  // 启动即同步一次账号数据（本地无数据或超 24h 才真正请求），状态供全局提示与账号页共用。
+  const accountSync = useSyncExternalStore(subscribeAccountSync, getAccountSync, getAccountSync);
+  useEffect(() => { startAccountSync(); }, []);
+  // 记住被用户关闭过的错误文案；同步错误一旦变化会重新提示。
+  const [accountSyncErrorDismissed, setAccountSyncErrorDismissed] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
   const navigationHistory = useRef(['recommend']);
   const backNavigation = useRef(false);
@@ -235,6 +241,7 @@ export default function App({ platformPages = {} }) {
     } else if (nextPage !== 'recommend') {
       setFeedTheaterMode(false);
       setFeedTheaterTarget(null);
+      setPlayerMounted(false);
     }
     setMoreOpen(false);
     if (nextPage !== pageRef.current) playPageTransition(pageRef.current, nextPage);
@@ -306,10 +313,13 @@ export default function App({ platformPages = {} }) {
             theaterTarget={feedTheaterTarget}
             onTheaterModeChange={(next) => {
               setFeedTheaterMode(next);
-              if (!next && feedTheaterTarget) {
-                const back = playerBackTo && playerBackTo !== 'player' && playerBackTo !== 'recommend' ? playerBackTo : 'history';
-                setFeedTheaterTarget(null);
-                navigate(back);
+              if (!next) {
+                setPlayerMounted(false);
+                if (feedTheaterTarget) {
+                  const back = playerBackTo && playerBackTo !== 'player' && playerBackTo !== 'recommend' ? playerBackTo : 'history';
+                  setFeedTheaterTarget(null);
+                  navigate(back);
+                }
               }
             }}
             onNavigate={navigate}
@@ -348,7 +358,7 @@ export default function App({ platformPages = {} }) {
       case 'history':
         return <WatchHistory hideHubHeader active={page === id} hasActivePlayer={playerMounted} onOpenPlayer={() => navigate('player')} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} />;
       case 'account':
-        return <AccountManagement active={page === id} />;
+        return <AccountManagement active={page === id} onNavigate={navigate} accountSync={accountSync} onSync={startAccountSync} onInvalidateSync={invalidateAccountSync} />;
       case 'settings':
         if (platformPages.settings) return React.createElement(platformPages.settings, { active: page === id, appInfo });
         return <SettingsPage active={page === id} preview={appInfo?.preview} appInfo={appInfo} wakeRegionFocus={wakeRegionFocus} />;
@@ -425,14 +435,9 @@ export default function App({ platformPages = {} }) {
   };
 
   const handleToolbarSearchChange = (nextValue) => {
-    setToolbarQuery(nextValue);
+    // 输入过程只更新输入框，不触发搜索；用户提交（回车/点击搜索）时才打开搜索弹层。
     clearTimeout(searchDebounceRef.current);
-    if (mobile || page !== 'browse') return;
-    const q = String(nextValue || '').trim();
-    if (!q) return;
-    searchDebounceRef.current = setTimeout(() => {
-      openSearchOverlayWith(q);
-    }, 260);
+    setToolbarQuery(nextValue);
   };
 
   const handleToolbarSearchSubmit = (e) => {
@@ -647,6 +652,8 @@ export default function App({ platformPages = {} }) {
         </div></div>}
         {stealthError && <div className="app-storage-error" role="alert">{t(stealthError)}</div>}
         {storageError && <div className="app-storage-error" role="alert"><span>{t(storageError)}</span><button className="btn btn-outline btn-sm" onClick={() => setStorageError('')}>{t("关闭提示")}</button></div>}
+        {accountSync.status === 'loading' && <div className="app-offline-banner" role="status"><span className="app-offline-dot" aria-hidden="true" /><span>{t('正在同步账号观看记录与收藏…')}</span></div>}
+        {accountSync.status === 'error' && accountSyncErrorDismissed !== accountSync.error && <div className="app-storage-error" role="alert"><span>{accountSync.error || '账号数据同步失败，已保留本地数据'}</span><button className="btn btn-outline btn-sm" onClick={() => setAccountSyncErrorDismissed(accountSync.error || '账号数据同步失败，已保留本地数据')}>{t("关闭提示")}</button></div>}
         {!online && <div className="app-offline-banner" role="status"><span className="app-offline-dot" aria-hidden="true" /><span>{t('网络连接已断开，当前展示本机缓存内容；恢复后推荐流与详情会自动重试。')}</span></div>}
         {(page === 'history' || (page === 'calendar' && followTab !== 'new')) && !mobile && (
           <div className="w-full max-w-[1680px] mx-auto px-4 md:px-6 lg:px-7 pt-2 pb-2 shrink-0">

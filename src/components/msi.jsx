@@ -3,17 +3,17 @@
 import React from 'react';
 import {
   Play, Pause, Check, Plus, Minus, Search, X,
-  ChevronRight, ChevronUp, ChevronDown, ArrowLeft, ArrowRight,
+  ChevronRight, ChevronLeft, ChevronUp, ChevronDown, ArrowLeft, ArrowRight,
   VideoOff, ThumbsUp, MessageSquare, SlidersHorizontal, Dices, RefreshCw, ExternalLink, Bell,
   PictureInPicture, Heart, HeartCrack, Bookmark, SkipBack, SkipForward, VolumeX, Volume1, Volume2,
   Captions, MoreHorizontal, AudioLines, Activity, Maximize, Minimize, FastForward,
   LayoutGrid, List, ListVideo, Repeat, Star, Film, Square, Sparkles, Compass, Flame, History, User, Settings, Gauge,
-  Clapperboard, BarChart3, Leaf, Apple,
+  Clapperboard, BarChart3, Leaf, Apple, Lock, Unlock, Download, Share2,
 } from 'lucide-react';
 
 const MAP = {
   play_arrow: Play, pause: Pause, check: Check, add: Plus, remove: Minus,
-  search: Search, close: X, chevron_right: ChevronRight, chevron_left: ChevronRight,
+  search: Search, close: X, chevron_right: ChevronRight, chevron_left: ChevronLeft,
   keyboard_arrow_up: ChevronUp, keyboard_arrow_down: ChevronDown, expand_less: ChevronUp, expand_more: ChevronDown,
   arrow_back: ArrowLeft, arrow_forward: ArrowRight,
   movie: Film, movie_off: VideoOff,
@@ -28,6 +28,7 @@ const MAP = {
   grid_view: LayoutGrid, format_list_bulleted: List, star: Star, crop_square: Square,
   recommend: Sparkles, explore: Compass, local_fire_department: Flame, history: History, person: User, settings: Settings, speed: Gauge,
   movie_filter: Clapperboard, leaderboard: BarChart3, new_releases: Sparkles,
+  lock: Lock, lock_open: Unlock, download: Download, share: Share2,
   eco: Leaf, nutrition: Apple,
 };
 

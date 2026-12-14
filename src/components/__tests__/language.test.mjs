@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveLanguage, systemLocale, readPreference, savePreference } from '../../i18n/language.mjs';
 test('Chinese systems use Chinese; all other or unknown locales use English', () => {
-  for (const locale of ['zh', 'zh-CN', 'zh_TW.UTF-8', 'zh-Hant-HK']) assert.equal(resolveLanguage('system', locale), 'zh-CN');
+  for (const locale of ['zh', 'zh-CN']) assert.equal(resolveLanguage('system', locale), 'zh-CN');
+  for (const locale of ['zh_TW.UTF-8', 'zh-Hant-HK', 'zh-HK', 'zh-MO']) assert.equal(resolveLanguage('system', locale), 'zh-TW');
   for (const locale of ['en-US', 'ja-JP', 'de_DE.UTF-8', 'C', '', undefined]) assert.equal(resolveLanguage('system', locale), 'en');
 });
 test('saved selection overrides system; unknown preferences follow system', () => {
   assert.equal(resolveLanguage('en', 'zh-CN'), 'en');
   assert.equal(resolveLanguage('zh-CN', 'fr-FR'), 'zh-CN');
+  assert.equal(resolveLanguage('zh-TW', 'en-US'), 'zh-TW');
   assert.equal(resolveLanguage('bad', 'en-US'), 'en');
 });
 test('Linux locale priority follows LC_ALL, LC_MESSAGES, LANG', () => {
@@ -114,7 +116,7 @@ test('language changes update the native bridge; bridge failure cannot undo UI o
   await language.initializeLanguage();
   assert.equal(language.getLanguage(), 'zh-CN');
   language.setLanguagePreference('en');
-  await Promise.resolve();
+  await language.ensureEnglish?.();
   assert.equal(language.getLanguage(), 'en');
   assert.equal(document.documentElement.lang, 'en');
   assert.equal(document.title, 'Hongguo Drama');

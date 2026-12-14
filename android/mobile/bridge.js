@@ -1,4 +1,5 @@
 import '../web/globals.js';
+import { normalizeDownloadQuality } from '../../src/native/download-quality.js';
 import { browseList as appCatalog } from '../../src/native/hongguo-app-catalog.js';
 import { browseList as webCatalog } from '../../src/native/catalog.js';
 import { searchApp } from '../../src/native/hongguo-app-search.js';
@@ -162,7 +163,7 @@ async function enqueue(payload) {
   if (!series) throw new Error('未找到剧集，请先打开详情');
   if (!Array.isArray(payload.episodes) || !payload.episodes.length) throw new Error('请选择下载集数');
   if (payload.export?.length) throw new Error('安卓文字导出尚未接入，请取消文字导出后下载');
-  if (payload.quality && !['auto','720p','1080p'].includes(payload.quality)) throw new Error('下载画质无效');
+  if (payload.quality) normalizeDownloadQuality(payload.quality);
   const selectedEpisodes = payload.episodes.map(selected => {
     const ep = series.episodes.find(row => row.vid === selected?.vid && row.vid_index === selected?.vid_index && !row.locked);
     if (!ep) throw new Error('分集与当前剧集不匹配');
@@ -190,7 +191,8 @@ Object.assign(api, {
     const allowed = ['download_quality','cache_next_episode','auto_delete_watched','show_danmaku_controls','watch_updates_enabled','watch_sequels_enabled','search_app_enabled'];
     if (Object.keys(patch).some(key => !allowed.includes(key))) throw new Error('此设置尚未接入安卓，未保存');
     for (const [key,value] of Object.entries(patch)) {
-      if (key === 'download_quality' ? !['auto','720p','1080p'].includes(value) : typeof value !== 'boolean') throw new Error('设置值无效，未保存');
+      if (key === 'download_quality') normalizeDownloadQuality(value);
+      else if (typeof value !== 'boolean') throw new Error('设置值无效，未保存');
     }
     const previous = state.settings;
     state.settings = { ...previous, ...patch };
@@ -243,6 +245,20 @@ Object.assign(api, {
   cancelAccountLogin: async id => account.cancelLogin(id),
   logoutAccount: guarded(async () => { const result = await account.logout(); emit('onAccountUpdated',result); return result; }),
   getAccountHistory: guarded(options => account.history(options)),
+  getAccountFavorites: guarded(() => account.favorites()),
+  setAccountFavorite: guarded(async (seriesIdOrPayload, favorite) => {
+    const payload = seriesIdOrPayload && typeof seriesIdOrPayload === 'object' ? seriesIdOrPayload : null;
+    const result = await account.setFavorite(payload
+      ? { seriesId: payload.seriesId, add: payload.add !== false }
+      : { seriesId: seriesIdOrPayload, add: favorite !== false });
+    if (result?.success) emit('onAccountUpdated', result);
+    return result;
+  }),
+  moveAccountFavorite: guarded(async options => {
+    const result = await account.moveFavorite(options && typeof options === 'object' ? options : {});
+    if (result?.success) emit('onAccountUpdated', result);
+    return result;
+  }),
   playAccountHistory: guarded(async id => {
     const row = account.row(String(id)); if (!row) throw new Error('账号观看记录不存在，请刷新');
     if (!seriesFor(id)) await resolveSeries(id);

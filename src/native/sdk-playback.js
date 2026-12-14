@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { localMediaEnv } = require('./child-env');
 
 const MAX_OUTPUT = 512 * 1024;
 const MAX_BATCH_OUTPUT = 2 * 1024 * 1024;
@@ -131,6 +132,7 @@ function runHelper(executable, args, signal, timeoutMs, maxOutput = MAX_OUTPUT, 
             shell: false,
             windowsHide: true,
             stdio: ['ignore', 'pipe', 'pipe'],
+            env: localMediaEnv(),
         });
         const finish = value => {
             if (settled) return;
@@ -479,6 +481,7 @@ function createSdkPlaybackSession(options = {}) {
                 shell: false,
                 windowsHide: true,
                 stdio: ['pipe', 'pipe', 'pipe'],
+                env: localMediaEnv(),
             });
         } catch (error) {
             releaseHelper();

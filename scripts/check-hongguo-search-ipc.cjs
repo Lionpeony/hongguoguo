@@ -132,8 +132,8 @@ function failure(message, kind, fallback) {
       hasMore: false,
     };
   });
-  result = await harness.handlers['search-series']({}, '最后生还的猫', { source: 'hongguo' });
-  assert.deepEqual(appSupplementCalls, ['最后生还的猫'], 'a missing exact website match must try App search even when App-first is off');
+  result = await harness.handlers['search-series']({}, '最后生还的猫', { source: 'hongguo', appFirst: false });
+  assert.deepEqual(appSupplementCalls, ['最后生还的猫'], 'a missing exact website match must try App search when App-first is off');
   assert.deepEqual(new Set(result.results.map(item => item.series_id)), new Set(['5555555', '6666666']));
   assert.equal(result.meta.appSupplement, 1);
   harness.cleanup();

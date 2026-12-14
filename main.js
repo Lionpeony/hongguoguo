@@ -63,7 +63,7 @@ const { randomUUID, createHash } = require('node:crypto');
 
 const hongguo = require('./src/native/hongguo');
 const { boundedSignal, throwIfAborted } = require('./src/native/request-signal');
-const { normalizeDownloadQuality, meetsDownloadQuality } = require('./src/native/download-quality');
+const { DOWNLOAD_QUALITY_OPTIONS, normalizeDownloadQuality, meetsDownloadQuality } = require('./src/native/download-quality');
 const { decryptInWorker } = require('./src/native/decrypt-worker.cjs');
 const { convertBytevc2 } = require('./src/native/bytevc2');
 const hardwareEncoding = require('./src/native/hardware-encoder');
@@ -84,7 +84,7 @@ const store = require('./src/store');
 const watchHistory = require('./src/native/watch-history');
 const { createAccountService, safeMessage: accountSafeMessage } = require('./src/native/account-session');
 const seriesSearch = require('./src/native/series-search');
-const { searchHongguo } = require('./src/native/hongguo-search');
+const { searchHongguo, HongguoSearchError, classifyRequestError } = require('./src/native/hongguo-search');
 const { fitWindowBounds, getWindowScale, getDesignScale, saveWindowZoom, restoreMainWindowBounds, rememberMainWindowBounds } = require('./src/native/window-layout');
 const { createEpisodePanelController } = require('./src/native/episode-panel');
 const { availableRelease } = require('./src/native/app-update');
@@ -202,7 +202,7 @@ const {
   cacheKey: onlineCacheKey,
   disposeDisk: disposeOnlineDisk,
   deleteEntry: deleteOnlineCacheEntry,
-  trim: trimOnlineCache,
+  trim: trimOnlineCacheImpl,
   releaseSession: releaseOnlineSession,
   clear: clearOnlineCache,
   trackWork: trackOnlineWork,
@@ -212,10 +212,14 @@ const {
   status: onlinePlaybackStatus,
   seriesEntries: onlinePlaybackSeriesEntries,
 } = onlinePlayback;
+// Function declaration so tests can swap the trim policy without touching playback internals.
+function trimOnlineCache() { return trimOnlineCacheImpl(); }
 
 function checkCustomAccess(vid) {
   if (String(vid).startsWith('custom:')) require('./src/native/custom-source').assertEnabled(vid);
 }
+const REQUIRES_MP4_REMUX = new Set(['hls', 'webm', 'mov', 'flv', 'ts', 'mkv']);
+const needsMp4Remux = info => REQUIRES_MP4_REMUX.has(info?.format);
 async function prepareHlsFile(playInfo, output, options = {}) {
   try { return await require('./src/native/hls-media').remuxHls({ url:playInfo.url, output, ffmpeg:resolveFfmpeg('ffmpeg'),
     headers:{ ...(playInfo.userAgent ? {'User-Agent':playInfo.userAgent} : {}), ...(playInfo.referer ? {Referer:playInfo.referer} : {}) },
@@ -1273,6 +1277,7 @@ const SEARCH_SITE = 'https://hongguoduanju.com';
 const SEARCH_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
 const SEARCH_TIMEOUT_MS = 15000;
+const SIGNED_SEARCH_MAX_BYTES = 8 * 1024 * 1024;
 
 function sourcePageUrl(value) {
   const url = new URL(value);
@@ -1283,6 +1288,8 @@ function sourcePageUrl(value) {
 let searchWindow = null;
 let sniffWindow = null;
 let searchWindowReady = null;
+let signedSearchWindow = null;
+let signedSearchWindowReady = null;
 
 function getSearchWindow(background = false) {
   const current = background ? sniffWindow : searchWindow;
@@ -1317,6 +1324,136 @@ function getSearchWindow(background = false) {
   if (background) sniffWindow = win;
   else searchWindow = win;
   return win;
+}
+
+function timeoutAfter(promise, ms, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error(message);
+      error.code = 'SEARCH_TIMEOUT';
+      reject(error);
+    }, ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function encodeJavaScriptValue(value) {
+  return Buffer.from(JSON.stringify(value), 'utf8').toString('base64');
+}
+
+function getSignedSearchWindow() {
+  if (signedSearchWindow && !signedSearchWindow.isDestroyed() && signedSearchWindowReady) return signedSearchWindow;
+  if (signedSearchWindow && !signedSearchWindow.isDestroyed()) signedSearchWindow.destroy();
+  const win = new BrowserWindow({
+    width: 800,
+    height: 600,
+    show: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  for (const name of ['will-navigate', 'will-redirect']) {
+    win.webContents.on(name, (event, url) => {
+      try { sourcePageUrl(url); } catch (_) { event.preventDefault(); }
+    });
+  }
+  win.on('closed', () => {
+    if (signedSearchWindow !== win) return;
+    signedSearchWindow = null;
+    signedSearchWindowReady = null;
+  });
+  signedSearchWindow = win;
+  const ready = timeoutAfter(win.loadURL(`${SEARCH_SITE}/`), SEARCH_TIMEOUT_MS, '搜索页面加载超时');
+  signedSearchWindowReady = ready.catch((error) => {
+    if (signedSearchWindowReady === ready) signedSearchWindowReady = null;
+    if (!win.isDestroyed()) win.destroy();
+    throw error;
+  });
+  return win;
+}
+
+/** 官网 SDK 会为同源 /api/search/result 请求自动补 msToken 与 a_bogus。 */
+async function signedWebSearchRequest(keyword, page, { timeout = SEARCH_TIMEOUT_MS } = {}) {
+  const win = getSignedSearchWindow();
+  try {
+    await timeoutAfter(signedSearchWindowReady, timeout, '搜索页面加载超时');
+    const result = await timeoutAfter(win.webContents.executeJavaScript(`(async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ${Math.max(1000, timeout)});
+      try {
+        const keyword = JSON.parse(new TextDecoder().decode(Uint8Array.from(
+          atob('${encodeJavaScriptValue(keyword)}'), value => value.charCodeAt(0))));
+        const response = await fetch('/api/search/result?' + new URLSearchParams({
+          aid: '8662',
+          query: keyword,
+          page: ${JSON.stringify(String(page))},
+        }), { credentials: 'include', signal: controller.signal });
+        const declared = Number(response.headers.get('content-length'));
+        if (Number.isFinite(declared) && declared > ${SIGNED_SEARCH_MAX_BYTES}) {
+          controller.abort();
+          try { await response.body?.cancel?.(); } catch {}
+          return { tooLarge: true };
+        }
+        if (!response.body) {
+          const body = await response.text();
+          return { status: response.status, body, tooLarge: new TextEncoder().encode(body).byteLength > ${SIGNED_SEARCH_MAX_BYTES} };
+        }
+        const reader = response.body.getReader();
+        const chunks = [];
+        let size = 0;
+        for (;;) {
+          const item = await reader.read();
+          if (item.done) break;
+          size += item.value.byteLength;
+          if (size > ${SIGNED_SEARCH_MAX_BYTES}) {
+            controller.abort();
+            return { tooLarge: true };
+          }
+          chunks.push(item.value);
+        }
+        const bytes = new Uint8Array(size);
+        let offset = 0;
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        return { status: response.status, body: new TextDecoder().decode(bytes) };
+      } catch (error) {
+        return { timedOut: controller.signal.aborted, error: error?.message || '搜索请求失败' };
+      } finally {
+        clearTimeout(timer);
+      }
+    })()`), timeout, '搜索超时，请稍后重试');
+    if (result?.timedOut) throw new HongguoSearchError('搜索超时，请稍后重试', 'timeout');
+    if (result?.tooLarge) throw new HongguoSearchError('搜索返回异常数据', 'format', { fallback: true });
+    if (result?.status < 200 || result?.status >= 300) {
+      throw classifyRequestError({ response: { status: Number(result?.status) } });
+    }
+    try { return JSON.parse(result.body); }
+    catch (error) {
+      throw new HongguoSearchError('搜索返回异常数据', 'format', { fallback: true, cause: error });
+    }
+  } catch (error) {
+    if (error instanceof HongguoSearchError) throw error;
+    if (error?.code === 'SEARCH_TIMEOUT') {
+      if (signedSearchWindow === win) {
+        signedSearchWindow = null;
+        signedSearchWindowReady = null;
+        if (!win.isDestroyed()) win.destroy();
+      }
+      throw new HongguoSearchError('搜索超时，请稍后重试', 'timeout', { cause: error });
+    }
+    throw new HongguoSearchError(`搜索页面加载失败：${error?.message || '连接失败'}`, 'upstream', { cause: error });
+  }
+}
+
+function searchHongguoWeb(keyword, options = {}) {
+  return searchHongguo(keyword, { ...options, request: options.request || signedWebSearchRequest });
 }
 
 /**
@@ -1617,7 +1754,8 @@ ipcMain.handle('recommend-feed', async (_event, options = {}) => {
     if (options?.reset === true) module.resetRecommend();
     const count = Math.max(1, Math.min(30, Number(options?.count) || 12));
     const auth = accountController?.recommendAuth?.() || null;
-    return await module.nextRecommendations(count, { auth });
+    const result = await module.nextRecommendations(count, { auth, tabType: options?.tabType });
+    return { ...result, personalized: Boolean(auth) };
   } catch (error) {
     return { success: false, items: [], error: error.message };
   }
@@ -1677,6 +1815,8 @@ function relaxedHongguoQueries(keyword) {
 
 let appSearchCooldownUntil = 0;
 const APP_SEARCH_COOLDOWN_MS = 2 * 60 * 1000;
+let searchUpstreamCooldownUntil = 0;
+const SEARCH_UPSTREAM_COOLDOWN_MS = 60 * 1000;
 let newReleaseCooldownUntil = 0;
 const NEW_RELEASE_COOLDOWN_MS = 30 * 1000;
 let proxyStartupFallback = false;
@@ -1755,6 +1895,10 @@ async function searchAtSourcePage(keyword, options = {}) {
   if (options?.source === 'reelshort') return require('./src/native/reelshort').search(keyword, options.page, { deadline });
   if (options?.source === 'dramabox') return require('./src/native/dramabox').search(keyword, options.page, { deadline });
   if (options?.source && options.source !== 'hongguo') throw new Error('不支持的搜索来源');
+  // 官网搜索被限流时，后台（续作/分季）搜索直接失败，避免每个关键词都再开一次隐藏搜索窗口。
+  if (Date.now() < searchUpstreamCooldownUntil && options?.allowSlowFallback !== true) {
+    throw new Error('搜索请求被拒绝（HTTP 444，疑似限流）');
+  }
   const page = options.page;
   const searchQuery = normalizeSearchTitle(keyword);
   const reserveNewRelease = page === 1 && options?.fuzzy !== false && searchQuery.length >= 2;
@@ -1778,34 +1922,60 @@ async function searchAtSourcePage(keyword, options = {}) {
       }
     }
     if (options?.channel === 'web') {
-      const response = await searchHongguo(keyword, { ...requestOptions, page });
+      const response = await searchHongguoWeb(keyword, { ...requestOptions, page });
       return { ...response, success: true, via: 'api', channel: 'web', page, cursor: { page, nextPage: response.nextPage || null }, hasMore: !!response.hasMore, meta: { total: response.total, page, totalPages: response.totalPages, hasMore: !!response.hasMore, relaxed: false } };
     }
     throw new Error('该搜索通道不支持加载更多，请重新搜索');
   }
-  const appEnabled = (options?.appSearch === true || (options?.appSearch !== false && getCurrentSettings().search_app_enabled === true))
-    && Date.now() >= appSearchCooldownUntil;
+  const appEnabled = options?.appFirst !== false && options?.appSearch !== false && Date.now() >= appSearchCooldownUntil;
   let appFallbackError = '';
   if (appEnabled) {
-    try {
-      const appDeadline = Math.min(deadline || Date.now() + 8000, Date.now() + 8000);
-      const app = await require('./src/native/hongguo-app-search').searchApp(keyword, { page: 1, deadline: appDeadline });
-      if (app.results.length && hasTitleMatch(app.results)) {
+    const appDeadline = Math.min(deadline || Date.now() + 8000, Date.now() + 8000);
+    if (appDeadline - Date.now() < 1000) {
+      appFallbackError = '搜索时间预算已用完';
+    } else try {
+      const appSearch = require('./src/native/hongguo-app-search');
+      let app = await appSearch.searchApp(keyword, { page: 1, deadline: appDeadline });
+      // 首页不足一屏且仍有更多时补一页，避免搜索只显示两三条。
+      if (app.results.length < 8 && app.hasMore && app.cursor && appDeadline - Date.now() > 1500) {
+        try {
+          const more = await appSearch.searchApp(keyword, { page: 2, cursor: app.cursor, deadline: appDeadline });
+          const seenIds = new Set(app.results.map(item => String(item.series_id)));
+          app = {
+            ...app,
+            results: [...app.results, ...more.results.filter(item => !seenIds.has(String(item.series_id)))],
+            hasMore: more.hasMore,
+            cursor: more.cursor || app.cursor,
+          };
+        } catch { /* 第二页失败时保留第一页结果 */ }
+      }
+      const normalizedQuery = normalizeSearchTitle(keyword);
+      const latinQuery = /^[a-z0-9]+$/.test(normalizedQuery);
+      const baseQuery = normalizedQuery.replace(/第[零〇一二三四五六七八九十百千万两0-9]+[季部集]/g, '');
+      const titled = latinQuery ? app.results : app.results.filter(item => {
+        const title = normalizeSearchTitle(item.series_title);
+        return title.includes(normalizedQuery) || (baseQuery.length >= 2 && title.includes(baseQuery));
+      });
+      if (titled.length) {
         appSearchCooldownUntil = 0;
-        return { ...app, via: 'app', pageTitle: '', meta: { total: app.results.length, page: 1, hasMore: app.hasMore, relaxed: false } };
+        return { ...app, results: titled, via: 'app', pageTitle: '', meta: { total: titled.length, page: 1, hasMore: app.hasMore, relaxed: false } };
       }
       appSearchCooldownUntil = 0;
       appFallbackError = app.results.length ? 'App 搜索没有标题匹配' : 'App 搜索没有返回结果';
     } catch (error) {
-      appSearchCooldownUntil = Date.now() + APP_SEARCH_COOLDOWN_MS;
-      appFallbackError = error.message || 'App 搜索不可用';
+      const message = error.message || 'App 搜索不可用';
+      // 设备注册/网络类失败只短冷却；账号同步或播放会触发注册，之后应立即恢复。
+      const transient = /DEVICE_REGISTRATION_FAILED|APP_TIMEOUT|APP_NETWORK|APP_EMPTY|ETIMEDOUT|ECONNABORTED/.test(String(error.code || ''))
+        || /超时|网络|注册/.test(message);
+      appSearchCooldownUntil = Date.now() + (transient ? 10 * 1000 : APP_SEARCH_COOLDOWN_MS);
+      appFallbackError = message;
       console.warn('[Search] 红果 App 搜索失败，回退官网:', appFallbackError);
     }
   }
   // 官网搜索页的结果由前端请求 /api/search/result 后渲染；直接调用接口
   // 避免一次页面加载失败就空等到 15 秒。接口结构变化时才退回页面嗅探。
   try {
-    const response = await searchHongguo(keyword, officialRequestOptions);
+    const response = await searchHongguoWeb(keyword, officialRequestOptions);
     let results = response.results;
     const attempted = [], fuzzyErrors = [];
     if (options?.fuzzy !== false && !hasTitleMatch(results)) {
@@ -1814,7 +1984,7 @@ async function searchAtSourcePage(keyword, options = {}) {
       for (const relaxed of relaxedHongguoQueries(keyword)) {
         if (deadline && Date.now() >= deadline) { fuzzyErrors.push('搜索时间预算已用完'); break; }
         try {
-          const extra = await searchHongguo(relaxed, officialRequestOptions);
+          const extra = await searchHongguoWeb(relaxed, officialRequestOptions);
           const merged = new Map(results.map(item => [String(item.series_id), item]));
           for (const item of extra.results) {
             const id = String(item.series_id);
@@ -1903,6 +2073,7 @@ async function searchAtSourcePage(keyword, options = {}) {
   } catch (error) {
     const message = error?.message || String(error || '搜索失败');
     console.warn('[Search] 红果接口失败:', message);
+    if (/444|429|频繁|限流/.test(message)) searchUpstreamCooldownUntil = Date.now() + SEARCH_UPSTREAM_COOLDOWN_MS;
     if (!appEnabled && options?.appSearch !== false && Date.now() >= appSearchCooldownUntil
       && error?.kind !== 'input' && (!deadline || deadline - Date.now() >= 1000)) {
       try {
@@ -1944,6 +2115,8 @@ async function searchAtSourcePage(keyword, options = {}) {
       }
     }
     if (error.fallback !== true) throw error;
+    // 只有用户主动搜索才走隐藏窗口兜底；后台批量搜索直接失败。
+    if (options?.allowSlowFallback !== true) throw error;
     if (deadline && Date.now() >= deadline) {
       return { success: false, results: [], via: 'dom', partial: true, error: '搜索超时，页面兜底未开始', apiError: error.message };
     }
@@ -1975,7 +2148,7 @@ function fillMissingSearchCovers(results) {
 ipcMain.handle('search-series', async (event, keyword, options = {}) => {
   try {
     const deadline = Date.now() + 20000;
-    const response = await seriesSearch.searchSeries(keyword, (kw, call) => searchAtSource(kw, { ...options, deadline, ...(call || {}) }), [], { deadline });
+    const response = await seriesSearch.searchSeries(keyword, (kw, call) => searchAtSource(kw, { ...options, deadline, allowSlowFallback: true, ...(call || {}) }), [], { deadline });
     return response?.success ? { ...response, results: fillMissingSearchCovers(response.results) } : response;
   } catch (error) {
     console.error('[Search] 失败:', error.message);
@@ -1987,7 +2160,7 @@ ipcMain.handle('search-series-more', async (event, keyword, options = {}) => {
   try {
     if (!Number.isSafeInteger(options?.page) || options.page < 2 || options.page > 50) throw new Error('加载更多页码必须是 2 至 50 的整数');
     const deadline = Date.now() + 12000;
-    const response = await searchAtSource(keyword, { ...options, deadline, fuzzy: false });
+    const response = await searchAtSource(keyword, { ...options, deadline, fuzzy: false, allowSlowFallback: true });
     return response ? { ...response, results: fillMissingSearchCovers(response.results) } : response;
   } catch (error) {
     return { success: false, results: [], error: error.message, channel: options?.channel || '', cursor: options?.cursor || null };
@@ -2015,7 +2188,7 @@ ipcMain.handle('find-series-sequels', async (_event, seriesId, options = {}) => 
   }
   if (!entry) return { success: false, results: [], error: '未找到该剧档案，请先打开剧集详情。' };
   return seriesSearch.findSeriesSequels(entry, seriesRegistry.filter(item => !item.forgotten),
-    (kw, call) => searchAtSource(kw, { source: watchHistory.sourceOf(String(entry.series_id)), deadline, ...(call || {}) }),
+    (kw, call) => searchAtSource(kw, { source: watchHistory.sourceOf(String(entry.series_id)), deadline, allowSlowFallback: false, ...(call || {}) }),
     { localOnly: options?.localOnly === true, deadline });
 });
 
@@ -3408,9 +3581,11 @@ ipcMain.handle('play-series', async (event, payload) => {
 
 // ===== 在线播放 =====
 function playbackQuality(value = 'auto', vid = '') {
-  if (!['auto', '720p', '1080p'].includes(value)) throw new Error('在线播放清晰度无效，请选择自动、720p 或 1080p');
-  if (value !== 'auto' && /^(xifan|hema|reelshort|dramabox|custom):/.test(String(vid))) throw new Error('此来源暂不支持指定在线播放清晰度，请选择自动');
-  return value;
+  // compat 只是播放偏好（H.264 优先），对取源等同 auto。
+  const quality = value === 'compat' ? 'auto' : value;
+  if (!DOWNLOAD_QUALITY_OPTIONS.includes(quality)) throw new Error('在线播放清晰度无效，请选择自动、1080p、720p、540p 或 360p');
+  if (quality !== 'auto' && /^(xifan|hema|reelshort|dramabox|custom):/.test(String(vid))) throw new Error('此来源暂不支持指定在线播放清晰度，请选择自动');
+  return quality;
 }
 
 
@@ -3655,9 +3830,122 @@ function diskMediaResponse(request,entry,session) {
   return new Response(Readable.toWeb(reader),{status:range?206:200,headers});
 }
 
+function sourceStreamUrl(streamId, remote) {
+  return `${STREAM_SCHEME}://source/${streamId}/${Buffer.from(remote).toString('base64url')}`;
+}
+
+function rewriteHlsPlaylist(text, base, streamId, allowed) {
+  const rewrite = uri => {
+    const remote = new URL(uri, base);
+    if (!['http:', 'https:'].includes(remote.protocol)) throw new Error('HLS 资源地址无效');
+    if (allowed.size >= 10000 && !allowed.has(remote.href)) throw new Error('HLS 资源过多');
+    allowed.add(remote.href);
+    return sourceStreamUrl(streamId, remote.href);
+  };
+  return text.split(/\r?\n/).map(line => {
+    const value = line.trim();
+    if (!value || value.startsWith('#')) {
+      return line.replace(/\bURI="([^"]*)"/g, (_, uri) => `URI="${rewrite(uri)}"`);
+    }
+    return rewrite(value);
+  }).join('\n');
+}
+
+async function sourceStreamResponse(request, session, streamId, token) {
+  const source = session.entry?.sourceStream;
+  if (!source) return new Response('not ready', { status: 404 });
+  let remote;
+  try { remote = Buffer.from(token || '', 'base64url').toString('utf8'); }
+  catch (_) { return new Response('invalid source', { status: 400 }); }
+  if (!source.allowed.has(remote)) return new Response('source not allowed', { status: 403 });
+  try { checkCustomAccess(session.vid); } catch (_) { releaseOnlineSession(streamId); return new Response('source disabled', { status: 403 }); }
+  if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
+  const controller = new AbortController();
+  session.requests.add(controller);
+  const abort = () => controller.abort();
+  request.signal.addEventListener('abort', abort, { once: true });
+  if (request.signal.aborted) abort();
+  const cleanup = () => { session.requests.delete(controller); request.signal.removeEventListener('abort', abort); };
+  try {
+    const range = request.headers.get('range');
+    const rootRequest = remote === source.playInfo.url;
+    const seen = new Set();
+    const candidates = (rootRequest ? [source.selected, ...source.roots] : [{ ...(source.selected || source.playInfo), url: remote }])
+      .filter(item => {
+        if (!item?.url || seen.has(item.url)) return false;
+        seen.add(item.url);
+        return true;
+      });
+    let upstream, selected, lastError;
+    for (const candidate of candidates) {
+      try {
+        upstream = await requestMedia(
+          { ...candidate, candidates: undefined },
+          { method: request.method, signal: controller.signal, headers: range ? { Range: range } : {},
+            validateStatus: status => [200, 206, 416].includes(status) },
+        );
+        selected = candidate;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (controller.signal.aborted) throw error;
+      }
+    }
+    if (!upstream) throw lastError || new Error('片源请求失败');
+    if (rootRequest) source.selected = selected;
+    const type = String(upstream.headers['content-type'] || '');
+    const finalUrl = upstream.request?.res?.responseUrl || upstream.config?.url || selected?.url || remote;
+    const playlist = /mpegurl/i.test(type)
+      || /\.m3u8?$/i.test(new URL(remote).pathname)
+      || /\.m3u8?$/i.test(new URL(finalUrl).pathname)
+      || (rootRequest && selected?.format === 'hls');
+    const headers = { 'Cache-Control': 'no-store' };
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+      if (upstream.headers[name]) headers[name] = upstream.headers[name];
+    }
+    if (request.method === 'HEAD' || upstream.status === 416) {
+      upstream.data.destroy(); cleanup();
+      return new Response(null, { status: upstream.status, headers });
+    }
+    if (playlist) {
+      const parts = [];
+      let bytes = 0;
+      for await (const chunk of upstream.data) {
+        bytes += chunk.length;
+        if (bytes > 2 * 1024 * 1024) {
+          controller.abort();
+          throw new Error('HLS 清单过大');
+        }
+        parts.push(Buffer.from(chunk));
+      }
+      cleanup();
+      const text = Buffer.concat(parts).toString('utf8');
+      if (!text.trimStart().startsWith('#EXTM3U')) throw new Error('无效 HLS 清单');
+      return new Response(rewriteHlsPlaylist(text, finalUrl, streamId, source.allowed), {
+        status: 200, headers: { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' },
+      });
+    }
+    upstream.data.once('close', cleanup);
+    upstream.data.once('error', () => { if (!controller.signal.aborted) cleanup(); });
+    trackOnlineWork(controller, new Promise(resolve => upstream.data.once('close', resolve)));
+    return new Response(Readable.toWeb(upstream.data, { strategy: { highWaterMark: 64 * 1024, size: chunk => chunk.byteLength } }),
+      { status: upstream.status, headers });
+  } catch (error) {
+    cleanup();
+    const cancelled = request.signal.aborted || !onlineSessions.has(streamId);
+    return new Response('media unavailable', { status: cancelled ? 499 : 502 });
+  }
+}
+
 function registerStreamProtocol() {
   protocol.handle(STREAM_SCHEME, mediaWithCors(async (request) => {
     const url = new URL(request.url);
+    if (url.hostname === 'source') {
+      const [streamId, token] = url.pathname.slice(1).split('/');
+      const session = onlineSessions.get(streamId);
+      if (!session) return new Response('not ready', { status: 404 });
+      return sourceStreamResponse(request, session, streamId, token);
+    }
     const id = url.pathname.replace(/^\/+/, '');
     const session = url.hostname === 'play' && onlineSessions.get(id);
     if (!session || !session.entry) return new Response('not ready', { status: 404 });
@@ -4147,6 +4435,26 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
     if (!onlineSessions.has(streamId)) throw new Error('已取消播放');
     if (checkedPlayInfo && !checkedPlayInfo.url) throw new Error(checkedPlayInfo.error || '来源未开放该集');
     if (prefixedSource) console.log('[Prepare]', sourceVid, 'stage=fetchPlayUrl', `${Date.now() - prepStart}ms`, `hit=${Boolean(cachedBefore)}`);
+    if (sourceVid.startsWith('custom:') && needsMp4Remux(checkedPlayInfo)) {
+      const withVid = item => ({ ...item, vid: sourceVid, seriesId: String(seriesId || '') });
+      const roots = [checkedPlayInfo, ...(Array.isArray(checkedPlayInfo.candidates) ? checkedPlayInfo.candidates : [])]
+        .filter((item, index, all) => item?.url && all.findIndex(other => other?.url === item.url) === index)
+        .map(withVid);
+      const playInfo = withVid(checkedPlayInfo);
+      session.entry = {
+        sourceStream: { playInfo, roots, allowed: new Set(roots.map(item => item.url)) },
+      };
+      return {
+        success: true,
+        url: sourceStreamUrl(streamId, checkedPlayInfo.url),
+        streamId,
+        stream: true,
+        extension: checkedPlayInfo.format === 'hls' ? 'm3u8' : checkedPlayInfo.format,
+        cached: false,
+        streaming: true,
+        codec: checkedPlayInfo.codec || '',
+      };
+    }
     if (force) deleteOnlineCacheEntry(key);
     let entry = onlineCache.get(key), cached = !!entry;
     if (!entry) {
@@ -4166,7 +4474,7 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
             // 再叠加多轮重试就会让起播无限拖长。预取用更短预算，避免抢占交互起播；
             // 预取被切集流程接管（promote）时可延长到交互预算。
             const startedAt = Date.now();
-            let budgetMs = prefetch ? 20000 : 45000;
+            let budgetMs = prefetch ? 16000 : 30000;
             let budgetTimer, budgetSettled = false, rejectBudget;
             const budgetExpired = new Promise((_, reject) => { rejectBudget = reject; });
             const armBudget = () => {
@@ -4244,7 +4552,7 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
       }
       session.job = job;
       // 交互请求加入一个预取 job 时，按交互预算续命，避免 20s 预取预算截断正常起播。
-      if (!prefetch) job.extendBudget?.(45000);
+      if (!prefetch) job.extendBudget?.(30000);
       if (job.progress) sendToRenderer('online-play-progress', { vid: sourceVid, seriesId, vidIndex, requestId, ...job.progress });
       entry = await job.promise;
     }
@@ -5240,12 +5548,17 @@ async function saveSettings(settings) {
     const wasCheckingUpdates = current.app_updates_enabled !== false;
     const merged = applyEditableSettings(current, settings);
     merged.download_quality = normalizeDownloadQuality(merged.download_quality);
-    validateProxyDraft(merged);
-    // 先让代理真正生效，再落盘；任一步失败都恢复旧代理，避免坏配置锁死下次启动。
-    try { await applyProxyWithTimeout(merged, 15000); }
-    catch (error) {
-      try { await applyProxyWithTimeout(current, 5000); } catch (_) { /* 旧配置也可能已不可用 */ }
-      throw error;
+    const submitted = settings && typeof settings === 'object' ? settings : {};
+    const proxyTouched = ['proxy_enabled', 'proxy_mode', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password', 'clear_proxy_password']
+      .some(key => Object.hasOwn(submitted, key));
+    if (proxyTouched) {
+      validateProxyDraft(merged);
+      // 先让代理真正生效，再落盘；任一步失败都恢复旧代理，避免坏配置锁死下次启动。
+      try { await applyProxyWithTimeout(merged, 15000); }
+      catch (error) {
+        try { await applyProxyWithTimeout(current, 5000); } catch (_) { /* 旧配置也可能已不可用 */ }
+        throw error;
+      }
     }
     // Window/source preferences may change while the native proxy operation is pending.
     const latest = applyEditableSettings(getCurrentSettings(), settings);
@@ -5265,8 +5578,8 @@ async function saveSettings(settings) {
     }
     getCurrentSettings(); // 刷新并发数
     const wasFallback = proxyStartupFallback;
-    proxyStartupFallback = false;
-    if (wasFallback) ensureBackgroundSchedules();
+    if (proxyTouched) proxyStartupFallback = false;
+    if (wasFallback && proxyTouched) ensureBackgroundSchedules();
     return { success: true };
   } catch (error) {
     return { success: false, error: error.message };
@@ -5295,12 +5608,18 @@ async function currentDownloadTaskView(verifyFiles = false) {
   }
   const conflicts = pathConflicts(downloadTasks);
   const checks = new Map();
-  for (const task of downloadTasks) {
-    if (task.status !== 'completed') continue;
-    await new Promise(resolve => setTimeout(resolve, 0));
-    checks.set(task, !conflicts.get(task.savePath)?.has(task) && hasCompleteTaskFile(task, conflicts));
+  // 有界异步核验：每 6 个一组并发 stat，避免逐条 await 拖慢列表。
+  const completed = downloadTasks.filter(task => task.status === 'completed');
+  for (let offset = 0; offset < completed.length; offset += 6) {
+    const batch = completed.slice(offset, offset + 6);
+    const checked = await Promise.all(batch.map(task => completeTaskFileForList(task, conflicts)));
+    batch.forEach((task, index) => checks.set(task, checked[index]));
   }
-  return downloadTaskView(downloadTasks, { ...options, hasCompleteFile: task => checks.get(task) === true });
+  return downloadTaskView(downloadTasks, { ...options, hasCompleteFile: task => {
+    const check = checks.get(task);
+    // 只有核验通过（completed 且无 error）才算完整；未核验任务一律 false。
+    return Boolean(check) && !check.error;
+  } });
 }
 
 ipcMain.handle('get-download-tasks', (_event, options = {}) => currentDownloadTaskView(options?.verifyFiles !== false));
@@ -6380,6 +6699,14 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
     if (!proxyStartupFallback && resolveProxyConfig(getCurrentSettings()).mode === 'direct') {
       try { require('./src/native/web-media-guard').warmOfficialDns?.(); } catch (_) {}
     }
+    // 预热匿名播放设备：App 搜索依赖它签名，冷启动首次搜索不再因注册失败而少结果。
+    if (!proxyStartupFallback) {
+      setTimeout(() => {
+        try {
+          require('./src/native/playback-device').getPlaybackDevice(require('./src/native/app-source').requestJson).catch(() => {});
+        } catch (_) {}
+      }, 1500).unref?.();
+    }
     startupStage = '创建主窗口';
     bootMark('before createWindow');
     createWindow();
@@ -6425,6 +6752,7 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', event => {
   try { castingService?.close?.(); } catch (_) { /* 未创建则无需关闭 */ }
+  try { store.flushPlayback?.(); } catch (_) { /* 进度写盘失败已由 store 上报 */ }
   if (quitCleanup) { event.preventDefault(); return; }
   const jobs = [...compatPreparing.values()];
   const onlineJobs = [...onlineWork, ...onlinePreparing.values()];

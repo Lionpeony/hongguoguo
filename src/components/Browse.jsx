@@ -707,8 +707,8 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
       playLockRef.current = true;
       try {
         const res = await window.electronAPI.playSeries({ seriesId: inspectorData.series_id, vidIndex: first.vid_index });
-        if (res?.success) onNavigate?.('player');
-        else showToast(res?.error || '打开播放器失败，请重试', 'error');
+        // 成功时主进程会发送 navigate 事件，避免在这里重复导航。
+        if (!res?.success) showToast(res?.error || '打开播放器失败，请重试', 'error');
       } finally {
         playLockRef.current = false;
       }

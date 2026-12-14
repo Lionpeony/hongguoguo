@@ -1,5 +1,5 @@
 // 播放清晰度策略单一真源：播放页与推荐流共用，避免同一选择在不同入口行为不同。
-export const PLAYBACK_QUALITIES = ['auto', '720p', '1080p'];
+export const PLAYBACK_QUALITIES = ['auto', '720p', '1080p', '540p', '360p'];
 
 export function normalizePlaybackQuality(value) {
   return PLAYBACK_QUALITIES.includes(value) ? value : 'auto';

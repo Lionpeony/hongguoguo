@@ -83,42 +83,95 @@ export default function DiscoverSearchSheet({
     let safetyTimer = null;
     let clusterTriggeredForId = '';
 
+    const seasonNumberOf = title => Number((String(title || '').match(/第?(\d{1,3})[季部]/) || [])[1]) || 0;
+
+    const applyCluster = async (lead, seasonsList, sameIpList, leadBadge = '') => {
+      const leadItem = {
+        ...lead,
+        // 没有季号就不编造：主剧保持首位，徽标留空。
+        seasonBadge: leadBadge,
+        seasonNumber: seasonNumberOf(lead.series_title),
+        upcoming: false,
+      };
+      const leadSeason = Number(leadItem.seasonNumber) || 0;
+      const mergedSeasons = [leadItem, ...seasonsList.filter(s => String(s.series_id) !== String(lead.series_id))]
+        .sort((a, b) => {
+          if (!leadSeason) {
+            if (a === leadItem) return -1;
+            if (b === leadItem) return 1;
+          }
+          return (Number(a.seasonNumber) || 999) - (Number(b.seasonNumber) || 999);
+        });
+      if (window.electronAPI?.getPlaybackPosition) {
+        await Promise.all(mergedSeasons.map(async s => {
+          if (s.upcoming) return;
+          try {
+            const pos = await window.electronAPI.getPlaybackPosition(String(s.series_id));
+            if (pos?.vid_index > 0) s.watchedEpisode = Number(pos.vid_index);
+          } catch {}
+        }));
+      }
+      if (request !== requestVersion.current) return;
+      const cluster = { title: lead.series_title, seasons: mergedSeasons, sameIpWorks: sameIpList };
+      // 只给主列表里已存在的剧补封面/集数，不新增、不重排——
+      // 系列聚合是异步的，若参与增删或排序，同一关键词每次的搜索结果就会不一样。
+      const extrasById = new Map(
+        mergedSeasons
+          .filter(work => work?.series_id)
+          .map(work => [String(work.series_id), work]),
+      );
+      setResults(prev => {
+        if (!prev) return prev;
+        let changed = false;
+        const next = prev.map(item => {
+          const work = extrasById.get(String(item.series_id));
+          if (!work) return item;
+          const patch = {};
+          if (!item.cover && work.cover) patch.cover = work.cover;
+          if (!item.episode_count && work.episode_count) patch.episode_count = work.episode_count;
+          if (!Object.keys(patch).length) return item;
+          changed = true;
+          return { ...item, ...patch };
+        });
+        return changed ? next : prev;
+      });
+      setSeriesCluster(cluster);
+      const prevCache = searchMemoryCache.get(key);
+      if (prevCache) searchMemoryCache.set(key, { ...prevCache, seriesCluster: cluster });
+    };
+
     const triggerCluster = (ranked) => {
       const lead = ranked.find(item => /^\d{6,30}$/.test(String(item?.series_id || '')) && (!item.source || item.source === 'hongguo'));
       if (!lead || clusterTriggeredForId === String(lead.series_id) || !window.electronAPI?.findSeriesSequels) return;
       clusterTriggeredForId = String(lead.series_id);
-      window.electronAPI.findSeriesSequels(lead.series_id).then(async rel => {
-        if (request !== requestVersion.current || !rel?.officialRelated) return;
-        const seasonsList = Array.isArray(rel.results) ? rel.results : [];
-        const sameIpList = Array.isArray(rel.sameIpWorks) ? rel.sameIpWorks : [];
-        if (!seasonsList.length && !sameIpList.length) return;
-        const leadItem = {
-          ...lead,
-          seasonBadge: rel.leadBadge || '第1季',
-          seasonNumber: Number((String(lead.series_title || '').match(/第?(\d{1,3})[季部]/) || [])[1]) || 1,
-          upcoming: false,
-        };
-        const mergedSeasons = [leadItem, ...seasonsList.filter(s => String(s.series_id) !== String(lead.series_id))]
-          .sort((a, b) => (Number(a.seasonNumber) || 999) - (Number(b.seasonNumber) || 999));
-        if (window.electronAPI?.getPlaybackPosition) {
-          await Promise.all(mergedSeasons.map(async s => {
-            if (s.upcoming) return;
-            try {
-              const pos = await window.electronAPI.getPlaybackPosition(String(s.series_id));
-              if (pos?.vid_index > 0) s.watchedEpisode = Number(pos.vid_index);
-            } catch {}
-          }));
+      // 本地兜底：接口慢或失败时，按搜索结果的同系列标题分组，保证聚合区稳定出现。
+      const localFallback = () => {
+        const base = String(lead.series_title || '').split(/[:：]/)[0].trim();
+        const needle = base.length >= 2 ? base : String(lead.series_title || '');
+        if (needle.length < 2) return;
+        const seasons = [lead];
+        const seen = new Set([String(lead.series_id)]);
+        for (const item of ranked) {
+          const id = String(item?.series_id || '');
+          if (!id || seen.has(id) || !String(item.series_title || '').includes(needle)) continue;
+          seen.add(id);
+          seasons.push(item);
         }
+        if (seasons.length < 2) return;
+        applyCluster(lead, seasons, []).catch(() => {});
+      };
+      window.electronAPI.findSeriesSequels(lead.series_id).then(rel => {
         if (request !== requestVersion.current) return;
-        const cluster = {
-          title: lead.series_title,
-          seasons: mergedSeasons,
-          sameIpWorks: sameIpList,
-        };
-        setSeriesCluster(cluster);
-        const prevCache = searchMemoryCache.get(key);
-        if (prevCache) searchMemoryCache.set(key, { ...prevCache, seriesCluster: cluster });
-      }).catch(() => {});
+        const seasonsList = Array.isArray(rel?.results) ? rel.results : [];
+        const sameIpList = Array.isArray(rel?.sameIpWorks) ? rel.sameIpWorks : [];
+        if (rel?.officialRelated && (seasonsList.length || sameIpList.length)) {
+          applyCluster(lead, seasonsList, sameIpList, rel.leadBadge || '').catch(() => {});
+        } else {
+          localFallback();
+        }
+      }).catch(() => {
+        if (request === requestVersion.current) localFallback();
+      });
     };
 
     const buildOutput = (timedOut = false) => {
@@ -171,7 +224,6 @@ export default function DiscoverSearchSheet({
             setResults(partialRanked);
             setMore(nextMore);
             setLoading(false); // 首个可用来源返回即出结果，不等慢源
-            if (srcId === 'hongguo') triggerCluster(partialRanked);
           }
         })
     );
@@ -201,8 +253,9 @@ export default function DiscoverSearchSheet({
   useEffect(() => {
     if (!active) return;
     runSearch(query);
+    // 只在弹层打开/显式提交新关键词（nonce 变化）时搜索，输入过程不触发请求。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, query, nonce, sourcesLoading]);
+  }, [active, nonce, sourcesLoading]);
 
   const loadMore = async () => {
     const entries = Object.entries(more).filter(([, state]) => state?.hasMore);
@@ -266,7 +319,6 @@ export default function DiscoverSearchSheet({
       const opened = await window.electronAPI.playSeries({ seriesId: resolved.data.series_id, resume: true });
       if (!opened?.success) throw new Error(opened?.error || '打开播放器失败');
       onClose?.();
-      onNavigate?.('player');
     } catch (err) {
       const msg = String(err?.message || '');
       const unavailable = /404|分集列表不完整|空响应|尚未开放/.test(msg);
@@ -494,7 +546,7 @@ export default function DiscoverSearchSheet({
             </div>
           </div>
 
-          <div className="flex gap-2.5 overflow-x-auto studio-x-scroll pb-1">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-2.5">
             {(clusterTab === 'seasons' ? seriesCluster.seasons : seriesCluster.sameIpWorks).map((work) => {
               const busy = pickingId === String(work.series_id);
               return (
@@ -503,7 +555,7 @@ export default function DiscoverSearchSheet({
                   type="button"
                   disabled={work.upcoming || Boolean(pickingId)}
                   onClick={() => !work.upcoming && playDirectly(work)}
-                  className={`group w-[108px] shrink-0 flex flex-col gap-1.5 text-left ${
+                  className={`group w-full min-w-0 flex flex-col gap-1.5 text-left ${
                     work.upcoming ? 'opacity-75 cursor-default' : 'cursor-pointer'
                   }`}
                 >
@@ -515,11 +567,13 @@ export default function DiscoverSearchSheet({
                       fallback={<CoverFallback title={work.series_title} compact />}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" aria-hidden="true" />
-                    <span className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
-                      work.upcoming ? 'bg-amber-500/85 text-black font-semibold' : 'bg-black/65 text-white/90'
-                    }`}>
-                      {work.upcoming ? t('待上线') : (work.seasonBadge || t('同IP'))}
-                    </span>
+                    {(work.upcoming || work.seasonBadge) && (
+                      <span className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
+                        work.upcoming ? 'bg-amber-500/85 text-black font-semibold' : 'bg-black/65 text-white/90'
+                      }`}>
+                        {work.upcoming ? t('待上线') : work.seasonBadge}
+                      </span>
+                    )}
                     {!work.upcoming && work.watchedEpisode > 0 && (
                       <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-[var(--action-primary)] text-[var(--text-on-gold)] text-[9px] font-medium">
                         {t('上次在看')}
@@ -534,7 +588,7 @@ export default function DiscoverSearchSheet({
                     )}
                   </div>
                   <div className="px-0.5">
-                    <div className="text-[11px] font-medium text-white truncate">{work.series_title}</div>
+                    <div className="text-[11px] font-medium text-white whitespace-normal break-words leading-snug">{work.series_title}</div>
                     <div className="text-[10px] text-white/45 truncate">
                       {work.upcoming
                         ? t('即将上线')
@@ -594,7 +648,7 @@ export default function DiscoverSearchSheet({
                   {busy ? <RefreshCw size={15} className="spin" /> : <Play size={16} />}
                 </span>
                 <div className="absolute bottom-0 inset-x-0 px-3 py-2.5 flex flex-col gap-0.5">
-                  <h3 className="text-[13px] font-semibold text-white truncate m-0 leading-snug">{item.series_title}</h3>
+                  <h3 className="text-[13px] font-semibold text-white whitespace-normal break-words m-0 leading-snug">{item.series_title}</h3>
                   <span className="text-[11px] text-white/55 truncate">
                     {item.episode_count > 0 ? t('全 {0} 集', [item.episode_count]) : (item.tags?.[0] || t('点击播放'))}
                   </span>

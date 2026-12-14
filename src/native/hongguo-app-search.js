@@ -17,10 +17,17 @@ function cleanTitle(value) {
 }
 
 function appCover(value) {
-  const url = String(value || '').trim();
+  let url = String(value || '').trim();
+  if (url.startsWith('//')) url = `https:${url}`;
   if (!/^https?:\/\//i.test(url)) return '';
-  // The App returns HEIC variants that Chromium may not decode; leave them blank rather than a broken card.
-  return /\.heic(?:\?|$)/i.test(url) ? '' : url;
+  try {
+    const parsed = new URL(url);
+    if (/\.heic$/i.test(parsed.pathname) && /-reading-sign\.fqnovelpic\.com$/i.test(parsed.hostname)) {
+      const source = parsed.pathname.split('~tplv-', 1)[0];
+      return `https://p3-novel.byteimg.com${source}~tplv-shrink:320:0.webp`;
+    }
+    return /\.heic(?:\?|$)/i.test(url) ? '' : url;
+  } catch { return ''; }
 }
 
 async function defaultRequest(signed, deadline) {
@@ -45,36 +52,45 @@ function parseSearchPayload(payload, { page = 1 } = {}) {
   const tab = tabs.find(item => Number(item?.tab_type) === SEARCH_TAB);
   if (!tab) throw appError('App 搜索暂未返回短剧结果', 'APP_TAB_MISSING');
   const seen = new Set(), results = [];
-  const playableSeries = item => {
-    const contentType = item?.content_type == null ? 1004 : Number(item.content_type);
-    if (![1003, 1004].includes(contentType)) return false;
-    if (contentType === 1003) {
-      const albumId = String(item?.album_info?.album_id_str || item?.album_info?.album_id || '');
-      return /^\d{1,30}$/.test(albumId) && albumId === String(item?.series_id || '')
-        && Number(item.album_info?.episode_cnt) > 0;
+  const rows = Array.isArray(tab.data) ? tab.data : [];
+  for (const cell of rows) {
+    const cells = [cell];
+    // 多季/聚合 cell 的结果藏在 lynx_data.cell_data 里，必须展开后逐条读取。
+    const embedded = typeof cell?.lynx_data === 'string'
+      ? (() => { try { return JSON.parse(cell.lynx_data); } catch { return null; } })()
+      : cell?.lynx_data;
+    if (embedded && Array.isArray(embedded.cell_data)) cells.push(...embedded.cell_data);
+    for (const row of cells) {
+      const videos = Array.isArray(row?.video_data) ? row.video_data
+        : row?.video_data && typeof row.video_data === 'object' ? [row.video_data] : [];
+      for (const video of videos) {
+        const contentType = String(video?.content_type ?? row?.content_type ?? 1004);
+        const album = contentType === '1003' ? video?.album_info || {} : {};
+        const seriesId = String(contentType === '1003'
+          ? album.album_id_str || album.album_id
+          : video?.series_id || row?.book_id || row?.search_result_id || '');
+        if (!/^\d{1,30}$/.test(seriesId) || seen.has(seriesId)) continue;
+        const title = cleanTitle(row?.search_high_light?.title?.text
+          || video?.series_name || video?.series_title || video?.title
+          || row?.cell_name || album?.title || '');
+        if (!title) continue;
+        seen.add(seriesId);
+        const rawCount = Number((contentType === '1003' ? album?.episode_cnt : null)
+          ?? video?.episode_cnt ?? video?.series_episode_info?.episode_cnt
+          ?? video?.episode_count ?? album?.episode_cnt ?? row?.episode_cnt ?? 0);
+        results.push({
+          series_id: seriesId,
+          series_title: title,
+          cover: appCover(video?.cover || video?.cover_url || video?.series_cover || video?.series_cover_url
+            || video?.thumb_url || album?.cover || ''),
+          episode_count: Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : 0,
+          description: cleanTitle(video?.video_desc || video?.series_intro || row?.series_intro || album?.intro || ''),
+          content_type: contentType,
+          source: 'hongguo',
+          url: `https://hongguoduanju.com/detail?series_id=${seriesId}`,
+        });
+      }
     }
-    return /^\d{1,30}$/.test(String(item?.series_id || ''));
-  };
-  for (const cell of Array.isArray(tab.data) ? tab.data : []) {
-    const video = (Array.isArray(cell?.video_data) ? cell.video_data : []).find(playableSeries);
-    // Header/ad/search-suggestion cells have no video_data; their book_id is not a drama.
-    if (!video) continue;
-    const contentType = String(video.content_type ?? 1004);
-    const album = contentType === '1003' ? video.album_info || {} : {};
-    const seriesId = String(contentType === '1003' ? album.album_id_str || album.album_id : video.series_id);
-    const title = cleanTitle(cell?.search_high_light?.title?.text || album.title || video.title || cell?.cell_name || '');
-    if (!title || seen.has(seriesId)) continue;
-    seen.add(seriesId);
-    results.push({
-      series_id: seriesId,
-      series_title: title,
-      cover: appCover(album.cover || video?.cover),
-      episode_count: Number(album.episode_cnt ?? video?.episode_cnt ?? video?.episode_count ?? 0) || 0,
-      description: cleanTitle(album.intro || video?.series_intro || video?.video_desc || cell?.series_intro || ''),
-      content_type: contentType,
-      source: 'hongguo',
-      url: `https://hongguoduanju.com/detail?series_id=${seriesId}`,
-    });
   }
   const hasMore = tab.has_more === true && page < 50;
   return {

@@ -21,6 +21,10 @@ let runtimeProxyPassword = '';
 let proxyPasswordWarning = '';
 let maxBytes = 32 * 1024 * 1024;
 let playbackMaxBytes = 16 * 1024 * 1024;
+const PLAYBACK_FLUSH_MS = 1000;
+let playbackFlushTimer = null;
+let playbackDirty = false;
+let playbackFlushReported = false;
 const PROXY_PASSWORD_CIPHER = 'proxy_password_ciphertext';
 const SECURE_STORAGE_UNAVAILABLE = '系统安全存储不可用；代理密码仅在本次运行期间保留，重启后需要重新输入。';
 const PROXY_PASSWORD_DECRYPT_FAILED = '已保存的代理密码无法解密；原密文已保留，可重新输入密码或清除。';
@@ -268,6 +272,9 @@ function init(filePath, {
   playbackMaxBytes = Number(injectedPlaybackMaxBytes) > 0 ? Number(injectedPlaybackMaxBytes) : 16 * 1024 * 1024;
   cache = null;
   playbackCache = null;
+  if (playbackFlushTimer) { clearTimeout(playbackFlushTimer); playbackFlushTimer = null; }
+  playbackDirty = false;
+  playbackFlushReported = false;
   readError = null;
   playbackReadError = null;
   playbackCleanupPending = false;
@@ -384,6 +391,48 @@ function peekPlayback() {
   return loadPlaybackCache();
 }
 
+/**
+ * Playback progress is high-frequency: update memory immediately and coalesce
+ * disk writes, so a batch of episode/history updates no longer clones and
+ * rewrites the whole map for every entry.
+ */
+function flushPlayback() {
+  if (playbackFlushTimer) { clearTimeout(playbackFlushTimer); playbackFlushTimer = null; }
+  if (!playbackDirty || !playbackFile) return true;
+  try {
+    writeJsonAtomic(playbackFile, playbackCache || {}, { maxBytes: playbackMaxBytes });
+    playbackDirty = false;
+    playbackFlushReported = false;
+    if (writeError) {
+      writeError = false;
+      try { errorHandler?.(null); } catch {}
+    }
+    return true;
+  } catch (error) {
+    // Keep the dirty flag so the next update or quit retries the write.
+    playbackDirty = true;
+    writeError = true;
+    if (!playbackFlushReported) {
+      playbackFlushReported = true;
+      const message = error.code === 'STORE_TOO_LARGE'
+        ? error.message
+        : '播放进度保存失败，已保留上次成功记录；请检查磁盘空间或目录权限。';
+      try { errorHandler?.({ error: message }); } catch {}
+    }
+    return false;
+  }
+}
+
+function schedulePlaybackFlush() {
+  playbackDirty = true;
+  if (playbackFlushTimer || !playbackFile) return;
+  playbackFlushTimer = setTimeout(() => {
+    playbackFlushTimer = null;
+    flushPlayback();
+  }, PLAYBACK_FLUSH_MS);
+  playbackFlushTimer.unref?.();
+}
+
 function savePlayback(map) {
   loadCache();
   if (readError) throw readError;
@@ -399,8 +448,11 @@ function savePlayback(map) {
   }
   const next = structuredClone(map || {});
   try {
+    if (playbackFlushTimer) { clearTimeout(playbackFlushTimer); playbackFlushTimer = null; }
     writeJsonAtomic(playbackFile, next, { maxBytes: playbackMaxBytes });
     playbackCache = next;
+    playbackDirty = false;
+    playbackFlushReported = false;
     if (writeError) {
       writeError = false;
       try { errorHandler?.(null); } catch {}
@@ -418,10 +470,10 @@ function savePlayback(map) {
 function updatePlayback(updater) {
   loadCache();
   if (readError) throw readError;
-  loadPlaybackCache();
-  const next = structuredClone(playbackCache || {});
-  const result = updater(next);
-  savePlayback(next);
+  if (!playbackCache) loadPlaybackCache();
+  if (!playbackCache) playbackCache = {};
+  const result = updater(playbackCache);
+  schedulePlaybackFlush();
   return result;
 }
 
@@ -452,6 +504,7 @@ module.exports = {
   peekPlayback,
   savePlayback,
   updatePlayback,
+  flushPlayback,
   getMergeTasks,
   saveMergeTasks,
 };

@@ -285,9 +285,10 @@ function createOpenhongguoSource({
         throw Object.assign(new Error('openhongguo 分集数据异常'), { code: 'INVALID_RESPONSE' });
       }
       const contentType = requestedContentType || episodeContentType(item?.content_type, seriesContentType || '1004');
+      const number = Number(item.number);
       return {
         vid,
-        vid_index: Number(item.number) > 0 ? Number(item.number) : index + 1,
+        vid_index: Number.isSafeInteger(number) && number > 0 ? number : index + 1,
         title: item.title || '',
         series_id: sid,
         series_title: series.title || '未命名短剧',
@@ -306,6 +307,9 @@ function createOpenhongguoSource({
     }
     if (!uniqueEpisodes.length) {
       throw Object.assign(new Error('openhongguo 分集列表为空'), { code: 'INVALID_RESPONSE' });
+    }
+    if (new Set(uniqueEpisodes.map(ep => ep.vid_index)).size !== uniqueEpisodes.length) {
+      throw Object.assign(new Error('openhongguo 分集编号重复'), { code: 'INVALID_RESPONSE' });
     }
     const topContentType = requestedContentType || seriesContentType || uniqueEpisodes[0]?.content_type || '1004';
     return {

@@ -25,6 +25,7 @@ import useFeedPrepare from './feed/useFeedPrepare';
 import { FEED_INACTIVE_RELEASE_MS } from './feed/feedLifecycle.mjs';
 import OfficialDanmaku, { useOfficialDanmaku } from './OfficialDanmaku';
 import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
+import { normalizeSeriesSkipSettings, readSeriesSkipSettings, saveSeriesSkipSettings, seriesIntroSeekTime, shouldTriggerSeriesOutro } from './feed/seriesSkip.mjs';
 import VideoEnhancement, { useVideoFps } from './VideoEnhancement';
 import useAudioLoudness from './useAudioLoudness';
 import PlayerStatsOverlay from './PlayerStatsOverlay';
@@ -35,6 +36,7 @@ import './studio/studio.css';
 import './feed-cinema.css';
 
 const PREF_KEY = 'hongguo:playback-preferences';
+const SERIES_LOCK_KEY = 'hongguo:immersive-lock-series:v1';
 const QUALITY_KEY = 'hongguo:online-quality';
 const FIT_KEY = 'hongguo:feed-fit';
 const DISMISS_KEY = 'hongguo:recommend-dismissed:v1';
@@ -42,7 +44,20 @@ const SEEN_KEY = 'hongguo:recommend-seen:v1';
 const EP_CACHE_KEY = 'hongguo:recommend-ep-cache:v1';
 const LIKE_KEY = 'hongguo:feed-liked:v1';
 
-const readEpCache = () => readJson(EP_CACHE_KEY, {});
+// 首页每滑一条都会记 seen / 分集快照，合并到内存后定时落盘，避免逐条同步写 localStorage。
+const DEFERRED_WRITE_MS = 1000;
+let epCacheMem = null;
+let epWriteTimer = null;
+let seenIdsCache = null;
+let seenWriteTimer = null;
+
+const readEpCache = () => {
+  if (!epCacheMem) {
+    const saved = readJson(EP_CACHE_KEY, {});
+    epCacheMem = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  }
+  return epCacheMem;
+};
 const writeEpCache = (seriesId, ep, contentType = '') => {
   const id = String(seriesId || '').trim();
   if (!id || !ep?.vid || !ep?.vid_index) return;
@@ -54,37 +69,78 @@ const writeEpCache = (seriesId, ep, contentType = '') => {
       keys.sort((a, b) => (cache[a]?.ts || 0) - (cache[b]?.ts || 0));
       for (const k of keys.slice(0, keys.length - 60)) delete cache[k];
     }
-    writeJson(EP_CACHE_KEY, cache);
+    if (epWriteTimer) return;
+    epWriteTimer = setTimeout(() => {
+      epWriteTimer = null;
+      writeJson(EP_CACHE_KEY, epCacheMem || {});
+    }, DEFERRED_WRITE_MS);
   } catch {}
 };
 
 const readSeenIds = () => {
-  const list = readJson(SEEN_KEY, []);
-  return Array.isArray(list) ? list.map(String) : [];
+  if (!seenIdsCache) {
+    const list = readJson(SEEN_KEY, []);
+    seenIdsCache = Array.isArray(list) ? list.map(String) : [];
+  }
+  return seenIdsCache;
 };
 const recordSeenId = (seriesId) => {
   const id = String(seriesId || '').trim();
   if (!id) return;
-  const next = [id, ...readSeenIds().filter(item => item !== id)].slice(0, 80);
-  writeJson(SEEN_KEY, next);
+  seenIdsCache = [id, ...readSeenIds().filter(item => item !== id)].slice(0, 80);
+  if (seenWriteTimer) return;
+  seenWriteTimer = setTimeout(() => {
+    seenWriteTimer = null;
+    writeJson(SEEN_KEY, seenIdsCache || []);
+  }, DEFERRED_WRITE_MS);
+};
+
+// 取不到流的剧本地拉黑（24h）：冷启动片单与刷新结果都过滤，避免反复首推同一部坏剧。
+const BAD_FEED_KEY = 'hongguo:feed-bad:v1';
+const BAD_FEED_TTL = 24 * 60 * 60 * 1000;
+let badFeedCache = null;
+const readBadFeedIds = () => {
+  if (badFeedCache) return badFeedCache;
+  const map = readJson(BAD_FEED_KEY, {});
+  const now = Date.now();
+  const set = new Set();
+  if (map && typeof map === 'object') {
+    for (const [id, ts] of Object.entries(map)) if (now - Number(ts) < BAD_FEED_TTL) set.add(id);
+  }
+  badFeedCache = set;
+  return set;
+};
+const markBadFeedId = seriesId => {
+  const id = String(seriesId || '').trim();
+  if (!id) return;
+  const set = readBadFeedIds();
+  set.add(id);
+  const now = Date.now();
+  const map = {};
+  for (const key of set) map[key] = now;
+  writeJson(BAD_FEED_KEY, map);
 };
 const QUALITY_OPTIONS = [
   { id: 'auto', label: '自动' },
   { id: '1080p', label: '1080P' },
   { id: '720p', label: '720P' },
+  { id: '540p', label: '540P' },
+  { id: '360p', label: '360P' },
   { id: 'compat', label: '兼容' },
 ];
 const RATE_OPTIONS = Array.from({ length: 11 }, (_, index) => 0.5 + index * 0.25);
 const formatRateLabel = value => `${Number(value).toFixed(2).replace(/0$/, '')}x`;
 // 音量图标：0 为关闭，低于一半为低音量，其余为正常音量。
 const volumeIcon = (value, isMuted) => isMuted || value <= 0 ? 'volume_off' : value < 0.5 ? 'volume_down' : 'volume_up';
-const QUALITY_MENU = ['auto', '720p', '1080p']
+const QUALITY_MENU = ['auto', '1080p', '720p', '540p', '360p']
   .map(id => QUALITY_OPTIONS.find(option => option.id === id))
   .filter(Boolean);
 // 画质浮层的标题与副标题（设计稿）
 const QUALITY_DESC = {
   '1080p': ['1080P 臻彩高清', '高码率 · 影院级画质'],
   '720p': ['720P 高清', '均衡清晰 · 流畅播放'],
+  '540p': ['540P 标清', '省流 · 稳定播放'],
+  '360p': ['360P 流畅', '弱网极速'],
   auto: ['自动', '根据网络智能切换'],
   compat: ['兼容', '弱网兜底'],
 };
@@ -139,6 +195,31 @@ const writeFeedCache = (value) => {
   if (Array.isArray(value) && value.length) writeJson(FEED_CACHE_KEY, { ts: Date.now(), items: value });
 };
 
+// 按频道磁盘 SWR（参考 MyDouyin）：仅缓存游客结果，24h 内冷启动先出旧卡再后台刷新。
+const CHANNEL_CACHE_KEY = 'hongguo:feed-channel-cache:v1';
+const CHANNEL_CACHE_TTL = 24 * 60 * 60 * 1000;
+const CHANNEL_CACHE_LIMIT = 6;
+const CHANNEL_CACHE_SKIP = new Set(['following', 'guess']);
+const readChannelCache = tab => {
+  const all = readJson(CHANNEL_CACHE_KEY, {});
+  const row = all && typeof all === 'object' && !Array.isArray(all) ? all[tab] : null;
+  if (!row || !Array.isArray(row.items) || !row.items.length) return null;
+  if (Date.now() - (Number(row.ts) || 0) >= CHANNEL_CACHE_TTL) return null;
+  return row.items.filter(item => item && item.series_id && item.series_title);
+};
+const writeChannelCache = (tab, items, personalized) => {
+  if (personalized || CHANNEL_CACHE_SKIP.has(tab) || !Array.isArray(items) || !items.length) return;
+  const all = readJson(CHANNEL_CACHE_KEY, {});
+  const next = all && typeof all === 'object' && !Array.isArray(all) ? { ...all } : {};
+  next[tab] = { ts: Date.now(), items: items.slice(0, 30) };
+  const keys = Object.keys(next);
+  if (keys.length > CHANNEL_CACHE_LIMIT) {
+    keys.sort((a, b) => (next[a]?.ts || 0) - (next[b]?.ts || 0));
+    for (const key of keys.slice(0, keys.length - CHANNEL_CACHE_LIMIT)) delete next[key];
+  }
+  writeJson(CHANNEL_CACHE_KEY, next);
+};
+
 // 剧名完整展示：按阶梯降字号直到不超行，绝不出现省略号。
 const FEED_TITLE_SIZES = [28, 26, 24, 22];
 const CRUMB_TITLE_SIZES = [20, 18, 16, 15];
@@ -176,6 +257,16 @@ export default function RecommendFeed({ active = true, theaterMode = false, thea
   });
   const [dismissed, setDismissed] = useState(() => new Set(readJson(DISMISS_KEY, [])));
   const [tab, setTab] = useState('recommended');
+  const [officialTabs, setOfficialTabs] = useState([]);
+  // 顶部推荐类型优先用官方 feed 返回的真实频道；接口未给出时才用本地默认。
+  const feedTabs = useMemo(() => {
+    if (officialTabs.length < 2) return FEED_TABS;
+    // 官方返回顺序不一定等于展示顺序：推荐(16)固定首位，其次真人剧(39)/漫剧(36)/关注(45)。
+    const rank = { 16: 0, 39: 1, 36: 2, 45: 3 };
+    return [...officialTabs]
+      .sort((a, b) => (rank[a.tab_type] ?? 99) - (rank[b.tab_type] ?? 99))
+      .map(entry => ({ id: entry.tab_type === 16 ? 'recommended' : `official:${entry.tab_type}`, label: entry.title }));
+  }, [officialTabs]);
   const tabNavRef = useRef(null);
   const WATCHED_VIDS_KEY = 'hongguo:watched-vids:v1';
 function readWatchedVids() {
@@ -185,7 +276,14 @@ function readWatchedVids() {
   } catch { return new Set(); }
 }
   const [tabIndicator, setTabIndicator] = useState({ left: 0, width: 0 });
-  const [initialFeed] = useState(readFeedCache);
+  const [initialFeed] = useState(() => {
+    // 冷启动先展示上次片单，但过滤掉已知取不到流的剧，避免每次打开首条都是同一部坏剧。
+    const bad = readBadFeedIds();
+    const cached = readFeedCache() || readChannelCache('recommended') || null;
+    if (!cached) return null;
+    const filtered = Array.isArray(cached) ? cached.filter(item => !bad.has(String(item?.series_id))) : [];
+    return filtered.length ? filtered : null;
+  });
   const [items, setItems] = useState(() => initialFeed || []);
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(() => !initialFeed);
@@ -233,6 +331,7 @@ function readWatchedVids() {
   const keyNavAtRef = useRef(0);
   const [watchedVids, setWatchedVids] = useState(readWatchedVids);
   const [softwareSrc, setSoftwareSrc] = useState('');
+  const [streamExtension, setStreamExtension] = useState('mp4');
   const softwareFallbackRef = useRef('');
   const [hud, setHud] = useState(null);
   const [danmakuSettingsOpen, setDanmakuSettingsOpen] = useState(false);
@@ -283,9 +382,14 @@ function readWatchedVids() {
     setStatus: () => {},
   }), [videoEnhance]);
   const [autoNext, setAutoNext] = useState(() => readStringPreference('hongguo:feed-autonext:v1', '1') !== '0');
+  const [episodeLock, setEpisodeLock] = useState(() => readStringPreference(SERIES_LOCK_KEY, '0') === '1');
+  const [seriesSkip, setSeriesSkip] = useState({ intro: 0, outro: 0 });
+  const [skipOpen, setSkipOpen] = useState(false);
+  const [skipDraft, setSkipDraft] = useState({ intro: '', outro: '' });
   const loadingMoreRef = useRef(false);
   const wheelLockRef = useRef(0);
   const scrollAnimUntilRef = useRef(0);
+  const autoSkipCountRef = useRef(0);
   const holdTimerRef = useRef(null);
   const keyHoldRef = useRef(false);
 
@@ -319,9 +423,16 @@ function readWatchedVids() {
   const mutedRef = useRef(muted);
   const rateRef = useRef(rate);
   const qualityRef = useRef(quality);
+  // 最近一次成功准备的清晰度：0:00 切清晰度时不能因 currentTime=0 被提前返回拦掉。
+  const preparedQualityRef = useRef('');
   const resumeRef = useRef({ time: 0, playing: false });
   const selectedVidRef = useRef('');
   const preparedFromRef = useRef('');
+  const startupResumeCheckedRef = useRef(false);
+  const seriesSkipRef = useRef({ seriesId: '', value: { intro: 0, outro: 0 } });
+  const pendingSeekRef = useRef(0);
+  const outroTriggeredRef = useRef(new Set());
+  const completionHandledRef = useRef('');
   const noticeTimer = useRef(null);
   const hudTimer = useRef(null);
   const hideTimer = useRef(null);
@@ -397,6 +508,35 @@ function readWatchedVids() {
     });
   }, [showNotice]);
 
+  const toggleEpisodeLock = useCallback(() => {
+    setEpisodeLock(prev => {
+      const next = !prev;
+      writeStringPreference(SERIES_LOCK_KEY, next ? '1' : '0');
+      showNotice(next ? '已锁定本剧：滚轮和方向键切换上下集' : '已解锁：滚轮和方向键恢复切换短剧');
+      return next;
+    });
+  }, [showNotice]);
+
+  const copyShareLink = useCallback(async () => {
+    if (!currentId) return;
+    try {
+      await navigator.clipboard.writeText(`https://hongguoduanju.com/detail?series_id=${encodeURIComponent(currentId)}`);
+      showNotice('分享链接已复制');
+    } catch {
+      showNotice('复制分享链接失败');
+    }
+  }, [currentId, showNotice]);
+
+  const downloadCurrent = useCallback(async () => {
+    if (!currentId || !episode?.vid_index) { showNotice('播放后可下载当前集'); return; }
+    try {
+      const result = await window.electronAPI?.downloadSingleEpisode?.(currentId, episode.vid_index, 'auto');
+      showNotice(result?.success ? `第 ${episode.vid_index} 集已加入下载队列` : (result?.error || '加入下载失败'));
+    } catch (cause) {
+      showNotice(cause?.message || '加入下载失败');
+    }
+  }, [currentId, episode?.vid_index, showNotice]);
+
   useEffect(() => () => {
     clearTimeout(noticeTimer.current);
     clearTimeout(hudTimer.current);
@@ -404,7 +544,7 @@ function readWatchedVids() {
     clearTimeout(likeBurstTimer.current);
   }, []);
 
-  const anyPop = qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen;
+  const anyPop = qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen;
   const anyOverlayOpen = anyPop || episodesOpen || commentsOpen;
   const overlayOpenRef = useRef(false);
   overlayOpenRef.current = anyOverlayOpen;
@@ -566,6 +706,12 @@ function readWatchedVids() {
   }, [fit, episodesOpen, commentsOpen]);
   useEffect(() => { writeJson(DISMISS_KEY, [...dismissed]); }, [dismissed]);
   useEffect(() => { writeJson(LIKE_KEY, [...liked]); }, [liked]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try { window.localStorage.setItem(WATCHED_VIDS_KEY, JSON.stringify([...watchedVids].slice(-500))); } catch {}
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [watchedVids]);
 
   const releaseEntry = useCallback(entry => {
     if (!entry) return;
@@ -727,25 +873,51 @@ function readWatchedVids() {
   }, []);
 
   // 官方「猜你喜欢」流：App 书城 tab/v1 + cell/change/v1，服务端负责个性化与游标续刷。
-  const fetchOfficialFeed = useCallback(async (count, reset = false) => {
+  const fetchOfficialFeed = useCallback(async (count, reset = false, tabType = '') => {
     try {
       const result = await withTimeout(
-        window.electronAPI.getRecommendFeed?.({ count, reset: Boolean(reset) }),
+        window.electronAPI.getRecommendFeed?.({ count, reset: Boolean(reset), ...(tabType ? { tabType } : {}) }),
         15000,
         '推荐加载超时',
       );
+      const tabs = Array.isArray(result?.tabs) ? result.tabs : [];
+      try { if (tabs.length) console.log('[BootR] official tabs', tabs.length, tabs.map(t => t.title).join('/')); } catch {}
+      // 频道元数据与条目独立：即使本批暂无条目，也先把官方真实频道交给顶部 tab。
+      if (tabs.length >= 2) setOfficialTabs(tabs);
       if (!result?.success || !Array.isArray(result.items) || !result.items.length) return null;
-      return result.items.map(item => normalizeFeedItem({ ...item, source: 'hongguo' }, 'hongguo')).filter(Boolean);
+      return {
+        items: result.items.map(item => normalizeFeedItem({ ...item, source: 'hongguo' }, 'hongguo')).filter(Boolean),
+        personalized: result.personalized === true,
+        tabs,
+      };
     } catch { return null; }
   }, []);
 
   const loadTab = useCallback(async (nextTab, options = {}) => {
     try { console.log('[BootR] loadTab', nextTab, 'force', Boolean(options.force), 'items', itemsRef.current.length, 'index', indexRef.current); } catch (_) {}
+    const officialTabType = nextTab.startsWith('official:') ? nextTab.slice('official:'.length) : '';
     // 旧列表只有在属于同一个频道时才能参与合并或继续展示，否则会串频道。
-    const switching = itemsTabRef.current !== nextTab;
+    let switching = itemsTabRef.current !== nextTab;
     const cached = tabCache.current.get(nextTab);
+    if (!cached && !options.force && !options.advance) {
+      const channelBad = readBadFeedIds();
+      const channelCached = (readChannelCache(nextTab) || []).filter(item => !channelBad.has(String(item?.series_id)));
+      if (channelCached && channelCached.length) {
+        itemsTabRef.current = nextTab;
+        itemsRef.current = channelCached;
+        setItems(channelCached);
+        setIndex(0);
+        indexRef.current = 0;
+        setDetail(null); setEpisode(null); setPublicInfo(null); setSelectedVid('');
+        setActiveState({ status: 'idle', error: '' });
+        setError('');
+        scrollRef.current?.scrollTo({ top: 0 });
+        switching = false;
+      }
+    }
     if (!options.force && !options.advance && cached && cached.revision === revision) {
-      if (!switching && indexRef.current === 0 && items.length && items[0]?.series_id === cached.items[0]?.series_id) {
+      if (!switching && indexRef.current === 0 && itemsRef.current.length
+        && itemKey(itemsRef.current[0]) === itemKey(cached.items[0])) {
         return cached.items;
       }
       videoRef.current?.pause();
@@ -787,6 +959,7 @@ function readWatchedVids() {
     itemsTabRef.current = nextTab;
     const list = sources.length ? sources : [{ id: 'hongguo', label: '红果短剧' }];
     const localItems = mergeFeedItems(library.items || []);
+    let personalizedFeed = false;
     try {
       let next = [];
       if (nextTab === 'following') {
@@ -806,7 +979,7 @@ function readWatchedVids() {
         const favoriteItems = mergeFeedItems(favorites?.success ? favorites.results : []);
         next = guessFeed({ history: historyItems, favorites: favoriteItems, local: localItems, browsePages: pages });
       } else {
-        if (nextTab === 'recommended') {
+        if (nextTab === 'recommended' || officialTabType) {
           // 优先走官方「猜你喜欢」流：服务端个性化排序，会话游标跨批次续刷。
           // 10% 探索：跳过官方游标，用分类池换一批新内容（避免长期只看同质推荐）
           const exploreBatch = !options.force && Math.random() < 0.1;
@@ -816,12 +989,14 @@ function readWatchedVids() {
             // 官方流 4s 无结果就不再干等：先让分类池顶上，避免弱网首屏被 15s 超时拖死。
             let hedgeTimer;
             const outcome = await Promise.race([
-              fetchOfficialFeed(12, Boolean(options.resetFeed)).then(items => ({ items }), () => ({ items: null })),
+              fetchOfficialFeed(12, Boolean(options.resetFeed), officialTabType).then(result => ({ result }), () => ({ result: null })),
               new Promise(resolve => { hedgeTimer = setTimeout(() => resolve({ stalled: true }), 4000); }),
             ]);
             clearTimeout(hedgeTimer);
-            official = outcome.items || null;
+            official = outcome.result?.items || null;
+            personalizedFeed = outcome.result?.personalized === true;
             officialStalled = outcome.stalled === true;
+            if (outcome.result?.tabs?.length >= 2) setOfficialTabs(outcome.result.tabs);
           }
           if (version !== loadVersion.current) return [];
           if (official && official.length) {
@@ -888,16 +1063,25 @@ function readWatchedVids() {
       if (!switching && next.length < itemsRef.current.length) {
         next = mergeFeedItems(next, itemsRef.current);
       }
-      next = collapseSeriesFamilies(filterDismissed(next, dismissed)).slice(0, 30);
+      const badFeed = readBadFeedIds();
+      next = collapseSeriesFamilies(filterDismissed(next, dismissed))
+        .filter(item => !badFeed.has(String(item?.series_id))).slice(0, 30);
+      // 频道缓存已先展示时，网络失败/空结果不要把它清空。
+      if (!next.length && itemsRef.current.length && itemsTabRef.current === nextTab) {
+        setLoading(false);
+        setError('');
+        return itemsRef.current;
+      }
       const state = {
-        revision, items: next, page: 1,
-        done: nextTab === 'recommended' ? false : next.length === 0 || nextTab === 'following' || nextTab === 'guess',
+        revision, items: next, page: 1, personalized: personalizedFeed,
+        done: (nextTab === 'recommended' || officialTabType) ? false : next.length === 0 || nextTab === 'following' || nextTab === 'guess',
         tab: nextTab,
       };
       tabCache.current.set(nextTab, state);
       itemsTabRef.current = nextTab;
       setItems(next);
-      if (nextTab === 'recommended' && next.length) writeFeedCache(next);
+      if (nextTab === 'recommended' && next.length && !personalizedFeed) writeFeedCache(next);
+      writeChannelCache(nextTab, next, personalizedFeed);
       setIndex(0);
       indexRef.current = 0;
       setDetail(null); setEpisode(null); setPublicInfo(null); setSelectedVid('');
@@ -906,8 +1090,8 @@ function readWatchedVids() {
       if (!next.length) setError(nextTab === 'following' ? '还没有关注或本机收藏的剧集。' : '暂时没有拿到推荐片单，请刷新重试。');
       return next;
     } catch (cause) {
-      if (version === loadVersion.current) setError(cause.message || '推荐加载失败');
-      return [];
+      if (version === loadVersion.current && !itemsRef.current.length) setError(cause.message || '推荐加载失败');
+      return itemsRef.current.length ? itemsRef.current : [];
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
@@ -947,20 +1131,25 @@ function readWatchedVids() {
 
   const loadMore = useCallback(async () => {
     const state = tabCache.current.get(tab);
-    if (loadingMoreRef.current || !state || state.done || !['comic', 'real', 'ai', 'recommended'].includes(tab)) return;
+    const officialTabType = tab.startsWith('official:') ? tab.slice('official:'.length) : '';
+    if (loadingMoreRef.current || !state || state.done
+      || !(['comic', 'real', 'ai', 'recommended'].includes(tab) || officialTabType)) return;
     loadingMoreRef.current = true;
     const ver = loadVersion.current;
     try {
-      if (tab === 'recommended') {
+      if (tab === 'recommended' || officialTabType) {
         // 官方流续刷：会话游标 + filter_ids 由主进程负责，若本批全重复则自动回退分类逛片池，绝不提前锁死 done。
-        const official = await fetchOfficialFeed(10);
+        const officialOutcome = await fetchOfficialFeed(10, false, officialTabType);
         if (tabRef.current !== tab || ver !== loadVersion.current) return;
+        if (officialOutcome?.personalized) state.personalized = true;
+        const official = officialOutcome?.items || null;
         if (official && official.length) {
           const merged = filterDismissed(mergeFeedItems(state.items, official), dismissed);
           const added = merged.length - state.items.length;
           if (added > 0) {
             tabCache.current.set(tab, { ...state, items: merged, done: false });
             setItems(merged);
+            writeChannelCache(tab, merged, Boolean(state.personalized));
             return;
           }
         }
@@ -986,7 +1175,10 @@ function readWatchedVids() {
       const emptyStreak = added === 0 ? (state.emptyStreak || 0) + 1 : 0;
       const nextState = { ...state, items: merged, page, emptyStreak, done: emptyStreak >= 3 };
       tabCache.current.set(tab, nextState);
-      if (added > 0) setItems(merged);
+      if (added > 0) {
+        setItems(merged);
+        writeChannelCache(tab, merged, Boolean(state.personalized));
+      }
     } finally {
       loadingMoreRef.current = false;
     }
@@ -997,7 +1189,8 @@ function readWatchedVids() {
   // 用 layout effect 保证切频道时旧列表在下一帧绘制前就被清掉，不会出现“新频道标题 + 上个频道内容”的闪现。
   useLayoutEffect(() => {
     if (!active) { prevActiveRef.current = false; return; }
-    if (sourcesLoading && tab !== 'recommended') return;
+    // 切换频道即便媒体源列表仍在加载也照常放行：loadTab 会回退到默认红果源，
+    // 否则点「真人剧/漫剧/AI剧」会因 sourcesLoading 直接 return 而毫无反应。
     // 唯一硬规则：同一标签且已有内容时，本 effect 永不重载。
     // 重载只允许三种来源：切换标签、首次无内容、显式刷新(force)。
     if (loadedTabRef.current === tab && itemsRef.current.length > 0) return;
@@ -1054,7 +1247,10 @@ function readWatchedVids() {
         } catch {}
         if (!info || !Array.isArray(info.episodes) || !info.episodes.length) {
           try {
-            const resolved = await window.electronAPI?.searchResolve?.(sid);
+            const resolved = await window.electronAPI?.searchResolve?.(
+              sid,
+              theaterTarget.contentType ? { contentType: theaterTarget.contentType } : undefined,
+            );
             if (resolved?.success && resolved.data) info = resolved.data;
           } catch {}
         }
@@ -1096,7 +1292,8 @@ function readWatchedVids() {
     const sameItem = preparedFromRef.current === currentId;
     const existingVideo = videoRef.current;
     // 从其他页切回推荐流且同一剧集已在播放载体上就绪时，保留进度不重新拉源归零
-    if (sameItem && existingVideo?.src && !softwareSrc && !resumeRef.current?.time && !retryTick) {
+    if (sameItem && existingVideo?.src && !softwareSrc && !resumeRef.current?.time && !retryTick
+      && preparedQualityRef.current === quality) {
       return () => {
         if (videoRef.current && episodeRef.current) reportProgress(videoRef.current, episodeRef.current, true);
         videoRef.current?.pause();
@@ -1125,24 +1322,76 @@ function readWatchedVids() {
     setPreparePhase('');
     errorFallbackRef.current = '';
     softwareFallbackRef.current = '';
-    const wantedVid = sameItem ? selectedVidRef.current : '';
+    // 首条命中慢源（官网取流常见 7s+）时，超过阈值自动切到下一条，避免首屏一直停在“正在准备片源”。
+    let settledForSkip = false;
+    const autoSkipTimer = (!theaterMode && index + 1 < items.length && autoSkipCountRef.current < 3)
+      ? setTimeout(() => {
+          if (cancelled || settledForSkip || indexRef.current !== index) return;
+          const element = scrollRef.current;
+          if (!element) return;
+          autoSkipCountRef.current += 1;
+          showNotice('当前剧来源较慢，已自动切到下一条');
+          scrollAnimUntilRef.current = Date.now() + 450;
+          element.scrollTo({ top: (index + 1) * element.clientHeight, behavior: 'smooth' });
+          setIndex(index + 1);
+          indexRef.current = index + 1;
+        }, 6000)
+      : null;
+    let wantedVid = sameItem ? selectedVidRef.current : '';
     if (!sameItem) setSelectedVid('');
     preparedFromRef.current = currentId;
     const next = theaterMode ? null : items[index + 1];
     if (next) prefetchPublic(next);
-    const resume = resumeRef.current;
+    let resume = resumeRef.current;
     resumeRef.current = { time: 0, playing: false };
     (async () => {
       try {
+        // 冷启动首条：若该剧有最近的观看进度，直接续播而不是从头开始。
+        let resumedFromColdStart = false;
+        if (!sameItem && index === 0 && !theaterMode && !startupResumeCheckedRef.current) {
+          startupResumeCheckedRef.current = true;
+          try {
+            const saved = await window.electronAPI?.getPlaybackPosition?.(currentId);
+            if (cancelled) return;
+            const updatedAt = Number(saved?.updatedAt) || 0;
+            const totalKnown = Number(saved?.knownTotal) || 0;
+            const completed = totalKnown > 0 && Number(saved?.completedEpisode) >= totalKnown;
+            const recent = updatedAt > Date.now() - 7 * 24 * 60 * 60 * 1000;
+            if (recent && !completed && Number(saved?.vid_index) > 0 && Number(saved?.currentTime) >= 5) {
+              const data = await ensureDetail(current);
+              if (cancelled) return;
+              const target = (data.episodes || []).find(item =>
+                Number(item.vid_index) === Number(saved.vid_index) && playable(item));
+              if (target) {
+                wantedVid = String(target.vid);
+                resume = { time: Number(saved.currentTime), playing: true };
+                resumedFromColdStart = true;
+              }
+            }
+          } catch { /* 查询失败就按本集开头播放 */ }
+        }
         const prepared = await prepare(current, {
           quality: qualityRef.current,
           vid: wantedVid || undefined,
+          hintVid: !wantedVid ? current?.first_vid : '',
+          hintVidIndex: current?.first_vid_index,
           signal: abortController.signal,
         });
         if (cancelled) return;
+        settledForSkip = true;
+        autoSkipCountRef.current = 0;
         setDetail(prepared.detail);
         setEpisode(prepared.episode);
         setSelectedVid(String(prepared.episode.vid));
+        if (prepared.detailPromise) {
+          prepared.detailPromise.then(data => {
+            if (cancelled || !data) return;
+            setDetail(data);
+            const actual = (data.episodes || []).find(item => String(item.vid) === String(prepared.episode.vid));
+            if (actual) setEpisode(prev => (prev && String(prev.vid) === String(actual.vid) ? { ...prev, ...actual } : prev));
+          }).catch(() => {});
+        }
+        if (resumedFromColdStart) showNotice('已从上次观看进度续播');
         setStreamMeta({
           codec: prepared.entry.codec || '',
           sourceProvider: prepared.entry.sourceProvider || '',
@@ -1152,38 +1401,49 @@ function readWatchedVids() {
           cached: prepared.entry.cached === true,
           streaming: prepared.entry.streaming === true,
         });
+        preparedQualityRef.current = prepared.entry.quality || qualityRef.current;
         recordSeenId(current.series_id);
-        const v = videoRef.current;
-        if (v) {
-          v.poster = '';
-          v.src = prepared.entry.url;
-          v.muted = mutedRef.current || volumeRef.current === 0;
-          v.volume = volumeRef.current;
-          v.playbackRate = rateRef.current;
-          v.style.objectFit = fit;
-          const seek = Number.isFinite(resume.time) && resume.time > 0 ? resume.time : 0;
-          const markReady = () => {
-            if (!cancelled) setActiveState({ status: 'ready', error: '' });
-          };
-          const onLoadedMeta = () => {
-            v.removeEventListener('loadedmetadata', onLoadedMeta);
-            if (!cancelled && seek > 0) { try { v.currentTime = seek; } catch {} }
-          };
-          const onLoadedData = () => {
-            v.removeEventListener('loadeddata', onLoadedData);
-            markReady();
-          };
-          cleanupListeners = () => {
-            v.removeEventListener('loadedmetadata', onLoadedMeta);
-            v.removeEventListener('loadeddata', onLoadedData);
-          };
-          v.addEventListener('loadedmetadata', onLoadedMeta);
-          v.addEventListener('loadeddata', onLoadedData);
-          v.load();
-          v.play().catch(() => {});
-          if (v.readyState >= 2) markReady();
-        } else {
+        const seek = Number.isFinite(resume.time) && resume.time > 0 ? resume.time : 0;
+        if (prepared.entry.stream) {
+          // 非 MP4/HLS 自定义源：交给软件播放器按扩展名流式解码，不再先整集下载。
+          resumeRef.current = { time: seek, playing: true };
+          setStreamExtension(prepared.entry.extension || 'mp4');
+          setSoftwareSrc(prepared.entry.url);
           setActiveState({ status: 'ready', error: '' });
+        } else {
+          setStreamExtension('');
+          setSoftwareSrc('');
+          const applyNative = () => {
+            const v = videoRef.current;
+            if (v) {
+              v.poster = '';
+              v.src = prepared.entry.url;
+              v.muted = mutedRef.current || volumeRef.current === 0;
+              v.volume = volumeRef.current;
+              v.playbackRate = rateRef.current;
+              v.style.objectFit = fit;
+              pendingSeekRef.current = seek;
+              const markReady = () => {
+                if (!cancelled) setActiveState({ status: 'ready', error: '' });
+              };
+              const onLoadedData = () => {
+                v.removeEventListener('loadeddata', onLoadedData);
+                markReady();
+              };
+              cleanupListeners = () => {
+                v.removeEventListener('loadeddata', onLoadedData);
+              };
+              v.addEventListener('loadeddata', onLoadedData);
+              v.load();
+              v.play().catch(() => {});
+              if (v.readyState >= 2) markReady();
+            } else {
+              setActiveState({ status: 'ready', error: '' });
+            }
+          };
+          // 从软件播放器切回原生 <video> 时，等 React 完成挂载后再写 src。
+          if (softwareSrc) setTimeout(() => { if (!cancelled) applyNative(); }, 0);
+          else applyNative();
         }
         loadPublic(current, prepared.episode);
         // 剧院模式播放的是当前剧的分集，不是推荐流条目：预取下一集而不是下一部剧。
@@ -1192,7 +1452,7 @@ function readWatchedVids() {
         const theaterNext = theaterPos >= 0 ? theaterEpisodes.slice(theaterPos + 1).find(playable) : null;
         if (theaterNext) {
           prepare(current, { vid: theaterNext.vid, quality: qualityRef.current, prefetch: true })
-            .then(res => { if (!cancelled && res?.entry?.url) warmVideoUrl(res.entry.url); })
+            .then(res => { if (!cancelled && res?.entry?.url && !res.entry.stream) warmVideoUrl(res.entry.url); })
             .catch(() => {});
         }
         const nextTwo = theaterMode ? [] : [items[index + 1], items[index + 2]].filter(Boolean);
@@ -1213,7 +1473,7 @@ function readWatchedVids() {
         // 当前就绪后再补下一条与更远条目的预取，统一标记 prefetch: true 避免抢占带宽与误标会话
         if (!theaterMode) {
           [items[index + 1], items[index + 2]].filter(Boolean).forEach(upcoming => {
-            prepare(upcoming, { quality: qualityRef.current, prefetch: true }).catch(() => {});
+            prepare(upcoming, { quality: qualityRef.current, prefetch: true, hintVid: upcoming.first_vid, hintVidIndex: upcoming.first_vid_index }).catch(() => {});
           });
         }
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
@@ -1228,11 +1488,26 @@ function readWatchedVids() {
       } catch (cause) {
         if (!cancelled && cause?.name !== 'AbortError') {
           setActiveState({ status: 'error', error: cause.message || '准备失败' });
+          // 该剧取不到流：记入坏剧名单（24h）并立即跳下一条，避免每次冷启动都卡在同一部。
+          const failedId = String(current?.series_id || currentId || '');
+          if (failedId) { recordSeenId(failedId); markBadFeedId(failedId); }
+          if (!theaterMode && index + 1 < items.length && indexRef.current === index) {
+            autoSkipCountRef.current += 1;
+            showNotice('该剧来源不可用，已自动跳过');
+            const el = scrollRef.current;
+            if (el) {
+              scrollAnimUntilRef.current = Date.now() + 450;
+              el.scrollTo({ top: (index + 1) * el.clientHeight, behavior: 'smooth' });
+              setIndex(index + 1);
+              indexRef.current = index + 1;
+            }
+          }
         }
       }
     })();
     return () => {
       cancelled = true;
+      if (autoSkipTimer) clearTimeout(autoSkipTimer);
       abortController.abort();
       cleanupListeners?.();
       if (videoRef.current && episodeRef.current) {
@@ -1287,29 +1562,45 @@ function readWatchedVids() {
           cached: prepared.entry.cached === true,
           streaming: prepared.entry.streaming === true,
         });
-        const v = videoRef.current;
-        if (v) {
-          v.pause();
-          v.src = prepared.entry.url;
-          v.muted = mutedRef.current || volumeRef.current === 0;
-          v.volume = volumeRef.current;
-          v.playbackRate = rateRef.current;
-          v.style.objectFit = fit;
-          const markReady = () => { if (!cancelled) setActiveState({ status: 'ready', error: '' }); };
-          const onLoadedData = () => { v.removeEventListener('loadeddata', onLoadedData); markReady(); };
-          cleanupListeners = () => { v.removeEventListener('loadeddata', onLoadedData); };
-          v.addEventListener('loadeddata', onLoadedData);
-          v.load();
-          v.play().catch(() => {});
-          if (v.readyState >= 2) markReady();
-        } else {
+        preparedQualityRef.current = prepared.entry.quality || qualityRef.current;
+        if (prepared.entry.stream) {
+          resumeRef.current = { time: 0, playing: true };
+          pendingSeekRef.current = 0;
+          setStreamExtension(prepared.entry.extension || 'mp4');
+          setSoftwareSrc(prepared.entry.url);
           setActiveState({ status: 'ready', error: '' });
+        } else {
+          setStreamExtension('');
+          setSoftwareSrc('');
+          const applyNative = () => {
+            const v = videoRef.current;
+            if (v) {
+              v.pause();
+              pendingSeekRef.current = 0;
+              v.src = prepared.entry.url;
+              v.muted = mutedRef.current || volumeRef.current === 0;
+              v.volume = volumeRef.current;
+              v.playbackRate = rateRef.current;
+              v.style.objectFit = fit;
+              const markReady = () => { if (!cancelled) setActiveState({ status: 'ready', error: '' }); };
+              const onLoadedData = () => { v.removeEventListener('loadeddata', onLoadedData); markReady(); };
+              cleanupListeners = () => { v.removeEventListener('loadeddata', onLoadedData); };
+              v.addEventListener('loadeddata', onLoadedData);
+              v.load();
+              v.play().catch(() => {});
+              if (v.readyState >= 2) markReady();
+            } else {
+              setActiveState({ status: 'ready', error: '' });
+            }
+          };
+          if (softwareSrc) setTimeout(() => { if (!cancelled) applyNative(); }, 0);
+          else applyNative();
         }
         loadPublic(current, prepared.episode);
         const nextEp = eps.slice(epIdx + 1).find(playable);
         if (nextEp) {
           prepare(current, { vid: nextEp.vid, quality: qualityRef.current, prefetch: true })
-            .then(res => { if (!cancelled && res?.entry?.url) warmVideoUrl(res.entry.url); })
+            .then(res => { if (!cancelled && res?.entry?.url && !res.entry.stream) warmVideoUrl(res.entry.url); })
             .catch(() => {});
         }
       } catch (cause) {
@@ -1332,12 +1623,7 @@ function readWatchedVids() {
     if (!force && currentSec < 3) return;
     if (force && currentSec < 1 && !ended) return;
     const key = `${currentId}:${ep.vid}`;
-    setWatchedVids(prev => {
-      if (prev.has(key)) return prev;
-      const next = new Set(prev).add(key);
-      try { window.localStorage.setItem(WATCHED_VIDS_KEY, JSON.stringify([...next].slice(-500))); } catch {}
-      return next;
-    });
+    setWatchedVids(prev => (prev.has(key) ? prev : new Set(prev).add(key)));
     const now = Date.now();
     if (!force && lastProgressRef.current.key === key && now - lastProgressRef.current.at < 12000) return;
     lastProgressRef.current = { key, at: now };
@@ -1355,7 +1641,9 @@ function readWatchedVids() {
           cover: currentCover || '',
           total,
           content_type: current?.content_type || '',
-          episodes: detail?.episodes || [],
+          episodes: Array.isArray(detail?.episodes) && detail.episodes.length
+            ? detail.episodes
+            : (ep.vid ? [{ vid: ep.vid, vid_index: ep.vid_index, title: '', series_id: currentId, series_title: current?.series_title || '' }] : []),
         },
       }).catch?.(() => {});
       return;
@@ -1421,6 +1709,13 @@ function readWatchedVids() {
 
   // 分季 tab：切到其他季时按详情页同一路径拉分集（searchResolve 不依赖本地剧档）
   useEffect(() => { setSeasonTab(''); }, [currentId]);
+  useEffect(() => {
+    const next = readSeriesSkipSettings(currentId);
+    seriesSkipRef.current = { seriesId: String(currentId), value: next };
+    setSeriesSkip(next);
+    setSkipOpen(false);
+  }, [currentId]);
+  useEffect(() => { completionHandledRef.current = ''; }, [currentId, episode?.vid_index]);
   useEffect(() => {
     if (!seasonTab || seasonTab === currentId) { setSeasonEpisodes([]); return undefined; }
     let cancelled = false;
@@ -1514,7 +1809,7 @@ function readWatchedVids() {
       const now = Date.now();
       if (now - wheelLockRef.current < 360) return;
       wheelLockRef.current = now;
-      if (theaterMode) {
+      if (theaterMode || episodeLock) {
         if (dy > 0) playNextEpisode();
         else playPrevEpisode();
       } else {
@@ -1523,7 +1818,7 @@ function readWatchedVids() {
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [anyOverlayOpen, theaterMode, playNextEpisode, playPrevEpisode, goTo]);
+  }, [anyOverlayOpen, theaterMode, episodeLock, playNextEpisode, playPrevEpisode, goTo]);
 
   useEffect(() => {
     if (items.length && index >= items.length - 4) loadMore();
@@ -1578,6 +1873,26 @@ function readWatchedVids() {
     setQuality(next);
     setQualityOpen(false);
   }, [quality, reportProgress]);
+
+  const openSkipSettings = useCallback(() => {
+    setSkipDraft({
+      intro: seriesSkip.intro ? String(seriesSkip.intro) : '',
+      outro: seriesSkip.outro ? String(seriesSkip.outro) : '',
+    });
+    setSkipOpen(true);
+    setQualityOpen(false);
+    setRateOpen(false);
+    setDanmakuSettingsOpen(false);
+  }, [seriesSkip]);
+
+  const saveSkipSettings = useCallback(() => {
+    const next = normalizeSeriesSkipSettings({ intro: skipDraft.intro, outro: skipDraft.outro });
+    const saved = saveSeriesSkipSettings(currentId, next);
+    seriesSkipRef.current = { seriesId: String(currentId), value: next };
+    setSeriesSkip(next);
+    setSkipOpen(false);
+    showNotice(saved ? '已保存本剧跳过设置' : '设置已生效，但未能保存');
+  }, [skipDraft, currentId, showNotice]);
 
   const toggleFullscreen = useCallback(async () => {
     try {
@@ -1643,12 +1958,13 @@ function readWatchedVids() {
       showChrome();
       if (playing && !anyOverlayOpen) hideChromeSoon();
       if (event.key === 'Escape') {
-        if (qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen) {
+        if (qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen) {
           event.preventDefault();
           setQualityOpen(false);
           setRateOpen(false);
           setMoreOpen(false);
           setDanmakuSettingsOpen(false);
+          setSkipOpen(false);
           return;
         }
         if (episodesOpen || commentsOpen) {
@@ -1674,10 +1990,10 @@ function readWatchedVids() {
           if (now - keyNavAtRef.current < 300) return;
           keyNavAtRef.current = now;
           if (action.id === 'next') {
-            if (theaterMode) playNextEpisode();
+            if (theaterMode || episodeLock) playNextEpisode();
             else goTo(indexRef.current + 1);
           } else {
-            if (theaterMode) playPrevEpisode();
+            if (theaterMode || episodeLock) playPrevEpisode();
             else goTo(indexRef.current - 1);
           }
           return;
@@ -1735,7 +2051,7 @@ function readWatchedVids() {
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [
-    active, commentsOpen, episodesOpen, playing, anyOverlayOpen, theaterMode,
+    active, commentsOpen, episodesOpen, playing, anyOverlayOpen, theaterMode, episodeLock,
     qualityOpen, rateOpen, moreOpen, danmakuSettingsOpen, shortcuts, goTo, togglePlay,
     toggleMuted, toggleFullscreen, toggleAutoNext, changeRate, exitTheaterMode,
     playNextEpisode, playPrevEpisode, showChrome, hideChromeSoon, clearHideTimer,
@@ -1924,9 +2240,9 @@ function readWatchedVids() {
   const tabKeyboard = event => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    const at = FEED_TABS.findIndex(item => item.id === tab);
-    const next = (at + (event.key === 'ArrowRight' ? 1 : -1) + FEED_TABS.length) % FEED_TABS.length;
-    setTab(FEED_TABS[next].id);
+    const at = feedTabs.findIndex(item => item.id === tab);
+    const next = (at + (event.key === 'ArrowRight' ? 1 : -1) + feedTabs.length) % feedTabs.length;
+    setTab(feedTabs[next].id);
   };
 
   const stopHoldSpeed = () => {
@@ -1989,6 +2305,26 @@ function readWatchedVids() {
     return () => clearTimeout(timer);
   }, [active, playing, softwareSrc, activeState.status, currentId, episode?.vid, showNotice]);
 
+  // 播放结束只处理一次：end/pause/片尾跳过可能在同一时刻重复触发。
+  const handleMediaEnded = useCallback(() => {
+    const key = `${currentId}:${episode?.vid_index || ''}`;
+    if (completionHandledRef.current === key) return;
+    completionHandledRef.current = key;
+    if (theaterMode) {
+      if (autoNext && nextEpisode) {
+        setSelectedVid(String(nextEpisode.vid));
+      } else {
+        const v = videoRef.current;
+        if (v) { completionHandledRef.current = ''; outroTriggeredRef.current.delete(key); v.currentTime = 0; v.play().catch(() => {}); }
+      }
+    } else if (autoNext && index < items.length - 1) {
+      goTo(index + 1);
+    } else {
+      const v = videoRef.current;
+      if (v) { completionHandledRef.current = ''; outroTriggeredRef.current.delete(key); v.currentTime = 0; v.play().catch(() => {}); }
+    }
+  }, [currentId, episode?.vid_index, theaterMode, autoNext, nextEpisode, index, items.length, goTo]);
+
   const videoSharedProps = {
     crossOrigin: 'anonymous',
     preload: 'auto',
@@ -2008,6 +2344,18 @@ function readWatchedVids() {
       const video = event.currentTarget;
       if (!seekingRef.current) setTime(video.currentTime || 0);
       reportProgress(video, episode, false);
+      const skip = seriesSkipRef.current.seriesId === String(currentId)
+        ? seriesSkipRef.current.value
+        : readSeriesSkipSettings(currentId);
+      const key = `${currentId}:${episode?.vid_index || ''}`;
+      if (shouldTriggerSeriesOutro({ seriesId: currentId, vidIndex: episode?.vid_index, skip, outroTriggered: outroTriggeredRef.current.has(key) },
+        video.currentTime, video.duration, completionHandledRef.current)) {
+        outroTriggeredRef.current.add(key);
+        reportProgress(video, episode, true, true);
+        video.pause();
+        try { video.currentTime = Math.max(0, (video.duration || 0) - 0.1); } catch {}
+        handleMediaEnded();
+      }
     },
     onLoadedMetadata: event => {
       const video = event.currentTarget;
@@ -2018,26 +2366,23 @@ function readWatchedVids() {
       video.muted = mutedRef.current || volumeRef.current === 0;
       video.playbackRate = rateRef.current;
       video.style.objectFit = episodesOpen || commentsOpen ? 'contain' : fit;
-      if (softwareSrc && Number.isFinite(resumeRef.current?.time) && resumeRef.current.time > 0) {
-        try { video.currentTime = resumeRef.current.time; } catch {}
-        resumeRef.current = { time: 0, playing: false };
+      const skip = seriesSkipRef.current.seriesId === String(currentId)
+        ? seriesSkipRef.current.value
+        : readSeriesSkipSettings(currentId);
+      const requested = softwareSrc
+        ? Math.max(0, Number(resumeRef.current?.time) || 0)
+        : Math.max(0, Number(pendingSeekRef.current) || 0);
+      const seekTo = seriesIntroSeekTime(requested, video.duration, skip.intro);
+      if (seekTo > 0 && (!Number.isFinite(video.duration) || seekTo < video.duration - 3)) {
+        try { video.currentTime = seekTo; } catch {}
+        if (seekTo > requested) showNotice(`已跳过片头 ${Math.round(seekTo)} 秒`);
       }
+      pendingSeekRef.current = 0;
+      if (softwareSrc) resumeRef.current = { time: 0, playing: false };
     },
     onEnded: () => {
       reportProgress(videoRef.current, episode, true, true);
-      if (theaterMode) {
-        if (autoNext && nextEpisode) {
-          setSelectedVid(String(nextEpisode.vid));
-        } else {
-          const v = videoRef.current;
-          if (v) { v.currentTime = 0; v.play().catch(() => {}); }
-        }
-      } else if (autoNext && index < items.length - 1) {
-        goTo(index + 1);
-      } else {
-        const v = videoRef.current;
-        if (v) { v.currentTime = 0; v.play().catch(() => {}); }
-      }
+      handleMediaEnded();
     },
     onClick: () => togglePlay(),
     onDoubleClick: () => {
@@ -2176,7 +2521,7 @@ function readWatchedVids() {
             </div>
           ) : (
             <nav ref={tabNavRef} aria-label={t('推荐分类')} className="feed-tab-line feed-cinema-tabs studio-no-drag" onKeyDown={tabKeyboard}>
-              {FEED_TABS.map(entry => (
+              {feedTabs.map(entry => (
                 <button key={entry.id} type="button"
                   ref={el => { tabBtnRefs.current[entry.id] = el; }}
                   aria-current={tab === entry.id ? 'true' : undefined}
@@ -2236,6 +2581,13 @@ function readWatchedVids() {
                         <span className="feed-cinema-menu-left">
                           <Msi className="material-symbols-outlined" aria-hidden="true">settings</Msi>
                           <span>{t('播放设置')}</span>
+                        </span>
+                        <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={openSkipSettings}>
+                        <span className="feed-cinema-menu-left">
+                          <Msi className="material-symbols-outlined" aria-hidden="true">skip_next</Msi>
+                          <span>{t('跳过片头片尾')}</span>
                         </span>
                         <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
                       </DropdownMenu.Item>
@@ -2333,7 +2685,7 @@ function readWatchedVids() {
           />
           {softwareSrc ? (
             <Suspense fallback={null}>
-              <SoftwareVideo videoRef={videoRef} src={softwareSrc} {...videoSharedProps} />
+              <SoftwareVideo videoRef={videoRef} src={softwareSrc} extension={streamExtension || 'mp4'} {...videoSharedProps} />
             </Suspense>
           ) : (
             <video ref={videoRef} {...videoSharedProps} />
@@ -2474,6 +2826,14 @@ function readWatchedVids() {
               ? (favoriteCount > 0 && <span className="feed-action-count">{formatCount(favoriteCount)}</span>)
               : <span className="feed-action-count is-skeleton" aria-hidden="true" />}
           </button>
+          <button type="button" className="feed-action-btn group" aria-label={t('下载')} title={t('下载当前集')}
+            onClick={downloadCurrent} disabled={!currentId || !episode?.vid_index}>
+            <Msi className="material-symbols-outlined studio-etch">download</Msi>
+          </button>
+          <button type="button" className="feed-action-btn group" aria-label={t('分享')} title={t('复制分享链接')}
+            onClick={copyShareLink} disabled={!currentId}>
+            <Msi className="material-symbols-outlined studio-etch">share</Msi>
+          </button>
           </div>
 
           {/* 设计稿右轨只保留赞/评/藏；上下滑与不感兴趣移到右下角控制簇 */}
@@ -2522,6 +2882,13 @@ function readWatchedVids() {
               <Msi className="material-symbols-outlined" aria-hidden="true">{fullscreen ? 'fullscreen_exit' : 'fullscreen'}</Msi>
             </button>
             </PlayerHint>
+            <PlayerHint label={t(episodeLock ? '解锁：恢复切换短剧' : '锁定本剧：切换上下集')}>
+              <button type="button" className="feed-cinema-cluster-icon" aria-pressed={episodeLock}
+                aria-label={t(episodeLock ? '解锁本剧' : '锁定本剧')} onClick={toggleEpisodeLock}
+                style={episodeLock ? { color: 'var(--cinema-accent)' } : undefined}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">{episodeLock ? 'lock' : 'lock_open'}</Msi>
+              </button>
+            </PlayerHint>
             <div className="feed-cinema-step-group">
               <PlayerHint label={t('上一条推荐')}>
               <button type="button" className="feed-cinema-cluster-icon" aria-label={t('上一条推荐')} onClick={() => goTo(Math.max(0, index - 1))}>
@@ -2545,9 +2912,9 @@ function readWatchedVids() {
           onPointerMove={showChrome}
           onPointerLeave={() => hideChromeSoon(700)}
           className={`feed-footer feed-cinema-footer${immersiveView ? ' is-immersive' : ''} absolute inset-x-0 bottom-0 z-20 flex flex-col${immersiveView ? '' : ' gap-3'} transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${immersiveView && !chromeVisible ? 'opacity-0 translate-y-3 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
-          {(qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen) && (
+          {(qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen) && (
             <div className="fixed inset-0 z-30" aria-hidden="true"
-              onPointerDown={() => { setQualityOpen(false); setRateOpen(false); setMoreOpen(false); setDanmakuSettingsOpen(false); }} />
+              onPointerDown={() => { setQualityOpen(false); setRateOpen(false); setMoreOpen(false); setDanmakuSettingsOpen(false); setSkipOpen(false); }} />
           )}
           <div className={`feed-cinema-seek-main${immersiveView ? ' is-immersive' : ''}`}>
             {immersiveView && <span className="feed-cinema-seek-time">{formatTime(displayTime)}</span>}
@@ -2877,6 +3244,56 @@ function readWatchedVids() {
         </div>
       )}
 
+      {/* 片头片尾跳过 */}
+      {skipOpen && (
+        <div className="feed-panel feed-panel--skip" role="dialog" aria-label={t('跳过片头片尾')}>
+          <div className="feed-panel-head">
+            <div className="feed-panel-title">
+              {t('跳过片头片尾')}<span className="feed-panel-badge">{current?.series_title || ''}</span>
+            </div>
+            <button type="button" className="feed-panel-close" aria-label={t('关闭跳过设置')} onClick={() => setSkipOpen(false)}>
+              <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
+            </button>
+          </div>
+          <div className="feed-panel-group">
+            <span className="feed-panel-group-label">{t('片头跳过（秒）')}</span>
+            <input className="feed-panel-input" type="number" min="0" max="600" inputMode="numeric"
+              aria-label={t('片头跳过秒数')} placeholder="0"
+              value={skipDraft.intro}
+              onChange={event => setSkipDraft(draft => ({ ...draft, intro: event.target.value }))} />
+            <div className="feed-panel-chips">
+              {[0, 30, 60, 90].map(value => (
+                <button key={`intro-${value}`} type="button"
+                  className={`feed-panel-chip${String(value) === skipDraft.intro ? ' is-active' : ''}`}
+                  onClick={() => setSkipDraft(draft => ({ ...draft, intro: String(value) }))}>
+                  {value === 0 ? t('关闭') : `${value}s`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="feed-panel-group">
+            <span className="feed-panel-group-label">{t('片尾跳过（秒）')}</span>
+            <input className="feed-panel-input" type="number" min="0" max="600" inputMode="numeric"
+              aria-label={t('片尾跳过秒数')} placeholder="0"
+              value={skipDraft.outro}
+              onChange={event => setSkipDraft(draft => ({ ...draft, outro: event.target.value }))} />
+            <div className="feed-panel-chips">
+              {[0, 30, 60, 90].map(value => (
+                <button key={`outro-${value}`} type="button"
+                  className={`feed-panel-chip${String(value) === skipDraft.outro ? ' is-active' : ''}`}
+                  onClick={() => setSkipDraft(draft => ({ ...draft, outro: String(value) }))}>
+                  {value === 0 ? t('关闭') : `${value}s`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="feed-panel-foot">
+            <span>{t('0 为关闭，最多 600 秒')}</span>
+            <button type="button" className="feed-panel-send" onClick={saveSkipSettings}>{t('保存')}</button>
+          </div>
+        </div>
+      )}
+
       {/* 倍速浮层 */}
       {rateOpen && (
         <div className="feed-panel feed-panel--speed" role="dialog" aria-label={t('播放倍速')}>
@@ -3128,7 +3545,10 @@ function readWatchedVids() {
                     onClick={() => {
                       if (isOtherSeason) {
                         // 其他季直接进播放页播这一集，不再跳详情页
-                        onNavigate?.('player', { seriesId: seasonTab, vidIndex: ep.vid_index, autoplay: true, resume: false });
+                        setEpisodesOpen(false);
+                        setCommentsOpen(false);
+                        setSeasonEpisodes([]);
+                        onNavigate?.('player', { seriesId: seasonTab, vidIndex: ep.vid_index, autoplay: true, resume: false, contentType: current?.content_type || '' });
                         return;
                       }
                       setSelectedVid(String(ep.vid));

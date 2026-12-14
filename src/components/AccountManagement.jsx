@@ -4,14 +4,18 @@ import { AlertCircle, Bookmark, Globe, NavHistory, RefreshCw, Shield, User, X } 
 import './AccountManagement.css';
 import './studio-pages.css';
 import useDialogKeyboard from './useDialogKeyboard';
+import OfficialFavorites from './OfficialFavorites';
+import { hasFreshAccountCache } from '../account-sync';
 
 const QUALITY_OPTIONS = [
   { id: 'auto', label: '自动' },
-  { id: '720p', label: '720P' },
   { id: '1080p', label: '1080P' },
+  { id: '720p', label: '720P' },
+  { id: '540p', label: '540P' },
+  { id: '360p', label: '360P' },
 ];
 
-export default function AccountManagement({ active = true }) {
+export default function AccountManagement({ active = true, onNavigate, accountSync, onSync, onInvalidateSync }) {
   useLanguage();
   const [account, setAccount] = useState(null);
   const [rows, setRows] = useState([]);
@@ -45,6 +49,8 @@ export default function AccountManagement({ active = true }) {
   const expiryHandled = useRef('');
   const autoRefreshRef = useRef(true);
   const qrOpenRef = useRef(false);
+  const accountSyncRef = useRef(accountSync);
+  useEffect(() => { accountSyncRef.current = accountSync; }, [accountSync]);
 
   const signedIn = !!account;
   const uid = account?.id ? `HG-${account.id}` : 'HG-未绑定';
@@ -101,7 +107,7 @@ export default function AccountManagement({ active = true }) {
     }
   };
 
-  const load = async () => {
+  const load = async ({ force = false } = {}) => {
     const version = ++request.current;
     try {
       const result = await window.electronAPI.getAccountStatus?.();
@@ -111,7 +117,17 @@ export default function AccountManagement({ active = true }) {
       setError(result.error || '');
       setLoading(false);
       if (result.signedIn) {
-        await Promise.all([loadHistory(), loadFavorites()]);
+        const fresh = accountSyncRef.current;
+        if (!force && fresh?.status === 'done' && hasFreshAccountCache(fresh)) {
+          // 启动时已同步过且数据新鲜：直接复用，避免进入账号页再次拉取云端。
+          setRows(fresh.history || []);
+          setFavorites(fresh.favorites || []);
+          setLastSyncedAt(fresh.lastSyncedAt ? new Date(fresh.lastSyncedAt) : null);
+          setHistoryLoading(false);
+          setFavoritesLoading(false);
+        } else {
+          await Promise.all([loadHistory(), loadFavorites()]);
+        }
       } else {
         historyRequest.current++;
         favoritesRequest.current++;
@@ -251,6 +267,15 @@ export default function AccountManagement({ active = true }) {
     if (busy) return;
     setBusy(true); setError(''); setStatus('');
     try {
+      if (onSync) {
+        const result = await onSync({ force: true });
+        if (result?.status === 'error') { setError(result.error); return; }
+        setRows(result?.history || []);
+        setFavorites(result?.favorites || []);
+        setLastSyncedAt(result?.lastSyncedAt ? new Date(result.lastSyncedAt) : new Date());
+        setStatus('已与手机端对齐最新观看记录与收藏');
+        return;
+      }
       const [historyResult, favoritesResult] = await Promise.all([loadHistory(true), loadFavorites()]);
       if (historyResult && favoritesResult) {
         setStatus(historyResult.warning ? `已对齐；${historyResult.warning}` : '已与手机端对齐最新观看记录与收藏');
@@ -291,16 +316,39 @@ export default function AccountManagement({ active = true }) {
     return () => { request.current++; historyRequest.current++; };
   }, [active]);
 
+  // 启动同步在账号页打开期间完成/失败时，实时刷新数据与「同步中」状态；失败保留已有数据。
+  useEffect(() => {
+    if (!active || !accountSync) return;
+    if (accountSync.status === 'done') {
+      setRows(accountSync.history || []);
+      setFavorites(accountSync.favorites || []);
+      setLastSyncedAt(accountSync.lastSyncedAt ? new Date(accountSync.lastSyncedAt) : null);
+      setHistoryLoading(false);
+      setFavoritesLoading(false);
+    } else if (accountSync.status === 'loading') {
+      setHistoryLoading(true);
+      setFavoritesLoading(true);
+    } else if (accountSync.status === 'error') {
+      setHistoryLoading(false);
+      setFavoritesLoading(false);
+      if (accountSync.error) setError(accountSync.error);
+    }
+  }, [active, accountSync?.status, accountSync?.lastSyncedAt, accountSync?.error]);
+
   useEffect(() => window.electronAPI.onAccountUpdated?.(result => {
     if (!active) return;
     if (result?.error) setError(result.error);
-    else load();
+    else {
+      // 收藏/登录状态变化后让全局缓存失效，并强制刷新，避免读到旧收藏。
+      onInvalidateSync?.();
+      load({ force: true });
+    }
     if (result?.signedIn) {
       setQrOpen(false);
       setQrTab('qr');
       setQr(null);
     }
-  }), [active]);
+  }), [active, onInvalidateSync]);
 
   useEffect(() => () => {
     generation.current++;
@@ -697,6 +745,10 @@ export default function AccountManagement({ active = true }) {
               </div>
             </div>
           </div>
+        </section>
+
+        <section className="rounded-[14px] bg-[#17140F] border border-[#2E281F] p-5 min-h-0">
+          <OfficialFavorites active={active} onNavigate={onNavigate} />
         </section>
       </div>
 

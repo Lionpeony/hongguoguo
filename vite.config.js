@@ -30,7 +30,12 @@ export default defineConfig({
           if (id.includes('node_modules/framer-motion')) return 'vendor-motion';
           if (id.includes('node_modules/@headlessui/')) return 'vendor-headlessui';
           if (id.includes('node_modules/@radix-ui/') && !id.endsWith('.css')) return 'vendor-radix';
-          if (id.includes('/src/i18n/')) return 'i18n';
+          if (id.includes('/src/i18n/')) {
+            // 英文/繁体词典按需加载：不要和运行时代码并进首屏 i18n chunk。
+            if (id.endsWith('zh-TW.json') || id.endsWith('templates.zh-TW.json')) return 'i18n-zh-tw';
+            if (id.endsWith('en.json') || id.endsWith('templates.json')) return 'i18n-en';
+            return 'i18n';
+          }
           return undefined;
         },
       },

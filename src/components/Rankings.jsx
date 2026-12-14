@@ -451,9 +451,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           opened = await window.electronAPI.playSeries({ seriesId, resume: true });
         }
       }
-      if (opened?.success) {
-        onNavigate?.('player');
-      } else {
+      if (!opened?.success) {
         showToast(opened?.error || '打开播放失败，请稍后重试', 'error');
       }
     } catch (err) {
@@ -551,7 +549,6 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       }
       if (res?.success) {
         setDetail(null);
-        onNavigate?.('player');
       } else {
         showToast(res?.error || '打开播放失败', 'error');
       }

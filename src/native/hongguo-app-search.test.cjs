@@ -164,3 +164,27 @@ test('the final supported page does not advertise another page', async () => {
   assert.equal(result.hasMore, false);
   assert.equal(result.nextPage, null);
 });
+
+test('multi-video cells and embedded lynx_data keep every result and cover', () => {
+  const result = parseSearchPayload({
+    code: 0,
+    search_tabs: [{
+      tab_type: 11, has_more: false,
+      data: [
+        { video_data: [
+          { series_id: '111111', title: '剧一', cover: 'https://img.example/1.jpg' },
+          { series_id: '222222', title: '剧二', cover_url: '//img.example/2.jpg' },
+        ] },
+        { lynx_data: JSON.stringify({ cell_data: [
+          { video_data: [{ series_id: '333333', series_title: '剧三', series_cover: 'https://img.example/3.jpg' }] },
+        ] }) },
+      ],
+    }],
+  });
+  assert.deepEqual(result.results.map(item => item.series_id), ['111111', '222222', '333333']);
+  assert.deepEqual(result.results.map(item => item.cover), [
+    'https://img.example/1.jpg',
+    'https://img.example/2.jpg',
+    'https://img.example/3.jpg',
+  ]);
+});

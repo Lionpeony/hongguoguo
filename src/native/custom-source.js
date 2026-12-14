@@ -5,6 +5,7 @@ const { isPublicMediaUrl, webMediaRequestOptions } = require('./web-media-guard'
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const ID = /^\d{1,30}$/;
 const USER_AGENT = 'Mozilla/5.0';
+const NATIVE_FIRST_FORMATS = new Set(['mp4', 'hls', 'webm', 'mov']);
 const activeRequests = new Map();
 const plainText = value => typeof value === 'string' ? value.replace(/<[^>]*>/g, '').trim() : '';
 
@@ -66,8 +67,8 @@ async function request(source, params, draft = false) {
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
     const response = await axios.get(url.href, {
-      // Proxy selection follows app settings; the selected proxy owns final destination DNS.
-      ...guard, adapter: 'http', timeout: 12000, signal: controller.signal,
+      // 自定义端点必须走已校验的公网 DNS 直连；代理可能把公网地址解析到内网。
+      ...guard, proxy: false, adapter: 'http', timeout: 12000, signal: controller.signal,
       maxContentLength: 8 * 1024 * 1024, maxBodyLength: 1024,
       responseType: 'text', transformResponse: [data => data],
       headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
@@ -169,17 +170,20 @@ function mediaLines(item) {
       if (split < 1) return null;
       const title = plainText(entry.slice(0, split)), value = entry.slice(split + 1).trim();
       if (!title || !isPublicMediaUrl(value)) return null;
-      const url = new URL(value), extension = url.pathname.match(/\.(mp4|m3u8)$/i)?.[1].toLowerCase();
+      const url = new URL(value), extension = url.pathname.match(/\.(mp4|m3u8|webm|mov|flv|ts|mkv)$/i)?.[1].toLowerCase();
       if (!extension) return null;
-      return { title, key: episodeKey(title), url: url.href, format: extension === 'm3u8' ? 'hls' : 'mp4', line: lineIndex, episode: episodeIndex };
+      return { title, key: episodeKey(title), url: url.href, format: extension === 'm3u8' ? 'hls' : extension, line: lineIndex, episode: episodeIndex };
     }).filter(Boolean),
   })).filter(line => line.episodes.length);
 }
 
 async function fetchEpisodeList(seriesId) {
   const { id, source, item } = await detail(seriesId);
-  const lines = mediaLines(item).sort((a, b) => b.episodes.length - a.episodes.length);
-  if (!lines.length) throw new Error('该剧没有可直接播放的 MP4 或 M3U8 分集，不支持网页解析');
+  const lines = mediaLines(item).sort((a, b) => {
+    const native = line => line.episodes.some(episode => NATIVE_FIRST_FORMATS.has(episode.format)) ? 1 : 0;
+    return native(b) - native(a) || b.episodes.length - a.episodes.length;
+  });
+  if (!lines.length) throw new Error('该剧没有可直接播放的视频分集，不支持网页解析');
   const normalized = normalizeItem(item, source), seen = new Set();
   const episodes = lines[0].episodes.filter(episode => {
     if (seen.has(episode.key)) return false; seen.add(episode.key); return true;

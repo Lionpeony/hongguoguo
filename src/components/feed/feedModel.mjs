@@ -6,6 +6,8 @@ export const FEED_TABS = [
   { id: 'real', label: '真人剧' },
   { id: 'comic', label: '漫剧' },
   { id: 'ai', label: 'AI剧' },
+  { id: 'following', label: '关注' },
+  { id: 'guess', label: '猜你喜欢' },
 ];
 
 const text = value => typeof value === 'string' ? value.trim() : '';
@@ -28,6 +30,8 @@ export function normalizeFeedItem(item, source = '') {
     series_title: seriesTitle,
     cover: httpsCover(item.cover) || httpsCover(item.series_cover) || httpsCover(item.series_cover_url) || httpsCover(item.thumb_url),
     episode_count: number(item.episode_count) || number(item.episode_cnt) || number(item.total),
+    first_vid: /^\d{1,30}$/.test(String(item.first_vid || '')) ? String(item.first_vid) : '',
+    first_vid_index: Number(item.first_vid_index) > 0 ? Math.floor(Number(item.first_vid_index)) : 0,
     tags,
     intro: text(item.intro) || text(item.description) || text(item.series_intro),
     content_type: text(item.content_type) || text(item.contentType),

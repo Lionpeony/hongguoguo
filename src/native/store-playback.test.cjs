@@ -71,6 +71,13 @@ test('playback updates merge from the newest durable map instead of overwriting 
   store.savePlayback({ existing: { position: 1 } });
   store.updatePlayback(map => { map.first = { position: 2 }; });
   store.updatePlayback(map => { map.second = { position: 3 }; });
+  // 内存立即生效，磁盘按批次合并写；显式 flush 后才落盘。
+  assert.deepEqual(store.getPlayback(), {
+    existing: { position: 1 },
+    first: { position: 2 },
+    second: { position: 3 },
+  });
+  store.flushPlayback();
   assert.deepEqual(JSON.parse(fs.readFileSync(f.playback, 'utf8')), {
     existing: { position: 1 },
     first: { position: 2 },

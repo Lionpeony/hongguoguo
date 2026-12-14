@@ -5,9 +5,10 @@ import {
 } from '../feed/feedModel.mjs';
 import { FEED_INACTIVE_RELEASE_MS } from '../feed/feedLifecycle.mjs';
 
-test('feed tabs cover the four app categories', () => {
-  assert.deepEqual(FEED_TABS.map(tab => tab.id), ['recommended', 'real', 'comic', 'ai']);
+test('feed tabs cover app categories, following and guess', () => {
+  assert.deepEqual(FEED_TABS.map(tab => tab.id), ['recommended', 'real', 'comic', 'ai', 'following', 'guess']);
   assert.equal(tabLabel('ai'), 'AI剧');
+  assert.equal(tabLabel('following'), '关注');
 });
 
 test('normalizeFeedItem accepts catalog, account favorite and local library shapes', () => {
@@ -15,6 +16,7 @@ test('normalizeFeedItem accepts catalog, account favorite and local library shap
     series_id: '123456789', series_title: ' 剧名 ', series_cover: 'https://img', episode_cnt: '21', tags: ['家庭', ' 家庭 ', '悬疑'], content_type: '1004',
   }, 'hongguo'), {
     series_id: '123456789', series_title: '剧名', cover: 'https://img', episode_count: 21,
+    first_vid: '', first_vid_index: 0,
     tags: ['家庭', '悬疑'], intro: '', content_type: '1004', source: 'hongguo', account: false, favorite: false,
   });
   const account = normalizeFeedItem({ series_id: '222222222', series_title: '云端', cover: 'https://cover', total: 12, intro: '简介', account: true });

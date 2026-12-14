@@ -294,7 +294,7 @@ export default function SeriesDetail({ onNavigate, target }) {
         res = await window.electronAPI.playSeries?.({ seriesId, vidIndex, resume });
       }
       if (res && res.success === false) throw new Error(res.error || '打开播放失败');
-      onNavigate?.('player');
+      // 成功时主进程 play-series 会发送 navigate 事件，避免在这里重复导航。
     } catch (e) {
       showToast(e?.message || '打开播放失败');
     } finally {

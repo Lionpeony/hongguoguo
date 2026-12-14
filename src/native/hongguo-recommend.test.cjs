@@ -4,6 +4,22 @@ const assert = require('node:assert/strict');
 // 用受控的 requestJson/signedMetadataRequest 替换 app-source，隔离网络与签名。
 const appSourcePath = require.resolve('./app-source');
 const realAppSource = require(appSourcePath);
+
+test('登录 feed 签名使用 74332 且 URL 不带设备号', () => {
+  const signed = realAppSource.signedMetadataRequest('/reading/bookapi/bookmall/tab/v1/', { tab_type: '16' }, null, { feedSigned: true });
+  const query = new URL(signed.url).searchParams;
+  assert.equal(query.get('version_code'), '74332');
+  assert.equal(query.get('version_name'), '7.4.3.32');
+  for (const key of ['device_id', 'iid', 'cdid']) assert.equal(query.has(key), false, `登录 feed 不应带 ${key}`);
+  assert.match(signed.headers['User-Agent'], /74332/);
+});
+
+test('匿名 feed 签名仍带设备号并使用 73532', () => {
+  const signed = realAppSource.signedMetadataRequest('/reading/bookapi/bookmall/tab/v1/', { tab_type: '16' });
+  const query = new URL(signed.url).searchParams;
+  assert.ok(query.get('device_id'), '匿名 feed 需要设备号');
+  assert.equal(query.get('version_code'), '73532');
+});
 let mockHandler = async () => { throw new Error('未设置 mock'); };
 const captured = [];
 const stub = {
@@ -132,4 +148,20 @@ test('单节点网络失败时换节点重试同一批，而不是整轮失败',
   assert.equal(result.items[0].series_title, '换节点后的剧');
   assert.equal(captured.length, 2);
   assert.notEqual(captured[1].options.host, captured[0].options.host);
+});
+
+test('推荐卡保留 first_vid 与首集index，供播放器跳过完整分集解析', async () => {
+  recommend.resetRecommend();
+  captured.length = 0;
+  mockHandler = async () => tabPayload([{
+    ...video('888888888888888888', '带首集的剧'),
+    video_list: [
+      { vid: '900000000000000001', vid_index: 2 },
+      { vid: '900000000000000002', vid_index: 1 },
+    ],
+  }]);
+  const result = await recommend.nextRecommendations(1);
+  assert.equal(result.success, true);
+  assert.equal(result.items[0].first_vid, '900000000000000002');
+  assert.equal(result.items[0].first_vid_index, 1);
 });
