@@ -244,6 +244,7 @@ symlinkTest('a replaced stable directory never inherits a copied owner marker', 
     fs.writeFileSync(temporary.input, 'original');
     const restored = JSON.parse(JSON.stringify(temporary.record));
     const marker = fs.readFileSync(path.join(restored.directory, '.hongguo-owner'));
+    await temporary.close();
     fs.renameSync(restored.directory, restored.directory + '.original');
     fs.mkdirSync(restored.directory);
     fs.writeFileSync(path.join(restored.directory, 'input.enc.tmp'), 'replacement');
@@ -262,6 +263,7 @@ symlinkTest('negative directory fallback never adopts replacement files from a c
   await withPersistentNegativeDirectory(root, async () => {
     const temporary = await createDownloadTemporary(root, { owner });
     const directory = temporary.record.directory, marker = fs.readFileSync(path.join(directory, '.hongguo-owner'));
+    await temporary.close();
     fs.renameSync(directory, directory + '.original');
     fs.mkdirSync(directory);
     fs.writeFileSync(path.join(directory, '.hongguo-owner'), marker);

@@ -423,3 +423,15 @@
 .settings-inline-save > button { flex-shrink: 0; }
 
 .settings-path code { word-break: break-all; }
+
+.settings-cache-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.settings-cache-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-muted); border-radius: 10px; }
+.settings-cache-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.settings-cache-name { font-size: 13px; color: var(--text-primary); }
+.settings-cache-desc { font-size: 11.5px; line-height: 1.5; color: var(--text-tertiary); }
+.settings-cache-size { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.settings-cache-footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+@media (max-width: 620px) {
+  .settings-cache-row { flex-wrap: wrap; }
+  .settings-cache-size { margin-left: auto; }
+}

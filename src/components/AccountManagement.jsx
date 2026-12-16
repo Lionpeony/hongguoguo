@@ -7,6 +7,18 @@ import useDialogKeyboard from './useDialogKeyboard';
 import OfficialFavorites from './OfficialFavorites';
 import { hasFreshAccountCache } from '../account-sync';
 
+const LOGIN_REGION_STORAGE_KEY = 'hongguo-sms-login-region';
+const DEFAULT_LOGIN_REGIONS = [
+  { code: '86', name: '中国大陆', min: 11, max: 11 },
+  { code: '852', name: '中国香港', min: 8, max: 8 },
+  { code: '853', name: '中国澳门', min: 8, max: 8 },
+  { code: '886', name: '中国台湾', min: 9, max: 10 },
+  { code: '60', name: '马来西亚', min: 9, max: 10 },
+  { code: '65', name: '新加坡', min: 8, max: 8 },
+  { code: '81', name: '日本', min: 9, max: 11 },
+  { code: '82', name: '韩国', min: 8, max: 11 },
+];
+
 const QUALITY_OPTIONS = [
   { id: 'auto', label: '自动' },
   { id: '1080p', label: '1080P' },
@@ -15,7 +27,7 @@ const QUALITY_OPTIONS = [
   { id: '360p', label: '360P' },
 ];
 
-export default function AccountManagement({ active = true, onNavigate, accountSync, onSync, onInvalidateSync }) {
+export default function AccountManagement({ active = true, onNavigate, accountSync, onSync, onInvalidateSync, appInfo }) {
   useLanguage();
   const [account, setAccount] = useState(null);
   const [rows, setRows] = useState([]);
@@ -36,15 +48,29 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [clearCache, setClearCache] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [regions, setRegions] = useState(DEFAULT_LOGIN_REGIONS);
+  const [regionCode, setRegionCode] = useState(() => {
+    try { return window.localStorage?.getItem(LOGIN_REGION_STORAGE_KEY) || '86'; } catch { return '86'; }
+  });
+  const [phone, setPhone] = useState('');
+  const [smsCode, setSmsCode] = useState('');
+  const [smsCooldown, setSmsCooldown] = useState(0);
+  const [smsSending, setSmsSending] = useState(false);
+  const [smsLoggingIn, setSmsLoggingIn] = useState(false);
+  const [mfa, setMfa] = useState(null);
+  const [mfaVerifying, setMfaVerifying] = useState(false);
 
   // 两个账号 modal 都接入统一焦点陷阱；关闭后焦点回到触发按钮。
-  useDialogKeyboard(qrOpen, () => { setQrOpen(false); setQrTab('qr'); }, '.account-modal');
+  useDialogKeyboard(qrOpen, () => closeQrModal(), '.account-modal');
   useDialogKeyboard(logoutOpen, () => setLogoutOpen(false), '.account-modal');
   const request = useRef(0);
   const historyRequest = useRef(0);
   const favoritesRequest = useRef(0);
   const generation = useRef(0);
   const pollTimer = useRef(null);
+  const smsCooldownTimer = useRef(null);
+  const mfaPollTimer = useRef(null);
+  const mfaGeneration = useRef(0);
   const requesting = useRef(false);
   const expiryHandled = useRef('');
   const autoRefreshRef = useRef(true);
@@ -55,7 +81,9 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
   const signedIn = !!account;
   const uid = account?.id ? `HG-${account.id}` : 'HG-未绑定';
   const avatarChar = String(account?.nickname || '红').trim().slice(0, 1) || '红';
-  const platformName = window.electronAPI?.platform === 'darwin' ? 'macOS' : 'Windows';
+  const platform = appInfo?.platform || window.electronAPI?.platform
+    || (typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || '') ? 'darwin' : 'win32');
+  const platformName = platform === 'darwin' ? 'macOS' : 'Windows';
 
   useEffect(() => { autoRefreshRef.current = autoRefresh; }, [autoRefresh]);
   useEffect(() => { qrOpenRef.current = qrOpen; }, [qrOpen]);
@@ -223,12 +251,205 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
     beginLogin();
   };
 
+  const stopMfaPolling = () => {
+    mfaGeneration.current++;
+    clearTimeout(mfaPollTimer.current);
+    mfaPollTimer.current = null;
+    setMfaVerifying(false);
+  };
+
+  const startSmsCooldown = seconds => {
+    clearInterval(smsCooldownTimer.current);
+    const initial = Math.max(0, Math.round(Number(seconds) || 0));
+    setSmsCooldown(initial);
+    if (initial <= 0) return;
+    smsCooldownTimer.current = setInterval(() => {
+      setSmsCooldown(prev => {
+        if (prev <= 1) {
+          clearInterval(smsCooldownTimer.current);
+          smsCooldownTimer.current = null;
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  const currentRegion = regions.find(item => item.code === regionCode) || DEFAULT_LOGIN_REGIONS[0];
+  const phoneDigits = String(phone || '').replace(/[\s\-().]/g, '').replace(/^\+/, '');
+  const phoneValid = currentRegion.code === '86'
+    ? /^1\d{10}$/.test(phoneDigits)
+    : /^\d+$/.test(phoneDigits) && phoneDigits.length >= (currentRegion.min || 5) && phoneDigits.length <= (currentRegion.max || 15);
+  const codeValid = /^\d{4,8}$/.test(String(smsCode || '').trim());
+
+  const handleRegionChange = nextCode => {
+    setRegionCode(nextCode);
+    try { window.localStorage?.setItem(LOGIN_REGION_STORAGE_KEY, nextCode); } catch {}
+  };
+
+  const sendSmsCode = async () => {
+    if (!phoneValid || smsSending || smsCooldown > 0 || !window.electronAPI?.sendAccountSmsCode) return;
+    setSmsSending(true);
+    setError('');
+    setStatus('正在发送短信验证码…');
+    try {
+      const result = await window.electronAPI.sendAccountSmsCode({ regionCode: currentRegion.code, phone: phoneDigits });
+      if (result?.status === 'cancelled') { setStatus(''); return; }
+      if (!result?.success) {
+        if (result?.retryAfter > 0) startSmsCooldown(result.retryAfter);
+        setStatus('');
+        setError(result?.error || '发送验证码失败，可在手机红果 App 获取验证码后填回此处登录');
+        return;
+      }
+      startSmsCooldown(result.retryAfter || 60);
+      setStatus('短信验证码已发送，请查收并输入后点击登录。');
+    } catch (failure) {
+      setStatus('');
+      setError(failure.message || '发送验证码失败，可在手机红果 App 获取验证码后填回此处登录');
+    } finally {
+      setSmsSending(false);
+    }
+  };
+
+  const verifyMfaOnce = async (token, manual = false, failCount = 0) => {
+    if (!window.electronAPI?.verifyAccountSmsMfa) return;
+    clearTimeout(mfaPollTimer.current);
+    mfaPollTimer.current = null;
+    if (manual) setMfaVerifying(true);
+    try {
+      const result = await window.electronAPI.verifyAccountSmsMfa();
+      if (token !== mfaGeneration.current) return;
+      if (result?.status === 'cancelled') { stopMfaPolling(); return; }
+      if (!result?.success) {
+        if (manual) {
+          setError(result?.error || '上行短信验证尚未通过，请稍后重试');
+          mfaPollTimer.current = setTimeout(() => { void verifyMfaOnce(token, false, failCount); }, 3000);
+          return;
+        }
+        if (failCount < 5) {
+          const delay = Math.min(12000, 3000 + (failCount + 1) * 2000);
+          mfaPollTimer.current = setTimeout(() => { void verifyMfaOnce(token, false, failCount + 1); }, delay);
+        } else {
+          setError('自动检测遇到网络波动，请稍后手动点击验证按钮重试');
+        }
+        return;
+      }
+      if (result.status === 'signed-in') {
+        stopMfaPolling();
+        setMfa(null);
+        setSmsCode('');
+        setPhone('');
+        setQrOpen(false);
+        setQrTab('qr');
+        setAccount(result.account || null);
+        setError('');
+        setStatus(result.storageWarning || '登录成功，云端观看记录与收藏正在同步');
+        loadHistory();
+        loadFavorites();
+        return;
+      }
+      if (result.status === 'expired') {
+        stopMfaPolling();
+        setMfa(null);
+        setStatus('');
+        setError('上行短信验证已过期，请重新登录。');
+        return;
+      }
+      if (manual) setStatus('红果尚未确认短信，如已发送请稍等片刻系统会自动重试。');
+      mfaPollTimer.current = setTimeout(() => { void verifyMfaOnce(token, false, 0); }, 3000);
+    } catch (failure) {
+      if (token !== mfaGeneration.current) return;
+      if (manual) {
+        setError(failure.message || '上行短信验证检查失败，请重试');
+        mfaPollTimer.current = setTimeout(() => { void verifyMfaOnce(token, false, failCount); }, 4000);
+      } else if (failCount < 5) {
+        const delay = Math.min(12000, 4000 + (failCount + 1) * 2000);
+        mfaPollTimer.current = setTimeout(() => { void verifyMfaOnce(token, false, failCount + 1); }, delay);
+      } else {
+        setError('自动检测遇到网络波动，请稍后手动点击验证按钮重试');
+      }
+    } finally {
+      if (manual) setMfaVerifying(false);
+    }
+  };
+
+  const submitSmsLogin = async event => {
+    event?.preventDefault?.();
+    if (!phoneValid || !codeValid || smsLoggingIn || !window.electronAPI?.loginAccountSms) return;
+    stopMfaPolling();
+    setSmsLoggingIn(true);
+    setError('');
+    setStatus('正在验证短信登录…');
+    try {
+      const result = await window.electronAPI.loginAccountSms({
+        regionCode: currentRegion.code,
+        phone: phoneDigits,
+        code: smsCode.trim(),
+      });
+      if (!result?.success) {
+        setStatus('');
+        setError(result?.error || '手机号登录失败，请重试');
+        return;
+      }
+      if (result.status === 'mfa_required' && result.verification) {
+        const token = ++mfaGeneration.current;
+        setMfa(result.verification);
+        setStatus('请用本机手机号发送下方指定短信完成安全验证，发送后会自动检测。');
+        mfaPollTimer.current = setTimeout(() => { void verifyMfaOnce(token, false, 0); }, 3000);
+        return;
+      }
+      if (result.status === 'signed-in') {
+        setSmsCode('');
+        setPhone('');
+        setMfa(null);
+        setQrOpen(false);
+        setQrTab('qr');
+        setAccount(result.account || null);
+        setStatus(result.storageWarning || '登录成功，云端观看记录与收藏正在同步');
+        loadHistory();
+        loadFavorites();
+      }
+    } catch (failure) {
+      setStatus('');
+      setError(failure.message || '手机号登录失败，请重试');
+    } finally {
+      setSmsLoggingIn(false);
+    }
+  };
+
+  const switchQrTab = nextTab => {
+    if (qrTab === nextTab) return;
+    setError('');
+    setStatus('');
+    if (nextTab === 'qr') {
+      stopMfaPolling();
+      setMfa(null);
+      void window.electronAPI.cancelAccountSmsLogin?.().catch(() => {});
+      if (!qr) beginLogin();
+    } else {
+      generation.current++;
+      clearTimeout(pollTimer.current);
+      if (qr?.id) void window.electronAPI.cancelAccountLogin?.(qr.id).catch(() => {});
+      setQr(null);
+      setBusy(false);
+      if (nextTab !== 'sms') {
+        stopMfaPolling();
+        setMfa(null);
+        void window.electronAPI.cancelAccountSmsLogin?.().catch(() => {});
+      }
+    }
+    setQrTab(nextTab);
+  };
+
   const closeQrModal = () => {
     const id = qr?.id;
     setQrOpen(false);
     setQrTab('qr');
     setStatus('');
     setCountdown(0);
+    stopMfaPolling();
+    setMfa(null);
+    void window.electronAPI.cancelAccountSmsLogin?.().catch(() => {});
     cancelLogin(id);
   };
 
@@ -350,9 +571,17 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
     }
   }), [active, onInvalidateSync]);
 
-  useEffect(() => () => {
-    generation.current++;
-    clearTimeout(pollTimer.current);
+  useEffect(() => {
+    window.electronAPI.getAccountLoginRegions?.().then(res => {
+      if (res?.success && Array.isArray(res.regions) && res.regions.length) setRegions(res.regions);
+    }).catch(() => {});
+    return () => {
+      generation.current++;
+      clearTimeout(pollTimer.current);
+      clearInterval(smsCooldownTimer.current);
+      mfaGeneration.current++;
+      clearTimeout(mfaPollTimer.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -778,17 +1007,24 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
               </button>
             </div>
 
-            <div className="w-full grid grid-cols-2 gap-1 bg-white/[0.04] p-1 rounded-full border border-white/[0.07] relative z-10">
+            <div className="w-full grid grid-cols-3 gap-1 bg-white/[0.04] p-1 rounded-full border border-white/[0.07] relative z-10">
               <button
                 type="button"
-                onClick={() => { setQrTab('qr'); setError(''); if (!qr) beginLogin(); }}
+                onClick={() => switchQrTab('qr')}
                 className={`py-1.5 rounded-full text-center font-label-sm text-label-sm transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer border-0 ${qrTab === 'qr' ? 'bg-[var(--cinema-accent)] text-[var(--action-on-primary)] font-semibold shadow-md' : 'bg-transparent text-white/65 hover:text-[var(--text-primary)] hover:bg-white/[0.05]'}`}
               >
                 {t('扫码登录')}
               </button>
               <button
                 type="button"
-                onClick={() => { setQrTab('web'); setError(''); }}
+                onClick={() => switchQrTab('sms')}
+                className={`py-1.5 rounded-full text-center font-label-sm text-label-sm transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer border-0 ${qrTab === 'sms' ? 'bg-[var(--cinema-accent)] text-[var(--action-on-primary)] font-semibold shadow-md' : 'bg-transparent text-white/65 hover:text-[var(--text-primary)] hover:bg-white/[0.05]'}`}
+              >
+                {t('手机号')}
+              </button>
+              <button
+                type="button"
+                onClick={() => switchQrTab('web')}
                 className={`py-1.5 rounded-full text-center font-label-sm text-label-sm transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer border-0 ${qrTab === 'web' ? 'bg-[var(--cinema-accent)] text-[var(--action-on-primary)] font-semibold shadow-md' : 'bg-transparent text-white/65 hover:text-[var(--text-primary)] hover:bg-white/[0.05]'}`}
               >
                 {t('官网登录')}
@@ -828,6 +1064,72 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
                   <p className="text-[11px] text-white/45 m-0">{t('确认后将安全切换账号或刷新移动端会话令牌')}</p>
                 </div>
               </div>
+            ) : qrTab === 'sms' ? (
+              <form className="w-full flex flex-col gap-3 relative z-10 text-left" onSubmit={submitSmsLogin}>
+                <div className="flex gap-2">
+                  <select
+                    aria-label={t('国家或地区区号')}
+                    value={currentRegion.code}
+                    onChange={event => handleRegionChange(event.target.value)}
+                    className="w-28 shrink-0 px-2.5 py-2 rounded-[10px] bg-[#0B0906] border border-[#2E281F] text-[#F7F3EA] text-xs outline-none focus:border-[#E7C365]"
+                  >
+                    {regions.map(r => (
+                      <option key={r.code} value={r.code}>{`${r.name} +${r.code}`}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    aria-label={t('手机号')}
+                    placeholder={t(currentRegion.code === '86' ? '11 位手机号' : '输入手机号')}
+                    value={phone}
+                    onChange={event => setPhone(event.target.value)}
+                    className="flex-1 min-w-0 px-3 py-2 rounded-[10px] bg-[#0B0906] border border-[#2E281F] text-[#F7F3EA] text-xs outline-none focus:border-[#E7C365] placeholder:text-[#6E6659]"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label={t('短信验证码')}
+                    placeholder={t('短信验证码')}
+                    value={smsCode}
+                    onChange={event => setSmsCode(event.target.value)}
+                    className="flex-1 min-w-0 px-3 py-2 rounded-[10px] bg-[#0B0906] border border-[#2E281F] text-[#F7F3EA] text-xs outline-none focus:border-[#E7C365] placeholder:text-[#6E6659]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!phoneValid || smsSending || smsCooldown > 0}
+                    onClick={sendSmsCode}
+                    className="shrink-0 px-3 py-2 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-[#2E281F] text-[#F7F3EA] text-xs font-medium cursor-pointer disabled:opacity-45"
+                  >
+                    {smsCooldown > 0 ? `${smsCooldown}s` : t(smsSending ? '发送中…' : '获取验证码')}
+                  </button>
+                </div>
+                {mfa && (
+                  <div className="p-3 rounded-[10px] bg-[#C9A74D]/[0.1] border border-[#E7C365]/35 text-[11px] text-[#F7F3EA] flex flex-col gap-1.5">
+                    <span className="font-semibold text-[#E7C365]">{t('需要发送上行短信确认身份')}</span>
+                    <span>{t(`发送内容「${mfa.content}」至 ${mfa.destination}`)}</span>
+                    <button
+                      type="button"
+                      disabled={mfaVerifying}
+                      onClick={() => void verifyMfaOnce(mfaGeneration.current, true, 0)}
+                      className="self-start px-3 py-1 rounded-md bg-[#C9A74D] text-[#17140F] font-semibold cursor-pointer border-0 disabled:opacity-50"
+                    >
+                      {t(mfaVerifying ? '检测中…' : '我已发送，立即验证')}
+                    </button>
+                  </div>
+                )}
+                {error && <p className="text-xs text-rose-400 m-0">{error}</p>}
+                {!error && status && <p className="text-xs text-[#E7C365] m-0">{status}</p>}
+                <button
+                  type="submit"
+                  disabled={!phoneValid || !codeValid || smsLoggingIn}
+                  className="w-full py-2.5 rounded-full bg-[#C9A74D] hover:bg-[#E7C365] text-[#17140F] text-xs font-semibold transition-colors cursor-pointer border-0 disabled:opacity-45"
+                >
+                  {t(smsLoggingIn ? '登录中…' : '验证码登录')}
+                </button>
+              </form>
             ) : (
               <div className="w-full flex flex-col items-center justify-center gap-3.5 p-5 bg-white/[0.02] rounded-2xl border border-white/[0.06] relative z-10 text-center">
                 <span className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-[var(--cinema-accent-text)]">

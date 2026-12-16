@@ -4,7 +4,21 @@ const SITE = 'https://hongguoduanju.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
 const cache = new Map();
 const pending = new Map();
-const count = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+const count = value => {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    const unitMatch = /^(\d+(?:\.\d+)?)\s*([万亿])$/.exec(trimmed);
+    if (unitMatch) {
+      const base = Number(unitMatch[1]);
+      if (Number.isFinite(base) && base >= 0) {
+        return Math.round(base * (unitMatch[2] === '亿' ? 100000000 : 10000));
+      }
+    }
+  }
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0 ? num : null;
+};
 
 // Export review limit adapted from jayeeliu's PR #61 (GPL-3.0).
 function reviews(value, max = 50) {
@@ -56,7 +70,7 @@ async function fetchPublicDetails(seriesId, vid = '', options = {}) {
         maxRedirects: 0, responseType: 'text', maxContentLength: 8 * 1024 * 1024,
         headers: { 'User-Agent': UA, Referer: `${SITE}/` } });
       const data = parsePublicDetails(response.data, seriesId, vid, { reviewsLimit });
-      cache.set(cacheKey, { expires: Date.now() + 30000, data });
+      cache.set(cacheKey, { expires: Date.now() + 5 * 60 * 1000, data });
       if (cache.size > 64) cache.delete(cache.keys().next().value);
       return data;
     } catch (error) {

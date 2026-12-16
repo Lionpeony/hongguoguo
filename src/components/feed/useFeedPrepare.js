@@ -102,7 +102,6 @@ export default function useFeedPrepare({
       }
       if (!pendingPrepareRef.current.has(fastKey)) {
         const fastTask = (async () => {
-          const detailPromise = ensureDetail(item);
           let pendingRequestId = '';
           try {
             const { requestId, prepared } = await request({
@@ -113,18 +112,19 @@ export default function useFeedPrepare({
             });
             if (prepared?.success) {
               pendingRequestId = requestId;
-              const data = await detailPromise;
-              // 快照集可能已下架或换源：只有详情里仍精确命中该集时才复用这条流，
-              // 否则释放后走正常回退，避免 entry.vid 与实际播放集不一致。
-              const chosen = (data.episodes || []).find(ep => String(ep.vid) === String(cachedEp.vid));
-              if (chosen) {
-                pendingRequestId = '';
-                const entry = entryFrom(requestId, prepared, fastKey, cachedEp.vid);
-                streamCache.current.set(fastKey, entry);
-                console.info('[Prepare]', id, 'path=online', `${Math.round(performance.now() - startedAt)}ms`,
-                  `cached=${entry.cached} streaming=${entry.streaming} q=${entry.resolvedQuality || entry.quality}`);
-                return { detail: data, episode: chosen, entry };
-              }
+              const cachedDetail = detailCache.current.get(id) || null;
+              const chosen = cachedDetail?.episodes?.find(ep => String(ep.vid) === String(cachedEp.vid)) || {
+                ...cachedEp,
+                series_id: id,
+                series_title: item.series_title || '',
+                cover: item.cover || '',
+              };
+              pendingRequestId = '';
+              const entry = entryFrom(requestId, prepared, fastKey, cachedEp.vid);
+              streamCache.current.set(fastKey, entry);
+              console.info('[Prepare]', id, 'path=online', `${Math.round(performance.now() - startedAt)}ms`,
+                `cached=${entry.cached} streaming=${entry.streaming} q=${entry.resolvedQuality || entry.quality}`);
+              return { detail: cachedDetail, episode: chosen, entry };
             } else if (prepared?.code === 'PREPARE_TIMEOUT') {
               // 超时说明网络/来源已不可用，不再换集重赌一次完整预算。
               throw Object.assign(new Error(prepared.error || '准备片源超时'), { code: 'PREPARE_TIMEOUT' });
@@ -188,11 +188,10 @@ export default function useFeedPrepare({
       return task;
     };
 
-    // 推荐卡带 first_vid 时先直接起播，完整分集在后台补齐；失败再回退正常解析。
+    // 推荐卡带 first_vid 时直接起播，不再后台静默预拉整部剧分集（等打开选集或进入完整剧情时按需加载）；
+    // 仅当 hintVid 取流失败时才回退完整分集解析。
     const hintVid = !options.vid && !options.episode ? String(options.hintVid || '') : '';
     if (hintVid) {
-      const dataPromise = ensureDetail(item);
-      dataPromise.catch(() => {});
       const hintKey = `${id}:${hintVid}:${chosenQuality}`;
       const provisional = {
         vid: hintVid,
@@ -203,7 +202,7 @@ export default function useFeedPrepare({
         content_type: item.content_type || '',
       };
       const existingHint = streamCache.current.get(hintKey);
-      if (existingHint) return { detail: null, episode: provisional, entry: existingHint, detailPromise: dataPromise };
+      if (existingHint) return { detail: detailCache.current.get(id) || null, episode: provisional, entry: existingHint };
       if (!pendingPrepareRef.current.has(hintKey)) {
         const hintTask = (async () => {
           try {
@@ -216,12 +215,12 @@ export default function useFeedPrepare({
             if (prepared?.success) {
               const entry = entryFrom(requestId, prepared, hintKey, hintVid);
               streamCache.current.set(hintKey, entry);
-              return { detail: null, episode: provisional, entry, detailPromise: dataPromise };
+              return { detail: detailCache.current.get(id) || null, episode: provisional, entry };
             }
           } catch (error) {
             if (error?.name === 'AbortError') throw error;
           }
-          const data = await dataPromise;
+          const data = await ensureDetail(item);
           return normal(data);
         })().finally(() => {
           pendingPrepareRef.current.delete(hintKey);

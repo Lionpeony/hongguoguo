@@ -113,7 +113,7 @@ function streamPixels(stream) {
   return pair.every(value => Number.isFinite(value) && value > 0) ? Math.min(...pair) : 0;
 }
 
-function selectStreams(playback, quality, allowLowerQuality) {
+function selectStreams(playback, quality, allowLowerQuality, preferH264 = false) {
   const requested = normalizeDownloadQuality(quality);
   const target = requested === 'auto' ? 0 : Number(String(requested).replace(/\D/g, '')) || 0;
   const rows = (Array.isArray(playback?.streams) ? playback.streams : [])
@@ -133,7 +133,10 @@ function selectStreams(playback, quality, allowLowerQuality) {
     .filter(row => requested === 'auto' || allowLowerQuality || !target || row.pixels >= target)
     .sort((a, b) => {
       if (requested === 'auto') {
-        return a.codecRank - b.codecRank || b.pixels - a.pixels || (a.stream.hls ? 1 : 0) - (b.stream.hls ? 1 : 0);
+        return (preferH264
+          ? a.codecRank - b.codecRank || b.pixels - a.pixels
+          : b.pixels - a.pixels || a.codecRank - b.codecRank)
+          || (a.stream.hls ? 1 : 0) - (b.stream.hls ? 1 : 0);
       }
       const aMeets = !target || a.pixels >= target;
       const bMeets = !target || b.pixels >= target;
@@ -235,7 +238,7 @@ function createOpenhongguoSource({
     if (playback.protected && !/^[a-f0-9]{32}$/i.test(contentKey)) {
       throw Object.assign(new Error('openhongguo 未返回有效内容密钥'), { code: 'INVALID_RESPONSE' });
     }
-    const rows = selectStreams(playback, options.quality, options.allowLowerQuality === true);
+    const rows = selectStreams(playback, options.quality, options.allowLowerQuality === true, options.preferH264 === true);
     const candidates = rows.flatMap(row => candidateFrom(row.stream, playback, contentKey || null, vid));
     if (!candidates.length) throw Object.assign(new Error('openhongguo 未返回有效视频地址'), { code: 'MISSING_MODEL' });
     return { ...candidates[0], candidates };

@@ -26,6 +26,7 @@ function mount(file, props, api, app = false) {
     },
   };
   react.useLayoutEffect = react.useEffect;
+  react.useSyncExternalStore = (_, getSnapshot) => getSnapshot();
   const module = { exports: {} };
   const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
   vm.runInNewContext(transformSync(source, { loader: 'jsx', format: 'cjs' }).code, {
@@ -37,9 +38,10 @@ function mount(file, props, api, app = false) {
       if (id === './stealthWakeRegion.mjs') return model;
       if (app && id === './theme') return { initializeTheme() {} };
       if (app && id === './pageLifecycle.mjs') return { pauseHiddenMedia() {} };
+      if (app && id === './account-sync') return { startAccountSync() {}, subscribeAccountSync: () => () => {}, getAccountSync: () => ({}), invalidateAccountSync() {} };
       if (app && id === './components/useStealthWindow') return () => ({ stealthMode: true, toggleStealth() {}, stealthError: '' });
       if (app && id === './components/useDialogKeyboard') return () => {};
-      if (app && id === './components/icons') return Object.fromEntries(['Film', 'Download', 'Settings', 'Play', 'Home', 'Search', 'Clock', 'User'].map(name => [name, name]));
+      if (app && id === './components/icons') return Object.fromEntries(['Film', 'Download', 'Settings', 'Play', 'Home', 'Search', 'Clock', 'User', 'BarChart3', 'X'].map(name => [name, name]));
       if (app && id.startsWith('./components/')) return id.split('/').at(-1);
       throw Error('Unexpected import: ' + id);
     },

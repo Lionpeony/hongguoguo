@@ -9,7 +9,7 @@
  *   4. 下载管理：进度推送、暂停/取消、重试、删除、打开所在文件夹
  *   5. 设置：下载目录、命名规则、并发数（JSON 文件持久化）
  */
-const { app, BrowserWindow, BaseWindow, View, WebContentsView, globalShortcut, ipcMain: rawIpcMain, dialog, shell, session, protocol, Menu, Notification, screen, safeStorage } = require('electron');
+const { app, BrowserWindow, BaseWindow, View, WebContentsView, globalShortcut, ipcMain: rawIpcMain, dialog, shell, session, protocol, Menu, Notification, screen, safeStorage, Tray, nativeImage, powerSaveBlocker } = require('electron');
 const path = require('path');
 const IS_PREVIEW = require('./package.json').name === 'hongguo-experience-preview';
 if (IS_PREVIEW) {
@@ -117,6 +117,8 @@ const APP_TITLE = IS_PREVIEW ? '红果短剧预览' : '红果短剧';
 const { createStealthController } = require('./src/native/stealth-window');
 const { DEFAULT_STEALTH_WAKE_REGION, validateStealthWakeRegion, normalizeStealthWakeRegion } = require('./src/native/stealth-region');
 const { createBossKeyController } = require('./src/native/boss-key');
+const { createDesktopUxController } = require('./src/native/desktop-ux');
+const { createCompatQueue } = require('./src/native/compat-queue');
 
 let castingService = null;
 function getCasting() { return castingService || (castingService = require('./src/native/casting').createCastingService()); }
@@ -137,7 +139,7 @@ let pendingUpdateOperations = 0;
 let quitCleanup = null;
 let quitReady = false;
 let mergeTempCleanup = null;
-const UPDATE_BLOCKED_CHANNELS = new Set(['hongguo-download-batch', 'download-single-episode', 'download-following-episodes', 'download-series-to-nas', 'retry-task', 'retry-tasks', 'resume-all', 'merge-series', 'transcode-for-playback', 'prepare-online-play', 'start-casting', 'save-settings', 'set-boss-key']);
+const UPDATE_BLOCKED_CHANNELS = new Set(['hongguo-download-batch', 'download-single-episode', 'download-following-episodes', 'download-series-to-nas', 'retry-task', 'retry-tasks', 'resume-all', 'merge-series', 'transcode-for-playback', 'prepare-online-play', 'start-casting', 'save-settings', 'set-boss-key', 'set-mouse-passthrough-key', 'dislike-series', 'save-taste-preferences']);
 const ipcMain = {
   ...createIpcBoundary({
     rawIpcMain,
@@ -256,6 +258,13 @@ function getDefaultSettings() {
     auto_delete_watched: false,
     // 兼容模式：本机无法解码 HEVC 时自动转码为 H.264（解决「黑屏有声」）
     compat_mode: true,
+    background_compat_transcode: false,
+    lights_off_mode: false,
+    tray_enabled: false,
+    mouse_passthrough_key: 'CommandOrControl+Shift+T',
+    taste_prefer_tags: [],
+    taste_block_tags: [],
+    disliked_series_ids: [],
     fast_conversion: false,
     cache_next_episode: true,
     picture_in_picture_mode: 'custom',
@@ -2148,6 +2157,20 @@ function fillMissingSearchCovers(results) {
 ipcMain.handle('search-series', async (event, keyword, options = {}) => {
   try {
     const deadline = Date.now() + 20000;
+    if (options?.supplement === false) {
+      const kw = String(keyword || '').trim();
+      if (!kw || kw.length > 200) return { success: false, results: [], error: '请输入 1 至 200 字的搜索词' };
+      const response = await searchAtSource(kw, { ...options, deadline, allowSlowFallback: true });
+      if (!response?.success) return response || { success: false, results: [], error: '搜索暂不可用' };
+      const seen = new Set();
+      const deduped = (Array.isArray(response.results) ? response.results : []).filter(item => {
+        const id = String(item?.series_id || '');
+        if (!id || !item?.series_title || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      return { ...response, results: fillMissingSearchCovers(deduped) };
+    }
     const response = await seriesSearch.searchSeries(keyword, (kw, call) => searchAtSource(kw, { ...options, deadline, allowSlowFallback: true, ...(call || {}) }), [], { deadline });
     return response?.success ? { ...response, results: fillMissingSearchCovers(response.results) } : response;
   } catch (error) {
@@ -4171,7 +4194,7 @@ async function prepareStreamingEncryptedEntry(playInfo, signal) {
       ? (/^[a-f\d]{32}$/i.test(playInfo.contentKey) ? Buffer.from(playInfo.contentKey, 'hex') : null)
       : (playInfo.spadeA ? hongguo.deriveKey(playInfo.spadeA) : null);
     if (!key) return null;
-    const INIT_BYTES = 512 * 1024;
+    const INIT_BYTES = 256 * 1024;
     const first = await requestMedia(playInfo, {
       signal,
       responseType: 'arraybuffer',
@@ -4185,7 +4208,7 @@ async function prepareStreamingEncryptedEntry(playInfo, signal) {
     if (!Number.isSafeInteger(totalOrigSize) || totalOrigSize <= 0 || totalOrigSize > ONLINE_MAX_BYTES) return null;
     let headerBuf = Buffer.from(first.data);
     let ctx = hongguo.createStreamingMp4Decryptor(headerBuf, totalOrigSize, key);
-    if (ctx && ctx.needBytes && ctx.needBytes <= 4 * 1024 * 1024) {
+    if (ctx && ctx.needBytes && ctx.needBytes <= 8 * 1024 * 1024) {
       const more = await requestMedia(playInfo, {
         signal,
         responseType: 'arraybuffer',
@@ -4251,7 +4274,7 @@ async function streamingEncryptedResponse(request, entry, session) {
     request.signal.removeEventListener('abort', abort);
   };
 
-  const FIRST_CHUNK_SIZE = 512 * 1024;
+  const FIRST_CHUNK_SIZE = 256 * 1024;
   const CHUNK_SIZE = 1024 * 1024;
   const tailEndOrig = ctx.moovEndOrig + ctx.initialTail.length;
   let cursor = start;
@@ -4474,7 +4497,7 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
             // 再叠加多轮重试就会让起播无限拖长。预取用更短预算，避免抢占交互起播；
             // 预取被切集流程接管（promote）时可延长到交互预算。
             const startedAt = Date.now();
-            let budgetMs = prefetch ? 16000 : 30000;
+            let budgetMs = prefetch ? 12000 : 22000;
             let budgetTimer, budgetSettled = false, rejectBudget;
             const budgetExpired = new Promise((_, reject) => { rejectBudget = reject; });
             const armBudget = () => {
@@ -4500,8 +4523,8 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
                   hevcSupported:payload.hevcSupported !== false,
                   content_type:contentType,sdkPriority:true,sdkBatchVids,force,signal:controller.signal,
                   rounds: prefetch ? 1 : 2,
-                  lookupTimeoutMs: prefetch ? 12000 : 25000,
-                  sdkHedgeMs: prefetch ? 0 : 4000},async playInfo => {
+                  lookupTimeoutMs: prefetch ? 10000 : 18000,
+                  sdkHedgeMs: (prefetch || !sdkPlaybackAvailable()) ? 0 : 4000},async playInfo => {
             const entry = {
               quality: playInfo.quality || quality,
               codec: playInfo.codec === 'bytevc2' ? 'h264' : playInfo.codec || '',
@@ -4513,7 +4536,10 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
               seriesId: String(seriesId || ''),
               vidIndex: Number(vidIndex) || 0,
             };
-            if (playInfo.format === 'hls') await prepareHlsEntry(playInfo,entry,controller.signal,received => progress(received,0));
+            if (playInfo.format === 'hls') {
+              if (prefetch) return { ...entry, playInfo };
+              await prepareHlsEntry(playInfo,entry,controller.signal,received => progress(received,0));
+            }
             // 预取也走流式：只解析出 playInfo 供切换时立即开播，不再完整下载整集
             else if (!playInfo.spadeA && !playInfo.contentKey && playInfo.codec !== 'bytevc2') return {...entry,playInfo};
             else if ((playInfo.spadeA || playInfo.contentKey) && playInfo.codec !== 'bytevc2') {
@@ -4522,10 +4548,12 @@ ipcMain.handle('prepare-online-play', async (event, payload) => {
                 const memBytes = (streamDecrypt.headerOut?.length || 0) + (streamDecrypt.initialTail?.length || 0);
                 return { ...entry, playInfo, streamDecrypt, size: memBytes };
               }
+              if (prefetch) return { ...entry, playInfo };
               entry.buffer = await fetchDecryptedEpisodeOnce(sourceVid,progress,seriesId,playInfo,controller.signal);
               entry.size = entry.buffer.length;
             }
             else {
+              if (prefetch) return { ...entry, playInfo };
               entry.buffer = await fetchDecryptedEpisodeOnce(sourceVid,progress,seriesId,playInfo,controller.signal);
               entry.size = entry.buffer.length;
             }
@@ -4833,6 +4861,7 @@ async function pickH264Encoder(ffmpegPath, task) {
  * 转码为 H.264/AAC。
  * 返回 { success, path, size, elapsed }
  */
+const compatQueue = createCompatQueue();
 const compatPreparing = new Map();
 const compatRequests = new Map();
 let compatClearing = null;
@@ -4893,7 +4922,7 @@ ipcMain.handle('transcode-for-playback', async (event, payload = {}) => {
 });
 
 async function transcodeForPlayback(payload, job = { controller: new AbortController() }) {
-  let tmpInput, tmpOut, diskInput;
+  let tmpInput, tmpOut, diskInput, releaseQueue = null;
   const signal = job.controller.signal;
   const checkCancelled = () => { if (signal.aborted) throw new Error('已取消转码'); };
   const abortPreparation = () => {
@@ -4939,6 +4968,15 @@ async function transcodeForPlayback(payload, job = { controller: new AbortContro
     const ffmpegPath = resolveFfmpeg('ffmpeg');
     const ffprobePath = resolveFfmpeg('ffprobe');
     if (!ffmpegPath) return { success: false, error: '未找到 ffmpeg，无法转码' };
+
+    if (compatQueue.isBusy()) {
+      reportProgress({ seriesId: String(seriesId), vidIndex: Number(vidIndex), percent: 0, phase: 'queued' });
+    }
+    releaseQueue = await compatQueue.acquire({
+      signal,
+      getPriority: () => (payload?.background === true ? 1 : 2),
+    });
+    checkCancelled();
 
     // 1) 优先本地原件；强制重建时跳过在线缓存，重新获取输入。
     let inputPath = filePath || null;
@@ -5095,6 +5133,7 @@ async function transcodeForPlayback(payload, job = { controller: new AbortContro
     console.error('[Compat] 转码失败:', error.message);
     return { success: false, error: error.message, code: error.code };
   } finally {
+    if (releaseQueue) { try { releaseQueue(); } catch (_) {} }
     signal.removeEventListener('abort', abortPreparation);
     if (diskInput) { diskInput.disk.readers--; disposeOnlineDisk(diskInput); }
     for (const temporary of [tmpInput, tmpOut]) {
@@ -5108,7 +5147,7 @@ ipcMain.handle('compat-cache-status', async () => {
   return { success: true, ...st, maxBytes: COMPAT_MAX_BYTES };
 });
 
-ipcMain.handle('clear-compat-cache', async () => {
+async function clearCompatCacheNow() {
   if (compatClearing) return compatClearing;
   const jobs = [...compatPreparing.values()];
   for (const job of jobs) cancelCompatJob(job);
@@ -5126,6 +5165,47 @@ ipcMain.handle('clear-compat-cache', async () => {
   }).finally(() => { if (compatClearing === clearing) compatClearing = null; });
   compatClearing = clearing;
   return clearing;
+}
+ipcMain.handle('clear-compat-cache', async () => clearCompatCacheNow());
+
+// 缓存管理：视频播放缓存 + 转码缓存 + 图片/网络缓存（不含下载文件、登录态与观看记录）。
+async function cacheUsageSnapshot() {
+  const media = onlinePlaybackStatus();
+  const compat = compatCacheStatus();
+  let httpBytes = 0;
+  try { httpBytes = await session.defaultSession.getCacheSize(); } catch (_) {}
+  const mediaBytes = Math.max(0, Number(media?.bytes) || 0);
+  const compatBytes = Math.max(0, Number(compat?.bytes) || 0);
+  const http = Math.max(0, Number(httpBytes) || 0);
+  return {
+    success: true,
+    media: { bytes: mediaBytes, count: Math.max(0, Number(media?.count) || 0) },
+    compat: { bytes: compatBytes, count: Math.max(0, Number(compat?.files) || 0) },
+    http: { bytes: http },
+    total: mediaBytes + compatBytes + http,
+  };
+}
+ipcMain.handle('get-cache-usage', async () => {
+  try { return await cacheUsageSnapshot(); }
+  catch (_) { return { success: false, error: '读取缓存占用失败' }; }
+});
+ipcMain.handle('clear-cache', async (_event, category) => {
+  const which = String(category || '');
+  if (!['media', 'compat', 'http', 'all'].includes(which)) return { success: false, error: '不支持的缓存类型' };
+  const before = await cacheUsageSnapshot();
+  let warning = '';
+  try {
+    if (which === 'media' || which === 'all') clearOnlineCache();
+    if (which === 'compat' || which === 'all') {
+      const result = await clearCompatCacheNow();
+      if (result?.success === false) warning = result.error || '部分转码缓存删除失败，请稍后重试';
+    }
+    if (which === 'http' || which === 'all') await session.defaultSession.clearCache();
+  } catch (_) {
+    return { success: false, error: '清理缓存失败，请稍后重试' };
+  }
+  const after = await cacheUsageSnapshot();
+  return { ...after, freed: Math.max(0, (before.total || 0) - (after.total || 0)), success: !warning, ...(warning ? { error: warning } : {}) };
 });
 
 /** 报告本机是否能解码 HEVC（供界面提前提示） */
@@ -5512,7 +5592,7 @@ ipcMain.handle('select-folder', async () => {
   return result.filePaths[0];
 });
 
-const SETTINGS_KEYS = ['root', 'name_format', 'max_concurrent', 'download_quality', 'download_metadata', 'export_text', 'auto_delete_watched', 'compat_mode', 'fast_conversion', 'cache_next_episode', 'playback_source_order', 'picture_in_picture_mode', 'stealth_wake_region', 'show_danmaku_controls', 'app_updates_enabled', 'watch_updates_enabled', 'watch_sequels_enabled', 'watch_notifications_enabled', 'search_app_enabled', 'proxy_enabled', 'proxy_mode', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password'];
+const SETTINGS_KEYS = ['root', 'name_format', 'max_concurrent', 'download_quality', 'download_metadata', 'export_text', 'auto_delete_watched', 'compat_mode', 'background_compat_transcode', 'lights_off_mode', 'tray_enabled', 'mouse_passthrough_key', 'taste_prefer_tags', 'taste_block_tags', 'disliked_series_ids', 'fast_conversion', 'cache_next_episode', 'playback_source_order', 'picture_in_picture_mode', 'stealth_wake_region', 'show_danmaku_controls', 'app_updates_enabled', 'watch_updates_enabled', 'watch_sequels_enabled', 'watch_notifications_enabled', 'search_app_enabled', 'proxy_enabled', 'proxy_mode', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password'];
 
 function normalizeTextExportKinds(value) {
   return { danmaku: value?.danmaku === true, comments: value?.comments === true, reviews: value?.reviews === true };
@@ -5572,6 +5652,10 @@ async function saveSettings(settings) {
       throw error;
     }
     invalidateSeriesProgress();
+    if (typeof desktopUx !== 'undefined') {
+      if (Object.hasOwn(submitted, 'mouse_passthrough_key')) desktopUx.syncPassthroughKey?.(latest.mouse_passthrough_key);
+      if (Object.hasOwn(submitted, 'tray_enabled')) desktopUx.syncTraySetting?.(latest.tray_enabled === true);
+    }
     if (merged.app_updates_enabled === false) { updateDownloadGeneration++; appUpdateInstaller?.cancel(); }
     if (wasCheckingUpdates !== (merged.app_updates_enabled !== false)) {
       sendToRenderer('app-update-preference', merged.app_updates_enabled !== false);
@@ -6358,11 +6442,99 @@ let layoutChanging = false;
 const stealth = createStealthController({ screen, BaseWindow, View, getWindow: () => mainWindow, getWakeRegion: () => getCurrentSettings().stealth_wake_region });
 const bossKey = createBossKeyController({ globalShortcut, getWindows: () => BaseWindow.getAllWindows(), getMainWindow: () => mainWindow, store,
   dock: process.platform === 'darwin' ? app.dock : undefined });
-ipcMain.handle('get-boss-key-state', () => bossKey.getState());
-ipcMain.handle('set-boss-key', (_event, value) => enqueueSettings(() => ({ success: true, ...bossKey.set(value) }))
+const desktopUx = createDesktopUxController({
+  app,
+  Tray,
+  Menu,
+  nativeImage,
+  powerSaveBlocker,
+  globalShortcut,
+  screen,
+  getMainWindow: () => mainWindow,
+  getSettings: () => getCurrentSettings(),
+  saveSettingsPatch: patch => { store.saveSettings({ ...getCurrentSettings(), ...patch }); },
+  sendToRenderer,
+  isQuitting: () => quitReady,
+  onQuit: () => { app.quit(); },
+  isStealthEnabled: () => stealth.enabled,
+  onExitStealth: () => { stealth.setEnabled(false); syncMainWindowScale(); desktopUx.updateTrayMenu(); },
+  onBeforeShow: () => { if (typeof bossKey !== 'undefined' && bossKey.hidden) bossKey.restore(); },
+  getConflictingShortcut: () => {
+    const state = bossKey.getState();
+    return state?.enabled ? state.accelerator : '';
+  },
+  getWindowLayout: () => windowLayout,
+  iconPath: path.join(__dirname, 'build', 'icon.png'),
+  appTitle: APP_TITLE,
+});
+function normalizeTasteTagList(input) {
+  const list = Array.isArray(input) ? input : typeof input === 'string' ? input.split(/[,，、\n\r]+/) : [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    const tag = String(raw || '').trim();
+    if (!tag || tag.length > 24) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+ipcMain.handle('get-window-opacity', () => desktopUx.getOpacity());
+ipcMain.handle('set-window-opacity', (_event, value) => desktopUx.setOpacity(value));
+ipcMain.handle('get-mouse-passthrough', () => desktopUx.getMousePassthrough());
+ipcMain.handle('set-mouse-passthrough', (_event, enabled) => desktopUx.setMousePassthrough(enabled));
+ipcMain.handle('toggle-mouse-passthrough', () => desktopUx.toggleMousePassthrough());
+ipcMain.handle('set-mouse-passthrough-key', (_event, key) => enqueueSettings(() => desktopUx.setMousePassthroughKey(key))
   .catch(error => ({ success: false, error: error.message })));
+ipcMain.handle('set-keep-awake', (_event, enabled) => desktopUx.setKeepAwake(enabled));
+ipcMain.handle('get-portrait-fit', () => desktopUx.getPortraitFit());
+ipcMain.handle('fit-portrait-window', (_event, payload) => {
+  try { return desktopUx.fitPortraitWindow(payload); }
+  catch (error) { return { success: false, error: error.message || '窗口贴合失败' }; }
+});
+ipcMain.handle('save-video-screenshot', async (_event, payload) => {
+  try { return await desktopUx.saveVideoScreenshot(payload); }
+  catch (error) { return { success: false, error: error.message || '截图保存失败' }; }
+});
+ipcMain.handle('hide-to-tray', () => desktopUx.hideToTray());
+ipcMain.handle('dislike-series', (_event, seriesId, disliked = true) => enqueueSettings(() => {
+  const sid = String(seriesId || '').trim();
+  if (!/^\d{4,30}$/.test(sid)) return { success: false, error: '剧集编号无效' };
+  const current = getCurrentSettings();
+  const list = Array.isArray(current.disliked_series_ids) ? [...current.disliked_series_ids] : [];
+  const next = disliked
+    ? [...new Set([sid, ...list])].slice(0, 300)
+    : list.filter(item => String(item) !== sid);
+  store.saveSettings({ ...current, disliked_series_ids: next });
+  return { success: true, disliked_series_ids: next };
+}).catch(error => ({ success: false, error: error.message || '更新偏好失败' })));
+ipcMain.handle('save-taste-preferences', (_event, payload) => enqueueSettings(() => {
+  const { preferTags, blockTags } = payload && typeof payload === 'object' ? payload : {};
+  const current = getCurrentSettings();
+  const nextPrefer = normalizeTasteTagList(preferTags);
+  const nextBlock = normalizeTasteTagList(blockTags);
+  store.saveSettings({ ...current, taste_prefer_tags: nextPrefer, taste_block_tags: nextBlock });
+  return { success: true, taste_prefer_tags: nextPrefer, taste_block_tags: nextBlock };
+}).catch(error => ({ success: false, error: error.message || '保存口味偏好失败' })));
+ipcMain.handle('get-boss-key-state', () => bossKey.getState());
+ipcMain.handle('set-boss-key', (_event, value) => enqueueSettings(() => {
+  const normalizedBoss = require('./src/native/boss-key').normalizeBossKey(value);
+  const passthroughState = desktopUx.getMousePassthrough();
+  if (normalizedBoss.enabled && passthroughState?.key) {
+    let ptKey = '';
+    try { ptKey = require('./src/native/boss-key').normalizeBossKey({ enabled: true, accelerator: passthroughState.key }).accelerator; } catch {}
+    if (ptKey && ptKey === normalizedBoss.accelerator) {
+      throw new Error('该快捷键与鼠标穿透快捷键冲突，请换一组按键');
+    }
+  }
+  return { success: true, ...bossKey.set(value) };
+}).catch(error => ({ success: false, error: error.message })));
 app.on('will-quit', () => {
   bossKey.dispose();
+  desktopUx.dispose();
   if (sourcePackInterval) { clearInterval(sourcePackInterval); sourcePackInterval = null; }
   if (watchHistoryTimeout) { clearTimeout(watchHistoryTimeout); watchHistoryTimeout = null; }
   if (watchHistoryInterval) { clearInterval(watchHistoryInterval); watchHistoryInterval = null; }
@@ -6563,6 +6735,7 @@ function createWindow() {
   }
 
   mainWindow.on('close', event => {
+    if (desktopUx.handleWindowClose(event)) return;
     if (process.platform !== 'darwin' && !quitReady) {
       event.preventDefault();
       app.quit();
@@ -6575,6 +6748,7 @@ function createWindow() {
     clearOnlineCache();
     for (const job of compatPreparing.values()) { job.cancelled = true; job.controller.abort(); }
     for (const job of [...onlineWork, ...onlinePreparing.values()]) { try { job.controller.abort(); } catch (_) {} }
+    desktopUx.onWindowClosed();
     mainWindow = null;
   });
 }
@@ -6637,6 +6811,7 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
     playbackSourceOrder.setSourceOrder(settings.playback_source_order);
 
     bossKey.start();
+    desktopUx.start();
 
     // 代理应在创建窗口、发起请求前就生效；但直连模式默认即直连，无需等待（后台应用即可），
     // 避免无谓地把建窗口卡在一次代理调用后面。有代理配置时才同步等待其就绪。

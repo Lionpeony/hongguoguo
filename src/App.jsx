@@ -13,15 +13,15 @@ import FollowHubHeader from './components/follow/FollowHubHeader';
 import useDialogKeyboard from './components/useDialogKeyboard';
 import { pauseHiddenMedia } from './pageLifecycle.mjs';
 import { startAccountSync, subscribeAccountSync, getAccountSync, invalidateAccountSync } from './account-sync';
+// 默认首屏 = 推荐页：静态导入，避免首帧命中 Suspense 骨架屏。
+import RecommendFeed from './components/RecommendFeed';
 
-const RecommendFeed = lazy(() => import('./components/RecommendFeed'));
 const HongguoDownload = lazy(() => import('./components/HongguoDownload'));
 const SettingsPage = lazy(() => import('./components/Settings'));
 const Browse = lazy(() => import('./components/Browse'));
 const Rankings = lazy(() => import('./components/Rankings'));
 const WatchHistory = lazy(() => import('./components/WatchHistory'));
 const SeriesDetail = lazy(() => import('./components/SeriesDetail'));
-const DramaFeed = lazy(() => import('./components/DramaFeed'));
 const ReleaseCalendar = lazy(() => import('./components/ReleaseCalendar'));
 const AccountManagement = lazy(() => import('./components/AccountManagement'));
 const DiscoverSearchSheet = lazy(() => import('./components/DiscoverSearchSheet'));
@@ -95,11 +95,13 @@ export default function App({ platformPages = {} }) {
   const [playerMounted, setPlayerMounted] = useState(false);
   const [playerBackTo, setPlayerBackTo] = useState('history'); // 播放页返回来源：recommend / detail / browse / rankings / history / calendar
   const [feedTheaterMode, setFeedTheaterMode] = useState(false); // 推荐流原地窗口全集模式（唯一播放页）
+  const inTheater = page === 'recommend' && feedTheaterMode;
   const [feedTheaterTarget, setFeedTheaterTarget] = useState(null); // 外部（历史记录/片库等）点播传入的剧集目标
   const [dissolveFrame, setDissolveFrame] = useState(null); // 沉浸播放页 → 工作台：离场定格收拢画面
   const [pageEntering, setPageEntering] = useState(''); // 进入沉浸页：画面淡入而不是硬切
   const transitionTimers = useRef({ dissolve: null, enter: null });
   const [detailTarget, setDetailTarget] = useState(null); // 推荐流/卡片 -> 剧集详情选中
+  const [detailBackTo, setDetailBackTo] = useState('recommend'); // 详情页返回来源：recommend / browse / rankings / history / calendar 等
   const rememberPlayerSeries = useCallback(() => {}, []);
 
   const [noticesReady, setNoticesReady] = useState(false);
@@ -110,7 +112,21 @@ export default function App({ platformPages = {} }) {
       setAppInfo(info);
     });
     const timer = setTimeout(() => setNoticesReady(true), 1200);
-    return () => clearTimeout(timer);
+    // 推荐流首屏启动稳定后再错峰静默预热「新剧 / 榜单 / 片库」，避免点进这几页时现拉等 1.5~2s 骨架屏。
+    let cancelled = false;
+    const warmTimer = setTimeout(async () => {
+      if (cancelled) return;
+      try { await window.electronAPI.getNewReleases?.({ pages: 2 }); } catch {}
+      if (cancelled) return;
+      try { await window.electronAPI.browseList?.({ source: 'hongguo', category: 'hot-drama', page: 1, catalogScope: 'browse' }); } catch {}
+      if (cancelled) return;
+      try { await window.electronAPI.browseList?.({ source: 'hongguo', category: 'real-drama', page: 1, catalogScope: 'browse' }); } catch {}
+    }, 3000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      clearTimeout(warmTimer);
+    };
   }, []);
 
   useEffect(() => {
@@ -143,7 +159,7 @@ export default function App({ platformPages = {} }) {
   }, [mobile]);
 
   useEffect(() => {
-    if (page !== 'player' || mobile || typeof window.addEventListener !== 'function') return undefined;
+    if (!inTheater || mobile || typeof window.addEventListener !== 'function') return undefined;
     const onKeyDown = (event) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
       if (event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
@@ -154,7 +170,7 @@ export default function App({ platformPages = {} }) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [page, mobile]);
+  }, [inTheater, mobile]);
 
   useEffect(() => window.electronAPI.onStorageError?.((data) => {
     setStorageError(data === null ? '' : data?.error || '数据保存失败，请检查磁盘空间和目录权限后重试。');
@@ -220,6 +236,11 @@ export default function App({ platformPages = {} }) {
 
   const navigate = (nextPage, payload) => {
     if (nextPage === 'detail') {
+      if (payload?.fromPage) {
+        setDetailBackTo(payload.fromPage);
+      } else if (pageRef.current && pageRef.current !== 'detail') {
+        setDetailBackTo(pageRef.current);
+      }
       setDetailTarget(payload && (payload.seriesId || payload.id) ? payload : null);
     }
     if (nextPage === 'history') {
@@ -237,11 +258,13 @@ export default function App({ platformPages = {} }) {
       }
       setFeedTheaterMode(true);
       setPlayerMounted(true);
+      setActionsHidden(false);
       nextPage = 'recommend';
     } else if (nextPage !== 'recommend') {
       setFeedTheaterMode(false);
       setFeedTheaterTarget(null);
       setPlayerMounted(false);
+      setActionsHidden(false);
     }
     setMoreOpen(false);
     if (nextPage !== pageRef.current) playPageTransition(pageRef.current, nextPage);
@@ -253,6 +276,8 @@ export default function App({ platformPages = {} }) {
       calendarRequest.current++;
       calendarOpeningRef.current = false;
       setCalendarOpening('');
+      // 工具栏搜索词只作用于当前页：切页时清空，避免其他 TAB 继续用旧关键词过滤。
+      setToolbarQuery('');
       pageRef.current = nextPage;
     }
     setVisited((pages) => pages.includes(nextPage) ? pages : [...pages, nextPage]);
@@ -281,17 +306,6 @@ export default function App({ platformPages = {} }) {
     };
     return () => { delete window.appBack; };
   }, [mobile, moreOpen, episodesOpen]);
-
-  // 首屏渲染完后再预热推荐页 chunk，既不拖慢启动，又让首次进入推荐页免等待
-  useEffect(() => {
-    const run = () => { import('./components/RecommendFeed').catch(() => {}); };
-    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
-    const handle = idle(run);
-    return () => {
-      if (window.cancelIdleCallback) window.cancelIdleCallback(handle);
-      else clearTimeout(handle);
-    };
-  }, []);
 
   const renderPage = (id) => {
     switch (id) {
@@ -324,14 +338,11 @@ export default function App({ platformPages = {} }) {
             }}
             onNavigate={navigate}
             onOpenSearch={() => openSearchOverlayWith(toolbarQuery)}
+            actionsHidden={actionsHidden}
           />
         );
       case 'detail':
-        return page === id ? <SeriesDetail onNavigate={navigate} target={detailTarget} /> : null;
-      case 'player':
-        return null;
-      case 'feed':
-        return page === 'feed' ? <DramaFeed onNavigate={navigate} /> : null;
+        return page === id ? <SeriesDetail onNavigate={navigate} target={detailTarget} backTo={detailBackTo} onBack={() => navigate(detailBackTo || 'recommend')} /> : null;
       case 'calendar':
         return <ReleaseCalendar hideHubHeader opening={calendarOpening} active={page === id} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} onPlay={async ({ seriesId }) => {
           if (pageRef.current !== 'calendar' || calendarOpeningRef.current) return;
@@ -358,7 +369,8 @@ export default function App({ platformPages = {} }) {
       case 'history':
         return <WatchHistory hideHubHeader active={page === id} hasActivePlayer={playerMounted} onOpenPlayer={() => navigate('player')} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} />;
       case 'account':
-        return <AccountManagement active={page === id} onNavigate={navigate} accountSync={accountSync} onSync={startAccountSync} onInvalidateSync={invalidateAccountSync} />;
+        if (mobile && platformPages.mine) return React.createElement(platformPages.mine, { active: page === id, onNavigate: navigate, appInfo });
+        return <AccountManagement active={page === id} onNavigate={navigate} accountSync={accountSync} onSync={startAccountSync} onInvalidateSync={invalidateAccountSync} appInfo={appInfo} />;
       case 'settings':
         if (platformPages.settings) return React.createElement(platformPages.settings, { active: page === id, appInfo });
         return <SettingsPage active={page === id} preview={appInfo?.preview} appInfo={appInfo} wakeRegionFocus={wakeRegionFocus} />;
@@ -531,8 +543,8 @@ export default function App({ platformPages = {} }) {
             </form>
           )}
           <div className="toolbar-actions">
-            {!mobile && page === 'player' && <button className="btn btn-outline btn-sm" onClick={() => { setEpisodesOpen(false); toggleStealth(true); }} title={t("小窗置顶播放并在支持的系统上跨虚拟桌面可见；鼠标移开时暂停隐藏，移回继续；Esc 退出")}>{t("小窗模式")}</button>}
-            {page === 'player' && <button className="btn btn-outline btn-sm player-actions-toggle" aria-pressed={actionsHidden}
+            {!mobile && inTheater && <button className="btn btn-outline btn-sm" onClick={() => { setEpisodesOpen(false); toggleStealth(true); }} title={t("小窗置顶播放并在支持的系统上跨虚拟桌面可见；鼠标移开时暂停隐藏，移回继续；Esc 退出")}>{t("小窗模式")}</button>}
+            {inTheater && <button className="btn btn-outline btn-sm player-actions-toggle" aria-pressed={actionsHidden}
               onClick={() => setActionsHidden(hidden => !hidden)}>{t(actionsHidden ? '显示按钮' : '隐藏按钮')}</button>}
             {!mobile && (
               <div className="atelier-utility-dock" role="group" aria-label={t("工具与设置")}>
@@ -687,10 +699,14 @@ export default function App({ platformPages = {} }) {
           </main>
         ))}
         {mobile && <nav className="mobile-navigation" aria-label={t("手机主导航")}>
-          {MENU.filter(item => ['browse','download','player','history'].includes(item.id)).map(item => {
-            const Icon = item.icon;
-            return <button key={item.id} aria-current={page === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><Icon size={21} /><span>{t(({ browse: '发现', download: '搜索', player: '剧库', history: '记录' })[item.id])}</span></button>;
-          })}
+          {[
+            { key: 'browse', label: '发现', Icon: Home, onSelect: () => navigate('browse') },
+            { key: 'search', label: '搜索', Icon: Search, onSelect: () => openSearchOverlayWith('') },
+            { key: 'player', label: '剧库', Icon: Play, onSelect: () => navigate('player') },
+            { key: 'history', label: '记录', Icon: Clock, onSelect: () => navigate('history') },
+          ].map(item => (
+            <button key={item.key} aria-current={page === item.key ? 'page' : undefined} onClick={item.onSelect}><item.Icon size={21} /><span>{t(item.label)}</span></button>
+          ))}
           <button aria-expanded={moreOpen} onClick={() => setMoreOpen(value => !value)}><Settings size={21} /><span>{t("更多")}</span></button>
         </nav>}
         {mobile && moreOpen && <div className="mobile-more-mask" onClick={() => setMoreOpen(false)}><section className="mobile-more" role="dialog" aria-modal="true" aria-label={t("更多功能")} onClick={event => event.stopPropagation()}>
@@ -726,10 +742,10 @@ export default function App({ platformPages = {} }) {
                     embedded
                     active={searchOverlayOpen}
                     externalQuery={searchOverlayPayload}
-                    onNavigate={(target) => {
+                    onNavigate={(target, payload) => {
                       clearTimeout(searchDebounceRef.current);
                       setSearchOverlayOpen(false);
-                      navigate(target);
+                      navigate(target, payload);
                     }}
                   />
                 ) : (
@@ -745,10 +761,10 @@ export default function App({ platformPages = {} }) {
                       clearTimeout(searchDebounceRef.current);
                       setSearchOverlayOpen(false);
                     }}
-                    onNavigate={(target) => {
+                    onNavigate={(target, payload) => {
                       clearTimeout(searchDebounceRef.current);
                       setSearchOverlayOpen(false);
-                      navigate(target);
+                      navigate(target, payload);
                     }}
                   />
                 )}

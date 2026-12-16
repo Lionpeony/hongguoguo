@@ -4,7 +4,6 @@ import './Rankings.css';
 import './studio-pages.css';
 import { ChevronRight, Film, Flame, Play, RefreshCw, X } from './icons';
 import CoverImage from './CoverImage';
-import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import useDialogKeyboard from './useDialogKeyboard';
 
@@ -150,7 +149,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
   const [favoriteIds, setFavoriteIds] = useState(() => {
     try {
       const library = typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [] };
-      return new Set((library.items || []).filter((item) => item?.favorite).map((item) => String(item.id)));
+      return new Set((library.items || []).filter((item) => item?.following).map((item) => String(item.id)));
     } catch (_) { return new Set(); }
   });
 
@@ -160,9 +159,6 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
   useDialogKeyboard(Boolean(fullChartOpen), () => setFullChartOpen(false), '.rankings-full-chart');
   useDialogKeyboard(Boolean(detail), () => setDetail(null), '.rankings-drawer');
   const [openingId, setOpeningId] = useState('');
-  const [selectedIdx, setSelectedIdx] = useState(new Set());
-  const [rangeInput, setRangeInput] = useState('');
-  const [rangeError, setRangeError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const requestRef = useRef(0);
@@ -200,7 +196,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       const syncLib = () => {
         try {
           const library = typeof readLocalLibrary === 'function' ? readLocalLibrary() : { items: [] };
-          setFavoriteIds(new Set((library.items || []).filter((item) => item?.favorite).map((item) => String(item.id))));
+          setFavoriteIds(new Set((library.items || []).filter((item) => item?.following).map((item) => String(item.id))));
         } catch (_) {}
       };
       syncLib();
@@ -389,7 +385,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
 
   const prefetchBoard = useCallback(async (slug) => {
     if (!slug) return;
-    const key = JSON.stringify([catalogChannel, slug, 1]);
+    const key = JSON.stringify([catalogChannel, rankTab, slug, 1]);
     const existing = pageCache.get(key);
     if (existing && Date.now() - existing.savedAt < RANKINGS_CACHE_TTL_MS) return;
     const r = await window.electronAPI.browseList({
@@ -412,7 +408,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       pageCache.set(key, payload);
       if (r.results.length > 0) writePersistedRankingEntry(key, payload);
     }
-  }, [catalogChannel, pageCache]);
+  }, [catalogChannel, pageCache, rankTab]);
 
   useEffect(() => {
     if (!active) return;
@@ -474,9 +470,6 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       episodes: [],
     });
     setDetailLoading(true);
-    setSelectedIdx(new Set());
-    setRangeInput('');
-    setRangeError('');
     try {
       let data = await window.electronAPI.getSeriesEpisodes(seriesId);
       if (token !== detailRequestRef.current) return;
@@ -501,7 +494,6 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         description: data.description || item.description || '',
         episodes: eps,
       });
-      setSelectedIdx(new Set(eps.filter((ep) => !ep.locked).map((ep) => ep.vid_index)));
     } catch (err) {
       if (token !== detailRequestRef.current) return;
       showToast(err?.message || '获取分集失败', 'error');
@@ -509,27 +501,6 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     } finally {
       if (token === detailRequestRef.current) setDetailLoading(false);
     }
-  };
-
-  const toggleEpisode = (vidIndex) => {
-    setSelectedIdx((prev) => {
-      const next = new Set(prev);
-      if (next.has(vidIndex)) next.delete(vidIndex);
-      else next.add(vidIndex);
-      return next;
-    });
-  };
-
-  const applyRange = () => {
-    if (!detail?.episodes?.length) return;
-    const unlocked = detail.episodes.filter((ep) => !ep.locked);
-    const parsed = parseEpisodeRange(rangeInput, unlocked.map((ep) => ep.vid_index));
-    if (!parsed.valid) {
-      setRangeError(parsed.error || '请输入有效的集数范围，例如 1-20 或 1,3,5');
-      return;
-    }
-    setRangeError('');
-    setSelectedIdx(new Set(parsed.indices));
   };
 
   const handlePlayFromDetail = async (vidIndex) => {
@@ -569,7 +540,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         id,
         title: item.series_title || '',
         cover: item.cover || '',
-        favorite: !has,
+        following: !has,
       });
       if (res?.error) {
         showToast(res.error, 'error');
@@ -838,7 +809,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             })}
           </div>
           <span className="text-xs font-display text-white/45 tabular-nums shrink-0">
-            {t(`共 ${meta.total > totalShown ? meta.total : totalShown} 部`)}
+            {t(`共 ${String(liveQuery || '').trim() ? totalShown : (meta.total > totalShown ? meta.total : totalShown)} 部`)}
           </span>
         </div>
       </section>
@@ -870,7 +841,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           <p className="text-sm text-white/75">{t('当前筛选或搜索暂无匹配剧集')}</p>
           <button
             type="button"
-            onClick={() => { setGenreKey('all'); setRankTab('recommend'); onClearLiveQuery?.(); }}
+            onClick={() => { setGenreKey('all'); setRankTab('hot'); onClearLiveQuery?.(); }}
             className="px-4 py-1.5 rounded-full bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-[var(--action-on-primary)] text-xs font-semibold transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer"
           >
             {t('重置筛选')}
@@ -1158,38 +1129,14 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   </button>
                 </div>
 
-                <div className="rankings-drawer-range">
-                  <input
-                    type="text"
-                    className="input-field"
-                    placeholder={t('输入集数范围，如 1-30')}
-                    aria-label={t('输入集数范围')}
-                    value={rangeInput}
-                    onChange={(e) => setRangeInput(e.target.value)}
-                    onKeyDown={(e) => isSubmitKey(e) && applyRange()}
-                  />
-                  <button type="button" className="btn btn-outline btn-sm" onClick={applyRange}>
-                    {t('应用')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    onClick={() => setSelectedIdx(new Set(detail.episodes.filter((ep) => !ep.locked).map((ep) => ep.vid_index)))}
-                  >
-                    {t('全选')}
-                  </button>
-                </div>
-                {rangeError && <p className="rankings-drawer-error" role="alert">{t(rangeError)}</p>}
-
                 <div className="rankings-drawer-episodes">
                   {detail.episodes.map((ep) => {
-                    const checked = selectedIdx.has(ep.vid_index);
                     return (
                       <button
                         key={ep.vid || ep.vid_index}
                         type="button"
                         disabled={ep.locked === true}
-                        className={`rankings-ep-chip ${checked ? 'selected' : ''}`}
+                        className="rankings-ep-chip"
                         onClick={() => handlePlayFromDetail(ep.vid_index)}
                       >
                         {ep.vid_index}

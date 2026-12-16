@@ -21,6 +21,7 @@
     "build:mac:dir": "node scripts/setup-ffmpeg-mac.js arm64 x64 && npm run build:react && electron-builder --mac --arm64 --x64 --dir --publish never",
     "test": "node scripts/test.cjs",
     "lint": "node scripts/check-code-hygiene.cjs && node scripts/check-ipc-contract.cjs",
+    "check:i18n": "node scripts/check-i18n.cjs",
     "gen:preload": "node scripts/generate-preload.cjs",
     "check:ipc": "node scripts/check-ipc-contract.cjs",
     "smoke:electron": "node scripts/check-electron-boot.cjs",
@@ -225,8 +226,8 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "jackotom",
-      "repo": "hongguo-drama"
+      "owner": "Lionpeony",
+      "repo": "hongguoguo"
     },
     "linux": {
       "target": [
@@ -286,6 +287,6 @@
     "node": ">=22.12"
   },
   "desktopName": "hongguo-drama.desktop",
-  "homepage": "https://github.com/jackotom/hongguo-drama",
-  "bugs": "https://github.com/jackotom/hongguo-drama/issues"
+  "homepage": "https://github.com/Lionpeony/hongguoguo",
+  "bugs": "https://github.com/Lionpeony/hongguoguo/issues"
 }

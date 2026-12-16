@@ -84,10 +84,8 @@ function parseRelatedPayload(root, currentId) {
     }
   }
   seasons.sort((a, b) => a.seasonNumber - b.seasonNumber);
-  return {
-    seasons: seasons.slice(0, 40),
-    sameIpWorks: sameIpWorks.slice(0, 24),
-  };
+  // 上游返回多少就显示多少，不做数量截断。
+  return { seasons, sameIpWorks };
 }
 
 async function fetchRelatedBundle(seriesId, options = {}) {

@@ -2,7 +2,24 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { t, useLanguage } from '../i18n';
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
-import { rankSearchResults } from './searchRanking.mjs';
+import { normalizeSearchText } from './searchRanking.mjs';
+import { extractSeasonBadge, extractSeasonNumber } from './useSeriesSeasons';
+// 对齐 hongguoTV / hongguo-android：信任红果服务端原始召回与排序，仅按 series_id 去重并补全空字段，不在前端篡改顺序或删减结果。
+const rankWithFilter = (list) => {
+  const byId = new Map();
+  for (const item of Array.isArray(list) ? list : []) {
+    if (!item?.series_id || !item?.series_title) continue;
+    const id = String(item.series_id);
+    const prev = byId.get(id);
+    if (!prev) { byId.set(id, { ...item }); continue; }
+    if (!prev.cover && item.cover) prev.cover = item.cover;
+    if (!prev.episode_count && item.episode_count) prev.episode_count = item.episode_count;
+    if (!prev.first_vid && item.first_vid) { prev.first_vid = item.first_vid; prev.first_vid_index = item.first_vid_index; }
+    if (!prev.series_intro && item.series_intro) prev.series_intro = item.series_intro;
+    if (!prev.tags?.length && item.tags?.length) prev.tags = item.tags;
+  }
+  return [...byId.values()];
+};
 import {
   clearSearchHistory, readSearchHistory, rememberCatalogTitles,
   removeSearchTerm, saveSearchTerm,
@@ -12,7 +29,7 @@ import CoverFallback from './CoverFallback';
 import { Play, RefreshCw, Search, X } from './icons';
 
 const searchMemoryCache = new Map();
-const SEARCH_CACHE_TTL_MS = 3 * 60 * 1000;
+const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
 
 export default function DiscoverSearchSheet({
   active = true,
@@ -34,6 +51,7 @@ export default function DiscoverSearchSheet({
   const [pickingId, setPickingId] = useState('');
   const [seriesCluster, setSeriesCluster] = useState(null);
   const [clusterTab, setClusterTab] = useState('seasons'); // 'seasons' | 'sameIp'
+  const [clusterVisible, setClusterVisible] = useState(24);
   const [history, setHistory] = useState(() => {
     try { return readSearchHistory(); } catch { return []; }
   });
@@ -56,6 +74,7 @@ export default function DiscoverSearchSheet({
     const key = `${kw}`;
     if (activeSearchKey.current === key && results && results.length > 0 && !error) return;
     activeSearchKey.current = key;
+    setSourceFilter('all');
 
     const cached = searchMemoryCache.get(key);
     if (cached && Date.now() - cached.ts < SEARCH_CACHE_TTL_MS) {
@@ -83,24 +102,27 @@ export default function DiscoverSearchSheet({
     let safetyTimer = null;
     let clusterTriggeredForId = '';
 
-    const seasonNumberOf = title => Number((String(title || '').match(/第?(\d{1,3})[季部]/) || [])[1]) || 0;
+    // “第5部/第五部/第5季”都要能解析：复用 useSeriesSeasons 的中文数字解析。
+    const seasonNumberOf = extractSeasonNumber;
 
     const applyCluster = async (lead, seasonsList, sameIpList, leadBadge = '') => {
+      const leadSeasonNumber = seasonNumberOf(lead.series_title);
       const leadItem = {
         ...lead,
         // 没有季号就不编造：主剧保持首位，徽标留空。
-        seasonBadge: leadBadge,
-        seasonNumber: seasonNumberOf(lead.series_title),
+        seasonBadge: leadBadge || extractSeasonBadge(lead.series_title) || '',
+        seasonNumber: leadSeasonNumber,
         upcoming: false,
       };
       const leadSeason = Number(leadItem.seasonNumber) || 0;
+      const seasonOrder = item => Number(item?.seasonNumber) || seasonNumberOf(item?.series_title) || 999;
       const mergedSeasons = [leadItem, ...seasonsList.filter(s => String(s.series_id) !== String(lead.series_id))]
         .sort((a, b) => {
           if (!leadSeason) {
             if (a === leadItem) return -1;
             if (b === leadItem) return 1;
           }
-          return (Number(a.seasonNumber) || 999) - (Number(b.seasonNumber) || 999);
+          return seasonOrder(a) - seasonOrder(b);
         });
       if (window.electronAPI?.getPlaybackPosition) {
         await Promise.all(mergedSeasons.map(async s => {
@@ -141,11 +163,19 @@ export default function DiscoverSearchSheet({
     };
 
     const triggerCluster = (ranked) => {
-      const lead = ranked.find(item => /^\d{6,30}$/.test(String(item?.series_id || '')) && (!item.source || item.source === 'hongguo'));
-      if (!lead || clusterTriggeredForId === String(lead.series_id) || !window.electronAPI?.findSeriesSequels) return;
+      const normKw = normalizeSearchText(kw);
+      if (!normKw) return null;
+      // 仅当结果中存在剧名命中搜索词的红果剧集时才展开顶部系列剧聚合框，
+      // 避免模糊/语义召回词把第 1 名的无关剧置顶、挤占正常搜索结果位置。
+      const lead = ranked.find(item => {
+        if (!/^\d{6,30}$/.test(String(item?.series_id || '')) || (item.source && item.source !== 'hongguo')) return false;
+        const normTitle = normalizeSearchText(item.series_title);
+        return normTitle === normKw || (normKw.length >= 2 && normTitle.includes(normKw));
+      });
+      if (!lead || clusterTriggeredForId === String(lead.series_id) || !window.electronAPI?.findSeriesSequels) return null;
       clusterTriggeredForId = String(lead.series_id);
       // 本地兜底：接口慢或失败时，按搜索结果的同系列标题分组，保证聚合区稳定出现。
-      const localFallback = () => {
+      const localFallback = async () => {
         const base = String(lead.series_title || '').split(/[:：]/)[0].trim();
         const needle = base.length >= 2 ? base : String(lead.series_title || '');
         if (needle.length < 2) return;
@@ -158,19 +188,19 @@ export default function DiscoverSearchSheet({
           seasons.push(item);
         }
         if (seasons.length < 2) return;
-        applyCluster(lead, seasons, []).catch(() => {});
+        await applyCluster(lead, seasons, []).catch(() => {});
       };
-      window.electronAPI.findSeriesSequels(lead.series_id).then(rel => {
-        if (request !== requestVersion.current) return;
+      return window.electronAPI.findSeriesSequels(lead.series_id).then(rel => {
+        if (request !== requestVersion.current) return null;
         const seasonsList = Array.isArray(rel?.results) ? rel.results : [];
         const sameIpList = Array.isArray(rel?.sameIpWorks) ? rel.sameIpWorks : [];
         if (rel?.officialRelated && (seasonsList.length || sameIpList.length)) {
-          applyCluster(lead, seasonsList, sameIpList, rel.leadBadge || '').catch(() => {});
-        } else {
-          localFallback();
+          return applyCluster(lead, seasonsList, sameIpList, rel.leadBadge || '').catch(() => {});
         }
+        return localFallback();
       }).catch(() => {
-        if (request === requestVersion.current) localFallback();
+        if (request === requestVersion.current) return localFallback();
+        return null;
       });
     };
 
@@ -207,7 +237,7 @@ export default function DiscoverSearchSheet({
     });
 
     const tasks = targetSources.map((srcId, idx) =>
-      window.electronAPI.searchSeries(kw, { source: srcId })
+      window.electronAPI.searchSeries(kw, { source: srcId, supplement: false })
         .then(value => {
           settled[idx] = value?.success
             ? { status: 'fulfilled', value }
@@ -217,13 +247,13 @@ export default function DiscoverSearchSheet({
           settled[idx] = { status: 'rejected', reason: err };
         })
         .then(() => {
-          if (request !== requestVersion.current) return;
+          if (request !== requestVersion.current || targetSources.length <= 1) return;
           const { merged, nextMore } = buildOutput(false);
           if (merged.length) {
-            const partialRanked = rankSearchResults(merged, kw);
+            const partialRanked = rankWithFilter(merged, kw);
             setResults(partialRanked);
             setMore(nextMore);
-            setLoading(false); // 首个可用来源返回即出结果，不等慢源
+            setLoading(false); // 多源竞速时首个可用来源返回即出结果，不等慢源
           }
         })
     );
@@ -238,15 +268,30 @@ export default function DiscoverSearchSheet({
     if (merged.length || settled.some(e => e?.status === 'fulfilled')) {
       try { setHistory(saveSearchTerm(kw)); } catch {}
     }
-    const ranked = rankSearchResults(merged, kw);
+    const ranked = rankWithFilter(merged, kw);
+    const clusterPromise = triggerCluster(ranked);
+    if (clusterPromise) {
+      let clusterTimer;
+      await Promise.race([
+        clusterPromise,
+        new Promise(resolve => { clusterTimer = setTimeout(resolve, 1500); }),
+      ]);
+      clearTimeout(clusterTimer);
+      if (request !== requestVersion.current) return;
+    }
     setResults(ranked);
     setMore(nextMore);
     if (!merged.length && failures.length) setError(failures.join('；'));
     setLoading(false);
-    triggerCluster(ranked);
     if (ranked.length) {
+      const existingCache = searchMemoryCache.get(key);
       if (searchMemoryCache.size > 20) searchMemoryCache.delete(searchMemoryCache.keys().next().value);
-      searchMemoryCache.set(key, { ts: Date.now(), results: ranked, more: nextMore, seriesCluster: null });
+      searchMemoryCache.set(key, {
+        ts: Date.now(),
+        results: ranked,
+        more: nextMore,
+        seriesCluster: existingCache?.seriesCluster || null,
+      });
     }
   }, [mediaSources, results, sourcesLoading]);
 
@@ -296,7 +341,7 @@ export default function DiscoverSearchSheet({
               merged.push(row);
             }
           }
-          return rankSearchResults(merged, searchedKeyword);
+          return rankWithFilter(merged, searchedKeyword);
         });
       }
       setMore(nextMore);
@@ -328,11 +373,26 @@ export default function DiscoverSearchSheet({
     }
   };
 
+  // 搜索结果默认点击直接播放；详情页走独立入口（关掉弹层后切到剧集详情）。
+  const openDetail = (item) => {
+    if (!item?.series_id) return;
+    const seriesId = String(item.series_id);
+    onClose?.();
+    onNavigate?.('detail', { seriesId, title: item.series_title || item.title || '', cover: item.cover || '' });
+  };
+
   const visibleResults = useMemo(() => {
     if (!Array.isArray(results)) return null;
     if (sourceFilter === 'all') return results;
     return results.filter(item => item.source === sourceFilter);
   }, [results, sourceFilter]);
+
+  // 「系列/其他版本」可能很多：增量渲染，先出 24 个，点“显示更多”再追加，避免一次渲染撑爆。
+  const clusterList = seriesCluster
+    ? (clusterTab === 'seasons' ? seriesCluster.seasons : seriesCluster.sameIpWorks)
+    : [];
+  const visibleCluster = clusterList.slice(0, clusterVisible);
+  useEffect(() => { setClusterVisible(24); }, [seriesCluster, clusterTab]);
 
   const availableSources = useMemo(() => {
     if (!Array.isArray(results) || !results.length) return [];
@@ -547,15 +607,15 @@ export default function DiscoverSearchSheet({
           </div>
 
           <div className="grid grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-2.5">
-            {(clusterTab === 'seasons' ? seriesCluster.seasons : seriesCluster.sameIpWorks).map((work) => {
+            {visibleCluster.map((work) => {
               const busy = pickingId === String(work.series_id);
               return (
+                <div key={work.series_id} className="group relative min-w-0">
                 <button
-                  key={work.series_id}
                   type="button"
                   disabled={work.upcoming || Boolean(pickingId)}
                   onClick={() => !work.upcoming && playDirectly(work)}
-                  className={`group w-full min-w-0 flex flex-col gap-1.5 text-left ${
+                  className={`w-full min-w-0 flex flex-col gap-1.5 text-left ${
                     work.upcoming ? 'opacity-75 cursor-default' : 'cursor-pointer'
                   }`}
                 >
@@ -598,9 +658,30 @@ export default function DiscoverSearchSheet({
                     </div>
                   </div>
                 </button>
+                <button
+                  type="button"
+                  onClick={(event) => { event.stopPropagation(); openDetail(work); }}
+                  aria-label={t('查看《{0}》详情', [work.series_title])}
+                  title={t('查看《{0}》详情', [work.series_title])}
+                  className="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-black/65 text-[10px] text-white/85 border border-white/15 hover:bg-black/80 hover:text-white transition-colors cursor-pointer"
+                >
+                  {t('详情')}
+                </button>
+                </div>
               );
             })}
           </div>
+          {clusterList.length > visibleCluster.length && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setClusterVisible(count => count + 24)}
+                className="px-3 py-1 rounded-full border border-[var(--border-subtle)] text-[11px] text-white/70 hover:text-white hover:border-[var(--action-soft-border)] transition-colors cursor-pointer"
+              >
+                {t('显示更多（还有 {0} 个）', [clusterList.length - visibleCluster.length])}
+              </button>
+            </div>
+          )}
         </section>
       )}
 
@@ -634,6 +715,15 @@ export default function DiscoverSearchSheet({
                   fallback={<CoverFallback title={item.series_title} compact />}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={(event) => { event.stopPropagation(); openDetail(item); }}
+                  aria-label={t('查看《{0}》详情', [item.series_title])}
+                  title={t('查看《{0}》详情', [item.series_title])}
+                  className="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-full bg-black/65 backdrop-blur-md text-[10px] text-white/85 border border-white/15 hover:bg-black/80 hover:text-white transition-colors cursor-pointer"
+                >
+                  {t('详情')}
+                </button>
                 {srcName && (
                   <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[10px] text-white/80 border border-white/[0.08]">
                     {srcName}

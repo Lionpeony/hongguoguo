@@ -847,3 +847,16 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+.player-lights-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(5, 4, 3, .88);
+  transition: opacity 200ms ease;
+}
+
+.player-stage.player-lights-stage {
+  position: relative;
+  z-index: 95;
+}

@@ -3,6 +3,7 @@ const { fetchPublicDetails } = require('../../native/public-details');
 const { fetchPcComments } = require('../../native/pc-comments');
 const { fetchEpisodeComments } = require('../../native/episode-comments');
 const { fetchDanmaku } = require('../../native/danmaku');
+const { fetchProducer } = require('../../native/series-producer');
 
 function registerAppInfoRead({ ipc, getMainWindow }) {
   const trusted = (event) => {
@@ -13,6 +14,10 @@ function registerAppInfoRead({ ipc, getMainWindow }) {
   ipc.handle('get-public-details', async (event, seriesId, vid) => {
     if (!trusted(event)) return { success: false, error: 'Window unavailable' };
     return fetchPublicDetails(seriesId, vid);
+  });
+  ipc.handle('get-series-producer', async (event, seriesId) => {
+    if (!trusted(event)) return { success: false, error: 'Window unavailable' };
+    return { success: true, producer: await fetchProducer(String(seriesId || '')) };
   });
   ipc.handle('get-episode-comments', async (event, options) => {
     if (!trusted(event)) return { success: false, error: 'Window unavailable' };

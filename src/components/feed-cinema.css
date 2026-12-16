@@ -1139,7 +1139,7 @@
   left: 0;
   top: 80px;
   bottom: 24px;
-  z-index: 20;
+  z-index: 25;
   width: 72px;
   padding: 16px 8px;
   display: flex;
@@ -1463,8 +1463,8 @@
   background: linear-gradient(90deg, #c9a74d 0%, #e7c365 75%, #ffdf93 100%);
 }
 .layout-landscape.recommend-focused .feed-cinema-thumb { width: 9px; height: 9px; background: #f7f3ea; box-shadow: 0 1px 5px rgba(0, 0, 0, .45); }
-.layout-landscape.recommend-focused .feed-cinema-seek-wrap:hover .feed-cinema-thumb { width: 12px; height: 12px; box-shadow: 0 0 0 4px rgba(247, 243, 234, .06); }
-.layout-landscape.recommend-focused .feed-cinema-seek-wrap.is-seeking .feed-cinema-thumb { width: 12px; height: 12px; box-shadow: 0 0 0 4px rgba(247, 243, 234, .1); }
+.layout-landscape.recommend-focused .feed-cinema-seek-wrap:hover .feed-cinema-thumb { transform: translate(-50%, -50%) scale(1.33); box-shadow: 0 0 0 4px rgba(247, 243, 234, .06); }
+.layout-landscape.recommend-focused .feed-cinema-seek-wrap.is-seeking .feed-cinema-thumb { transform: translate(-50%, -50%) scale(1.33); box-shadow: 0 0 0 4px rgba(247, 243, 234, .1); }
 .layout-landscape.recommend-focused .feed-cinema-row.is-home {
   position: absolute;
   left: 96px;
@@ -1538,11 +1538,10 @@
   padding: 0;
   border: 1px solid rgba(231, 195, 101, .55);
   border-radius: 50%;
-  background: rgba(23, 20, 15, .72);
+  background: rgba(23, 20, 15, .92);
   color: #e7c365;
   cursor: pointer;
   pointer-events: auto;
-  backdrop-filter: blur(12px);
   box-shadow: 0 14px 40px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(247, 243, 234, .06);
   transition: transform .16s cubic-bezier(.23, 1, .32, 1), background-color .16s ease, border-color .16s ease;
 }
@@ -1554,11 +1553,10 @@
   gap: 3px;
   padding: 6px 12px 7px;
   border-radius: 12px;
-  background: rgba(11, 9, 6, .42);
+  background: rgba(17, 14, 10, .86);
   text-align: center;
   color: #f7f3ea;
   pointer-events: none;
-  backdrop-filter: blur(8px);
 }
 .layout-landscape.recommend-focused .feed-cinema-paused-copy strong { font-size: 13px; font-weight: 600; letter-spacing: .08em; }
 .layout-landscape.recommend-focused .feed-cinema-paused-copy span { font-size: 11px; color: #b8afa0; letter-spacing: .04em; }
@@ -1591,8 +1589,7 @@
   padding: 8px 12px;
   border: 1px solid #2e281f;
   border-radius: 12px;
-  background: rgba(11, 9, 6, .78);
-  backdrop-filter: blur(14px);
+  background: rgba(17, 14, 10, .92);
 }
 
 /* ============================================================
@@ -1882,7 +1879,6 @@
 /* 设计稿为 1920×1080，应用按 1280×720 画布整体缩放：推荐流与全集播放态取 2/3 */
 .layout-landscape.recommend-focused { --cinema-design-scale: .8; }
 .layout-landscape.recommend-focused .feed-cinema-top,
-.layout-landscape.recommend-focused .feed-cinema-nav,
 .layout-landscape.recommend-focused .feed-copy,
 .layout-landscape.recommend-focused .feed-cinema-hotcomments,
 .layout-landscape.recommend-focused .feed-actions.feed-cinema-rail,
@@ -2061,8 +2057,7 @@
 .layout-landscape.recommend-focused .feed-cinema-seek-wrap:hover .feed-cinema-thumb,
 .layout-landscape.recommend-focused .feed-cinema-seek-wrap:focus-visible .feed-cinema-thumb,
 .layout-landscape.recommend-focused .feed-cinema-seek-wrap.is-seeking .feed-cinema-thumb {
-  width: 12px;
-  height: 12px;
+  transform: translate(-50%, -50%) scale(1.33);
   box-shadow: 0 0 0 4px rgba(247, 243, 234, .06);
 }
 
@@ -2241,9 +2236,8 @@
 .layout-landscape.recommend-focused .feed-cinema-hotcomments {
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid rgba(247, 243, 234, .06);
-  background: rgba(20, 17, 12, .62);
-  backdrop-filter: blur(12px);
+  border: 1px solid rgba(247, 243, 234, .08);
+  background: rgba(20, 17, 12, .88);
 }
 
 /* —— 中：控制行两簇 + 音量滑杆加宽 —— */
@@ -2298,13 +2292,13 @@
   padding: 0 4px;
 }
 
-/* 左侧导航：104px、分组标签 + 文字，窄屏收成纯图标，更窄隐藏 */
-.layout-landscape.recommend-focused .feed-cinema-nav { width: 104px; padding: 12px 10px; }
+/* 左侧导航：取消 zoom: .8 的亚像素缩放改用整数像素，避免设置齿轮等精细 SVG 模糊；同时抬高 bottom 避开进度线。 */
+.layout-landscape.recommend-focused .feed-cinema-nav { top: 64px; bottom: 36px; width: 84px; padding: 10px 8px; }
 .layout-landscape.recommend-focused .feed-cinema-nav-label {
   align-self: flex-start;
-  padding-left: 10px;
-  margin-bottom: 6px;
-  font-size: var(--type-caption);
+  padding-left: 8px;
+  margin-bottom: 4px;
+  font-size: 10px;
   font-weight: 500;
   letter-spacing: .04em;
   color: var(--cinema-text-tertiary);
@@ -2312,22 +2306,23 @@
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item {
   width: 100%;
-  height: 44px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 8px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 10px;
-  border-radius: 10px;
+  gap: 8px;
+  border-radius: 9px;
+  color: rgba(247, 243, 234, .78);
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active {
   background: rgba(201, 167, 77, .12);
   border-color: transparent;
   color: #e7c365;
 }
-.layout-landscape.recommend-focused .feed-cinema-nav-item svg { width: 20px; height: 20px; flex: none; }
-.layout-landscape.recommend-focused .feed-cinema-nav-text { font-size: 12px; font-weight: 500; white-space: nowrap; }
-.layout-landscape.recommend-focused .feed-cinema-nav-divider { width: 40px; margin: 6px 0; }
+.layout-landscape.recommend-focused .feed-cinema-nav-item svg { width: 16px; height: 16px; flex: none; shape-rendering: geometricPrecision; }
+.layout-landscape.recommend-focused .feed-cinema-nav-text { font-size: 11px; font-weight: 500; white-space: nowrap; }
+.layout-landscape.recommend-focused .feed-cinema-nav-divider { width: 32px; margin: 5px 0; }
 
 /* 右轨：26px 图标 / 12px 半粗计数 / gap 20 */
 .layout-landscape.recommend-focused .feed-cinema-rail-actions { gap: 20px; }
@@ -2592,10 +2587,10 @@
 
 /* 断点：隐藏导航文字 / 收起导航 / 缩小标题 */
 @media (max-width: 1599px) {
-  .layout-landscape.recommend-focused .feed-cinema-nav { width: 64px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav { width: 52px; padding: 10px 6px; }
   .layout-landscape.recommend-focused .feed-cinema-nav-text,
   .layout-landscape.recommend-focused .feed-cinema-nav-label { display: none; }
-  .layout-landscape.recommend-focused .feed-cinema-nav-item { justify-content: center; padding: 0; }
+  .layout-landscape.recommend-focused .feed-cinema-nav-item { width: 36px; justify-content: center; padding: 0; }
   .layout-landscape.recommend-focused .feed-copy { max-width: min(380px, 40vw); }
 }
 @media (max-width: 1279px) {
@@ -3076,8 +3071,48 @@
   color: #b8afa0;
 }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-season:hover { background: rgba(247, 243, 234, .08); color: #f7f3ea; }
-.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-ranges { display: flex; flex-wrap: wrap; gap: 6px; }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-width: 0;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range-step {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, .04);
+  color: #b8afa0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)), background-color 140ms, color 140ms;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range-step:hover:not(:disabled) { background: rgba(247, 243, 234, .08); color: #f7f3ea; }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range-step:active:not(:disabled) { transform: scale(.94); }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range-step:disabled { opacity: .32; cursor: default; }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range-step:focus-visible { outline: 2px solid rgba(231, 195, 101, .7); outline-offset: 1px; }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-ranges {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-ranges::-webkit-scrollbar { display: none; }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range {
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 6px 12px;
   border-radius: 8px;
   border: 1px solid transparent;
@@ -3085,7 +3120,46 @@
   color: #b8afa0;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 11px;
+  color: #b8afa0;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump input {
+  width: 64px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(247, 243, 234, .12);
+  background: rgba(255, 255, 255, .04);
+  color: #f7f3ea;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump input::placeholder { color: #7a7266; }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump input:focus-visible { border-color: rgba(231, 195, 101, .6); box-shadow: 0 0 0 2px rgba(201, 167, 77, .25); }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 0;
+  background: rgba(201, 167, 77, .16);
+  color: #e7c365;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms, transform 120ms;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump button:hover { background: rgba(201, 167, 77, .26); }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump button:active { transform: scale(.96); }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump button:focus-visible { outline: 2px solid rgba(231, 195, 101, .7); outline-offset: 1px; }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump-error { color: #f0a3a0; font-size: 11px; }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range.is-active {
   background: rgba(201, 167, 77, .15);
   border-color: rgba(231, 195, 101, .5);

@@ -255,3 +255,10 @@ SOFTWARE.
 - **lucide-react**：ISC License（图标集部分源自 Feather Icons，MIT License）。
 - **@videojs/react** / **@videojs/media**：Video.js 10 状态与适配层，Apache License 2.0。
 - **Librempeg**（可选独立转码可执行文件）：启用 `--enable-agpl`，受 GNU AGPL v3.0 或更高版本约束；对外分发成品安装包时必须同步附带对应版本的源码归档（`librempeg-*-corresponding-source.tar.gz`）。
+
+---
+
+## 待人工核验的合规与上游许可事项
+
+- `scripts/sdk-playback/vendor/phone_account/vendor/` 目录下的 `TTEncrypt.py`、`XGorgon.py`、`XLadon.py` 当前缺少独立文件头版权声明与许可证原文（`phone_account_device.py` 注释将其标注为 MIT 归属），对外正式打包/再分发前需人工核验原始上游出处并补齐对应许可证文本。
+- SDK 播放宿主（`hongguo-sdk-playback`）组合使用了 `Unicorn 2.1.4`（GPL-2.0）、`Unidbg`（Apache-2.0）与 `PyInstaller`（GPL-2.0-or-later with bootloader exception），且 `Librempeg` 启用 `AGPLv3+`；在向公众分发预编译二进制前，需确认各独立子进程与对应源码归档的交付方式符合各自开源协议要求。

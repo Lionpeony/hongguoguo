@@ -45,6 +45,109 @@ function describeProxy(settings) {
   return { on: true, text: '接口/下载跟随启动环境，浏览器跟随系统' };
 }
 
+function formatCacheSize(bytes) {
+  const value = Math.max(0, Number(bytes) || 0);
+  if (value < 1024) return `${Math.round(value)} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let size = value;
+  let index = -1;
+  do { size /= 1024; index += 1; } while (size >= 1024 && index < units.length - 1);
+  return `${size >= 10 ? Math.round(size) : size.toFixed(1)} ${units[index]}`;
+}
+
+function CacheSettingsSection({ active = true }) {
+  const [usage, setUsage] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [clearing, setClearing] = useState('');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  const loadUsage = async () => {
+    if (typeof window.electronAPI?.getCacheUsage !== 'function') return;
+    setLoading(true);
+    try {
+      const result = await window.electronAPI.getCacheUsage();
+      if (!result?.success) throw new Error(result?.error || '读取缓存占用失败');
+      setUsage(result);
+      setError('');
+    } catch (failure) {
+      setError(failure?.message || '读取缓存占用失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!active) return;
+    setNotice('');
+    setError('');
+    loadUsage();
+  }, [active]);
+
+  const clear = async (category, label) => {
+    if (clearing) return;
+    setClearing(category);
+    setNotice('');
+    setError('');
+    try {
+      const result = await window.electronAPI.clearCache?.(category);
+      if (!result?.success) throw new Error(result?.error || '清理缓存失败');
+      setUsage(result);
+      setNotice(`已清理${label}（释放 ${formatCacheSize(result.freed || 0)}）`);
+    } catch (failure) {
+      setError(failure?.message || '清理缓存失败，请稍后重试');
+      loadUsage();
+    } finally {
+      setClearing('');
+    }
+  };
+
+  if (window.electronAPI?.platform === 'android') return null;
+  const rows = [
+    { key: 'media', label: '视频播放缓存', desc: '已缓冲与预加载的剧集临时文件；清理会中断当前正在播放的缓冲', bytes: usage?.media?.bytes || 0 },
+    { key: 'compat', label: '转码缓存', desc: '兼容模式转出的 H.264 视频；清理后需要时会重新转码', bytes: usage?.compat?.bytes || 0 },
+    { key: 'http', label: '图片与网络缓存', desc: '封面图片与页面请求缓存；清理后自动重新加载', bytes: usage?.http?.bytes || 0 },
+  ];
+  return (
+    <section className="settings-card" aria-label={t('缓存管理')}>
+      <div className="settings-group">
+        <span className="settings-label">{t('缓存管理')}</span>
+        <p className="settings-hint">{t('缓存只包含临时播放、转码与图片文件，清理不会移除登录状态、收藏与观看记录。')}</p>
+        <p className="settings-hint" role="status">{t('当前缓存占用：{0}', [loading && !usage ? '…' : formatCacheSize(usage?.total || 0)])}</p>
+        <div className="settings-cache-list">
+          {rows.map(row => (
+            <div className="settings-cache-row" key={row.key}>
+              <div className="settings-cache-meta">
+                <span className="settings-cache-name">{t(row.label)}</span>
+                <span className="settings-cache-desc">{t(row.desc)}</span>
+              </div>
+              <span className="settings-cache-size">{formatCacheSize(row.bytes)}</span>
+              <button type="button" className="btn btn-outline btn-sm"
+                disabled={Boolean(clearing) || row.bytes <= 0}
+                onClick={() => clear(row.key, row.label)}>
+                {clearing === row.key ? t('清理中…') : t('清理')}
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="settings-cache-footer">
+          <button type="button" className="btn btn-outline btn-sm"
+            disabled={Boolean(clearing) || !(usage?.total > 0)}
+            onClick={() => clear('all', '全部缓存')}>
+            {clearing === 'all' ? t('清理中…') : t('清理全部缓存')}
+          </button>
+          <button type="button" className="btn btn-outline btn-sm"
+            disabled={loading || Boolean(clearing)} onClick={loadUsage}>
+            <RefreshCw size={13} />{t('刷新占用')}
+          </button>
+        </div>
+        {notice && <p className="settings-hint" role="status">{notice}</p>}
+        {error && <p className="appearance-error" role="alert">{error}</p>}
+      </div>
+    </section>
+  );
+}
+
 function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegionFocus = 0 }) {
   useLanguage();
   const danmakuSource = useDanmakuSource();
@@ -159,7 +262,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
     setSaveError('');
     try {
       // Submit only edited fields; the main process merges newer playback options.
-      const editable = ['root', 'name_format', 'download_quality', 'download_metadata', 'cache_next_episode', 'compat_mode', 'auto_delete_watched', 'show_danmaku_controls', 'max_concurrent', 'proxy_enabled', 'proxy_mode', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password', 'watch_updates_enabled', 'watch_sequels_enabled', 'watch_notifications_enabled', 'search_app_enabled', 'app_updates_enabled'];
+      const editable = ['root', 'name_format', 'download_quality', 'download_metadata', 'cache_next_episode', 'compat_mode', 'background_compat_transcode', 'lights_off_mode', 'tray_enabled', 'mouse_passthrough_key', 'taste_prefer_tags', 'taste_block_tags', 'auto_delete_watched', 'show_danmaku_controls', 'max_concurrent', 'proxy_enabled', 'proxy_mode', 'proxy_host', 'proxy_port', 'proxy_username', 'proxy_password', 'watch_updates_enabled', 'watch_sequels_enabled', 'watch_notifications_enabled', 'search_app_enabled', 'app_updates_enabled'];
       const submitted = {};
       for (const key of editable) {
         if (!Object.hasOwn(next, key)) continue;
@@ -305,6 +408,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
       {window.electronAPI.platform !== 'android' && <section className="settings-card" aria-label={t('小窗模式')}>
         <StealthWakeRegion active={active} focusRequest={wakeRegionFocus} />
       </section>}
+      <CacheSettingsSection active={active} />
       <BuiltinSources />
       <SourcePackSettings />
       <CustomSources active={active} />
@@ -314,8 +418,26 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
           <span className="settings-label">{t("播放与缓存")}</span>
           <label className="proxy-switch-row"><input type="checkbox" checked={settings.cache_next_episode !== false} onChange={event => update('cache_next_episode', event.target.checked)} /><span className="proxy-switch-text">{t("缓存后续 2 集")}<em>{t("进入播放页会预加载当前集；开始播放后最多预取接下来两集可在线播放的分集，减少连续切集等待；会使用网络流量。")}</em></span></label>
           <label className="proxy-switch-row"><input type="checkbox" checked={settings.compat_mode !== false} onChange={event => update('compat_mode', event.target.checked)} /><span className="proxy-switch-text">{t("自动兼容模式")}<em>{t("无法解码时尝试转码播放，解决部分黑屏有声问题。")}</em></span></label>
+          <label className="proxy-switch-row"><input type="checkbox" aria-label={t("后台预转码下一集")} checked={settings.background_compat_transcode === true} onChange={event => update('background_compat_transcode', event.target.checked)} /><span className="proxy-switch-text">{t("后台预转码下一集")}<em>{t("开启兼容模式时，播放当前集期间在后台预先转码下一集 H.264 缓存。")}</em></span></label>
+          <label className="proxy-switch-row"><input type="checkbox" aria-label={t("播放页关灯模式")} checked={settings.lights_off_mode === true} onChange={event => update('lights_off_mode', event.target.checked)} /><span className="proxy-switch-text">{t("播放页关灯模式")}<em>{t("允许在播放页一键压暗外围界面，专注画面。")}</em></span></label>
           <label className="proxy-switch-row"><input type="checkbox" checked={settings.auto_delete_watched === true} onChange={event => update('auto_delete_watched', event.target.checked)} /><span className="proxy-switch-text">{t("看完自动清理")}<em>{t("看完一集后删除该集的在线播放缓存和转码缓存；需要时会重新拉取。保存后生效。")}</em></span></label>
           <label className="proxy-switch-row"><input type="checkbox" aria-label={t("优先使用红果 App 搜索")} checked={settings.search_app_enabled === true} onChange={event => update('search_app_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("优先使用红果 App 搜索")}<em>{t("失败或空结果自动回退官网；关闭此项时，官网无匹配或不可用仍会尝试 App 备用搜索。")}</em></span></label>
+        </div>
+        <div className="settings-group">
+          <span className="settings-label">{t("桌面体验与口味偏好")}</span>
+          <label className="proxy-switch-row"><input type="checkbox" aria-label={t("关闭窗口最小化到系统托盘")} checked={settings.tray_enabled === true} onChange={event => update('tray_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("关闭窗口最小化到系统托盘")}<em>{t("开启后点击窗口关闭按钮会隐藏到托盘，可在托盘菜单恢复或退出。")}</em></span></label>
+          <label className="settings-inline-field">
+            <span>{t("鼠标穿透全局快捷键")}</span>
+            <input className="input-field" type="text" value={settings.mouse_passthrough_key ?? 'CommandOrControl+Shift+T'} placeholder="CommandOrControl+Shift+T" onChange={event => update('mouse_passthrough_key', event.target.value)} />
+          </label>
+          <label className="settings-inline-field">
+            <span>{t("偏好题材标签（逗号分隔）")}</span>
+            <input className="input-field" type="text" value={Array.isArray(settings.taste_prefer_tags) ? settings.taste_prefer_tags.join(', ') : (settings.taste_prefer_tags || '')} placeholder={t("例如：甜宠, 悬疑, 逆袭")} onChange={event => update('taste_prefer_tags', event.target.value.split(/[,，、\n\r]+/).map(s => s.trim()).filter(Boolean))} />
+          </label>
+          <label className="settings-inline-field">
+            <span>{t("屏蔽题材标签（逗号分隔）")}</span>
+            <input className="input-field" type="text" value={Array.isArray(settings.taste_block_tags) ? settings.taste_block_tags.join(', ') : (settings.taste_block_tags || '')} placeholder={t("例如：虐恋, 恐怖")} onChange={event => update('taste_block_tags', event.target.value.split(/[,，、\n\r]+/).map(s => s.trim()).filter(Boolean))} />
+          </label>
         </div>
         <div className="settings-group">
           <span className="settings-label">{t("弹幕按钮设置")}</span>

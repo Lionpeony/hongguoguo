@@ -1,6 +1,7 @@
 import { Msi } from "./msi";
 import { t, useLanguage } from '../i18n';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { applyTasteFilter } from './tasteFilter.mjs';
 import useDialogKeyboard from './useDialogKeyboard';
 import './Browse.css';
 import './DiscoverStudio.css';
@@ -818,11 +819,25 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     setExtraMeta(null);
   }, [results]);
 
+  const [tastePrefs, setTastePrefs] = useState({ preferTags: [], blockTags: [], dislikedIds: [] });
+  useEffect(() => {
+    window.electronAPI?.getSettings?.().then(s => {
+      if (!s) return;
+      setTastePrefs({
+        preferTags: Array.isArray(s.taste_prefer_tags) ? s.taste_prefer_tags : [],
+        blockTags: Array.isArray(s.taste_block_tags) ? s.taste_block_tags : [],
+        dislikedIds: Array.isArray(s.disliked_series_ids) ? s.disliked_series_ids : [],
+      });
+    }).catch(() => {});
+  }, []);
+
   const allResults = useMemo(() => {
-    if (!extraResults.length) return results;
-    const seen = new Set(results.map((item) => String(item.series_id)));
-    return [...results, ...extraResults.filter((item) => !seen.has(String(item.series_id)))];
-  }, [results, extraResults]);
+    const base = !extraResults.length ? results : (() => {
+      const seen = new Set(results.map((item) => String(item.series_id)));
+      return [...results, ...extraResults.filter((item) => !seen.has(String(item.series_id)))];
+    })();
+    return applyTasteFilter(base, tastePrefs);
+  }, [results, extraResults, tastePrefs]);
 
   const visibleResults = completion === 'all' ? allResults : allResults.filter((item) => item.completion_status === completion);
   // Keep the label and navigation anchored to the cards that actually loaded.
@@ -981,7 +996,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     const heroBadge = ['本期主推', heroRating, heroEpisode].filter(Boolean).join(' · ');
     const heroDescription = (inspectorData && String(inspectorData.series_id) === String(spotlightDrama?.series_id) ? inspectorData.description : '')
       || spotlightDrama?.description
-      || t('雨夜、霓虹与秘密交织，一段被尘封的故事正在重新开始。');
+      || '';
     const genrePills = (meta.genres || []).filter((item) => item && item.slug);
     const genrePillsVisible = genresExpanded ? genrePills : genrePills.slice(0, 6);
     const modalGenrePillsVisible = modalGenresExpanded ? genrePills : genrePills.slice(0, 6);
@@ -1048,7 +1063,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                   <div className="hg-hero-content">
                     <span className="hg-hero-badge">{heroBadge}</span>
                     <h1>{spotlightDrama.series_title}</h1>
-                    <p>{heroDescription}</p>
+                    {heroDescription && <p>{heroDescription}</p>}
                     <div className="hg-hero-actions">
                       <button
                         type="button"
@@ -1084,7 +1099,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
               <div className="hg-continue">
                 <div className="hg-panel-head">
                   <span>{t('继续观看')}</span>
-                  <button type="button" className="hg-link" onClick={() => onNavigate?.('history')}>
+                  <button type="button" className="hg-link" onClick={() => onNavigate?.('history', { followTab: 'history' })}>
                     {t('全部历史')}
                     <Msi className="material-symbols-outlined">chevron_right</Msi>
                   </button>
@@ -1342,7 +1357,6 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
             <>
               <div className="inspector-head">
                 <span className="inspector-id">INSPECTOR · {t('详情检视')}</span>
-                <span className="inspector-dl-stat">4K HDR</span>
               </div>
 
               <div className="inspector-preview">

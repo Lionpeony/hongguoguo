@@ -1,5 +1,23 @@
+const EMOJI_CDN = 'https://lf3-static.bytednsdoc.com/obj/eden-cn/ukj-slcvu-oadvyn/ljhwZthlaukjlkulzlp/share/emoji/8662';
+const emojiCache = new Map();
 const widthCache = new Map();
 let measureCtx = null;
+
+function getEmojiImage(id) {
+  if (typeof Image === 'undefined') return null;
+  let entry = emojiCache.get(id);
+  if (!entry) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+    entry = { img, ready: false };
+    img.onload = () => { entry.ready = img.naturalWidth > 0; };
+    img.onerror = () => { entry.ready = false; };
+    img.src = `${EMOJI_CDN}/emoji_dr_${id}.png`;
+    emojiCache.set(id, entry);
+  }
+  return entry.ready ? entry.img : null;
+}
 
 function getMeasureContext() {
   if (measureCtx) return measureCtx;
@@ -17,21 +35,39 @@ function fontSpec(fontSize) {
   return `500 ${fontSize}px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif`;
 }
 
-export function measureDanmakuWidth(text, fontSize) {
-  const key = `${fontSize}:${text}`;
-  const cached = widthCache.get(key);
-  if (cached !== undefined) return cached;
-  const ctx = getMeasureContext();
-  let width;
-  if (ctx) {
-    ctx.font = fontSpec(fontSize);
-    width = Math.ceil(ctx.measureText(text).width) + 12;
-  } else {
-    width = (Array.from(String(text || '')).length + 1) * fontSize;
+export function measureDanmakuWidth(itemOrText, fontSize) {
+  const isItem = itemOrText && typeof itemOrText === 'object';
+  const text = isItem ? itemOrText.text : itemOrText;
+  const images = isItem ? itemOrText.images : null;
+  if (!images?.length) {
+    const key = `${fontSize}:${text}`;
+    const cached = widthCache.get(key);
+    if (cached !== undefined) return cached;
+    const ctx = getMeasureContext();
+    let width;
+    if (ctx) {
+      ctx.font = fontSpec(fontSize);
+      width = Math.ceil(ctx.measureText(text).width) + 12;
+    } else {
+      width = (Array.from(String(text || '')).length + 1) * fontSize;
+    }
+    if (widthCache.size > 1500) widthCache.clear();
+    widthCache.set(key, width);
+    return width;
   }
-  if (widthCache.size > 1500) widthCache.clear();
-  widthCache.set(key, width);
-  return width;
+  const ctx = getMeasureContext();
+  if (!ctx) return (Array.from(String(text || '')).length + 1) * fontSize;
+  ctx.font = fontSpec(fontSize);
+  const emojiSize = Math.ceil(fontSize * (16 / 14)) + 2;
+  let total = 0;
+  let start = 0;
+  for (const { offset, emoji } of images) {
+    if (offset > start) total += ctx.measureText(text.slice(start, offset)).width;
+    total += emojiSize;
+    start = offset + emoji.length;
+  }
+  if (start < text.length) total += ctx.measureText(text.slice(start)).width;
+  return Math.ceil(total) + 12;
 }
 
 /**
@@ -62,14 +98,44 @@ export function renderDanmakuCanvas(canvas, items, { width, height, fontSize, op
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i];
     if (!item || !item.text) continue;
-    const measured = measureDanmakuWidth(item.text, fontSize);
+    const measured = measureDanmakuWidth(item, fontSize);
     if (measured > 0 && Math.abs((item.width || 0) - measured) > 2) {
       item.width = measured;
     }
     const x = Math.round(item.x);
     const y = Math.round(item.y);
-    ctx.strokeText(item.text, x, y);
     ctx.fillStyle = item.color || '#FFFFFF';
-    ctx.fillText(item.text, x, y);
+    if (!item.images?.length) {
+      ctx.strokeText(item.text, x, y);
+      ctx.fillText(item.text, x, y);
+      continue;
+    }
+    let cursorX = x;
+    let start = 0;
+    const emojiSize = Math.round(fontSize * (16 / 14));
+    const emojiY = Math.round(y + Math.max(0, (fontSize - emojiSize) * 0.5));
+    for (const { offset, id, emoji } of item.images) {
+      if (offset > start) {
+        const seg = item.text.slice(start, offset);
+        ctx.strokeText(seg, cursorX, y);
+        ctx.fillText(seg, cursorX, y);
+        cursorX += ctx.measureText(seg).width;
+      }
+      const img = getEmojiImage(id);
+      if (img) {
+        ctx.drawImage(img, Math.round(cursorX + 1), emojiY, emojiSize, emojiSize);
+        cursorX += emojiSize + 2;
+      } else {
+        ctx.strokeText(emoji, cursorX, y);
+        ctx.fillText(emoji, cursorX, y);
+        cursorX += ctx.measureText(emoji).width;
+      }
+      start = offset + emoji.length;
+    }
+    if (start < item.text.length) {
+      const tail = item.text.slice(start);
+      ctx.strokeText(tail, cursorX, y);
+      ctx.fillText(tail, cursorX, y);
+    }
   }
 }

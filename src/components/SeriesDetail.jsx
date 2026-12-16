@@ -1,5 +1,6 @@
 import { Msi } from "./msi";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '../i18n';
 import pageCss from './design/detail.css?raw';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
@@ -25,7 +26,7 @@ const writeFollowing = (set) => {
   try { window.localStorage.setItem(FOLLOW_KEY, JSON.stringify([...set])); return true; } catch { return false; }
 };
 
-export default function SeriesDetail({ onNavigate, target }) {
+export default function SeriesDetail({ onNavigate, target, backTo = 'recommend', onBack }) {
   const [seriesId, setSeriesId] = useState(() => String(target?.seriesId || ''));
   const [publicLoading, setPublicLoading] = useState(true);
   const [episodesLoading, setEpisodesLoading] = useState(true);
@@ -34,6 +35,7 @@ export default function SeriesDetail({ onNavigate, target }) {
   const [reloadTick, setReloadTick] = useState(0);
   const [error, setError] = useState('');
   const [publicInfo, setPublicInfo] = useState(null);
+  const [producer, setProducer] = useState(null);
   const [episodes, setEpisodes] = useState([]);
   const [title, setTitle] = useState(() => target?.title || '');
   const [cover, setCover] = useState(() => normalizeCover(target?.cover));
@@ -67,6 +69,17 @@ export default function SeriesDetail({ onNavigate, target }) {
     toastTimer.current = setTimeout(() => setToast(''), 2000);
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  // 出品方/制作方单独读取，失败不影响详情（对齐 hongguoTV 制作方接口）。
+  useEffect(() => {
+    let alive = true;
+    setProducer(null);
+    if (!seriesId || typeof window.electronAPI?.getSeriesProducer !== 'function') return undefined;
+    Promise.resolve(window.electronAPI.getSeriesProducer(seriesId))
+      .then((res) => { if (alive && res?.success && res.producer?.name) setProducer(res.producer); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [seriesId]);
 
   // 无明确目标时，默认展示最近在追的一部（真实历史）。
   useEffect(() => {
@@ -238,7 +251,7 @@ export default function SeriesDetail({ onNavigate, target }) {
     ? (episodeError || '暂未获取到该剧集信息。') : '');
   const loading = !pageError && !publicInfo && episodes.length === 0 && (publicLoading || episodesLoading);
 
-  const total = episodes.length || Number(publicInfo?.total) || Number(publicInfo?.episode_count) || 0;
+  const total = Math.max(Number(publicInfo?.total) || 0, Number(publicInfo?.episode_count) || 0, episodes.length) || 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const pageEps = useMemo(
@@ -246,27 +259,43 @@ export default function SeriesDetail({ onNavigate, target }) {
     [episodes, safePage],
   );
   const tags = Array.isArray(publicInfo?.tags) ? publicInfo.tags : [];
+  const cast = Array.isArray(publicInfo?.cast) ? publicInfo.cast.filter(person => person && person.name) : [];
   const description = publicInfo?.description || '';
   const rating = Number(publicInfo?.rating) || 0;
   const heat = publicInfo?.heat || publicInfo?.hot || '';
   const isFollowed = following.has(String(seriesId));
-  const seasonNumber = useMemo(() => {
-    const self = seasons.find((s) => String(s?.series_id) === String(seriesId));
-    const official = Number(self?.seasonNumber);
-    if (official > 0) return official;
-    return extractSeasonNumber(title) || 0; // 0 = 未知，不编造季号
-  }, [title, seasons, seriesId]);
   const seasonTabs = useMemo(() => {
     const map = new Map();
+    for (const s of seasons) if (s?.series_id) map.set(String(s.series_id), s);
     if (seriesId) {
-      const ownNumber = extractSeasonNumber(title);
+      const existing = map.get(String(seriesId));
+      const nums = new Set();
+      let maxNum = 0;
+      for (const s of seasons) {
+        if (String(s?.series_id) === String(seriesId)) continue;
+        const n = Number(s?.seasonNumber) || extractSeasonNumber(s?.series_title);
+        if (n > 0) { nums.add(n); if (n > maxNum) maxNum = n; }
+      }
+      const existingNum = Number(existing?.seasonNumber) || extractSeasonNumber(existing?.series_title || title);
+      let ownNumber = existingNum;
+      if (!ownNumber && maxNum > 0) {
+        // 对齐 hongguo-android RelatedWorks：官方关联接口返回除当前季外的所有季，
+        // 若 1..maxNum 存在唯一空缺则即当前季；无空缺则当前为最新季 (maxNum + 1)。
+        const gaps = [];
+        for (let i = 1; i <= maxNum; i++) if (!nums.has(i)) gaps.push(i);
+        if (gaps.length === 1) ownNumber = gaps[0];
+        else if (gaps.length === 0) ownNumber = maxNum + 1;
+      }
       map.set(String(seriesId), {
+        ...(existing || {}),
         series_id: seriesId,
-        series_title: title,
-        ...(ownNumber > 0 ? { seasonNumber: ownNumber, seasonBadge: `第${ownNumber}季` } : {}),
+        series_title: existing?.series_title || title,
+        ...(ownNumber > 0 ? {
+          seasonNumber: ownNumber,
+          seasonBadge: existing?.seasonBadge || `第${ownNumber}季`,
+        } : {}),
       });
     }
-    for (const s of seasons) if (s?.series_id) map.set(String(s.series_id), s);
     return [...map.values()].sort((a, b) => {
       const na = Number(a.seasonNumber) || extractSeasonNumber(a.series_title);
       const nb = Number(b.seasonNumber) || extractSeasonNumber(b.series_title);
@@ -276,6 +305,10 @@ export default function SeriesDetail({ onNavigate, target }) {
       return String(a.series_title || '').localeCompare(String(b.series_title || ''), 'zh-CN');
     });
   }, [seasons, seriesId, title]);
+  const seasonNumber = useMemo(() => {
+    const self = seasonTabs.find((s) => String(s?.series_id) === String(seriesId));
+    return Number(self?.seasonNumber) || extractSeasonNumber(title) || 0;
+  }, [seasonTabs, seriesId, title]);
 
   const heroMeta = [
     seasonNumber > 0 ? `第${seasonNumber}季` : '',
@@ -283,6 +316,21 @@ export default function SeriesDetail({ onNavigate, target }) {
     heat ? `热度${String(heat).replace(/\s*热度\s*$/, '')}` : '',
     `当前第${pad(currentEpisode)}集`,
   ].filter(Boolean).join(' · ');
+
+  const switchSeason = useCallback((season) => {
+    const sid = String(season?.series_id || '');
+    if (!sid || sid === String(seriesId)) return;
+    if (season?.upcoming) {
+      showToast(`${season.seasonBadge || season.series_title || '下一季'} 即将上线`);
+      return;
+    }
+    setSeriesId(sid);
+    if (season?.series_title) setTitle(season.series_title);
+    if (season?.cover) {
+      setCover(normalizeCover(season.cover));
+      setCoverBroken(false);
+    }
+  }, [seriesId, showToast]);
 
   const playEpisode = useCallback(async (vidIndex, resume) => {
     if (!seriesId || playLockRef.current) return;
@@ -373,7 +421,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                   aria-label="返回"
                   title="返回"
                   className="studio-press group studio-no-drag sd-topbar-back"
-                  onClick={() => onNavigate?.('recommend')}>
+                  onClick={() => (onBack ? onBack() : onNavigate?.(backTo || 'recommend'))}>
                   <Msi className="material-symbols-outlined text-[18px] transition-transform group-hover:-translate-x-0.5">arrow_back</Msi>
                 </button>
                 <div className="sd-topbar-brand">
@@ -417,10 +465,10 @@ export default function SeriesDetail({ onNavigate, target }) {
                       <span>重试</span>
                     </button>
                   )}
-                  <button type="button" onClick={() => onNavigate?.('recommend')}
+                  <button type="button" onClick={() => (onBack ? onBack() : onNavigate?.(backTo || 'recommend'))}
                     className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-[9999px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-[var(--action-on-primary)] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95">
                     <Msi className="material-symbols-outlined text-[18px]">arrow_back</Msi>
-                    <span>返回推荐流</span>
+                    <span>{backTo && backTo !== 'recommend' ? '返回上一页' : '返回推荐流'}</span>
                   </button>
                 </div>
               </div>
@@ -457,6 +505,25 @@ export default function SeriesDetail({ onNavigate, target }) {
                       </p>
                     )}
 
+                    {(producer?.name || cast.length > 0) && (
+                      <dl className="mt-3 space-y-1.5 text-xs leading-relaxed text-[#B8AFA0]">
+                        {producer?.name && (
+                          <div className="flex gap-2">
+                            <dt className="shrink-0 text-white/45">{t('出品方')}</dt>
+                            <dd className="m-0 text-[#E7C365]">{producer.name}</dd>
+                          </div>
+                        )}
+                        {cast.length > 0 && (
+                          <div className="flex gap-2">
+                            <dt className="shrink-0 text-white/45">{t('演员')}</dt>
+                            <dd className="m-0 text-white/80">
+                              {cast.map(person => (person.role ? `${person.name}（${person.role}）` : person.name)).join('、')}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                    )}
+
                     {description && (
                       <div className="mt-4 max-w-2xl">
                         <p className={`text-sm text-white/75 leading-relaxed ${expanded ? '' : 'line-clamp-3'}`}>{description}</p>
@@ -467,7 +534,7 @@ export default function SeriesDetail({ onNavigate, target }) {
                       <button type="button" onClick={() => playEpisode(currentEpisode, true)}
                         className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-[10px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-[var(--action-on-primary)] shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer">
                         <Msi className="material-symbols-outlined text-[19px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</Msi>
-                        <span>继续播放 第{pad(currentEpisode)}集</span>
+                        <span>{currentEpisode > 1 ? `继续播放 第${pad(currentEpisode)}集` : `播放 第${pad(currentEpisode)}集`}</span>
                       </button>
                       {description && (
                         <button type="button" onClick={() => setExpanded((v) => !v)}
@@ -487,15 +554,33 @@ export default function SeriesDetail({ onNavigate, target }) {
                   <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-white/[0.07]">
                     <div className="flex min-w-0 flex-1 items-center gap-4">
                       <h2 className="shrink-0 whitespace-nowrap font-display text-lg font-bold text-white">选集</h2>
-                      <div className="studio-x-scroll min-w-0 flex-1 py-0.5" role="tablist" aria-label="季">
+                      <div className="studio-x-scroll min-w-0 flex-1 py-0.5" role="tablist" aria-label={t('季')}
+                        onWheel={(event) => {
+                          if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && event.currentTarget.scrollWidth > event.currentTarget.clientWidth) {
+                            event.currentTarget.scrollLeft += event.deltaY;
+                          }
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                          event.preventDefault();
+                          const at = seasonTabs.findIndex((s) => String(s.series_id) === String(seriesId));
+                          const next = (at + (event.key === 'ArrowRight' ? 1 : -1) + seasonTabs.length) % seasonTabs.length;
+                          const targetSeason = seasonTabs[next];
+                          const sid = String(targetSeason?.series_id || '');
+                          if (targetSeason) switchSeason(targetSeason);
+                          requestAnimationFrame(() => event.currentTarget?.querySelector?.(`[data-season="${sid}"]`)?.focus?.());
+                        }}>
                         <div className="inline-flex items-center gap-1 p-1 rounded-[10px] bg-white/[0.04] border border-white/[0.06]">
-                          {seasonTabs.map((s) => {
+                          {seasonTabs.map((s, idx) => {
                             const active = String(s.series_id) === String(seriesId);
+                            const num = Number(s.seasonNumber) || extractSeasonNumber(s.series_title);
+                            const label = s.seasonBadge || (num > 0 ? `第${num}季` : (seasonTabs.length > 1 ? `第${idx + 1}季` : s.series_title));
                             return (
-                              <button key={s.series_id} type="button"
-                                onClick={() => { const sid = String(s.series_id); if (sid && sid !== seriesId) setSeriesId(sid); }}
-                                className={`sd-season-tab studio-press shrink-0 whitespace-nowrap px-3.5 py-1 rounded-[7px] text-xs cursor-pointer ${active ? 'is-active font-semibold' : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'}`}>
-                                {s.seasonBadge || (extractSeasonNumber(s.series_title) > 0 ? `第${extractSeasonNumber(s.series_title)}季` : s.series_title)}
+                              <button key={s.series_id} type="button" role="tab" aria-selected={active} data-season={s.series_id}
+                                title={s.series_title || label}
+                                onClick={() => switchSeason(s)}
+                                className={`sd-season-tab studio-press shrink-0 whitespace-nowrap max-w-[140px] truncate px-3.5 py-1 rounded-[7px] text-xs cursor-pointer ${active ? 'is-active font-semibold' : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'} ${s.upcoming ? 'opacity-60' : ''}`}>
+                                {label}{s.upcoming ? ' · 待上线' : ''}
                               </button>
                             );
                           })}

@@ -1,8 +1,67 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const seasonsCache = new Map();
+const PERSIST_KEY = 'hongguo:seasons-cache:v1';
+const PERSIST_TTL_MS = 30 * 60 * 1000;
+const PERSIST_MAX = 80;
 // 每部剧的"搜索补齐"尝试时间，5 分钟内不重复打搜索接口
 const searchAttempted = new Map();
+
+function readPersistedSeasons(sid) {
+  if (!sid || typeof window === 'undefined') return null;
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(PERSIST_KEY) || '{}');
+    const entry = raw?.[sid];
+    if (!entry || !Array.isArray(entry.seasons) || Date.now() - Number(entry.ts || 0) > PERSIST_TTL_MS) {
+      return null;
+    }
+    return { seasons: entry.seasons, sameIpWorks: Array.isArray(entry.sameIpWorks) ? entry.sameIpWorks : [] };
+  } catch { return null; }
+}
+
+function writePersistedSeasons(sid, value) {
+  if (!sid || typeof window === 'undefined' || !Array.isArray(value?.seasons)) return;
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(PERSIST_KEY) || '{}');
+    const now = Date.now();
+    const next = { [sid]: { seasons: value.seasons, sameIpWorks: value.sameIpWorks || [], ts: now } };
+    for (const [k, v] of Object.entries(raw)) {
+      if (k === sid || !v || now - Number(v.ts || 0) > PERSIST_TTL_MS) continue;
+      next[k] = v;
+      if (Object.keys(next).length >= PERSIST_MAX) break;
+    }
+    window.localStorage.setItem(PERSIST_KEY, JSON.stringify(next));
+  } catch {}
+}
+
+function getCachedSeasons(sid) {
+  if (!sid) return null;
+  const mem = seasonsCache.get(sid);
+  if (mem) return mem;
+  const disk = readPersistedSeasons(sid);
+  if (disk) seasonsCache.set(sid, disk);
+  return disk;
+}
+
+function hasCompleteSeasonSequence(list, ownTitle = '') {
+  if (!Array.isArray(list) || list.length === 0) return false;
+  const nums = new Set();
+  let maxNum = 0;
+  for (const item of list) {
+    const n = Number(item?.seasonNumber) || extractSeasonNumber(item?.series_title);
+    if (n <= 0) return false;
+    nums.add(n);
+    if (n > maxNum) maxNum = n;
+  }
+  const ownNum = extractSeasonNumber(ownTitle);
+  if (ownNum > 0) nums.add(ownNum);
+  let gaps = 0;
+  for (let i = 1; i <= maxNum; i++) {
+    if (!nums.has(i)) gaps++;
+    if (gaps > 1) return false;
+  }
+  return true;
+}
 
 export function extractSeasonNumber(title = '') {
   const raw = String(title || '').trim();
@@ -21,6 +80,12 @@ export function extractSeasonNumber(title = '') {
     }
     return map[s] || 0;
   }
+  // 兼容「全球死考：刚下刑场你让我去考试2」这类末尾直接跟季号数字的命名
+  const tailNum = raw.match(/[^\d](\d{1,2})$/);
+  if (tailNum) {
+    const n = Number(tailNum[1]);
+    if (n >= 2 && n <= 20) return n;
+  }
   return 0;
 }
 
@@ -36,8 +101,7 @@ export function extractSeasonBadge(title = '', index = 0) {
 export function extractSeriesBase(title = '') {
   return String(title || '')
     .normalize('NFKC')
-    .replace(/[：:·\-—\s]+.*?(第[一二三四五六七八九十百千万\d]+[季部]|[季部]\d+)$/i, '')
-    .replace(/(第[一二三四五六七八九十百千万\d]+[季部]|(?:S|Season)\s*\d+|[一二三四五六七八九十\d]+季|\d{1,2})$/i, '')
+    .replace(/[\s（(]*(?:第[一二三四五六七八九十百千万\d]+[季部]|[季部]\d+|(?:S|Season)\s*\d+|[一二三四五六七八九十\d]+季|\d{1,2})[)）]?\s*$/i, '')
     .replace(/[\s\p{P}\p{S}]+/gu, '')
     .toLowerCase();
 }
@@ -64,8 +128,9 @@ function collectSeasonList(payload, targetTitle = '') {
   const merged = new Map();
   [...cands, ...res].forEach((item) => {
     if (!item?.series_id || !item?.series_title) return;
-    if (!official && targetTitle && !isSameSeriesFamily(item.series_title, targetTitle)) return;
-    merged.set(String(item.series_id), item);
+    const isOfficialItem = official || item._official === true;
+    if (!isOfficialItem && targetTitle && !isSameSeriesFamily(item.series_title, targetTitle)) return;
+    merged.set(String(item.series_id), official ? { ...item, _official: true } : item);
   });
   return [...merged.values()].sort((a, b) => {
     // 官方数据自带 seasonNumber / seasonBadge，优先用它们；标题正则只在缺失时兜底
@@ -80,7 +145,7 @@ function collectSeasonList(payload, targetTitle = '') {
 
 export default function useSeriesSeasons(seriesId, { autoRemote = true, seriesTitle = '' } = {}) {
   const sid = seriesId ? String(seriesId) : '';
-  const initial = sid ? seasonsCache.get(sid) : null;
+  const initial = sid ? getCachedSeasons(sid) : null;
   const [seasons, setSeasons] = useState(() => (Array.isArray(initial) ? initial : initial?.seasons) || []);
   const [sameIpWorks, setSameIpWorks] = useState(() => (Array.isArray(initial) ? [] : initial?.sameIpWorks) || []);
   const [loading, setLoading] = useState(false);
@@ -89,27 +154,29 @@ export default function useSeriesSeasons(seriesId, { autoRemote = true, seriesTi
 
   const loadSeasons = useCallback(async (includeRemote = true) => {
     if (!sid || !window.electronAPI?.findSeriesSequels) return [];
-    const cached = seasonsCache.get(sid);
+    const cached = getCachedSeasons(sid);
     const cachedSeasons = Array.isArray(cached) ? cached : cached?.seasons;
     const cachedSameIp = Array.isArray(cached) ? [] : (cached?.sameIpWorks || []);
-    if (cachedSeasons && cachedSeasons.length > 0 && !includeRemote) {
-      setSeasons(cachedSeasons);
-      setSameIpWorks(cachedSameIp);
-      return cachedSeasons;
-    }
-    const token = ++reqRef.current;
-    if (includeRemote && !(cachedSeasons && cachedSeasons.length > 0)) setLoading(true);
-    setError('');
-    try {
+    if (!includeRemote) {
+      if (cachedSeasons && cachedSeasons.length > 0) {
+        setSeasons(cachedSeasons);
+        setSameIpWorks(cachedSameIp);
+        return cachedSeasons;
+      }
       const local = await window.electronAPI.findSeriesSequels(sid, { localOnly: true });
-      if (token !== reqRef.current) return [];
       const localList = collectSeasonList(local, seriesTitle);
       if (localList.length > 0) {
-        seasonsCache.set(sid, { seasons: localList, sameIpWorks: cachedSameIp });
+        const entry = { seasons: localList, sameIpWorks: cachedSameIp };
+        seasonsCache.set(sid, entry);
         setSeasons(localList);
       }
-      if (!includeRemote) return localList;
+      return localList;
+    }
 
+    const token = ++reqRef.current;
+    if (!(cachedSeasons && cachedSeasons.length > 0)) setLoading(true);
+    setError('');
+    try {
       const remote = await window.electronAPI.findSeriesSequels(sid);
       if (token !== reqRef.current) return [];
       const remoteList = collectSeasonList(remote, seriesTitle);
@@ -118,6 +185,9 @@ export default function useSeriesSeasons(seriesId, { autoRemote = true, seriesTi
       if (remote?.officialRelated && remoteList.length > 0) {
         finalList = remoteList;
       } else {
+        const local = await window.electronAPI.findSeriesSequels(sid, { localOnly: true }).catch(() => null);
+        if (token !== reqRef.current) return [];
+        const localList = collectSeasonList(local, seriesTitle);
         const merged = new Map();
         [...localList, ...remoteList].forEach((item) => {
           if (item?.series_id) merged.set(String(item.series_id), item);
@@ -128,10 +198,18 @@ export default function useSeriesSeasons(seriesId, { autoRemote = true, seriesTi
         finalList = collectSeasonList({ results: numbered }, seriesTitle);
       }
 
-      // 关联接口常缺季（例如缺第一季）或混入无季号条目：用基础标题搜索补齐
-      // 同一部剧 5 分钟内只补一次，避免搜索接口被限流后反复重试放大 444
+      // 官方关联已给出连续完整季序（允许当前剧占 1 个空缺）时直接落地渲染，不再串行阻塞等待 searchSeries
+      const entry = { seasons: finalList, sameIpWorks: nextSameIp };
+      if (finalList.length > 0 || nextSameIp.length > 0) {
+        seasonsCache.set(sid, entry);
+        writePersistedSeasons(sid, entry);
+      }
+      setSeasons(finalList);
+      setSameIpWorks(nextSameIp);
+
+      const officialComplete = remote?.officialRelated === true && hasCompleteSeasonSequence(finalList, seriesTitle);
       const seasonNums = finalList.map(item => Number(item.seasonNumber) || extractSeasonNumber(item.series_title));
-      const needsSearch = finalList.length === 0 || !seasonNums.includes(1) || seasonNums.some(n => !n);
+      const needsSearch = !officialComplete && (finalList.length === 0 || !seasonNums.includes(1) || seasonNums.some(n => !n));
       const searchedAt = searchAttempted.get(sid) || 0;
       if (needsSearch && Date.now() - searchedAt > 5 * 60 * 1000) {
         searchAttempted.set(sid, Date.now());
@@ -139,19 +217,30 @@ export default function useSeriesSeasons(seriesId, { autoRemote = true, seriesTi
         if (keyword && window.electronAPI?.searchSeries) {
           try {
             const searched = await window.electronAPI.searchSeries(keyword);
+            if (token !== reqRef.current) return finalList;
             const searchedList = Array.isArray(searched) ? searched : (searched?.results || []);
             const merged = new Map();
-            [...finalList, ...searchedList].forEach((item) => {
+            for (const item of searchedList) {
               if (item?.series_id && item?.series_title) merged.set(String(item.series_id), item);
-            });
+            }
+            for (const item of finalList) {
+              if (!item?.series_id || !item?.series_title) continue;
+              const prev = merged.get(String(item.series_id));
+              merged.set(String(item.series_id), {
+                ...(prev || {}),
+                ...item,
+                _official: remote?.officialRelated === true || item._official === true,
+              });
+            }
             finalList = collectSeasonList({ results: [...merged.values()] }, seriesTitle);
+            const updated = { seasons: finalList, sameIpWorks: nextSameIp };
+            seasonsCache.set(sid, updated);
+            writePersistedSeasons(sid, updated);
+            setSeasons(finalList);
           } catch { /* 搜索失败时保留原列表 */ }
         }
       }
 
-      seasonsCache.set(sid, { seasons: finalList, sameIpWorks: nextSameIp });
-      setSeasons(finalList);
-      setSameIpWorks(nextSameIp);
       if (remote && remote.success === false && finalList.length === 0) {
         setError(remote.error || '暂未找到其他季集');
       }
@@ -175,7 +264,7 @@ export default function useSeriesSeasons(seriesId, { autoRemote = true, seriesTi
       setLoading(false);
       return;
     }
-    const cached = seasonsCache.get(sid);
+    const cached = getCachedSeasons(sid);
     if (cached) {
       setSeasons(Array.isArray(cached) ? cached : (cached.seasons || []));
       setSameIpWorks(Array.isArray(cached) ? [] : (cached.sameIpWorks || []));

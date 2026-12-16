@@ -22,6 +22,8 @@ function fixture({ exists = true, dismissed = false, saveError = '', resolveErro
     useState: initial => { const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial; return [slots[i], value => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }]; },
     useRef: initial => { const i = cursor++; return slots[i] ||= { current: initial }; },
     useCallback: fn => { cursor++; return fn; },
+    useMemo: (fn, deps) => { const i = cursor++; if (!slots[i] || deps.some((v, j) => !Object.is(v, slots[i].deps[j]))) slots[i] = { deps, value: fn() }; return slots[i].value; },
+    useSyncExternalStore: (_, getSnapshot) => getSnapshot(),
     lazy: factory => `./components/${String(factory).match(/components\/([\w/]+)/)?.[1] || 'Lazy'}`,
     Suspense: ({ children }) => children,
     useEffect: (fn, deps) => { const i = cursor++; if (!slots[i] || deps.some((v, j) => !Object.is(v, slots[i][j]))) { slots[i] = deps; effects.push(fn); } },
@@ -60,6 +62,7 @@ function fixture({ exists = true, dismissed = false, saveError = '', resolveErro
     setTimeout: (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref?.(); return timer; }, clearTimeout,
     require: name => name === './i18n' ? i18nStub : name === 'react' ? react : name === './theme' ? { initializeTheme() {} }
       : name === './pageLifecycle.mjs' ? { pauseHiddenMedia() {} }
+      : name === './account-sync' ? { startAccountSync() {}, subscribeAccountSync: () => () => {}, getAccountSync: () => ({}), invalidateAccountSync() {} }
       : name === './components/useStealthWindow' ? { __esModule: true, default: () => ({}) }
       : name === './components/useDialogKeyboard' ? { __esModule: true, default: () => {} } : component(name),
   });

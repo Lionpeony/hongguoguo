@@ -14,6 +14,7 @@ const react = {
     return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }];
   },
   useRef: value => { const i = cursor++; return slots[i] ||= { current: value }; }, useCallback: fn => fn, useEffect() {}, useLayoutEffect() {},
+  useSyncExternalStore: (subscribe, getSnapshot) => getSnapshot(),
   // App 页面按路由懒加载；这里只需要元素存在，懒组件不参与渲染断言。
   lazy: () => function LazyPage() { return null; },
   Suspense: ({ children }) => children ?? null,
@@ -24,6 +25,12 @@ const context = { window: { electronAPI: { platform: 'darwin' } }, document, mod
   if (name === './i18n') return i18nStub;
   if (name === './theme') return { initializeTheme() {} };
   if (name === './pageLifecycle.mjs') return { pauseHiddenMedia() {} };
+  if (name === './account-sync') return {
+    startAccountSync: () => Promise.resolve(),
+    subscribeAccountSync: () => () => {},
+    getAccountSync: () => ({ status: 'idle', lastSyncedAt: 0, history: [], favorites: [], accountId: '', error: '' }),
+    invalidateAccountSync: () => {},
+  };
   if (name.endsWith('useDialogKeyboard')) return { __esModule: true, default: () => {} };
   if (name.endsWith('useStealthWindow')) return () => ({ stealthMode: false, toggleStealth() {} });
   return name;

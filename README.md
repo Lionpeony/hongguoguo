@@ -33,7 +33,7 @@
 在四路取源链路（`openhongguo → 签名 App → 官网 → 旧 preload`）、多来源搜索与本地下载合并能力的基础上，本项目完成了以下架构与界面重构：
 
 - **「红果 · STUDIO」视觉与桌面壳层**：
-  - 全界面采用深炭黑 × 红果绯红沉浸色板（主画布 `#131313`、悬浮毛玻璃胶囊侧栏 `#161616/85`、卡片 `#1c1b1b`、主高亮 `#e50914` 配纯白高对比锚点），内置 Tailwind CSS 与 Material Symbols 图标体系（设计参考见 [.stitch/DESIGN.md](.stitch/DESIGN.md) 与 [DESIGN.md](DESIGN.md)）。
+  - 全界面支持深炭黑与暖黑「放映厅」影院色板演进（设计规范见 [.stitch/DESIGN.md](.stitch/DESIGN.md)、[DESIGN.md](DESIGN.md) 与 [docs/desktop-product-interaction.md](docs/desktop-product-interaction.md)），内置 Tailwind CSS 与 Material Symbols 图标体系。
   - 集成无边框顶栏（`DiscoverTopBar`）与全局搜索浮层（`DiscoverSearchSheet`），支持搜索历史、三来源筛选、多季与同 IP 聚合切换；停用上游自动更新弹窗打扰。
 - **悬浮胶囊导航与悬停预热**：
   - **发现**：`推荐流`（默认首页）、`剧集详情`、`发现片库`、`热播刻度`
@@ -108,7 +108,10 @@ npm run dev
 Windows 用户也可直接双击根目录的 [开发模式.bat](开发模式.bat)（会自动检测 Node.js、安装依赖并启动 Vite + Electron 开发窗口）。
 
 > [!TIP]
-> `npm run dev` 会先执行 `predev`（即 `npm run setup:software`）准备软件播放组件，随后并行启动 Vite 前端开发服务与 Electron 主进程。
+> `npm run dev` 会先执行 `predev`（即 `check:ipc` 与 `setup:software`）从 `raw.githubusercontent.com` 拉取并校验 `@libmedia/avplayer` Wasm 软件解码资源，随后并行启动 Vite 前端开发服务与 Electron 主进程。若本地已有 `public/software` 缓存且处于离线环境，可设置环境变量 `SKIP_SOFTWARE_SETUP=1`。
+
+> [!IMPORTANT]
+> 干净源码仓库默认不包含 `build/ffmpeg/`（约 167 MB）与 `build/sdk-playback/` 预编译二进制。纯源码开发模式可直接运行；若需执行 `npm run build` / `build:mac` / `build:linux` 打出完整安装包，请先按下方指引准备对应平台的 FFmpeg 与 SDK 宿主产物。
 
 ---
 

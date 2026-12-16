@@ -103,6 +103,10 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const playbackSettingPending = useRef(false);
   const playbackSettingRevision = useRef(0);
   const [windowFill, setWindowFill] = useState(false);
+  const [lightsOffEnabled, setLightsOffEnabled] = useState(false);
+  const [lightsDimmed, setLightsDimmed] = useState(false);
+  const [backgroundCompat, setBackgroundCompat] = useState(false);
+  const bgCompatKeyRef = useRef('');
   const [controlsHidden, setControlsHidden] = useState(false);
   useEffect(() => {
     const layout = document.querySelector('.app-layout');
@@ -726,6 +730,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           setAutoDelete(s.auto_delete_watched === true);
           setCacheNext(s.cache_next_episode !== false);
           setAutoCompat(s.compat_mode !== false); // 默认开启
+          setLightsOffEnabled(!mobile && s.lights_off_mode === true);
+          setBackgroundCompat(!mobile && s.background_compat_transcode === true);
         }
       }).catch(() => {});
     }
@@ -746,6 +752,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       setCacheNext(s.cache_next_episode !== false);
       setAutoCompat(s.compat_mode !== false);
       setShowDanmakuControls(s.show_danmaku_controls !== false);
+      if (Object.hasOwn(s, 'lights_off_mode')) setLightsOffEnabled(!mobile && s.lights_off_mode === true);
+      if (Object.hasOwn(s, 'background_compat_transcode')) setBackgroundCompat(!mobile && s.background_compat_transcode === true);
     };
     window.addEventListener('hongguo-playback-settings', sync);
     return () => window.removeEventListener('hongguo-playback-settings', sync);
@@ -763,6 +771,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         setAutoDelete(settings?.auto_delete_watched === true);
         setCacheNext(settings?.cache_next_episode !== false);
         setAutoCompat(settings?.compat_mode !== false);
+        setLightsOffEnabled(!mobile && settings?.lights_off_mode === true);
+        setBackgroundCompat(!mobile && settings?.background_compat_transcode === true);
         if (decoderRevision === playbackSettingRevision.current) {
           const fast = !mobile && settings?.fast_conversion === true;
           setFastConversion(fast);
@@ -1639,6 +1649,46 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     return request;
   }, [cacheNext, episodes, activeSeriesId, onlineQuality, onlineVid, usableLocal, refreshOnlineCacheInfo, releasePrefetchRequest]);
 
+  const lightsOffActive = !mobile && active && lightsOffEnabled && lightsDimmed && !floatingPlayer.floating && !nativePictureInPicture && !windowFill && !isFullscreen;
+
+  useEffect(() => {
+    if (!lightsOffEnabled || !active) setLightsDimmed(false);
+  }, [lightsOffEnabled, active]);
+
+  useEffect(() => {
+    if (!lightsOffActive) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') setLightsDimmed(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightsOffActive]);
+
+  const captureVideoScreenshot = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight || !window.electronAPI?.saveVideoScreenshot) {
+      showToast('视频画面尚未就绪，请开始播放后再试');
+      return;
+    }
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/png');
+      const res = await window.electronAPI.saveVideoScreenshot({
+        dataUrl,
+        seriesTitle: detail?.series_title || '',
+        vidIndex: currentIndex,
+      });
+      if (!res?.success) throw new Error(res?.error || '截图保存失败');
+      showToast(`已保存截图：${res.fileName || '图片目录'}`);
+    } catch (error) {
+      showToast(error?.message || '截图保存失败');
+    }
+  }, [detail?.series_title, currentIndex, showToast]);
+
   const prepareNextEpisode = (event) => {
     const video = event.currentTarget;
     const media = loadedMediaRef.current;
@@ -1654,6 +1704,21 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     }
     prefetchRef.current = kept;
     for (const episode of targets) prefetchEpisode(episode);
+    if (backgroundCompat && autoCompat && isCompatPlaying && targets[0] && window.electronAPI?.transcodeForPlayback) {
+      const nextEp = targets[0];
+      const bgKey = `${activeSeriesId}:${nextEp.vid_index}:${onlineQuality}`;
+      if (bgCompatKeyRef.current !== bgKey && !usableLocal(nextEp, String(activeSeriesId))) {
+        bgCompatKeyRef.current = bgKey;
+        void window.electronAPI.transcodeForPlayback({
+          seriesId: activeSeriesId,
+          vidIndex: nextEp.vid_index,
+          vid: nextEp.vid,
+          quality: onlineQuality,
+          contentType: nextEp.content_type || detail?.content_type || '',
+          background: true,
+        }).catch(() => {});
+      }
+    }
   };
 
   // 窗口重新获得焦点时重新评估自动预加载。
@@ -2334,8 +2399,12 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           <button className="btn btn-outline" onClick={floatingPlayer.toggle}>{t("返回主窗口")}</button>
         </div>}
       </div>
+      {lightsOffActive && createPortal(
+        <div className="player-lights-backdrop" onClick={() => setLightsDimmed(false)} aria-hidden="true" />,
+        document.body,
+      )}
       {createPortal(
-      <div className={`player-stage bg-[var(--cinema-stage-bg)] ${windowFill ? 'player-window-fill' : ''} ${actionsHidden ? 'is-clean-mode' : ''} ${videoAspect >= 1.2 ? 'is-landscape-video' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
+      <div className={`player-stage bg-[var(--cinema-stage-bg)] ${windowFill ? 'player-window-fill' : ''} ${actionsHidden ? 'is-clean-mode' : ''} ${videoAspect >= 1.2 ? 'is-landscape-video' : ''} ${lightsOffActive ? 'player-lights-stage' : ''}`} data-picture-mode={pictureMode} ref={stageRef}
         onWheel={handleStageWheel}
         onPointerEnter={() => prefetchEpisode(current, { hover: true })}
         onDoubleClick={(event) => {
@@ -2527,7 +2596,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                 event.currentTarget.pause();
                 return;
               }
+              void window.electronAPI?.setKeepAwake?.(true).catch(() => {});
             }}
+            onPause={() => { void window.electronAPI?.setKeepAwake?.(false).catch(() => {}); }}
             onRateChange={(event) => {
               const v = event.currentTarget;
               if (!canPlay || v !== videoRef.current || v.readyState === 0 || loadedMediaRef.current?.version !== mediaVersion.current) return;
@@ -2612,7 +2683,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
           const owner = stageRef.current?.ownerDocument || document;
           if (owner.fullscreenElement) await owner.exitFullscreen();
           floatingPlayer.toggle();
-        }} onOpenSettings={onNavigate ? () => onNavigate('settings') : undefined} danmaku={showDanmakuControls ? danmaku : null} enhancement={enhancement} loudness={loudness} statsOpen={statsOpen} onToggleStats={() => setStatsOpen(v => !v)} continuing={autoAdvancing && !playbackError && !decodeFailed} autoContinue={autoNext && !!findNext(currentIndex)} shortcuts={shortcuts} onToggleFullscreen={toggleFullscreen} portrait={portrait} windowFill={windowFill} onWindowFill={changeWindowFill} videoRef={videoRef} stageRef={stageRef} source={mediaSource} available={canPlay}
+        }} onOpenSettings={onNavigate ? () => onNavigate('settings') : undefined} danmaku={showDanmakuControls ? danmaku : null} enhancement={enhancement} loudness={loudness} statsOpen={statsOpen} onToggleStats={() => setStatsOpen(v => !v)} continuing={autoAdvancing && !playbackError && !decodeFailed} autoContinue={autoNext && !!findNext(currentIndex)} shortcuts={shortcuts} onToggleFullscreen={toggleFullscreen} portrait={portrait} windowFill={windowFill} onWindowFill={changeWindowFill} lightsOff={lightsDimmed} onToggleLightsOff={lightsOffEnabled ? () => setLightsDimmed(v => !v) : undefined} onCaptureScreenshot={!mobile ? captureVideoScreenshot : undefined} videoRef={videoRef} stageRef={stageRef} source={mediaSource} available={canPlay}
           seriesTitle={detail?.series_title} episodes={episodes} currentIndex={currentIndex} onEpisodeChange={goToEpisode}
           episodesOpen={episodesOpen} onOpenEpisodes={mobile ? () => setEpisodesOpen(true) : undefined}
           onOpenInfo={!mobile ? openInfo : undefined}

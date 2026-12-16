@@ -4,15 +4,18 @@
 
 ## 开发环境准备
 
-1. Node.js 20+（推荐 22 LTS）与 npm。
+1. **Node.js `>= 22.12`**（推荐 22 LTS）与 npm（与 [package.json](package.json) `engines` 保持一致）。
 2. 安装依赖：
    ```bash
    npm install
    ```
-3. 启动开发模式（若处于离线环境且本地已有 `public/software` 缓存，可设置 `SKIP_SOFTWARE_SETUP=1`）：
+3. 启动开发模式：
+   - 首次执行 `npm run dev` 或 `npm run build:react` 时，会通过 `scripts/setup-software-player.cjs` 从 `raw.githubusercontent.com` 拉取并校验 `@libmedia/avplayer` 的 Wasm 解码资源到 `public/software/`。
+   - 若处于离线环境且本地已有 `public/software/` 缓存，可设置 `SKIP_SOFTWARE_SETUP=1` 跳过联网校验：
    ```bash
    npm run dev
    ```
+4. 原生打包说明：干净源码克隆不包含 `build/ffmpeg/` 与 `build/sdk-playback/` 二进制文件，构建桌面安装包前需按 `README.md` 与 `docs/RELEASING.md` 准备对应平台产物。
 
 ## 提交前自检
 

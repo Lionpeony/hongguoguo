@@ -128,15 +128,19 @@ function rememberSeen(id) {
   if (state.seen.size > MAX_SEEN) state.seen.delete(state.seen.values().next().value);
 }
 
-/** tab_type=16 的 tab 节点；续刷响应先归一化成同构再解析。 */
-function feedTab(payload) {
+/** 指定 tab_type 的 tab 节点（默认 16）；续刷响应先归一化成同构再解析。 */
+function feedTab(payload, tabType = '16') {
   if (!payload || typeof payload !== 'object' || Number(payload.code) !== 0) {
     const error = appError(`推荐暂不可用（错误码 ${Number(payload?.code ?? -1)}）`, 'APP_BUSINESS');
     error.appCode = Number(payload?.code ?? -1);
     throw error;
   }
   const tabs = payload?.data?.tab_item;
-  const tab = Array.isArray(tabs) ? tabs.find((item) => String(item?.tab_type) === '16') : null;
+  if (!Array.isArray(tabs)) throw appError('推荐数据格式已变化', 'APP_SCHEMA');
+  const wanted = String(tabType || '16');
+  const tab = tabs.find((item) => String(item?.tab_type) === wanted)
+    || tabs.find((item) => Array.isArray(item?.cell_data) && item.cell_data.length > 0)
+    || tabs.find((item) => String(item?.tab_type) === '16');
   if (!tab) throw appError('推荐数据格式已变化', 'APP_SCHEMA');
   return tab;
 }
@@ -154,15 +158,15 @@ function discoverCellFlow(tab) {
 }
 
 /** 展平 cell_data→cell_data→video_data，归一化成目录卡片结构。 */
-function parseFeed(payload) {
+function parseFeed(payload, tabType = '16') {
   let source = payload;
   // 续刷响应：data.cell_view 包一层，归一化成 tab 结构复用同一解析。
   if (payload?.data?.cell_view && !Array.isArray(payload?.data?.tab_item)) {
     const view = payload.data.cell_view;
     const cell = Array.isArray(view.cell_data) ? view : { cell_data: [view] };
-    source = { code: 0, data: { tab_item: [{ tab_type: 16, session_id: payload.data.session_id, cell_data: [cell] }] } };
+    source = { code: 0, data: { tab_item: [{ tab_type: Number(tabType) || 16, session_id: payload.data.session_id, cell_data: [cell] }] } };
   }
-  const tab = feedTab(source);
+  const tab = feedTab(source, tabType);
   const session = String(tab.session_id || '');
   if (session.length > 4096 || /[\r\n\0]/.test(session)) throw appError('推荐分页标记无效');
   const rows = (Array.isArray(tab.cell_data) ? tab.cell_data : []).flatMap((cell) =>
@@ -257,7 +261,7 @@ async function fetchBatch(auth = null) {
   }
   let parsed;
   try {
-    parsed = parseFeed(payload);
+    parsed = parseFeed(payload, activeTabType);
   } catch (error) {
     // 110 一类业务拒绝多半是该节点/身份校验：换节点重试同一轮。
     if (error.code === 'APP_BUSINESS' || error.code === 'APP_SCHEMA') state.hostIndex += 1;
@@ -278,7 +282,8 @@ async function fetchBatch(auth = null) {
 
 async function collect(size, auth = null) {
   const deadline = Date.now() + MAX_COLLECT_MS;
-  const target = Math.min(size, 6); // 首屏至少凑够 6 条新内容，防止推荐流只剩 3 条触发末尾边界
+  // 只要首轮拿到有效剧集就立即返回给前端开播，不再串行连发 2~4 次请求硬凑 6 条导致卡顿 3~6 秒
+  const target = 1;
   let lastBatch = null;
   let emptyRounds = 0;
   for (let attempt = 0; attempt < MAX_BATCH_TRIES + 1; attempt += 1) {

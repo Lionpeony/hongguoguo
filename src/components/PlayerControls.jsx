@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
-import { SkipBack, SkipForward, Play, Pause, Volume2, VolumeX, Heart, Bookmark, MessageSquare, Captions, SlidersHorizontal, LibraryBig, Maximize, Minimize, MoreVertical, Check } from 'lucide-react';
+import { SkipBack, SkipForward, Play, Pause, Volume2, VolumeX, Heart, Bookmark, MessageSquare, Captions, SlidersHorizontal, LibraryBig, Maximize, Minimize, MoreVertical, Check, Moon, Sun, Camera } from 'lucide-react';
 import * as Popover from '@radix-ui/react-popover';
 import './PlayerControls.css';
 import { DEFAULT_SHORTCUTS, SHORTCUT_ACTIONS, formatShortcut, ignoresPlaybackShortcut, shortcutKey } from '../shortcuts';
@@ -17,7 +17,7 @@ const formatTime = seconds => {
 };
 const CheckIcon = () => <Check size={14} strokeWidth={2.4} aria-hidden="true" />;
 
-export default function PlayerControls({ danmaku, enhancement, loudness = null, statsOpen = false, onToggleStats = null, shortcuts = DEFAULT_SHORTCUTS, onToggleFullscreen, videoRef, stageRef, source, available, floating = false, onToggleFloating, continuing = false, autoContinue = false, rate, onRateChange, onError, pictureMode = 'fit', onPictureModeChange, portrait = false, windowFill = false, onWindowFill, seriesTitle = '', episodes = [], currentIndex, onEpisodeChange, onlineQuality = 'auto', supportsOnlineQuality = false, onQualityChange, onOpenSettings, episodesOpen = false, onOpenEpisodes, onOpenDownloads, onOpenInfo, cacheNext = false, autoNext = false, autoDelete = false, playbackSettingsBusy = false, onToggleCacheNext, onToggleAutoNext, onToggleAutoDelete, onControlsHiddenChange, decoderMode = 'auto', onDecoderChange, decoderBusy = false, liked = false, likeLabel = '', onToggleLike, favorite = false, favoriteLabel = '', onToggleFavorite, commentsOpen = false, commentCount = 0, onToggleComments, onOpenProgram, programOpen = false, programButtonRef }) {
+export default function PlayerControls({ danmaku, enhancement, loudness = null, statsOpen = false, onToggleStats = null, shortcuts = DEFAULT_SHORTCUTS, onToggleFullscreen, videoRef, stageRef, source, available, floating = false, onToggleFloating, continuing = false, autoContinue = false, rate, onRateChange, onError, pictureMode = 'fit', onPictureModeChange, portrait = false, windowFill = false, onWindowFill, lightsOff = false, onToggleLightsOff = null, onCaptureScreenshot = null, seriesTitle = '', episodes = [], currentIndex, onEpisodeChange, onlineQuality = 'auto', supportsOnlineQuality = false, onQualityChange, onOpenSettings, episodesOpen = false, onOpenEpisodes, onOpenDownloads, onOpenInfo, cacheNext = false, autoNext = false, autoDelete = false, playbackSettingsBusy = false, onToggleCacheNext, onToggleAutoNext, onToggleAutoDelete, onControlsHiddenChange, decoderMode = 'auto', onDecoderChange, decoderBusy = false, liked = false, likeLabel = '', onToggleLike, favorite = false, favoriteLabel = '', onToggleFavorite, commentsOpen = false, commentCount = 0, onToggleComments, onOpenProgram, programOpen = false, programButtonRef }) {
   useLanguage();
   const mobile = window.electronAPI?.platform === 'android';
   const cinema = !mobile && !floating;
@@ -579,6 +579,13 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
             </Popover.Portal>
           </Popover.Root>
         )}
+        {!mobile && !floating && !expanded && onToggleLightsOff && (
+          <PlayerHint label={t(lightsOff ? '开灯' : '关灯')} enabled={!mobile}>
+          <button type="button" data-player-control className={`player-circle-control${lightsOff ? ' is-active' : ''}`} aria-label={t(lightsOff ? '开灯' : '关灯')} onClick={() => onToggleLightsOff(!lightsOff)}>
+            {lightsOff ? <Sun size={18} strokeWidth={1.75} aria-hidden="true" /> : <Moon size={18} strokeWidth={1.75} aria-hidden="true" />}
+          </button>
+          </PlayerHint>
+        )}
         <PlayerHint label={t(expanded ? '退出全屏' : portrait ? '填满当前窗口' : '全屏')} shortcut={formatShortcut(shortcuts.fullscreen, t)} enabled={!mobile}>
         <button type="button" data-player-control className="player-circle-control player-cinema-fullscreen" aria-label={t(expanded ? '退出全屏' : '全屏')} onClick={onToggleFullscreen}>
           {expanded ? <Minimize size={18} strokeWidth={1.75} aria-hidden="true" /> : <Maximize size={18} strokeWidth={1.75} aria-hidden="true" />}
@@ -623,6 +630,7 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
             <span id="picture-mode-hint">{t(pictureMode === 'width' ? '按宽度显示，上下可能裁剪。按剧单独记忆。' : '完整显示，随窗口缩放。按剧单独记忆。')}</span>
             {enhancement && <VideoEnhancementControls enhancement={enhancement} available={available} />}
             {loudness && <button type="button" aria-pressed={Boolean(loudness.enabled)} onClick={loudness.toggle}>{t('响度均衡 · ')}{t(loudness.enabled ? '开' : '关')}</button>}
+            {onCaptureScreenshot && <button type="button" disabled={!available} onClick={() => { setMenuOpen(false); onCaptureScreenshot(); }}><Camera size={14} style={{ display: 'inline', marginRight: 6, verticalAlign: '-2px' }} />{t("纯画面截图")}</button>}
             {onToggleStats && <button type="button" aria-pressed={statsOpen} onClick={() => { setMenuOpen(false); onToggleStats(); }}>{t(statsOpen ? '隐藏媒体诊断' : '媒体诊断 (Stats)')}</button>}
             {!mobile && onOpenDownloads && <button type="button" onClick={() => { setMenuOpen(false); onOpenDownloads(); }}>{t("离线下载与导出")}</button>}
             {!mobile && onOpenInfo && <button type="button" onClick={() => { setMenuOpen(false); onOpenInfo(); }}>{t("剧集简介")}</button>}

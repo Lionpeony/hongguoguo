@@ -181,7 +181,7 @@ export default function WatchHistory({
   ].filter(group => group.items.length > 0);
   const todayRows = listedRows.filter(row => (row.updatedAt || 0) >= todayCutoff);
   const quickUpdates = listedRows.filter(rowHasUpdates).slice(0, 3);
-  const followingCount = listedRows.length - completedCount;
+  const followingCount = watchingRows.length;
   const todayUpdateCount = todayRows.filter(rowHasUpdates).length;
 
   const savePreferences = next => {
@@ -600,7 +600,7 @@ export default function WatchHistory({
           : '还没有观看记录';
 
   return (
-    <section className="stitch-page wh-page relative w-full max-w-7xl mx-auto px-4 md:px-6 lg:px-7 pt-2 pb-5 flex flex-col gap-4" aria-label={t('观看记录')}>
+    <section className="stitch-page wh-page relative w-full max-w-[1680px] mx-auto px-4 md:px-6 lg:px-7 pt-2 pb-6 flex flex-col gap-4" aria-label={t('观看记录')}>
       {onFollowTabChange && !hideHubHeader && (
         <FollowHubHeader
           active={followTab === 'history' ? 'history' : 'following'}
@@ -609,7 +609,8 @@ export default function WatchHistory({
           subtitle={t('接着上次的进度继续看，或翻看完整的观看记录。')}
         />
       )}
-      {/* 0. Hero Focus Section: 继续观看焦点横幅 + 剧集更新动态 */}
+      {/* 0. Hero Focus Section: 仅在「继续观看」展示焦点横幅 + 剧集更新动态，「观看历史」直接展示记录列表避免重复占位 */}
+      {viewMode === 'following' && (
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="ws-panel lg:col-span-8 relative overflow-hidden flex items-stretch group p-4 min-h-[192px]">
           {heroCover && (
@@ -790,10 +791,11 @@ export default function WatchHistory({
           </div>
         </div>
       </section>
+      )}
 
       {/* 1. Top Control Bar：没有记录时不显示筛选与管理，避免与空状态重复 */}
       {rows.length > 0 && (
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="min-h-[36px] flex flex-wrap items-center justify-between gap-3">
         {!onFollowTabChange && (
         <div className="inline-flex items-center p-1 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] self-start" role="tablist" aria-label={t('追剧与历史视图')}>
           <button
@@ -817,12 +819,12 @@ export default function WatchHistory({
         </div>
         )}
 
-        <div className="flex items-center flex-wrap gap-2.5">
+        <div className="flex items-center flex-wrap gap-2.5 ml-auto">
           {!onFollowTabChange && (
           <button
             type="button"
             onClick={() => onNavigate?.('calendar')}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-label-sm font-label-sm bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] text-white/75 hover:text-white hover:border-white/15 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 h-9 px-4 rounded-full text-label-sm font-label-sm bg-[#17140f] border border-[#2e281f] text-white/80 hover:text-white hover:border-white/20 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Clock size={15} />
             <span>{t('收藏与预约')}</span>
@@ -844,7 +846,7 @@ export default function WatchHistory({
           <div className="relative" ref={toolsRef}>
             <button
               type="button"
-              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-label-sm font-label-sm bg-white/[0.04] backdrop-blur-xl border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer ${toolsOpen ? 'text-white border-white/20' : 'text-white/75 hover:text-white border-white/[0.06] hover:border-white/15'}`}
+              className={`flex items-center gap-1.5 h-9 px-4 rounded-full text-label-sm font-label-sm bg-[#17140f] border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${toolsOpen ? 'text-[#e7c365] border-[#c9a74d]/45' : 'text-white/80 hover:text-white border-[#2e281f] hover:border-white/20'}`}
               aria-haspopup="dialog"
               aria-expanded={toolsOpen}
               onClick={() => setToolsOpen(value => !value)}
@@ -990,8 +992,8 @@ export default function WatchHistory({
         <section className="flex flex-col gap-5" id="view-history">
           {historyGroups.map(group => (
             <div key={group.key} className="flex flex-col gap-2">
-              <h2 className="text-headline-sm font-headline-sm text-white flex items-center gap-2.5">
-                <span className={`w-1.5 h-4 rounded-full ${group.dot}`} />
+              <h2 className="text-headline-sm font-headline-sm text-white flex items-center gap-2.5 m-0">
+                <span className={`w-1 h-4 rounded-full ${group.dot}`} />
                 {t(group.label)}
               </h2>
               <div className="flex flex-col gap-2.5">

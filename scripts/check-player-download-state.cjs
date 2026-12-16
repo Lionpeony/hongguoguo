@@ -17,6 +17,7 @@ function mountApp() {
     useCallback(fn, deps) { const i = cursor++; if (!slots[i] || deps.some((d, n) => d !== slots[i].deps[n])) slots[i] = { fn, deps }; return slots[i].fn; },
     useEffect(fn, deps) { const i = cursor++; if (!slots[i] || deps.some((d, n) => d !== slots[i][n])) { slots[i] = deps; pending.push(fn); } },
     useLayoutEffect() {},
+    useSyncExternalStore: (subscribe, getSnapshot) => getSnapshot(),
     lazy: factory => './components/' + (String(factory).match(/components\/([\w/]+)/)?.[1] || 'Lazy'),
     Suspense: ({ children }) => children,
   };
@@ -33,6 +34,12 @@ function mountApp() {
     if (name === 'react') return react;
     if (name === './i18n') return i18nStub;
     if (name.endsWith('pageLifecycle.mjs')) return { pauseHiddenMedia() {} };
+    if (name === './account-sync') return {
+      startAccountSync: () => Promise.resolve(),
+      subscribeAccountSync: () => () => {},
+      getAccountSync: () => ({ status: 'idle', lastSyncedAt: 0, history: [], favorites: [], accountId: '', error: '' }),
+      invalidateAccountSync: () => {},
+    };
     if (name === './theme') return { initializeTheme() {} };
     if (name.endsWith('useStealthWindow')) return () => ({ stealthMode: false });
     if (name.endsWith('useDialogKeyboard')) return () => {};

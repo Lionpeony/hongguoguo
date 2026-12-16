@@ -4,13 +4,75 @@ const { randomUUID } = require('node:crypto');
 const { signedAccountRequest, requestJson } = require('./app-source');
 const { getPlaybackDevice } = require('./playback-device');
 const { isPublicMediaUrl } = require('./web-media-guard');
+const {
+  SMS_LOGIN_PATH,
+  SEND_CODE_PATH,
+  UPSMS_VERIFY_PATH,
+  ACCOUNT_INFO_PATH,
+  REGIONS_SETTINGS_URL,
+  DEFAULT_LOGIN_REGIONS,
+  PASSPORT_HOSTS,
+  xorEncode,
+  normalizePassportMobile,
+  parseLoginRegions,
+  parseUpsmsChallenge,
+  checkedPassportResponse,
+  normalizePassportUserId,
+  buildPassportRequestEnvelope,
+  defaultPassportHttpRequest,
+  parseJsonResponse,
+} = require('./phone-login');
+const {
+  validNumericId,
+  assertOkCode,
+  buildCreateFolderPayload,
+  buildRenameFolderPayload,
+  buildDeleteFoldersPayload,
+  buildSeriesLikePayload,
+  buildReservationPayload,
+  buildPublishPayload,
+  buildCommentLikePayload,
+  buildDeleteCommentPayload,
+  buildFollowUserPayload,
+  parseLikesPage,
+  parseReservationsPage,
+  parseMessageUnread,
+  parseMessagesPage,
+  parseCreatorProfile,
+  parseCreatorWorks,
+} = require('./account-extras');
 
 const WEB_BASE = 'https://hongguoduanju.com';
+const ACCOUNT_READ_HOSTS = [
+  'api5-normal-sinfonlinea.fqnovel.com',
+  'api5-normal-sinfonlineb.fqnovel.com',
+  'api5-normal-sinfonlinec.fqnovel.com',
+];
+const RETRYABLE_ACCOUNT_STATUSES = new Set([429, 502, 503, 504]);
+const RETRYABLE_ACCOUNT_CODES = new Set(['ETIMEDOUT', 'ECONNABORTED']);
 const WEB_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
 const WEB_QUERY = {
   aid: '513755', passport_jssdk_version: '3.4.10', passport_jssdk_type: 'normal',
   account_sdk_source: 'web', is_from_ttaccountsdk: '1', language: 'zh',
 };
+
+function isRetryableAccountError(error) {
+  const status = Number(error?.status);
+  if (RETRYABLE_ACCOUNT_STATUSES.has(status)) return true;
+  const code = String(error?.code || '');
+  if (RETRYABLE_ACCOUNT_CODES.has(code)) return true;
+  return /HTTP\s*(?:429|502|503|504)\b/i.test(String(error?.message || ''));
+}
+
+function folderDetailPayload(folderId, offset, limit) {
+  const id = String(folderId || '');
+  if (!/^\d{1,30}$/.test(id) || !/[1-9]/.test(id)) throw new Error('收藏夹编号无效');
+  const numeric = Number(id);
+  if (Number.isSafeInteger(numeric) && numeric > 0 && String(numeric) === id) {
+    return { folder_id: numeric, offset, limit, has_detail: true };
+  }
+  return `{"folder_id":${id},"offset":${Math.max(0, Math.floor(Number(offset) || 0))},"limit":${Math.max(1, Math.floor(Number(limit) || 20))},"has_detail":true}`;
+}
 
 function safeMessage(error, fallback = '账号操作失败，请稍后重试') {
   return String(error?.message || fallback)
@@ -464,7 +526,7 @@ function secureSessionStore({ filePath, safeStorage }) {
 
 function createAccountService({
   filePath, safeStorage, webRequest = defaultWebRequest, identityRequest = getPlaybackDevice,
-  accountRequest = requestJson, now = Date.now, onAccountExpired = () => {},
+  accountRequest = requestJson, passportRequest = defaultPassportHttpRequest, now = Date.now, onAccountExpired = () => {},
 }) {
   const sessionStore = secureSessionStore({ filePath, safeStorage });
   let credentials = null;
@@ -475,30 +537,238 @@ function createAccountService({
   let generation = 0;
   let login = null;
   let loginGeneration = 0;
+  let smsSession = null;
+  let smsNextSendAt = 0;
+  let smsRegions = DEFAULT_LOGIN_REGIONS.map(item => ({ ...item }));
+  let smsRegionsFetchedAt = 0;
+  let smsRegionsPromise = null;
 
   const publicAccount = extra => ({
     success: true, signedIn: !!profile, account: profile ? { ...profile } : null, ...extra,
   });
 
-  async function accountJson(targetCredentials, apiPath, params = {}, body = null) {
+  async function accountIdentity(targetCredentials) {
+    return targetCredentials?.deviceId && targetCredentials?.installId && targetCredentials?.cdid ? {
+      device_id: targetCredentials.deviceId, iid: targetCredentials.installId, cdid: targetCredentials.cdid,
+    } : await withTimeout(identityRequest(accountRequest), 10000, '账号设备初始化超时，请重试');
+  }
+
+  async function accountJson(targetCredentials, apiPath, params = {}, body = null, requestOptions = {}) {
     // Website authentication does not depend on anonymous App device availability.
     const identity = targetCredentials.deviceId && targetCredentials.installId && targetCredentials.cdid ? {
       device_id: targetCredentials.deviceId, iid: targetCredentials.installId, cdid: targetCredentials.cdid,
     } : await withTimeout(identityRequest(accountRequest), 10000, '账号设备初始化超时，请重试');
     if (targetCredentials !== credentials) throw new Error('账号已退出，请重新登录');
     const bodyText = body == null ? null : (typeof body === 'string' ? body : JSON.stringify(body));
-    const signed = signedAccountRequest(apiPath, params, identity, bodyText == null ? {} : { payload: bodyText });
-    const deadline = Date.now() + 12000;
-    return accountRequest(signed.url, {
-      method: signed.body ? 'POST' : 'GET',
-      ...(signed.body ? { data: signed.body } : {}),
-      headers: { ...signed.headers, Cookie: targetCredentials.cookie },
-      preserveLargeIntegerFields: ['vid', 'video_id', 'item_id'],
-    }, deadline, AbortSignal.timeout(12000));
+    const hasPayload = bodyText != null;
+    const retryable = requestOptions.retryable === true || !hasPayload;
+    const hosts = Array.isArray(requestOptions.hosts) && requestOptions.hosts.length
+      ? requestOptions.hosts
+      : requestOptions.host
+        ? (retryable ? [requestOptions.host, ...ACCOUNT_READ_HOSTS.filter(h => h !== requestOptions.host)] : [requestOptions.host])
+        : (retryable ? ACCOUNT_READ_HOSTS : [ACCOUNT_READ_HOSTS[0]]);
+    const preserveLargeIntegerFields = Array.isArray(requestOptions.preserveLargeIntegerFields)
+      ? requestOptions.preserveLargeIntegerFields
+      : apiPath.includes('/bookshelf_folder/')
+        ? ['vid', 'video_id', 'item_id', 'series_id', 'book_id', 'series_id_str', 'book_id_str', 'folder_id', 'folder_id_str', 'origin_folder_id']
+        : ['vid', 'video_id', 'item_id'];
+    const csrfMatch = /(?:^|;\s*)passport_csrf_token=([^;\s]+)/.exec(String(targetCredentials.cookie || ''));
+    let lastError;
+    for (let index = 0; index < hosts.length; index += 1) {
+      if (targetCredentials !== credentials) throw new Error('账号已退出，请重新登录');
+      if (Number.isFinite(requestOptions.deadline) && now() >= requestOptions.deadline) {
+        throw lastError || Object.assign(new Error('红果账号请求超时，请稍后重试'), { code: 'ETIMEDOUT' });
+      }
+      const signed = signedAccountRequest(apiPath, params, identity, {
+        ...(hasPayload ? { payload: bodyText } : {}),
+        ...(requestOptions.gzip ? { gzip: true } : {}),
+        ...(requestOptions.extraHeaders ? { extraHeaders: requestOptions.extraHeaders } : {}),
+        host: hosts[index],
+      });
+      const remaining = Number.isFinite(requestOptions.deadline)
+        ? Math.max(1000, Math.min(12000, requestOptions.deadline - now()))
+        : 12000;
+      const deadline = Date.now() + remaining;
+      try {
+        return await accountRequest(signed.url, {
+          method: signed.body ? 'POST' : 'GET',
+          ...(signed.body ? { data: signed.body } : {}),
+          headers: {
+            ...signed.headers,
+            Cookie: targetCredentials.cookie,
+            ...(targetCredentials.token ? { 'x-tt-token': targetCredentials.token } : {}),
+            ...(csrfMatch?.[1] ? { 'x-tt-passport-csrf-token': csrfMatch[1] } : {}),
+          },
+          preserveLargeIntegerFields,
+        }, deadline, AbortSignal.timeout(remaining));
+      } catch (error) {
+        lastError = error;
+        if (targetCredentials !== credentials) throw error;
+        if (!retryable || index + 1 >= hosts.length || !isRetryableAccountError(error)) throw error;
+      }
+    }
+    throw lastError;
+  }
+
+  async function verifyAppSession(targetCredentials) {
+    const identity = await accountIdentity(targetCredentials);
+    const jar = new CookieJar(targetCredentials.cookie);
+    const token = typeof targetCredentials.token === 'string' ? targetCredentials.token : '';
+    let lastError;
+    for (let index = 0; index < PASSPORT_HOSTS.length; index += 1) {
+      try {
+        const envelope = buildPassportRequestEnvelope({
+          apiPath: ACCOUNT_INFO_PATH,
+          form: null,
+          session: null,
+          identity,
+          host: PASSPORT_HOSTS[index],
+          jar,
+          token,
+          nowMs: now(),
+        });
+        const response = await passportRequest(envelope.url, {
+          method: envelope.method,
+          headers: envelope.headers,
+          timeout: 12000,
+        });
+        const payload = parseJsonResponse(response, '红果账号态核验失败');
+        checkedPassportResponse(payload, 'profile');
+        return parsePassportProfile(payload);
+      } catch (error) {
+        lastError = error;
+        if (index + 1 >= PASSPORT_HOSTS.length || !isRetryableAccountError(error)) throw error;
+      }
+    }
+    throw lastError;
   }
 
   async function verify(targetCredentials) {
-    return parsePassportProfile(await webJson('/passport/account/info/v2/', {}, new CookieJar(targetCredentials.cookie)));
+    if (targetCredentials?.authSource === 'sms') return verifyAppSession(targetCredentials);
+    try {
+      return await parsePassportProfile(await webJson('/passport/account/info/v2/', {}, new CookieJar(targetCredentials.cookie)));
+    } catch (error) {
+      if (targetCredentials?.token) return verifyAppSession(targetCredentials);
+      throw error;
+    }
+  }
+
+  async function ensureSmsSession({ resetCookies = false, reuseForMobile = '' } = {}) {
+    if (!resetCookies && smsSession && (!reuseForMobile || smsSession.mobileFormatted === reuseForMobile)) {
+      return smsSession;
+    }
+    const identity = smsSession?.identity
+      || await withTimeout(identityRequest(accountRequest), 10000, '账号设备初始化超时，请检查网络后重试');
+    smsSession = {
+      id: randomUUID(),
+      jar: new CookieJar(),
+      token: '',
+      identity,
+      env: { normal_session_id: randomUUID(), cold_start_session_id: randomUUID() },
+      host: PASSPORT_HOSTS[0],
+      mobileFormatted: '',
+      code: '',
+      challenge: null,
+      verifying: false,
+    };
+    return smsSession;
+  }
+
+  async function sendPassportPost(activeSession, apiPath, form) {
+    const envelope = buildPassportRequestEnvelope({
+      apiPath,
+      form,
+      session: activeSession.env,
+      identity: activeSession.identity,
+      host: activeSession.host,
+      jar: activeSession.jar,
+      token: activeSession.token,
+      nowMs: now(),
+    });
+    const response = await passportRequest(envelope.url, {
+      method: envelope.method,
+      headers: envelope.headers,
+      body: envelope.body,
+      timeout: 15000,
+    });
+    activeSession.jar.absorb(response?.headers);
+    const nextToken = response?.headers?.['x-tt-token'] || response?.headers?.['X-TT-Token'] || '';
+    if (typeof nextToken === 'string' && nextToken.trim() && nextToken.length <= 8192) {
+      activeSession.token = nextToken.trim();
+    }
+    return parseJsonResponse(response);
+  }
+
+  async function completeSmsLogin(activeSession, mobileFormatted, code, retry = false, attempt = loginGeneration) {
+    const form = {
+      account_sdk_source: 'app',
+      passport_support_flow: 'captcha,verify',
+      mix_mode: '1',
+      mobile: xorEncode(mobileFormatted),
+      code: xorEncode(code),
+    };
+    if (retry) {
+      if (!activeSession.challenge) throw new Error('验证会话已失效，请重新登录');
+      form.passport_mfa_retry_tag = '1';
+      form.sms_code_key = xorEncode(activeSession.challenge.smsCodeKey);
+    }
+    const root = await sendPassportPost(activeSession, SMS_LOGIN_PATH, form);
+    if (attempt !== loginGeneration || smsSession !== activeSession) {
+      return { success: true, status: 'cancelled' };
+    }
+    const challenge = parseUpsmsChallenge(root, now());
+    if (challenge) {
+      activeSession.challenge = challenge;
+      activeSession.mobileFormatted = mobileFormatted;
+      activeSession.code = code;
+      return {
+        success: true,
+        status: 'mfa_required',
+        verification: {
+          kind: 'upsms',
+          destination: challenge.destination,
+          content: challenge.content,
+          expiresIn: Math.max(0, Math.round((challenge.expiresAt - now()) / 1000)),
+        },
+      };
+    }
+    const data = checkedPassportResponse(root, retry ? 'resume' : 'login');
+    const uid = normalizePassportUserId(data);
+    const cookie = activeSession.jar.header();
+    if (!uid || (!activeSession.jar.hasSession() && !activeSession.token)) {
+      throw new Error('红果尚未返回完整的登录会话，请重试');
+    }
+    if (data.user_id_str !== undefined && data.user_id !== undefined) {
+      const strId = String(data.user_id_str).trim();
+      const numId = String(data.user_id).trim();
+      if (/^\d{1,30}$/.test(strId) && /^\d{1,30}$/.test(numId) && strId !== numId) {
+        throw new Error('登录响应的账号身份不一致，请重试');
+      }
+    }
+    const nextProfile = {
+      id: uid,
+      nickname: cleanText(data.screen_name || data.name || data.username) || '红果用户',
+    };
+    const nextCredentials = {
+      cookie: cookie || `sessionid=${activeSession.token}`,
+      ...(activeSession.token ? { token: activeSession.token } : {}),
+      deviceId: activeSession.identity.device_id,
+      installId: activeSession.identity.iid,
+      cdid: activeSession.identity.cdid,
+      authSource: 'sms',
+    };
+    let storageWarning = '';
+    try { sessionStore.save({ ...nextCredentials, profile: nextProfile }); }
+    catch (error) { storageWarning = safeMessage(error); }
+    credentials = nextCredentials;
+    profile = nextProfile;
+    history = [];
+    historyLoaded = false;
+    generation++;
+    login = null;
+    smsSession = null;
+    restorePromise = Promise.resolve(publicAccount());
+    return publicAccount({ status: 'signed-in', storageWarning });
   }
 
   async function restore() {
@@ -738,13 +1008,13 @@ function createAccountService({
         let offset = 0;
         let foldersComplete = false;
         let folderListError = '';
-        for (let page = 0; page < 10; page += 1) {
+        for (let page = 0; page < 50; page += 1) {
           if (now() >= deadline) { folderListError = '收藏夹列表读取超时'; break; }
           let raw;
           try {
             raw = await accountJson(current, '/reading/distribution/bookshelf_folder/list/v1/', {}, {
-              offset, count: 50, preview_items_limit: 4, has_detail: true,
-            });
+              offset, count: 20, preview_items_limit: 0, has_detail: false,
+            }, { retryable: true, deadline });
           } catch (error) {
             if (token !== generation) throw error;
             return { items: [], folders, complete: false, error: safeMessage(error) };
@@ -772,24 +1042,39 @@ function createAccountService({
             break;
           }
           let itemOffset = 0;
+          let pageLimit = 20;
           let itemsComplete = false;
           let itemError = '';
-          for (let page = 0; page < 10; page += 1) {
+          for (let page = 0; page < 50; page += 1) {
             if (now() >= deadline) {
               itemError = `收藏夹 ${folder.folder_name || folder.folder_id} 读取超时`;
               break;
             }
             let raw;
-            try {
-              raw = await accountJson(current, '/reading/distribution/bookshelf_folder/detail/v1/', {}, {
-                folder_id: Number(folder.folder_id), offset: itemOffset, limit: 50, has_detail: true,
-              });
-            } catch (error) {
-              if (token !== generation) throw error;
-              complete = false;
-              partialError ||= safeMessage(error);
-              break;
+            let pageLoaded = false;
+            while (!pageLoaded) {
+              try {
+                raw = await accountJson(
+                  current,
+                  '/reading/distribution/bookshelf_folder/detail/v1/',
+                  {},
+                  folderDetailPayload(folder.folder_id, itemOffset, pageLimit),
+                  { retryable: true, deadline },
+                );
+                pageLoaded = true;
+              } catch (error) {
+                if (token !== generation) throw error;
+                // 网关 504/超时常见于单页聚合剧集过多，自动减半批大小再试。
+                if (isRetryableAccountError(error) && pageLimit > 5 && now() < deadline) {
+                  pageLimit = Math.max(5, Math.floor(pageLimit / 2));
+                  continue;
+                }
+                complete = false;
+                partialError ||= safeMessage(error);
+                break;
+              }
             }
+            if (!pageLoaded) break;
             const data = responseDataAllowingEmpty(raw) || {};
             const list = Array.isArray(data.items) ? data.items : [];
             for (const item of list) {
@@ -1019,6 +1304,357 @@ function createAccountService({
         return true;
       });
       return publicAccount({ results: merged });
+    },
+
+    async getLoginRegions() {
+      const currentTime = now();
+      if (!smsRegionsPromise && currentTime - smsRegionsFetchedAt > 30 * 60 * 1000) {
+        smsRegionsPromise = (async () => {
+          try {
+            const response = await passportRequest(REGIONS_SETTINGS_URL, {
+              method: 'GET',
+              headers: { Accept: 'application/json' },
+              timeout: 5000,
+            });
+            const parsed = parseLoginRegions(parseJsonResponse(response, '获取区号列表失败'));
+            if (parsed.length) {
+              smsRegions = parsed;
+              smsRegionsFetchedAt = now();
+            }
+          } catch {
+            // 网络受限时保留内置区号列表，不阻断登录流程。
+          } finally {
+            smsRegionsPromise = null;
+          }
+        })();
+        await withTimeout(smsRegionsPromise, 2500, '').catch(() => {});
+      }
+      return { success: true, regions: smsRegions.map(item => ({ ...item })) };
+    },
+
+    async sendSmsCode({ regionCode = '86', phone = '' } = {}) {
+      const { region, formatted } = normalizePassportMobile(regionCode, phone, smsRegions);
+      const currentTime = now();
+      if (currentTime < smsNextSendAt) {
+        const retryAfter = Math.max(1, Math.ceil((smsNextSendAt - currentTime) / 1000));
+        return { success: false, error: `请等待 ${retryAfter} 秒后再获取验证码`, retryAfter };
+      }
+      const attempt = ++loginGeneration;
+      login = null;
+      const activeSession = await ensureSmsSession({ resetCookies: true });
+      if (attempt !== loginGeneration) return { success: true, status: 'cancelled' };
+      smsNextSendAt = now() + 60_000;
+      try {
+        const root = await sendPassportPost(activeSession, SEND_CODE_PATH, {
+          auto_read: '0',
+          account_sdk_source: 'app',
+          passport_support_flow: 'captcha,verify',
+          unbind_exist: '34',
+          mix_mode: '1',
+          mobile: xorEncode(formatted),
+          type: xorEncode('24'),
+        });
+        if (attempt !== loginGeneration || smsSession !== activeSession) {
+          return { success: true, status: 'cancelled' };
+        }
+        const data = checkedPassportResponse(root, 'send');
+        const retryRaw = Number(data.retry_time);
+        const retryAfter = Number.isFinite(retryRaw) && retryRaw >= 30 && retryRaw <= 600 ? Math.round(retryRaw) : 60;
+        smsNextSendAt = now() + retryAfter * 1000;
+        activeSession.mobileFormatted = formatted;
+        activeSession.challenge = null;
+        return { success: true, retryAfter, regionCode: region.code };
+      } catch (error) {
+        if (attempt !== loginGeneration || smsSession !== activeSession) {
+          return { success: true, status: 'cancelled' };
+        }
+        if (!error?.businessCode || !['2006', '7'].includes(String(error.businessCode))) {
+          smsNextSendAt = now() + 5_000;
+        }
+        return {
+          success: false,
+          error: safeMessage(error, '发送验证码失败，可在手机红果 App 获取验证码后直接填回此处登录'),
+          suggestAppCode: true,
+          captchaRequired: Boolean(error?.captchaRequired),
+        };
+      }
+    },
+
+    async loginWithSms({ regionCode = '86', phone = '', code = '' } = {}) {
+      const { formatted } = normalizePassportMobile(regionCode, phone, smsRegions);
+      const cleanCode = String(code ?? '').trim();
+      if (!/^\d{4,8}$/.test(cleanCode)) throw new Error('请输入 4–8 位短信验证码');
+      const attempt = ++loginGeneration;
+      login = null;
+      const activeSession = await ensureSmsSession({ reuseForMobile: formatted });
+      if (attempt !== loginGeneration) return { success: true, status: 'cancelled' };
+      activeSession.mobileFormatted = formatted;
+      activeSession.code = cleanCode;
+      activeSession.challenge = null;
+      return completeSmsLogin(activeSession, formatted, cleanCode, false, attempt);
+    },
+
+    async verifySmsMfa() {
+      const activeSession = smsSession;
+      if (!activeSession || !activeSession.challenge) {
+        return { success: false, error: '没有待确认的上行短信验证，请重新登录' };
+      }
+      if (now() >= activeSession.challenge.expiresAt) {
+        activeSession.challenge = null;
+        return { success: true, status: 'expired' };
+      }
+      if (activeSession.verifying) return { success: true, status: 'pending' };
+      const attempt = loginGeneration;
+      activeSession.verifying = true;
+      try {
+        const challenge = activeSession.challenge;
+        const root = await sendPassportPost(activeSession, UPSMS_VERIFY_PATH, {
+          encrypt_uid: challenge.encryptUid,
+          verify_ticket: '',
+          biz_params: JSON.stringify({ passport_mfa_retry_tag: '1', sms_code_key: challenge.smsCodeKey }),
+          verify_scene: 'sms_login',
+          verify_reason: 'ato',
+          copywriting_key: 'sms_login',
+          ies_safety_diversion_tag: 'mfa',
+          new_verify_flow: '1',
+          new_authn_sdk_version: '1.1.31',
+          new_authn_sdk_log_id: challenge.logId,
+          new_authn_sdk_verify_reason: 'ato',
+          new_authn_sdk_verify_scene: 'sms_login',
+          request_tag_from: 'h5',
+        });
+        if (attempt !== loginGeneration || smsSession !== activeSession) {
+          return { success: true, status: 'cancelled' };
+        }
+        const rawCode = root?.data?.error_code ?? root?.error_code ?? root?.code;
+        if (String(rawCode) === '1045') return { success: true, status: 'pending' };
+        const data = checkedPassportResponse(root, 'verify');
+        const ticket = typeof data.ticket === 'string' && data.ticket.trim()
+          ? data.ticket.trim()
+          : (typeof data.verify_ticket === 'string' ? data.verify_ticket.trim() : '');
+        if (!ticket) return { success: true, status: 'pending' };
+        return await completeSmsLogin(activeSession, activeSession.mobileFormatted, activeSession.code, true, attempt);
+      } finally {
+        activeSession.verifying = false;
+      }
+    },
+
+    cancelSmsLogin() {
+      loginGeneration++;
+      smsSession = null;
+      return { success: true };
+    },
+
+    async createFolder(name) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const payload = buildCreateFolderPayload(name);
+      const raw = await accountJson(current, '/reading/distribution/bookshelf_folder/update/v1/', {}, payload);
+      assertOkCode(raw, '新建收藏夹失败');
+      return this.favorites();
+    },
+
+    async renameFolder(folderId, name) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const payload = buildRenameFolderPayload(folderId, name);
+      const raw = await accountJson(current, '/reading/distribution/bookshelf_folder/update/v1/', {}, payload);
+      assertOkCode(raw, '重命名收藏夹失败');
+      return this.favorites();
+    },
+
+    async deleteFolders(folderIds) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const payload = buildDeleteFoldersPayload(folderIds);
+      const raw = await accountJson(current, '/reading/distribution/bookshelf_folder/update/v1/', {}, payload);
+      assertOkCode(raw, '删除收藏夹失败');
+      return this.favorites();
+    },
+
+    async getLikes({ offset = 0 } = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: true, signedIn: false, items: [], hasMore: false, nextOffset: 0 };
+      const safeOffset = Math.max(0, Math.min(2000, Math.floor(Number(offset) || 0)));
+      const raw = await accountJson(current, '/reading/ugc/action/mget/v', {
+        object_type_list: '6,15,10',
+        action_type: '3',
+        offset: String(safeOffset),
+        count: '100',
+      }, null, { host: 'api5-normal-lq.fqnovel.com' });
+      return publicAccount(parseLikesPage(raw, cleanCover));
+    },
+
+    async setSeriesLike({ seriesId, videoId = '', liked = true } = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const payload = buildSeriesLikePayload({ seriesId, videoId, liked: liked !== false });
+      const raw = await accountJson(current, '/novel/articleapi/do_action/v1/', {}, payload);
+      assertOkCode(raw, liked !== false ? '点赞失败' : '取消点赞失败');
+      return { success: true, liked: liked !== false };
+    },
+
+    async getReservations({ online = false, offset = 0 } = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: true, signedIn: false, items: [], hasMore: false, nextOffset: 0 };
+      const safeOffset = Math.max(0, Math.min(2000, Math.floor(Number(offset) || 0)));
+      const raw = await accountJson(current, '/reading/user/subscribe/list/v1/', {
+        limit: '20',
+        offset: String(safeOffset),
+        subscribe_offset: String(safeOffset),
+        tab_type: '13',
+        subscribe_order_type: '0',
+        swipe_type: '0',
+        need_calendar_schema: 'false',
+        is_online: online ? 'true' : 'false',
+      }, null, { host: 'api5-normal-lq.fqnovel.com' });
+      return publicAccount(parseReservationsPage(raw, Boolean(online), cleanCover));
+    },
+
+    async setReservation({ itemId, reserved = true } = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const payload = buildReservationPayload({ itemId, reserved: reserved !== false });
+      const raw = await accountJson(current, '/reading/bookapi/search/uncover_subscribe/v', {}, payload, {
+        gzip: true,
+        host: 'api5-normal-lq.fqnovel.com',
+      });
+      assertOkCode(raw, reserved !== false ? '预约失败' : '取消预约失败');
+      return { success: true, reserved: reserved !== false };
+    },
+
+    async deleteReservations(itemIds) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const ids = [...new Set((Array.isArray(itemIds) ? itemIds : [itemIds]).map(id => validNumericId(id, 6, 30)).filter(Boolean))];
+      if (!ids.length) throw new Error('请选择要删除的预约');
+      const raw = await accountJson(current, '/reading/user/subscribe/delete/v', {}, {
+        tab_type: 13, item_ids: ids,
+      }, { host: 'api5-normal-lq.fqnovel.com' });
+      assertOkCode(raw, '删除预约失败');
+      return { success: true, deleted: ids.length };
+    },
+
+    async publishInteraction(options = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const built = buildPublishPayload(options);
+      const raw = await accountJson(current, built.path, {}, built.body, {
+        extraHeaders: { 'comment-source': '4', 'server-channel': '18' },
+        preserveLargeIntegerFields: ['comment_id', 'reply_id', 'user_id'],
+      });
+      const data = assertOkCode(raw, '发送失败') || {};
+      const isReply = options.kind === 'replies' || options.kind === 'danmaku-replies';
+      const obj = (isReply ? data.reply : data.comment) || data;
+      const commentId = String(obj?.reply_id || obj?.comment_id || '');
+      return { success: true, commentId, message: '已提交给红果，公开展示可能稍有延迟。' };
+    },
+
+    async likeInteraction(options = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const payload = buildCommentLikePayload(options);
+      const raw = await accountJson(current, '/novel/commentapi/comment/do_action/v1/', {}, payload, {
+        extraHeaders: options.kind === 'danmaku' ? null : { 'comment-source': '4', 'server-channel': '18' },
+      });
+      assertOkCode(raw, options.liked === false ? '取消点赞失败' : '点赞失败');
+      return { success: true, liked: options.liked !== false };
+    },
+
+    async deleteInteraction(options = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const payload = buildDeleteCommentPayload(options);
+      const raw = await accountJson(current, '/novel/commentapi/comment/del/v1/', {}, payload);
+      assertOkCode(raw, '删除失败');
+      return { success: true };
+    },
+
+    async getMessageUnread() {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: true, signedIn: false, counts: { total: 0, mention: 0, comment: 0, like: 0, fan: 0, system: 0 } };
+      const raw = await accountJson(current, '/reading/msgapi/getnewmsggroupcount/v', {
+        skip_cache: 'false',
+        im_merchant_msg_count: '0',
+        im_conversation_msg_count: '0',
+        is_pull_notifications: 'false',
+        im_show_count: 'true',
+        msg_group_list_type: '2',
+      }, null, { host: 'api5-normal-lq.fqnovel.com' });
+      return publicAccount({ counts: parseMessageUnread(raw) });
+    },
+
+    async getMessages({ groupType = 10, cursor = '' } = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: true, signedIn: false, items: [], hasMore: false, nextCursor: '' };
+      const safeGroup = [10, 2, 3, 1].includes(Number(groupType)) ? Number(groupType) : 10;
+      const raw = await accountJson(current, '/reading/msgapi/get_ugc_message/v', {
+        msg_group_type: String(safeGroup),
+        count: '20',
+        cursor: String(cursor || '0'),
+        before_session_read_max_msg_id: '0',
+      }, null, { host: 'api5-normal-lq.fqnovel.com', preserveLargeIntegerFields: ['msg_id', 'next_max_msg_id', 'user_id', 'from_user_id', 'book_id', 'series_id'] });
+      return publicAccount(parseMessagesPage(raw, cleanCover));
+    },
+
+    async getUserProfile(userId) {
+      await ensureRestored();
+      const uid = validNumericId(userId, 5, 30);
+      if (!uid) throw new Error('创作者编号无效');
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号后查看创作者主页' };
+      const raw = await accountJson(current, '/reading/user/profile/get/v', {
+        target_user_id: uid,
+        user_id: uid,
+      }, null, { host: 'api5-normal-lq.fqnovel.com', preserveLargeIntegerFields: ['user_id'] });
+      return publicAccount({ creator: parseCreatorProfile(raw, cleanCover) });
+    },
+
+    async getUserWorks(userId, cursor = '') {
+      await ensureRestored();
+      const uid = validNumericId(userId, 5, 30);
+      if (!uid) throw new Error('创作者编号无效');
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号后查看创作者作品' };
+      const raw = await accountJson(current, '/novel/commentapi/user/profile/v1/', {
+        target_user_id: uid,
+        tab_type: '1',
+        sub_tab_type: '0',
+        profile_user_type: '1',
+        count: '20',
+        cursor: String(cursor || '0'),
+        sort: '0',
+        is_video_tab_comment: '1',
+      }, null, { host: 'api5-normal-lq.fqnovel.com' });
+      return publicAccount(parseCreatorWorks(raw, cleanCover));
+    },
+
+    async setFollowUser({ userId, following = true } = {}) {
+      await ensureRestored();
+      const current = credentials;
+      if (!current || !profile) return { success: false, signedIn: false, error: '请先登录红果账号' };
+      const uid = validNumericId(userId, 5, 30);
+      if (!uid) throw new Error('创作者编号无效');
+      if (String(profile.id) === uid) throw new Error('不能关注自己');
+      const payload = buildFollowUserPayload({ userId: uid, following: following !== false });
+      const raw = await accountJson(current, '/novel/commentapi/comment/do_action/v1/', {}, payload, {
+        host: 'api5-normal-lq.fqnovel.com',
+      });
+      assertOkCode(raw, following !== false ? '关注失败' : '取消关注失败');
+      return { success: true, following: following !== false };
     },
 
     row(seriesId) {

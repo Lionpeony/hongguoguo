@@ -14,7 +14,7 @@ const model = {
 };
 const answer = data => ({ status: 200, headers: {}, data: JSON.stringify(data) });
 
-function fixture(tabAnswer, v5Answer = '') {
+function fixture(tabAnswer, v5Answer = '', detailAnswer = '') {
   const calls = [], registrations = [];
   let resets = 0, cached = false;
   const module = { exports: {} };
@@ -39,6 +39,10 @@ function fixture(tabAnswer, v5Answer = '') {
           const answer = typeof tabAnswer === 'function' ? tabAnswer(config, calls.length) : tabAnswer;
           return typeof answer === 'string' ? { status: 200, headers: {}, data: answer } : answer;
         }
+        if (url.pathname === '/novel/player/video_detail/v1/') {
+          const answer = typeof detailAnswer === 'function' ? detailAnswer(config, calls.length) : detailAnswer;
+          return typeof answer === 'string' ? { status: 200, headers: {}, data: answer } : answer;
+        }
         if (url.pathname === '/novel/player/video_model/v1/') return { status: 200, headers: {}, data: '' };
         if (url.pathname === '/novel/player/multi_video_model/v1/') return { status: 200, headers: {}, data: '' };
         throw new Error(`unexpected request ${url.pathname}`);
@@ -47,6 +51,7 @@ function fixture(tabAnswer, v5Answer = '') {
     },
   }, { filename: require.resolve('./app-source') });
   return { calls, fetch: options => module.exports.fetchAppPlayUrl(vid, { quality: '1080p', ...options }),
+    fetchList: (seriesId, options) => module.exports.fetchAppEpisodeList(seriesId, options),
     registrations: () => registrations.length, resets: () => resets };
 }
 
@@ -107,4 +112,30 @@ test('a timeout is surfaced without immediately rotating the anonymous identity'
   assert.equal(f.registrations(), 1);
   assert.equal(f.resets(), 0);
   assert.equal(f.calls.length, 1);
+});
+
+test('video_detail BaseResp 110001 rotates the anonymous identity and retries episode list', async () => {
+  const sid = '7714002574868761624';
+  let attempts = 0;
+  const f = fixture('', '', () => {
+    attempts++;
+    return attempts === 1
+      ? answer({ BaseResp: { StatusCode: 110001, StatusMessage: 'unknown error' } })
+      : answer({
+          code: 0,
+          data: {
+            video_data: {
+              series_id: sid,
+              series_title: '测试短剧',
+              video_list: [{ vid, vid_index: 1, title: '第 1 集' }],
+            },
+          },
+        });
+  });
+  const list = await f.fetchList(sid);
+  assert.equal(list.series_id, sid);
+  assert.equal(list.episodes.length, 1);
+  assert.equal(f.registrations(), 2);
+  assert.equal(f.resets(), 1);
+  assert.equal(f.calls.length, 2);
 });

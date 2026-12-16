@@ -98,7 +98,7 @@ function searchModule() { assert.ok(fs.existsSync(file), 'bounded search module 
     }
     assert.equal(calls, 0);
   });
-  await check('merged UI results rank exact and contained titles, dedupe within source and retain other sources', () => {
+  await check('merged UI results rank exact and contained titles, merge duplicate series across sources', () => {
     const module = { exports: {} };
     const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/searchRanking.mjs'), 'utf8'), { loader: 'js', format: 'cjs' }).code;
     vm.runInNewContext(source, { module, exports: module.exports, require: () => ({}) });
@@ -108,8 +108,9 @@ function searchModule() { assert.ok(fs.existsSync(file), 'bounded search module 
       { ...third, source: 'hongguo' }, { ...first, source: 'hongguo' }, { ...first, source: 'hongguo' },
       { ...first, source: 'hema' },
     ], ' 双子 房客 ');
-    assert.equal(result.length, 4);
-    assert.deepEqual(JSON.parse(JSON.stringify(result.map(item => [item.series_id, item.source, item.relevance]))), [[first.series_id, 'hongguo', 0], [first.series_id, 'hema', 0], [third.series_id, 'hongguo', 1], ['unrelated', 'hongguo', 3]]);
+    // 同一 series_id 跨来源合并为一条，保留先到来源。
+    assert.equal(result.length, 3);
+    assert.deepEqual(JSON.parse(JSON.stringify(result.map(item => [item.series_id, item.source, item.relevance]))), [[first.series_id, 'hongguo', 0], [third.series_id, 'hongguo', 1], ['unrelated', 'hongguo', 3]]);
   });
   await check('real IPC supplements the selected source and exposes local-first sequel candidates', async () => {
     const mainPath = path.join(__dirname, '../main.js'), req = require('node:module').createRequire(mainPath);

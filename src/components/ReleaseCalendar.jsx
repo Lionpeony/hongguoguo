@@ -149,11 +149,11 @@ export default function ReleaseCalendar({
   useEffect(() => {
     if (!active) return undefined;
     const now = Date.now();
-    if (!cloudState.loaded || now - lastLoadRef.current.fav > 30_000) {
+    if (!cloudState.loaded || now - lastLoadRef.current.fav > 60_000) {
       lastLoadRef.current.fav = now;
       loadCloudFavorites(false);
     }
-    if (hasReservationsApi && (!resState.loaded || now - lastLoadRef.current.res > 30_000)) {
+    if (hasReservationsApi && (!resState.loaded || now - lastLoadRef.current.res > 60_000)) {
       lastLoadRef.current.res = now;
       loadReservations();
     }
@@ -275,6 +275,15 @@ export default function ReleaseCalendar({
     });
   }, [newReleases.items, newGenreFilter, normalizedQuery]);
 
+  const filteredResItems = useMemo(() => {
+    if (!normalizedQuery) return resState.items;
+    return resState.items.filter((item) => {
+      const title = String(item?.series_title || item?.title || '').toLowerCase();
+      const tags = (Array.isArray(item?.tags) ? item.tags : []).join(' ').toLowerCase();
+      return title.includes(normalizedQuery) || tags.includes(normalizedQuery);
+    });
+  }, [resState.items, normalizedQuery]);
+
   const refreshBusy = viewMode === 'favorites' ? cloudState.loading : (hasNewReleasesApi ? newReleases.loading : false);
 
   const switchView = (mode) => {
@@ -384,11 +393,12 @@ export default function ReleaseCalendar({
     const ep = Number(item?.episode_count) || 0;
     const checked = batchSelected.has(sid);
     const inBatch = batchCapable && batchManage;
-    const canPlay = !!onPlay && active && !opening;
+    const canPlay = !!onPlay && active && !opening && item?.online !== false && item?.playable !== false;
     const inShelf = favIdSet.has(sid);
 
     const activate = () => {
       if (inBatch) { toggleBatch(sid); return; }
+      if (!canPlay) return;
       playItem(item);
     };
 
@@ -475,7 +485,7 @@ export default function ReleaseCalendar({
           {opening === sid && <span className="release-studio-opening">{t('打开中…')}</span>}
         </div>
         <div className="px-1 flex flex-col gap-0.5 min-w-0">
-          <h3 title={title} className="font-title-md text-[13px] font-semibold text-white leading-snug line-clamp-2 min-h-[2.6em] m-0">《{title}》</h3>
+          <h3 title={title} className="font-title-md text-[13px] font-semibold text-white leading-snug line-clamp-2 min-h-[2.6em] m-0">{title}</h3>
           {meta && <p className="font-label-sm text-[11px] font-medium text-white/60 truncate tabular-nums m-0 transition-colors duration-200 group-hover:text-white/75">{meta}</p>}
         </div>
       </article>
@@ -510,7 +520,7 @@ export default function ReleaseCalendar({
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--cinema-accent)]" />
               {t('今日首发')}
             </span>
-            <h3 title={title} className="text-[13.5px] font-semibold text-white leading-snug line-clamp-2 mt-0.5 m-0">《{title}》</h3>
+            <h3 title={title} className="text-[13.5px] font-semibold text-white leading-snug line-clamp-2 mt-0.5 m-0">{title}</h3>
             {meta && <p className="text-[11px] text-white/60 tabular-nums truncate m-0">{meta}</p>}
           </div>
           <button
@@ -568,7 +578,7 @@ export default function ReleaseCalendar({
               {viewMode === 'favorites' && cloudState.signedIn && (
                 <button
                   type="button"
-                  className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-xl border font-label-md text-label-md transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#e7c365]/[0.34] text-[#e7c365]' : 'bg-white/[0.04] border-white/[0.08] text-white/85 hover:bg-white/[0.09]'}`}
+                  className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full border font-label-md text-label-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#c9a74d]/45 text-[#e7c365]' : 'bg-[#17140f] border-[#2e281f] text-white/85 hover:border-white/20 hover:text-white'}`}
                   aria-pressed={batchManage}
                   onClick={() => {
                     if (batchManage) { exitBatch(); return; }
@@ -582,7 +592,7 @@ export default function ReleaseCalendar({
               )}
               <button
                 type="button"
-                className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#17140f] border border-[#2e281f] text-white/85 font-label-md text-label-md hover:border-white/20 hover:text-white transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 disabled={refreshBusy}
                 onClick={refreshCurrent}
               >
@@ -593,11 +603,11 @@ export default function ReleaseCalendar({
           )}
         />
       ) : onFollowTabChange && followTab !== 'new' && hideHubHeader ? (
-        <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className="min-h-[36px] flex flex-wrap items-center justify-end gap-3">
           {viewMode === 'favorites' && cloudState.signedIn && (
             <button
               type="button"
-              className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-xl border font-label-md text-label-md transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#e7c365]/[0.34] text-[#e7c365]' : 'bg-white/[0.04] border-white/[0.08] text-white/85 hover:bg-white/[0.09]'}`}
+              className={`whitespace-nowrap inline-flex items-center gap-1.5 h-9 px-4 rounded-full border font-label-md text-label-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#c9a74d]/45 text-[#e7c365]' : 'bg-[#17140f] border-[#2e281f] text-white/85 hover:border-white/20 hover:text-white'}`}
               aria-pressed={batchManage}
               onClick={() => {
                 if (batchManage) { exitBatch(); return; }
@@ -611,7 +621,7 @@ export default function ReleaseCalendar({
           )}
           <button
             type="button"
-            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="whitespace-nowrap inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#17140f] border border-[#2e281f] text-white/85 font-label-md text-label-md hover:border-white/20 hover:text-white transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             disabled={refreshBusy}
             onClick={refreshCurrent}
           >
@@ -628,7 +638,7 @@ export default function ReleaseCalendar({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#17140f] border border-[#2e281f] text-white/85 font-label-md text-label-md hover:border-white/20 hover:text-white transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             disabled={refreshBusy}
             onClick={refreshCurrent}
           >
@@ -665,7 +675,7 @@ export default function ReleaseCalendar({
           {viewMode === 'favorites' && cloudState.signedIn && (
             <button
               type="button"
-              className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full backdrop-blur-xl border font-label-md text-label-md transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#e7c365]/[0.34] text-[#e7c365]' : 'bg-white/[0.04] border-white/[0.08] text-white/85 hover:bg-white/[0.09]'}`}
+              className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full border font-label-md text-label-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#c9a74d]/45 text-[#e7c365]' : 'bg-[#17140f] border-[#2e281f] text-white/85 hover:border-white/20 hover:text-white'}`}
               aria-pressed={batchManage}
               onClick={() => {
                 if (batchManage) { exitBatch(); return; }
@@ -679,7 +689,7 @@ export default function ReleaseCalendar({
           )}
           <button
             type="button"
-            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] text-white/85 font-label-md text-label-md hover:bg-white/[0.09] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#17140f] border border-[#2e281f] text-white/85 font-label-md text-label-md hover:border-white/20 hover:text-white transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             disabled={refreshBusy}
             onClick={refreshCurrent}
           >
@@ -691,12 +701,10 @@ export default function ReleaseCalendar({
       )}
 
       {viewMode === 'favorites' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left 8 Cols: Dense Personal Bookshelf */}
-          <section className="lg:col-span-8 flex flex-col gap-3">
+          <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
-                <span className="w-1 h-4 rounded-full bg-[var(--cinema-accent)]/80" />
+                <span className="w-1 h-4 rounded-full bg-[#c9a74d]" />
                 <h2 className="font-headline-sm text-headline-sm text-white m-0">{t('我的收藏片单')}</h2>
                 <span className="font-label-sm text-label-sm text-white/50 tabular-nums ml-1">
                   {t(`共 ${filteredFavItems.length} 部精选`)}
@@ -707,10 +715,10 @@ export default function ReleaseCalendar({
                   <button
                     type="button"
                     onClick={() => setGenreFilter('all')}
-                    className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                       genreFilter === 'all'
-                        ? 'bg-white/12 text-white border-white/10'
-                        : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
+                        ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] border-[#c9a74d]/45 font-semibold'
+                        : 'text-white/60 hover:text-white bg-[#17140f] border-[#2e281f] hover:border-white/20'
                     }`}
                   >
                     {t('全部')}
@@ -720,10 +728,10 @@ export default function ReleaseCalendar({
                       key={genre}
                       type="button"
                       onClick={() => setGenreFilter(genre)}
-                      className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] whitespace-nowrap cursor-pointer ${
+                      className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                         genreFilter === genre
-                          ? 'bg-white/12 text-white border-white/10'
-                          : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
+                          ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] border-[#c9a74d]/45 font-semibold'
+                          : 'text-white/60 hover:text-white bg-[#17140f] border-[#2e281f] hover:border-white/20'
                       }`}
                     >
                       {genre}
@@ -766,101 +774,19 @@ export default function ReleaseCalendar({
               )
             ) : (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-4" id="poster-grid">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6" id="poster-grid">
                   {visibleFavItems.map(item => renderPosterCard(item, { batchCapable: true, meta: posterMeta(item) }))}
                 </div>
                 {favVisible < filteredFavItems.length && <div ref={sentinelRef} className="h-px w-full" aria-hidden="true" />}
               </>
             )}
           </section>
-
-          {/* Right 4 Cols: Persistent New Releases Feed Rail */}
-          <aside className="lg:col-span-4 rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.07] p-4 flex flex-col gap-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.35)]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-4 rounded-full bg-[var(--cinema-accent)]" />
-                <h2 className="font-headline-sm text-[15px] font-semibold text-white m-0">{t('近 7 天上新')}</h2>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full bg-[var(--cinema-accent)]/15 text-[var(--cinema-accent-text)] text-[11px] font-label-sm tabular-nums">
-                {todayNew.length > 0 ? t(`今日首发 ${todayNew.length} 部`) : t(`共 ${newReleases.items.length} 部`)}
-              </span>
-            </div>
-
-            {hasNewReleasesApi ? (
-              <>
-                {railSpotlights.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
-                    {railSpotlights.map((item, idx) => renderCompactSpotlight(item, idx))}
-                  </div>
-                )}
-
-                {newReleases.loading && !newReleases.items.length ? (
-                  <div className="flex flex-col gap-2">
-                    {Array.from({ length: 4 }, (_, i) => (
-                      <div key={i} className="h-14 rounded-xl bg-white/[0.04] animate-pulse" />
-                    ))}
-                  </div>
-                ) : railList.length > 0 ? (
-                  <div className="flex flex-col gap-1.5 pt-1 border-t border-white/[0.06]">
-                    {railList.map((item) => {
-                      const sid = String(item.series_id || '');
-                      const inShelf = favIdSet.has(sid);
-                      const ep = Number(item.episode_count) || 0;
-                      const when = item.released_today ? t('今日上架') : t('近期上新');
-                      return (
-                        <div
-                          key={sid}
-                          onClick={() => playItem(item)}
-                          className="flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-white/[0.05] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] group cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-9 h-12 rounded-lg overflow-hidden shrink-0 border border-white/10 bg-white/[0.04]">
-                              <CoverImage
-                                src={item.cover}
-                                alt={item.series_title}
-                                className="w-full h-full object-cover"
-                                fallback={<div className="w-full h-full flex items-center justify-center text-white/30"><Film size={14} /></div>}
-                              />
-                            </div>
-                            <div className="min-w-0">
-                              <h4 title={item.series_title} className="text-[12.5px] font-medium text-white leading-snug line-clamp-2 m-0">《{item.series_title}》</h4>
-                              <p className="text-[11px] text-white/50 tabular-nums truncate mt-0.5 m-0">
-                                {when}{ep > 0 ? ` · 全 ${ep} 集` : ''}
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={addingId === sid}
-                            onClick={(e) => toggleShelfFavorite(item, e)}
-                            className={`shrink-0 px-2.5 py-1 rounded-full border text-[11px] font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer inline-flex items-center gap-1 ${
-                              inShelf
-                                ? 'bg-[var(--cinema-accent)]/20 border-[var(--cinema-accent)]/45 text-[var(--cinema-accent-text)]'
-                                : 'bg-white/[0.06] border-white/10 text-white/85 hover:bg-[var(--cinema-accent)] hover:border-[var(--cinema-accent)] hover:text-[var(--action-on-primary)]'
-                            }`}
-                          >
-                            {inShelf ? <Check size={11} /> : <Plus size={11} />}
-                            <span>{t(inShelf ? '已收藏' : '片单')}</span>
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-xs text-white/45 py-4 text-center m-0">{t('暂无近 7 天上新数据')}</p>
-                )}
-              </>
-            ) : (
-              <p className="text-xs text-white/45 py-4 text-center m-0">{t('当前数据源暂不支持上新日历')}</p>
-            )}
-          </aside>
-        </div>
       ) : hasNewReleasesApi ? (
         <>
           <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
-                <span className="w-1 h-4 rounded-full bg-[var(--cinema-accent)]/80" />
+                <span className="w-1 h-4 rounded-full bg-[#c9a74d]" />
                 <h2 className="font-headline-sm text-headline-sm text-white m-0">{t('近 7 天上新剧单')}</h2>
                 <span className="font-label-sm text-label-sm text-white/50 tabular-nums">
                   {t(`共 ${newItems.length} 部`)}{todayNew.length > 0 ? ` · ${t(`今日 ${todayNew.length} 部`)}` : ''}
@@ -871,10 +797,10 @@ export default function ReleaseCalendar({
                   <button
                     type="button"
                     onClick={() => setNewGenreFilter('all')}
-                    className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                       newGenreFilter === 'all'
-                        ? 'bg-white/12 text-white border-white/10'
-                        : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
+                        ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] border-[#c9a74d]/45 font-semibold'
+                        : 'text-white/60 hover:text-white bg-[#17140f] border-[#2e281f] hover:border-white/20'
                     }`}
                   >
                     {t('全部')}
@@ -884,10 +810,10 @@ export default function ReleaseCalendar({
                       key={genre}
                       type="button"
                       onClick={() => setNewGenreFilter(genre)}
-                      className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] whitespace-nowrap cursor-pointer ${
+                      className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                         newGenreFilter === genre
-                          ? 'bg-white/12 text-white border-white/10'
-                          : 'text-white/55 hover:text-white bg-white/[0.03] border-transparent hover:border-white/10'
+                          ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] border-[#c9a74d]/45 font-semibold'
+                          : 'text-white/60 hover:text-white bg-[#17140f] border-[#2e281f] hover:border-white/20'
                       }`}
                     >
                       {genre}
@@ -912,17 +838,17 @@ export default function ReleaseCalendar({
               </div>
             )}
           </section>
-          {hasReservationsApi && resState.items.length > 0 && (
+          {hasReservationsApi && filteredResItems.length > 0 && (
             <section className="flex flex-col gap-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <span className="w-1 h-4 rounded-full bg-[var(--cinema-accent)]/80" />
                   <h2 className="font-headline-sm text-headline-sm text-white m-0">{t('我的预约')}</h2>
                 </div>
-                <span className="font-label-sm text-label-sm text-white/50">{t(`共 ${resState.items.length} 部`)}</span>
+                <span className="font-label-sm text-label-sm text-white/50">{t(`共 ${filteredResItems.length} 部`)}</span>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
-                {resState.items.map(item => {
+                {filteredResItems.map(item => {
                   const badge = item.online
                     ? t('已上线')
                     : (item.publishAt > 0 ? new Date(item.publishAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) : t('预约'));

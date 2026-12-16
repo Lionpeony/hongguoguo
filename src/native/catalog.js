@@ -25,11 +25,17 @@ function publicMetadata(item) {
     ? [...new Set(item.tags.filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim()))].slice(0, 8)
     : [];
   const cast = Array.isArray(item?.celebrities)
-    ? item.celebrities.filter(person => person && typeof person.nickname === 'string' && person.nickname.trim())
-      .slice(0, 8).map(person => ({
-        name: person.nickname.trim().slice(0, 80),
-        role: typeof person.sub_title === 'string' ? person.sub_title.trim().slice(0, 120) : '',
-      }))
+    ? item.celebrities.filter(person => person && person.is_label !== true
+        && typeof (person.nickname || person.name) === 'string' && (person.nickname || person.name).trim())
+      .slice(0, 12).map(person => {
+        const avatar = String(person.avatar || '').trim();
+        return {
+          id: String(person.celebrity_id || person.actor_id || '').trim().slice(0, 30),
+          name: String(person.nickname || person.name).trim().slice(0, 80),
+          role: String(person.sub_title || person.role_name || person.role || '').trim().slice(0, 120),
+          avatar: /^https?:\/\//i.test(avatar) ? avatar.slice(0, 4096) : '',
+        };
+      })
     : [];
   return { episode_label, completion_status, published_at, tags, cast };
 }

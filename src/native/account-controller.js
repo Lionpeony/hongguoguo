@@ -189,8 +189,62 @@ function createAccountController({
     if (result?.success) send('account-updated', { signedIn: true });
     return result;
   });
+  ipcMain.handle('get-account-login-regions', async () => action(current => current.getLoginRegions()));
+  ipcMain.handle('send-account-sms-code', async (_event, payload) => {
+    if (loginWindow && !loginWindow.isDestroyed()) loginWindow.close();
+    const regionCode = String(payload?.regionCode || '86');
+    const phone = String(payload?.phone || '');
+    return action(current => current.sendSmsCode({ regionCode, phone }));
+  });
+  ipcMain.handle('login-account-sms', async (_event, payload) => {
+    if (loginWindow && !loginWindow.isDestroyed()) loginWindow.close();
+    const regionCode = String(payload?.regionCode || '86');
+    const phone = String(payload?.phone || '');
+    const code = String(payload?.code || '');
+    const result = await action(current => current.loginWithSms({ regionCode, phone, code }));
+    if (result.status === 'signed-in') send('account-updated', { signedIn: true });
+    return result;
+  });
+  ipcMain.handle('verify-account-sms-mfa', async () => {
+    const result = await action(current => current.verifySmsMfa());
+    if (result.status === 'signed-in') send('account-updated', { signedIn: true });
+    return result;
+  });
+  ipcMain.handle('cancel-account-sms-login', async () => action(current => current.cancelSmsLogin()));
   ipcMain.handle('upload-account-progress', async (_event, payload) => action(current => current.uploadProgress(payload || {})));
-  ipcMain.handle('get-account-reservations', async () => action(current => current.reservations()));
+  ipcMain.handle('create-account-folder', async (_event, name) => {
+    const result = await action(current => current.createFolder(name));
+    if (result?.success) send('account-updated', { signedIn: true });
+    return result;
+  });
+  ipcMain.handle('rename-account-folder', async (_event, folderId, name) => {
+    const result = await action(current => current.renameFolder(folderId, name));
+    if (result?.success) send('account-updated', { signedIn: true });
+    return result;
+  });
+  ipcMain.handle('delete-account-folders', async (_event, folderIds) => {
+    const result = await action(current => current.deleteFolders(folderIds));
+    if (result?.success) send('account-updated', { signedIn: true });
+    return result;
+  });
+  ipcMain.handle('get-account-likes', async (_event, options) => action(current => current.getLikes(options && typeof options === 'object' ? options : {})));
+  ipcMain.handle('set-series-like', async (_event, options) => action(current => current.setSeriesLike(options && typeof options === 'object' ? options : {})));
+  ipcMain.handle('get-account-reservations', async (_event, options) => {
+    if (options && typeof options === 'object' && Object.keys(options).length) {
+      return action(current => current.getReservations(options));
+    }
+    return action(current => current.reservations());
+  });
+  ipcMain.handle('set-series-reservation', async (_event, options) => action(current => current.setReservation(options && typeof options === 'object' ? options : {})));
+  ipcMain.handle('delete-account-reservations', async (_event, itemIds) => action(current => current.deleteReservations(itemIds)));
+  ipcMain.handle('publish-account-interaction', async (_event, options) => action(current => current.publishInteraction(options && typeof options === 'object' ? options : {})));
+  ipcMain.handle('like-account-interaction', async (_event, options) => action(current => current.likeInteraction(options && typeof options === 'object' ? options : {})));
+  ipcMain.handle('delete-account-interaction', async (_event, options) => action(current => current.deleteInteraction(options && typeof options === 'object' ? options : {})));
+  ipcMain.handle('get-account-message-unread', async () => action(current => current.getMessageUnread()));
+  ipcMain.handle('get-account-messages', async (_event, options) => action(current => current.getMessages(options && typeof options === 'object' ? options : {})));
+  ipcMain.handle('get-creator-profile', async (_event, userId) => action(current => current.getUserProfile(userId)));
+  ipcMain.handle('get-creator-works', async (_event, userId, cursor) => action(current => current.getUserWorks(userId, cursor)));
+  ipcMain.handle('set-follow-creator', async (_event, options) => action(current => current.setFollowUser(options && typeof options === 'object' ? options : {})));
   // 打开官方收藏里的剧：收藏接口只给剧号和封面，分集仍要走正常的取剧集流程。
   ipcMain.handle('play-account-favorite', async (_event, seriesId) => {
     try {
