@@ -1,9 +1,12 @@
 const axios = require('axios');
 const { readRouterData, publicMetadata } = require('./catalog');
+const { fetchAppEpisodeList } = require('./app-source');
 const SITE = 'https://hongguoduanju.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
 const cache = new Map();
 const pending = new Map();
+const appStatsCache = new Map();
+const appStatsPending = new Map();
 const count = value => {
   if (value === null || value === undefined || value === '') return null;
   if (typeof value === 'string') {
@@ -19,6 +22,45 @@ const count = value => {
   const num = Number(value);
   return Number.isFinite(num) && num >= 0 ? num : null;
 };
+
+async function fetchAppSocialStats(seriesId, vid = '', loader = fetchAppEpisodeList) {
+  if (typeof loader !== 'function') return null;
+  const useCache = loader === fetchAppEpisodeList;
+  const cached = useCache ? appStatsCache.get(seriesId) : null;
+  let detail = cached && cached.expires > Date.now() ? cached.data : null;
+  if (!detail) {
+    let req = useCache ? appStatsPending.get(seriesId) : null;
+    if (!req) {
+      req = Promise.resolve()
+        .then(() => loader(seriesId))
+        .then(res => {
+          if (useCache && res && Array.isArray(res.episodes)) {
+            appStatsCache.set(seriesId, { expires: Date.now() + 2 * 60 * 1000, data: res });
+            if (appStatsCache.size > 48) appStatsCache.delete(appStatsCache.keys().next().value);
+          }
+          return res;
+        })
+        .catch(() => null)
+        .finally(() => {
+          if (useCache) appStatsPending.delete(seriesId);
+        });
+      if (useCache) appStatsPending.set(seriesId, req);
+    }
+    detail = await req;
+  }
+  if (!detail || !Array.isArray(detail.episodes)) return null;
+  const ep = vid ? detail.episodes.find(item => String(item?.vid || '') === String(vid)) : detail.episodes[0];
+  const epLike = count(ep?.like_count ?? ep?.digged_count);
+  const seriesLike = count(detail.like_count);
+  const seriesFavorite = count(detail.favorite_count ?? detail.followed_cnt);
+  return {
+    description: typeof detail.description === 'string' ? detail.description : '',
+    cover: typeof detail.cover === 'string' ? detail.cover : '',
+    like_count: seriesLike && seriesLike > 0 ? seriesLike : epLike,
+    favorite_count: seriesFavorite,
+    episode_like_count: vid ? epLike : null,
+  };
+}
 
 // Export review limit adapted from jayeeliu's PR #61 (GPL-3.0).
 function reviews(value, max = 50) {
@@ -69,7 +111,28 @@ async function fetchPublicDetails(seriesId, vid = '', options = {}) {
       const response = await axios.get(url, { timeout: 10000, signal: AbortSignal.timeout(10000),
         maxRedirects: 0, responseType: 'text', maxContentLength: 8 * 1024 * 1024,
         headers: { 'User-Agent': UA, Referer: `${SITE}/` } });
-      const data = parsePublicDetails(response.data, seriesId, vid, { reviewsLimit });
+      let data = parsePublicDetails(response.data, seriesId, vid, { reviewsLimit });
+      const allowFallback = options.allowAppFallback !== false;
+      if (allowFallback && data && (data.like_count == null || data.favorite_count == null || (vid && data.episode_like_count == null))) {
+        const detailLoader = options.appDetailLoader || fetchAppEpisodeList;
+        const needWebDetailMeta = Boolean(vid) && (data.like_count == null || data.favorite_count == null);
+        const [appStats, webDetailMeta] = await Promise.all([
+          detailLoader ? fetchAppSocialStats(seriesId, vid, detailLoader) : Promise.resolve(null),
+          needWebDetailMeta
+            ? axios.get(`${SITE}/detail?series_id=${seriesId}`, {
+                timeout: 6000, signal: AbortSignal.timeout(6000),
+                maxRedirects: 0, responseType: 'text', maxContentLength: 8 * 1024 * 1024,
+                headers: { 'User-Agent': UA, Referer: `${SITE}/` },
+              }).then(resp => parsePublicDetails(resp.data, seriesId, '', { reviewsLimit: 1 })).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        data = {
+          ...data,
+          like_count: data.like_count ?? webDetailMeta?.like_count ?? appStats?.like_count ?? null,
+          favorite_count: data.favorite_count ?? webDetailMeta?.favorite_count ?? appStats?.favorite_count ?? null,
+          episode_like_count: data.episode_like_count ?? appStats?.episode_like_count ?? null,
+        };
+      }
       cache.set(cacheKey, { expires: Date.now() + 5 * 60 * 1000, data });
       if (cache.size > 64) cache.delete(cache.keys().next().value);
       return data;
@@ -82,6 +145,41 @@ async function fetchPublicDetails(seriesId, vid = '', options = {}) {
               redirect.searchParams.get('pc_locked_episode') === vid) {
             return { success: false, sourceUrl: url, source_limited: true,
               code: 'EPISODE_COMMENTS_UNAVAILABLE', error: '官网未开放本集评论，请到红果短剧 App 查看。' };
+          }
+        } catch (_) {}
+      }
+      if (options.allowAppFallback === true) {
+        try {
+          const detailLoader = options.appDetailLoader || fetchAppEpisodeList;
+          const [webDetailMeta, appStats] = await Promise.all([
+            vid
+              ? axios.get(`${SITE}/detail?series_id=${seriesId}`, {
+                  timeout: 6000, signal: AbortSignal.timeout(6000),
+                  maxRedirects: 0, responseType: 'text', maxContentLength: 8 * 1024 * 1024,
+                  headers: { 'User-Agent': UA, Referer: `${SITE}/` },
+                }).then(resp => parsePublicDetails(resp.data, seriesId, '', { reviewsLimit })).catch(() => null)
+              : Promise.resolve(null),
+            detailLoader ? fetchAppSocialStats(seriesId, vid, detailLoader) : Promise.resolve(null),
+          ]);
+          if (webDetailMeta || appStats) {
+            const merged = {
+              ...(webDetailMeta || {
+                success: true,
+                series_id: seriesId,
+                episode_id: vid || null,
+                reviews: { total: null, items: [] },
+                episode_reviews: null,
+                sourceUrl: url,
+              }),
+              description: webDetailMeta?.description || appStats?.description || '',
+              cover: webDetailMeta?.cover || appStats?.cover || '',
+              like_count: webDetailMeta?.like_count ?? appStats?.like_count ?? null,
+              favorite_count: webDetailMeta?.favorite_count ?? appStats?.favorite_count ?? null,
+              episode_like_count: webDetailMeta?.episode_like_count ?? appStats?.episode_like_count ?? null,
+            };
+            cache.set(cacheKey, { expires: Date.now() + 2 * 60 * 1000, data: merged });
+            if (cache.size > 64) cache.delete(cache.keys().next().value);
+            return merged;
           }
         } catch (_) {}
       }

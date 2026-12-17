@@ -911,7 +911,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                         onClick={(e) => toggleFavoriteItem(top1, e)}
                         className={`px-4 py-2 rounded-full border text-xs sm:text-sm font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer ${
                           favoriteIds.has(String(top1.series_id))
-                            ? 'bg-[rgba(229,9,20,0.18)] border-[rgba(229,9,20,0.45)] text-white'
+                            ? 'bg-[rgba(201,167,77,0.14)] border-[rgba(201,167,77,0.48)] text-[#F7F3EA]'
                             : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
                         }`}
                       >
@@ -989,7 +989,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                               onClick={(e) => toggleFavoriteItem(item, e)}
                               className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer ${
                                 followed
-                                  ? 'bg-[rgba(229,9,20,0.18)] border-[rgba(229,9,20,0.45)] text-white'
+                                  ? 'bg-[rgba(201,167,77,0.14)] border-[rgba(201,167,77,0.48)] text-[#F7F3EA]'
                                   : 'bg-white/[0.06] hover:bg-white/10 border-white/10 text-white/85'
                               }`}
                             >

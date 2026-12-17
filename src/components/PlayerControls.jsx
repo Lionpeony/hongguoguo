@@ -353,9 +353,21 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
         });
       }
     };
+    const onPipKey = event => {
+      if (mobile || event.isComposing || event.repeat || event.defaultPrevented) return;
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === 'Backquote') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        void toggleFloating();
+      }
+    };
     stageWindow.addEventListener('keydown', onToggleHud);
-    return () => stageWindow.removeEventListener('keydown', onToggleHud);
-  }, [stageRef]);
+    window.addEventListener('keydown', onPipKey, true);
+    return () => {
+      stageWindow.removeEventListener('keydown', onToggleHud);
+      window.removeEventListener('keydown', onPipKey, true);
+    };
+  }, [available, mobile, stageRef]);
 
   const progressPct = media.duration > 0 ? Math.min(100, Math.max(0, (media.time / media.duration) * 100)) : 0;
   const volumePct = Math.round((media.muted ? 0 : media.volume) * 100);

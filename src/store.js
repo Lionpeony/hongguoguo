@@ -8,8 +8,12 @@ const { writeJsonAtomic } = require('./native/atomic-json');
 
 let dataFile = null;
 let playbackFile = null;
-let cache = null; // { settings, tasks }
+let cache = null; // { settings, announcement } (主轻量 JSON)
 let playbackCache = null;
+let shardCaches = { series: null, tasks: null, mergeTasks: null };
+let shardFiles = { series: null, tasks: null, mergeTasks: null };
+let shardMaxBytes = 64 * 1024 * 1024;
+const SHARD_KEYS = Object.freeze(['series', 'tasks', 'mergeTasks']);
 let durable = '{}';
 let errorHandler = null;
 let readError = null;
@@ -124,11 +128,118 @@ function hydrateProxyPassword(settings) {
 function serializableCache() {
   const copy = structuredClone(cache || {});
   if (playbackCache !== null) delete copy.playback;
+  for (const key of SHARD_KEYS) {
+    if (shardCaches[key] !== null) delete copy[key];
+  }
   if (copy.settings) {
     stripPublicSecretFields(copy.settings);
     if (!copy.settings[PROXY_PASSWORD_CIPHER]) delete copy.settings[PROXY_PASSWORD_CIPHER];
   }
   return copy;
+}
+
+function shardPathFor(filePath, shardKey) {
+  const extension = path.extname(filePath);
+  return path.join(path.dirname(filePath), `${path.basename(filePath, extension)}.${shardKey}${extension || '.json'}`);
+}
+
+function loadShard(key) {
+  if (!dataFile) throw new Error('store 未初始化');
+  if (shardCaches[key] !== null) return shardCaches[key];
+  const file = shardFiles[key];
+  const legacy = Array.isArray(cache?.[key]) ? cache[key] : null;
+  try {
+    if (file && fs.existsSync(file)) {
+      if (fs.statSync(file).size > shardMaxBytes) {
+        throw Object.assign(new Error(`SHARD_${key.toUpperCase()}_TOO_LARGE`), { code: 'STORE_TOO_LARGE' });
+      }
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!Array.isArray(parsed)) throw new TypeError(`Invalid shard ${key}`);
+      shardCaches[key] = parsed;
+      return shardCaches[key];
+    }
+  } catch (error) {
+    if (error.code === 'STORE_TOO_LARGE') throw error;
+    const backupPath = quarantineCorruptFile(file);
+    console.warn(`[Store] 分片 ${key} 已损坏，已隔离备份:`, backupPath || file, error.message);
+  }
+  shardCaches[key] = legacy ? structuredClone(legacy) : [];
+  return shardCaches[key];
+}
+
+function saveShard(key, list) {
+  loadCache();
+  if (readError) throw readError;
+  const file = shardFiles[key];
+  const next = Array.isArray(list) ? list : [];
+  const prev = shardCaches[key];
+  try {
+    writeJsonAtomic(file, next, { maxBytes: shardMaxBytes });
+    shardCaches[key] = next;
+    if (writeError) {
+      writeError = false;
+      try { errorHandler?.(null); } catch {}
+    }
+  } catch (error) {
+    shardCaches[key] = prev;
+    writeError = true;
+    const message = error.code === 'STORE_TOO_LARGE'
+      ? error.message
+      : `保存 ${key} 分片失败，请检查磁盘空间或目录权限；本次变更未能保存。`;
+    try { errorHandler?.({ error: message }); } catch {}
+    throw error;
+  }
+}
+
+function migrateLegacyShards() {
+  if (!dataFile || readError || !cache) return;
+  const keysToMigrate = SHARD_KEYS.filter((key) => Object.prototype.hasOwnProperty.call(cache, key));
+  if (!keysToMigrate.length) return;
+  const hasPayload = keysToMigrate.some((key) => Array.isArray(cache[key]) && cache[key].length > 0);
+  const backupFile = `${dataFile}.bak-pre-shard`;
+  if (hasPayload && fs.existsSync(dataFile) && !fs.existsSync(backupFile)) {
+    try { fs.copyFileSync(dataFile, backupFile); } catch {}
+  }
+  try {
+    for (const key of keysToMigrate) {
+      const file = shardFiles[key];
+      const legacy = Array.isArray(cache[key]) ? cache[key] : [];
+      if (fs.existsSync(file)) {
+        const existing = loadShard(key);
+        if (existing.length === 0 && legacy.length > 0) {
+          writeJsonAtomic(file, legacy, { maxBytes: shardMaxBytes });
+          shardCaches[key] = legacy;
+        }
+      } else if (legacy.length > 0) {
+        writeJsonAtomic(file, legacy, { maxBytes: shardMaxBytes });
+        shardCaches[key] = legacy;
+      } else {
+        shardCaches[key] = [];
+      }
+    }
+    for (const key of keysToMigrate) delete cache[key];
+    flush();
+  } catch (error) {
+    // 任一分片写入失败时保留原 data.json 与 bak-pre-shard，不丢弃旧数据。
+    console.warn('[Store] 分片迁移未完成，已保留原主文件:', error.message);
+  }
+}
+
+function quarantineCorruptFile(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  const stamp = `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
+  const backupPath = `${filePath}.corrupt-${stamp}`;
+  try {
+    fs.renameSync(filePath, backupPath);
+    try {
+      if (fs.existsSync(`${filePath}.bak`)) {
+        fs.renameSync(`${filePath}.bak`, `${filePath}.bak.corrupt-${stamp}`);
+      }
+    } catch {}
+    return backupPath;
+  } catch {
+    return null;
+  }
 }
 
 function loadCache() {
@@ -153,13 +264,15 @@ function loadCache() {
     }
   } catch (e) {
     cache = {};
-    if (e.code !== 'ENOENT') {
-      const message = e.code === 'STORE_TOO_LARGE'
-        ? `本地记录超过 ${Math.round(maxBytes / 1024 / 1024)} MB 上限；已保留原文件并暂停保存，请先备份并清理旧任务或剧库。`
-        : READ_ERROR_MESSAGE;
+    if (e.code === 'STORE_TOO_LARGE') {
+      const message = `本地记录超过 ${Math.round(maxBytes / 1024 / 1024)} MB 上限；已保留原文件并暂停保存，请先备份并清理旧任务或剧库。`;
       readError = new Error(message, { cause: e });
       readError.code = 'STORE_READ_FAILED';
       reportReadError(message);
+    } else if (e.code !== 'ENOENT') {
+      const backupPath = quarantineCorruptFile(dataFile);
+      console.warn('[Store] 用户数据文件已损坏，已隔离备份并恢复可写:', backupPath || dataFile, e.message);
+      readError = null;
     }
   }
   if (!Array.isArray(cache.tasks)) cache.tasks = [];
@@ -254,9 +367,16 @@ function loadPlaybackCache() {
       playbackCache = legacy || {};
       return playbackCache;
     }
-    playbackReadError = playbackReadFailure(error);
-    reportReadError(PLAYBACK_READ_ERROR_MESSAGE);
-    throw playbackReadError;
+    if (error.code === 'STORE_TOO_LARGE') {
+      playbackReadError = playbackReadFailure(error);
+      reportReadError(PLAYBACK_READ_ERROR_MESSAGE);
+      throw playbackReadError;
+    }
+    const backupPath = quarantineCorruptFile(playbackFile);
+    console.warn('[Store] 播放进度文件已损坏，已隔离备份并恢复可写:', backupPath || playbackFile, error.message);
+    playbackReadError = null;
+    playbackCache = legacy || {};
+    return playbackCache;
   }
 }
 
@@ -264,12 +384,20 @@ function init(filePath, {
   safeStorage: injectedSafeStorage,
   maxBytes: injectedMaxBytes,
   playbackMaxBytes: injectedPlaybackMaxBytes,
+  shardMaxBytes: injectedShardMaxBytes,
 } = {}) {
   dataFile = filePath;
   playbackFile = playbackPathFor(filePath);
+  shardFiles = {
+    series: shardPathFor(filePath, 'series'),
+    tasks: shardPathFor(filePath, 'tasks'),
+    mergeTasks: shardPathFor(filePath, 'mergeTasks'),
+  };
+  shardCaches = { series: null, tasks: null, mergeTasks: null };
   safeStorage = injectedSafeStorage || null;
   maxBytes = Number(injectedMaxBytes) > 0 ? Number(injectedMaxBytes) : 32 * 1024 * 1024;
   playbackMaxBytes = Number(injectedPlaybackMaxBytes) > 0 ? Number(injectedPlaybackMaxBytes) : 16 * 1024 * 1024;
+  shardMaxBytes = Number(injectedShardMaxBytes) > 0 ? Number(injectedShardMaxBytes) : 64 * 1024 * 1024;
   cache = null;
   playbackCache = null;
   if (playbackFlushTimer) { clearTimeout(playbackFlushTimer); playbackFlushTimer = null; }
@@ -282,6 +410,7 @@ function init(filePath, {
   runtimeProxyPassword = '';
   proxyPasswordWarning = '';
   loadCache();
+  migrateLegacyShards();
   try { loadPlaybackCache(); }
   catch { /* The error handler has already reported it; keep the rest of the app usable. */ }
 }
@@ -358,24 +487,22 @@ function saveAnnouncementState(patch) {
 }
 
 function getTasks() {
-  return (loadCache().tasks || []).map((t) => ({ ...t }));
+  loadCache();
+  return loadShard('tasks').map((t) => ({ ...t }));
 }
 
 function saveTasks(tasks) {
-  loadCache().tasks = tasks || [];
-  flush();
+  saveShard('tasks', tasks || []);
 }
 
 // ===== 短剧档案（让播放页在没有下载任务时也能列出完整分集）=====
 function getSeries() {
-  const c = loadCache();
-  if (!Array.isArray(c.series)) c.series = [];
-  return c.series.map((s) => ({ ...s }));
+  loadCache();
+  return loadShard('series').map((s) => ({ ...s }));
 }
 
 function saveSeries(list) {
-  loadCache().series = list || [];
-  flush();
+  saveShard('series', list || []);
 }
 
 // ===== 播放进度（断点续播）=====
@@ -479,14 +606,26 @@ function updatePlayback(updater) {
 
 // ===== 合并任务记录 =====
 function getMergeTasks() {
-  const c = loadCache();
-  if (!Array.isArray(c.mergeTasks)) c.mergeTasks = [];
-  return c.mergeTasks.map((m) => ({ ...m }));
+  loadCache();
+  return loadShard('mergeTasks').map((m) => ({ ...m }));
 }
 
 function saveMergeTasks(list) {
-  loadCache().mergeTasks = list || [];
-  flush();
+  saveShard('mergeTasks', list || []);
+}
+
+function getStorageStats() {
+  const sizeOf = (file) => {
+    try { return file && fs.existsSync(file) ? fs.statSync(file).size : 0; } catch { return 0; }
+  };
+  return {
+    mainBytes: sizeOf(dataFile),
+    playbackBytes: sizeOf(playbackFile),
+    seriesBytes: sizeOf(shardFiles.series),
+    tasksBytes: sizeOf(shardFiles.tasks),
+    mergeTasksBytes: sizeOf(shardFiles.mergeTasks),
+    sharded: true,
+  };
 }
 
 module.exports = {
@@ -507,4 +646,5 @@ module.exports = {
   flushPlayback,
   getMergeTasks,
   saveMergeTasks,
+  getStorageStats,
 };

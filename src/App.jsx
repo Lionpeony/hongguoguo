@@ -7,6 +7,7 @@ import useStealthWindow from './components/useStealthWindow';
 import './components/StealthWindow.css';
 const AppUpdateNotice = lazy(() => import('./components/AppUpdateNotice'));
 const AnnouncementNotice = lazy(() => import('./components/AnnouncementNotice'));
+const ComplianceModal = lazy(() => import('./components/ComplianceModal'));
 import DiscoverRail from './components/discover/DiscoverRail';
 import DiscoverTopBar from './components/discover/DiscoverTopBar';
 import FollowHubHeader from './components/follow/FollowHubHeader';
@@ -782,6 +783,9 @@ export default function App({ platformPages = {} }) {
           onAnimationEnd={() => setDissolveFrame(null)}
         />
       )}
+      <Suspense fallback={null}>
+        <ComplianceModal />
+      </Suspense>
     </div>
   );
 }

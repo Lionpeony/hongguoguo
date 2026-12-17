@@ -15,6 +15,7 @@ export default function CustomSources({ active = true }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState('');
+  const [confirmSave, setConfirmSave] = useState(false);
   const listVersion = useRef(0);
   const testController = useRef(null);
   const mutation = useRef(false);
@@ -76,7 +77,12 @@ export default function CustomSources({ active = true }) {
   return <section className="settings-card custom-sources" aria-labelledby="custom-sources-title">
     <div className="custom-sources-heading"><Globe size={18} /><h3 id="custom-sources-title">{t("自定义播放源")}</h3></div>
     <p className="settings-hint">{t("接入你有权使用的苹果 CMS V10 JSON API。仅支持接口返回的 MP4 / M3U8 直链，不支持任意网页、插件或付费解锁。")}</p>
-    <form onSubmit={event => { event.preventDefault(); persist(draft); }}>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (!draft.id && !confirmSave) { setConfirmSave(true); return; }
+      setConfirmSave(false);
+      persist(draft);
+    }}>
       <fieldset disabled={!!busy} className="custom-source-form">
         <label>{t("来源名称")}<input className="input-field" value={draft.name} maxLength={60} required placeholder={t("例如：我的片库")} onChange={event => patch('name', event.target.value)} /></label>
         <label>{t("API 地址")}<input className="input-field" type="url" value={draft.url} maxLength={2048} required placeholder="https://example.com/api.php/provide/vod/" spellCheck={false} autoComplete="off" onChange={event => patch('url', event.target.value)} /></label>
@@ -85,6 +91,15 @@ export default function CustomSources({ active = true }) {
           <button className="btn btn-primary" type="submit">{t(busy === 'save' ? '保存中…' : draft.id ? '保存修改' : '保存来源')}</button>
           {draft.id && <button className="btn btn-outline" type="button" onClick={reset}>{t("取消编辑")}</button>}
         </div>
+        {confirmSave && !draft.id && (
+          <div className="custom-source-error" role="alert" style={{ marginTop: 8 }}>
+            <p>{t('免责提示：自定义源由第三方提供，本软件不审核其内容。请确认你有权接入该来源并自行承担内容合规与版权责任。')}</p>
+            <div className="custom-source-actions">
+              <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => { setConfirmSave(false); persist(draft); }}>{t('确认接入并保存')}</button>
+              <button type="button" className="btn btn-outline btn-sm" disabled={!!busy} onClick={() => setConfirmSave(false)}>{t('取消')}</button>
+            </div>
+          </div>
+        )}
       </fieldset>
     </form>
     {busy === 'test' && <button className="btn btn-outline btn-sm" onClick={() => { testController.current?.abort(); setBusy(''); setMessage('已取消测试。'); }}>{t("取消测试")}</button>}

@@ -220,5 +220,8 @@ api.onDownloadFailed = callback => subscribe('download-failed', callback);
 api.onDownloadStopped = callback => subscribe('download-stopped', callback);
 api.onDownloadQueueChanged = callback => subscribe('download-queue-changed', callback);
 api.deleteSocialCommentStatus = (...args) => ipcRenderer.invoke('delete-social-comment-status', ...args.slice(0, 1));
+api.getSourceHealth = () => ipcRenderer.invoke('get-source-health');
+api.clearAllLocalData = (...args) => ipcRenderer.invoke('clear-all-local-data', ...args.slice(0, 1));
+api.exportDiagnosticBundle = (...args) => ipcRenderer.invoke('export-diagnostic-bundle', ...args.slice(0, 1));
 
 contextBridge.exposeInMainWorld('electronAPI', api);

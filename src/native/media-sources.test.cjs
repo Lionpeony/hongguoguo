@@ -38,9 +38,19 @@ test('IPC persists source changes, notifies every window, and blocks disabled se
     };
     const searchStart = source.indexOf('async function searchAtSource(');
     vm.runInNewContext(source.slice(searchStart, source.indexOf('\n}', searchStart) + 2), context);
-    for (const name of ['get-media-sources', 'set-builtin-source-enabled', 'browse-list', 'search-series', 'search-series-more']) {
+    const { registerMediaSourcesIpc } = require('../main/modules/media-sources-ipc');
+    registerMediaSourcesIpc({
+      ipc: { handle: (name, fn) => { handlers[name] = fn; } },
+      store,
+      getCurrentSettings: () => store.getSettings(),
+      invalidateCustomSource: async () => {},
+      broadcastMediaSourcesChanged: () => {
+        for (const id of [1, 2]) events.push([id, 'media-sources-changed']);
+      },
+    });
+    for (const name of ['browse-list', 'search-series', 'search-series-more']) {
       const start = source.indexOf(`ipcMain.handle('${name}'`);
-      const end = name === 'get-media-sources' ? source.indexOf('\n', start) : source.indexOf('\n});', start) + 4;
+      const end = source.indexOf('\n});', start) + 4;
       vm.runInNewContext(source.slice(start, end), context);
     }
     assert.equal((await handlers['set-builtin-source-enabled']({}, 'hongguo', false)).success, false);

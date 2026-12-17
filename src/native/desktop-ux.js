@@ -588,6 +588,7 @@ function createDesktopUxController({
     syncTraySetting,
     handleWindowClose,
     updateTrayMenu,
+    ensureTray,
   };
 }
 

@@ -23,6 +23,10 @@ export function readMetrics() {
   } catch { return []; }
 }
 
+export function trackPlayback(source, event, payload = {}) {
+  track(`${source}:${event}`, payload);
+}
+
 export function clearMetrics() {
   try { window.localStorage.removeItem(KEY); } catch { /* noop */ }
 }

@@ -2,6 +2,7 @@ const DEFAULT_BOSS_KEY = Object.freeze({ enabled: false, accelerator: 'CommandOr
 const MODIFIERS = { ctrl: 'Control', control: 'Control', cmd: 'Command', command: 'Command', meta: 'Command',
   commandorcontrol: 'CommandOrControl', cmdorctrl: 'CommandOrControl', alt: 'Alt', option: 'Alt', shift: 'Shift' };
 const PAUSE_MEDIA = `(() => {
+  try { window.__hgFishPauseAll?.(); } catch (_) {}
   document.querySelectorAll('video, audio').forEach(media => media.pause());
   if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
   return true;
@@ -20,7 +21,7 @@ function normalizeBossKey(value) {
   return { enabled: value.enabled, accelerator: [...modifiers, key === 'SPACE' ? 'Space' : key].join('+') };
 }
 
-function createBossKeyController({ globalShortcut, getWindows, getMainWindow, store, dock }) {
+function createBossKeyController({ globalShortcut, getWindows, getMainWindow, store, dock, onStateChange }) {
   let config = normalizeBossKey(DEFAULT_BOSS_KEY), registered = '', error = '', hidden = false, generation = 0;
   let savedWindows = [];
   let restoreDock = false;
@@ -29,6 +30,7 @@ function createBossKeyController({ globalShortcut, getWindows, getMainWindow, st
   const notify = () => {
     const main = getMainWindow();
     if (main && !main.isDestroyed() && !main.webContents.isDestroyed()) main.webContents.send('boss-key-state', { hidden });
+    try { onStateChange?.({ hidden }); } catch (_) {}
   };
   const pause = contents => {
     try { return Promise.resolve(contents.executeJavaScript(PAUSE_MEDIA)); }

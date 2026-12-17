@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>红果短剧 · STUDIO（桌面端）</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0906;
+      --panel: #17140f;
+      --border: #2e281f;
+      --text: #f7f3ea;
+      --muted: #b8afa0;
+      --gold: #e7c365;
+      --gold-fill: #c9a74d;
+      --gold-text: #17140f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      line-height: 1.65;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 48px 24px 72px; }
+    header { border-bottom: 1px solid var(--border); padding-bottom: 28px; margin-bottom: 32px; }
+    h1 { margin: 0 0 10px; font-size: 32px; color: var(--gold); font-weight: 700; }
+    .sub { color: var(--muted); font-size: 16px; margin: 0 0 20px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-block; padding: 10px 20px; border-radius: 999px;
+      text-decoration: none; font-size: 14px; font-weight: 600;
+    }
+    .btn-gold { background: var(--gold-fill); color: var(--gold-text); }
+    .btn-outline { border: 1px solid var(--border); color: var(--text); background: var(--panel); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 24px 0 36px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 17px; color: var(--gold); }
+    .card p, .card li { color: var(--muted); font-size: 14px; margin: 0; }
+    .card ul { padding-left: 18px; margin: 8px 0 0; }
+    .faq details {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 18px; margin-bottom: 10px;
+    }
+    .faq summary { cursor: pointer; font-weight: 600; color: var(--text); }
+    .faq p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+    a { color: var(--gold); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>红果短剧 · STUDIO</h1>
+      <p class="sub">基于 Electron + React 的开源桌面端短剧播放器：推荐流、发现片库、剧场连播、并发下载合并、NAS 导出与局域网投屏。</p>
+      <div class="cta-row">
+        <a class="btn btn-gold" href="https://github.com/Lionpeony/hongguoguo/releases/latest" target="_blank" rel="noreferrer">前往 GitHub Releases 下载最新版</a>
+        <a class="btn btn-outline" href="https://github.com/Lionpeony/hongguoguo/issues" target="_blank" rel="noreferrer">反馈问题 / 查看已知限制</a>
+      </div>
+    </header>
+
+    <section class="grid">
+      <div class="card">
+        <h2>支持平台</h2>
+        <ul>
+          <li>Windows x64（安装版 / 便携版 / ZIP）</li>
+          <li>macOS Apple Silicon (arm64) &amp; Intel (x64)</li>
+          <li>Linux x64（AppImage）</li>
+          <li>Android / TV 端请前往独立维护的 <a href="https://github.com/N3urda/hongguoTV" target="_blank" rel="noreferrer">N3urda/hongguoTV</a></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>核心特性</h2>
+        <ul>
+          <li>纯净无广告，支持老板键、鼠标穿透、托盘与小窗</li>
+          <li>五路取源自动容灾、断点续播与外挂 SRT/VTT 字幕</li>
+          <li>Wasm 软解兜底、Anime4K 画质增强与响度均衡</li>
+          <li>1–10 并发下载、MP4 智能合并与 NAS 导出</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>隐私与开源说明</h2>
+        <p>遵循 GPL-3.0 协议开源，默认零远端上报。所有设置、播放记录与登录凭据仅保存在本机；可在「设置 → 隐私、数据与诊断」中一键清除全部本地数据或导出脱敏诊断包。</p>
+      </div>
+    </section>
+
+    <section class="faq">
+      <h2 style="font-size:20px;margin:0 0 14px;color:var(--gold);">常见问题（FAQ）</h2>
+      <details>
+        <summary>macOS 提示“无法打开”或“已损坏”怎么办？</summary>
+        <p>若下载的是未经过 Apple Developer ID 公证的社区构建，请在「系统设置 → 隐私与安全性」点击“仍要打开”，或在终端执行 <code>xattr -dr com.apple.quarantine "/Applications/红果短剧.app"</code> 后再双击启动。</p>
+      </details>
+      <details>
+        <summary>部分剧集提示“暂无可用片源”或“官网公开片源不提供本集”？</summary>
+        <p>软件自身不托管任何视频文件，依赖上游公开或匿名接口。遇到上游接口波动可在「设置 → 隐私、数据与诊断」查看当前片源健康状态，或尝试切换备用来源。</p>
+      </details>
+      <details>
+        <summary>反馈 Bug 时需要提供什么？</summary>
+        <p>请前往「设置 → 隐私、数据与诊断 → 导出脱敏诊断包」，系统会自动剔除 Cookie、Token、设备编号和本机用户名路径。提交 Issue 时附上该脱敏 JSON 与问题复现步骤即可。</p>
+      </details>
+    </section>
+
+    <footer>
+      <p>开源许可仅适用于软件代码本身，不授予任何剧集内容的再分发权；作品版权归原平台及创作者所有。</p>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "gemini-local-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node gemini-bridge.mjs",
+    "mcp": "node gemini-mcp.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "playwright-core": "^1.49.0",
+    "zod": "^4.6.7"
+  }
+}

@@ -24,6 +24,7 @@
     "check:i18n": "node scripts/check-i18n.cjs",
     "gen:preload": "node scripts/generate-preload.cjs",
     "check:ipc": "node scripts/check-ipc-contract.cjs",
+    "bench:perf": "node scripts/bench-local-perf.cjs",
     "smoke:electron": "node scripts/check-electron-boot.cjs",
     "test:source-pack": "node scripts/source-pack-check.cjs",
     "setup:software": "node scripts/setup-software-player.cjs",
@@ -150,7 +151,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "红果短剧下载器",
+      "shortcutName": "红果短剧",
       "artifactName": "hongguo-downloader-8.5-win-x64-setup.${ext}"
     },
     "mac": {

@@ -213,6 +213,9 @@ const METHODS = [
   { method: 'onDownloadStopped', channel: 'download-stopped', kind: 'event' },
   { method: 'onDownloadQueueChanged', channel: 'download-queue-changed', kind: 'event' },
   { method: 'deleteSocialCommentStatus', channel: 'delete-social-comment-status', kind: 'invoke', arity: 1 },
+  { method: 'getSourceHealth', channel: 'get-source-health', kind: 'invoke', arity: 0 },
+  { method: 'clearAllLocalData', channel: 'clear-all-local-data', kind: 'invoke', arity: 1 },
+  { method: 'exportDiagnosticBundle', channel: 'export-diagnostic-bundle', kind: 'invoke', arity: 1 },
 ];
 
 const INVOKE_BY_CHANNEL = new Map();

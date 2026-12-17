@@ -324,8 +324,12 @@ test('store announcement patch is independent of settings and rollback preserves
     fs.rmdirSync(file + '.tmp');
     fs.writeFileSync(file, '{broken original data');
     store.init(file);
-    assert.throws(() => store.saveAnnouncementState({ seenUrgentIds: ['lost'] }), { code: 'STORE_READ_FAILED' });
-    assert.equal(fs.readFileSync(file, 'utf8'), '{broken original data');
+    // 损坏文件会被隔离为 .corrupt-* 备份，主文件恢复可写而非永久锁死。
+    const backups = fs.readdirSync(dir).filter(name => name.startsWith('data.json.corrupt-'));
+    assert.equal(backups.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, backups[0]), 'utf8'), '{broken original data');
+    store.saveAnnouncementState({ seenUrgentIds: ['recovered'] });
+    assert.deepEqual(store.getAnnouncementState().seenUrgentIds, ['recovered']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

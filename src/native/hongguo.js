@@ -1031,7 +1031,7 @@ function classifySourceFailure(source, error) {
 }
 
 function unavailableSources(sources, quality = 'auto') {
-  const names = { web: '网页', app: 'App', sdk: 'SDK', openhongguo: 'openhongguo', api: '旧接口' };
+  const names = { web: '网页', app: 'App', app_race: 'App 竞速', sdk: 'SDK', openhongguo: 'openhongguo', api: '旧接口' };
   const publicLimited = sources.some(item => item.code === 'PUBLIC_ACCESS_LIMITED');
   const sdkFailure = sources.find(item => item.sdkFailure);
   const message = sdkFailure
@@ -1112,13 +1112,21 @@ async function fetchPlayUrlFresh(vid, sid, skipWeb = false, signal, quality = 'a
 
   // Per-provider timeout budgets prevent stalled early providers from exhausting the 30s outer deadline.
   // SDK retains 20s to accommodate Windows PyInstaller/Unicorn cold-start on first episode.
-  const providerBudgets = { openhongguo: 8000, sdk: 12000, app: 8000, web: 8000 };
+  const providerBudgets = { openhongguo: 8000, sdk: 12000, app: 8000, app_race: 11000, web: 8000 };
   const sdkHedgeMs = Math.max(0, Number(extras.sdkHedgeMs) || 0);
   const attempted = new Set();
   let bestLower = null;
   const deferLowerQuality = allowLowerQuality || (quality === 'auto' && !preferH264);
+  const sourceHealth = (() => {
+    try { return require('./source-health'); } catch { return null; }
+  })();
+  const recordSourceFailure = (failure) => {
+    sources.push(failure);
+    sourceHealth?.recordOutcome?.(failure?.source, { ok: false, code: failure?.code, message: failure?.message });
+  };
   const acceptOrDefer = result => {
     if (!result?.url) return null;
+    sourceHealth?.recordOutcome?.(result.sourceProvider || result.source, { ok: true });
     if (!deferLowerQuality || meetsRequestedQuality(result, quality, preferH264)) return result;
     if (!bestLower || resultShortSide(result) > resultShortSide(bestLower)) bestLower = result;
     return null;
@@ -1136,6 +1144,25 @@ async function fetchPlayUrlFresh(vid, sid, skipWeb = false, signal, quality = 'a
         const result = await fetchApp(attemptSignal);
         const accepted = acceptOrDefer(result);
         if (accepted) return accepted;
+      } else if (provider === 'app_race') {
+        try {
+          const result = await require('./app-race-source').fetchAppRacePlayUrl(String(vid), {
+            quality,
+            allowLowerQuality,
+            preferH264,
+            contentType,
+            batchVids: sdkBatchVids,
+            signal: attemptSignal,
+          });
+          throwIfAborted(signal);
+          const accepted = acceptOrDefer(result);
+          if (accepted) return accepted;
+          if (!result?.url) recordSourceFailure(sourceFailure('app_race'));
+        } catch (error) {
+          throwIfAborted(signal);
+          if (error.code === 'ERR_CANCELED' && !attemptSignal.aborted) throw error;
+          recordSourceFailure(sourceFailure('app_race', attemptSignal.aborted ? abortError(attemptSignal) : error));
+        }
       } else if (provider === 'sdk') {
         const sdkRequest = sdkSignal => require('./app-source').fetchAppPlayUrl(String(vid), {
           quality, allowLowerQuality, preferH264, allowV8: false, allowSdk: true,
@@ -1193,7 +1220,7 @@ async function fetchPlayUrlFresh(vid, sid, skipWeb = false, signal, quality = 'a
           sources.push({ source: 'web', code: 'QUALITY_UNAVAILABLE', message: `未选择允许降级到官网公开片源（${quality}）` });
           continue;
         }
-        const web = await fetchPlayUrlFromWeb(vid, sid, error => sources.push(sourceFailure('web', error)), attemptSignal);
+        const web = await fetchPlayUrlFromWeb(vid, sid, error => recordSourceFailure(sourceFailure('web', error)), attemptSignal);
         throwIfAborted(signal);
         const accepted = acceptOrDefer(web);
         if (accepted) return accepted;

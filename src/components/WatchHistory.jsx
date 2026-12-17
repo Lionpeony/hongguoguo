@@ -190,13 +190,69 @@ export default function WatchHistory({
     catch { setStatus('本次选择已生效，但未能保存；重启后可能恢复默认。'); }
   };
 
-  const load = async () => {
+  const load = async (forceCloud = false) => {
     const version = ++request.current;
     try {
-      const result = await withTimeout(window.electronAPI.getWatchHistory());
+      const [localRes, cloudRes] = await Promise.all([
+        withTimeout(window.electronAPI.getWatchHistory()),
+        window.electronAPI.getAccountHistory
+          ? withTimeout(window.electronAPI.getAccountHistory({ refresh: forceCloud })).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (version !== request.current) return;
-      if (!result?.success) throw new Error(result?.error || '观看记录加载失败');
-      setRows(result.results || []);
+      if (!localRes?.success) throw new Error(localRes?.error || '观看记录加载失败');
+      const localList = Array.isArray(localRes.results) ? localRes.results : [];
+      const cloudList = cloudRes?.success && cloudRes?.signedIn && Array.isArray(cloudRes.results)
+        ? cloudRes.results
+        : [];
+      const byId = new Map();
+      for (const item of localList) {
+        if (!item?.series_id) continue;
+        byId.set(String(item.series_id), { ...item, cloudSync: 'local', cloudOnly: false });
+      }
+      for (const cloud of cloudList) {
+        const sid = String(cloud?.series_id || '').trim();
+        if (!sid) continue;
+        const prev = byId.get(sid);
+        const cloudUpdatedAt = Number(cloud.updatedAt) || 0;
+        if (!prev) {
+          byId.set(sid, {
+            series_id: sid,
+            series_title: cloud.series_title || `剧集 ${sid}`,
+            cover: cloud.cover || '',
+            vid: cloud.episode_id || '',
+            vid_index: Number(cloud.vid_index) || 1,
+            currentTime: Number(cloud.currentTime) || 0,
+            duration: Number(cloud.duration) || 0,
+            updatedAt: cloudUpdatedAt,
+            knownTotal: Number(cloud.total) || 0,
+            completedEpisode: 0,
+            updates: null,
+            sequels: [],
+            cloudSync: 'cloud',
+            cloudOnly: true,
+          });
+          continue;
+        }
+        const prevUpdatedAt = Number(prev.updatedAt) || 0;
+        const useCloudProgress = cloudUpdatedAt > prevUpdatedAt && Number(cloud.vid_index) > 0;
+        byId.set(sid, {
+          ...prev,
+          series_title: prev.series_title || cloud.series_title || `剧集 ${sid}`,
+          cover: prev.cover || cloud.cover || '',
+          knownTotal: prev.knownTotal || Number(cloud.total) || 0,
+          ...(useCloudProgress ? {
+            vid_index: Number(cloud.vid_index),
+            currentTime: Number(cloud.currentTime) || 0,
+            duration: Number(cloud.duration) || prev.duration || 0,
+            updatedAt: cloudUpdatedAt,
+          } : {}),
+          cloudSync: 'merged',
+          cloudOnly: false,
+        });
+      }
+      const merged = [...byId.values()].sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+      setRows(merged);
       setError('');
     } catch (failure) {
       if (version === request.current) setError(failure.message || '观看记录加载失败，请重试');
@@ -331,19 +387,25 @@ export default function WatchHistory({
     try {
       const result = await window.electronAPI.refreshWatchHistory({ scope });
       if (!result?.success) throw new Error(result?.error || '检查失败，请重试');
-      await load();
+      await load(true);
       setStatus(`已检查 ${result.checked} 部${result.failed ? `，${result.failed} 部未完成，可稍后重试` : ''}${result.remaining ? `；本次预算内还有 ${result.remaining} 部，点击继续检查` : ''}`);
     } catch (failure) { setError(failure.message || '检查失败，请重试'); }
     finally { setChecking(false); setProgress(null); }
   };
 
   const remove = async (row) => {
+    if (row.cloudOnly) {
+      setStatus(`《${row.series_title}》为红果云端记录，暂不支持从桌面端删除云端历史。`);
+      return;
+    }
     setRemoving(row.series_id); setError(''); setStatus('');
     try {
       const result = await window.electronAPI.removeWatchHistory(row.series_id);
       if (!result?.success) throw new Error(result?.error || '移除失败，请重试');
       setRows(current => current.filter(item => item.series_id !== row.series_id));
-      setStatus(`已移除《${row.series_title}》的观看记录，视频文件不受影响。`);
+      setStatus(row.cloudSync === 'merged'
+        ? `已移除《${row.series_title}》的本机观看记录（云端记录保留）。`
+        : `已移除《${row.series_title}》的观看记录，视频文件不受影响。`);
       void load();
     } catch (failure) { setError(failure.message || '移除失败，请重试'); }
     finally { setRemoving(''); }
@@ -370,8 +432,14 @@ export default function WatchHistory({
       } else if (overrideVidIndex) {
         const result = await window.electronAPI.playSeries({ seriesId: row.series_id, vidIndex: overrideVidIndex });
         if (!result?.success) throw new Error(result?.error || '打开播放器失败');
+      } else if (row.cloudOnly && window.electronAPI?.playAccountHistory) {
+        const result = await window.electronAPI.playAccountHistory(row.series_id);
+        if (!result?.success) throw new Error(result?.error || '打开播放器失败');
       } else {
-        const result = await window.electronAPI.playSeries({ seriesId: row.series_id, vidIndex: row.vid_index, resume: true });
+        let result = await window.electronAPI.playSeries({ seriesId: row.series_id, vidIndex: row.vid_index, resume: true });
+        if (!result?.success && result?.code === 'SERIES_NOT_FOUND' && window.electronAPI?.playAccountHistory) {
+          result = await window.electronAPI.playAccountHistory(row.series_id);
+        }
         if (!result?.success) throw new Error(result?.error || '打开播放器失败');
       }
       if (sequel && row.similarSeries?.some(item => item.series_id === sequel.series_id)) return;
@@ -554,6 +622,8 @@ export default function WatchHistory({
                 <span>{t(`第 ${String(row.vid_index || 1).padStart(2, '0')} 集`)} · {clockText(row.currentTime)}</span>
                 <span className="w-1 h-1 rounded-full bg-white/20" />
                 <span>{watchedAtLabel(row.updatedAt)}</span>
+                {row.cloudSync === 'cloud' && <span className="px-1.5 py-0.5 rounded bg-[rgba(201,167,77,0.14)] text-[#e7c365]">{t('云端')}</span>}
+                {row.cloudSync === 'merged' && <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-white/65">{t('已同步')}</span>}
                 {group.length > 1 && <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-white/55">{t(`系列 ${group.length} 部`)}</span>}
               </div>
             </div>
@@ -567,10 +637,10 @@ export default function WatchHistory({
             >{isOpening ? <RefreshCw size={15} className="spin" /> : <Play size={15} style={{ fill: 'currentColor' }} />}<span>{t(isOpening ? '打开中…' : '继续观看')}</span></button>
             <button
               type="button"
-              className="btn-delete-history w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-[#17140f] hover:bg-[var(--cinema-accent)] flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
-              title={t('移除')}
-              aria-label={t(`移除 ${row.series_title}`)}
-              disabled={!!removing || !!opening}
+              className="btn-delete-history w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-[#17140f] hover:bg-[var(--cinema-accent)] flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer"
+              title={t(row.cloudOnly ? '云端记录不支持从桌面端移除' : '移除本机记录')}
+              aria-label={t(row.cloudOnly ? `${row.series_title} 为云端记录` : `移除 ${row.series_title}`)}
+              disabled={!!removing || !!opening || !!row.cloudOnly}
               onClick={() => remove(row)}
             ><Trash2 size={15} /></button>
           </div>
@@ -919,9 +989,10 @@ export default function WatchHistory({
                       setRemoving('__all__');
                       try {
                         for (const r of rows) {
+                          if (r.cloudOnly) continue;
                           await window.electronAPI.removeWatchHistory?.(r.series_id).catch(() => {});
                         }
-                        setRows([]);
+                        setRows(prev => prev.filter(r => r.cloudOnly));
                         setToolsOpen(false);
                       } finally {
                         setRemoving('');

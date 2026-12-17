@@ -86,14 +86,17 @@ async function main() {
   const page = await waitForPage();
   if (!page) fail('40 秒内没有可调试窗口');
 
+  await new Promise(resolve => setTimeout(resolve, 1500));
   const result = await evaluate(page, `JSON.stringify({
     api: typeof window.electronAPI,
     root: document.querySelector('#root')?.childElementCount || 0,
+    errorBoundary: document.querySelector('.error-boundary')?.innerText || '',
     title: document.title
   })`);
   const state = JSON.parse(result || '{}');
   if (state.api !== 'object') fail(`preload 桥不可用：${result}`);
   if (!state.root) fail(`React 根节点为空：${result}`);
+  if (state.errorBoundary) fail(`界面触发 ErrorBoundary：${state.errorBoundary}`);
   console.log(`Electron 冒烟通过：title=${state.title} rootChildren=${state.root} api=${state.api}`);
   cleanup();
   process.exit(0);

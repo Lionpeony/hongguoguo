@@ -425,7 +425,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                   <Msi className="material-symbols-outlined text-[18px] transition-transform group-hover:-translate-x-0.5">arrow_back</Msi>
                 </button>
                 <div className="sd-topbar-brand">
-                  <span className="sd-topbar-eyebrow">红果映 · CINE</span>
+                  <span className="sd-topbar-eyebrow">{t('红果短剧')} · CINE</span>
                   <strong className="sd-topbar-title" title={title}>{title || '剧集详情'}</strong>
                 </div>
               </div>
@@ -541,6 +541,53 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                           className="inline-flex items-center gap-1 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
                           <span>{expanded ? '收起简介' : '展开简介'}</span>
                           <Msi className="material-symbols-outlined text-[16px]">{expanded ? 'expand_less' : 'expand_more'}</Msi>
+                        </button>
+                      )}
+                      {window.electronAPI?.setSeriesReservation && (
+                        <button type="button" onClick={async () => {
+                          try {
+                            const res = await window.electronAPI.setSeriesReservation({ seriesId, reserved: true });
+                            if (res?.success === false) showToast(res.error || '预约失败');
+                            else showToast('已加入开播预约');
+                          } catch (err) { showToast(err?.message || '预约失败'); }
+                        }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
+                          <span>{t('预约提醒')}</span>
+                        </button>
+                      )}
+                      {window.electronAPI?.openEpisodeExternal && (
+                        <button type="button" onClick={async () => {
+                          try {
+                            const res = await window.electronAPI.openEpisodeExternal(seriesId, currentEpisode);
+                            if (res?.success === false) showToast(res.error || '当前分集尚未下载到本地');
+                          } catch (err) { showToast(err?.message || '外部打开失败'); }
+                        }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
+                          <span>{t('外部播放当前集')}</span>
+                        </button>
+                      )}
+                      {window.electronAPI?.clearSeriesPlaybackCache && (
+                        <button type="button" onClick={async () => {
+                          try {
+                            const res = await window.electronAPI.clearSeriesPlaybackCache(seriesId);
+                            if (res?.success === false) showToast(res.error || '清理缓存失败');
+                            else showToast('已清理本剧在线播放缓存');
+                          } catch (err) { showToast(err?.message || '清理缓存失败'); }
+                        }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
+                          <span>{t('清理本剧缓存')}</span>
+                        </button>
+                      )}
+                      {window.electronAPI?.deleteEpisodeFile && (
+                        <button type="button" onClick={async () => {
+                          try {
+                            const res = await window.electronAPI.deleteEpisodeFile(seriesId, currentEpisode);
+                            if (res?.success === false) showToast(res.error || '删除本地文件失败');
+                            else showToast(`已删除第${pad(currentEpisode)}集本地文件`);
+                          } catch (err) { showToast(err?.message || '删除本地文件失败'); }
+                        }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.04] hover:bg-red-500/20 border border-white/[0.08] hover:border-red-500/40 text-xs font-medium text-white/65 hover:text-red-200 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
+                          <span>{t('删当前集文件')}</span>
                         </button>
                       )}
                     </div>

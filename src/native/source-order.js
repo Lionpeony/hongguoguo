@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 'use strict';
 
-const SOURCE_IDS = Object.freeze(['openhongguo', 'sdk', 'app', 'web']);
+const SOURCE_IDS = Object.freeze(['app_race', 'app', 'web', 'openhongguo', 'sdk']);
+const LEGACY_DEFAULT_ORDER = Object.freeze(['openhongguo', 'sdk', 'app', 'web']);
+
+function resolveEffectiveSourceOrder(savedOrder) {
+  const list = Array.isArray(savedOrder) ? savedOrder.map(String) : [];
+  const isLegacyDefault = list.length === LEGACY_DEFAULT_ORDER.length
+    && list.every((id, idx) => id === LEGACY_DEFAULT_ORDER[idx]);
+  return isLegacyDefault ? [...SOURCE_IDS] : normalizeSourceOrder(savedOrder);
+}
 
 function normalizeSourceOrder(input) {
   const requested = Array.isArray(input) ? input.map(String) : [];
@@ -37,4 +45,4 @@ function getSourceOrder() {
   return defaultStore.getSourceOrder();
 }
 
-module.exports = { SOURCE_IDS, normalizeSourceOrder, createSourceOrderStore, setSourceOrder, getSourceOrder };
+module.exports = { SOURCE_IDS, normalizeSourceOrder, resolveEffectiveSourceOrder, createSourceOrderStore, setSourceOrder, getSourceOrder };

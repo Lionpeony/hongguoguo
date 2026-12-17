@@ -6,10 +6,13 @@ import './Settings.css';
 import AppearanceSettings from './AppearanceSettings';
 import ShortcutSettings from './ShortcutSettings';
 import StealthWakeRegion from './StealthWakeRegion.jsx';
+import DesktopUxSettings from './DesktopUxSettings';
+import TasteAndLibrarySection from './TasteAndLibrarySection';
 import CustomSources from './CustomSources';
 import SourcePackSettings from './SourcePackSettings';
 import BuiltinSources from './BuiltinSources';
 import AnnouncementSettings from './AnnouncementSettings';
+import PrivacyDiagnosticsSection from './PrivacyDiagnosticsSection';
 import { Settings, Check, Globe, X, RefreshCw, AlertCircle } from './icons';
 
 
@@ -405,6 +408,8 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
           {pictureModeError && <p className="appearance-error" role="alert">{t(pictureModeError)}</p>}
         </div>
       </section>
+      {window.electronAPI.platform !== 'android' && <DesktopUxSettings active={active} />}
+      <TasteAndLibrarySection active={active} />
       {window.electronAPI.platform !== 'android' && <section className="settings-card" aria-label={t('小窗模式')}>
         <StealthWakeRegion active={active} focusRequest={wakeRegionFocus} />
       </section>}
@@ -493,6 +498,8 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
         </>}
 
         {!preview && <AnnouncementSettings />}
+
+        <PrivacyDiagnosticsSection active={active} />
 
         <div className="settings-footer">
           {dirty && <span className="settings-hint" role="status">{t("有未保存的修改")}</span>}

@@ -28,6 +28,14 @@ import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../loc
 import { allowsLowerQuality } from '../playbackQualityPolicy.mjs';
 import { readJsonPreference, readStringPreference, writeJsonPreference, writeStringPreference } from '../lib/preferences.mjs';
 import usePlaybackProgress from './usePlaybackProgress';
+import {
+  PLAYBACK_BUDGET_MS,
+  rejectsPlaybackSource,
+  stopsQualityFallback,
+  prepareOnlineWithBudget as sharedPrepareOnlineWithBudget,
+} from './playback/playbackStateMachine.mjs';
+import useExternalSubtitle from './playback/useExternalSubtitle';
+import SubtitleOverlay from './playback/SubtitleOverlay';
 import { Play, Film, Download, Check, RefreshCw, Layers, Trash2, ChevronDown, ChevronUp, ChevronLeft, Zap, X, Heart, Share2, MessageSquare, Danmaku, Info, Settings, Bookmark } from './icons';
 
 const localMediaKey = (seriesId, episode) => JSON.stringify([seriesId, episode?.vid, episode?.vid_index, episode?.fileUrl, episode?.fileSize, episode?.taskId]);
@@ -38,30 +46,9 @@ const PREFETCH_AHEAD = 2;
 const AUTO_ONLINE_QUALITIES = ['auto'];
 const playbackQualities = (quality, seriesId) => quality === 'auto' && !/^(xifan|hema|reelshort|dramabox|custom):/.test(seriesId)
   ? AUTO_ONLINE_QUALITIES : [quality === 'compat' ? 'auto' : quality];
-const rejectsPlaybackSource = result => /^(?:DEVICE_REGISTRATION_FAILED|BUSINESS_REJECTED|SECURITY_BLOCKED)$/.test(result?.code || '')
-  || Array.isArray(result?.sources) && result.sources.some(item => item.source === 'app'
-    && /^(?:DEVICE_REGISTRATION_FAILED|HTTP_(?:403|429)|BUSINESS_REJECTED|SECURITY_BLOCKED)$/.test(item.code));
-// Every quality asks for the same complete model; a different tier cannot repair an empty response.
-const stopsQualityFallback = result => result?.cancelled === true || result?.code === 'ERR_CANCELED' || rejectsPlaybackSource(result)
-  || result?.code === 'EMPTY_RESPONSE' || result?.code === 'PREPARE_TIMEOUT' || Array.isArray(result?.sources)
-    && result.sources.some(item => item.source === 'app' && item.code === 'EMPTY_RESPONSE');
-// 主进程有 45s 总预算；渲染层再兜一层，IPC 卡住时也能落到“可控失败”并释放会话。
-const prepareOnlineWithBudget = async (payload, timeoutMs) => {
-  let timer;
-  try {
-    return await Promise.race([
-      window.electronAPI.prepareOnlinePlay(payload),
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(Object.assign(new Error('准备片源超时，请重试'), { code: 'PREPARE_TIMEOUT' })), timeoutMs);
-      }),
-    ]);
-  } catch (error) {
-    window.electronAPI.releaseOnlinePlay?.({ requestId: payload.requestId }).catch?.(() => {});
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
-};
+// 主进程有 45s 总预算；渲染层复用统一预算封装，IPC 卡住时也能落到“可控失败”并释放会话。
+const prepareOnlineWithBudget = (payload, timeoutMs = PLAYBACK_BUDGET_MS.INTERACTIVE) =>
+  sharedPrepareOnlineWithBudget(payload, timeoutMs);
 const PLAYBACK_PREFERENCES_KEY = 'hongguo:playback-preferences';
 const readPlaybackPreferences = () => {
   const saved = readJsonPreference(PLAYBACK_PREFERENCES_KEY, null);
@@ -131,6 +118,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [detail, setDetail] = useState(null); // { series_title, episodes: [...], total, completedCount }
   const [detailError, setDetailError] = useState('');
   const [currentIndex, setCurrentIndex] = useState(1);
+  const extSubtitle = useExternalSubtitle(`${activeSeriesId}:${currentIndex}`);
   const [epViewMode, setEpViewMode] = useState('list');
   const isWinPlatform = window.electronAPI?.platform === 'win32' || (!window.electronAPI?.platform && /Win/.test(navigator.platform));
   const [skipOutroSec, setSkipOutroSec] = useState(() => {
@@ -188,6 +176,49 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
   const [onlineVid, setOnlineVid] = useState(null);
   const [onlineUrl, setOnlineUrl] = useState('');
   const [mediaBuffering, setMediaBuffering] = useState(false);
+  const mediaBufferingTimerRef = useRef(null);
+  const initialLoadStateRef = useRef({ startedAt: 0, retries: 0, lastBufferedEnd: 0, src: '' });
+  const seekChaseRef = useRef({ target: null, at: 0, timer: null });
+  const commitSeekTarget = useCallback((targetSec, { immediate = false } = {}) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const limit = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
+    const clamped = Math.max(0, Math.min(limit, Number(targetSec) || 0));
+    const chase = seekChaseRef.current;
+    chase.target = clamped;
+    chase.at = Date.now();
+    clearTimeout(chase.timer);
+    const apply = () => {
+      chase.timer = null;
+      const v = videoRef.current;
+      if (!v) return;
+      try { v.currentTime = chase.target; }
+      catch { showToast('暂时无法跳转，请稍后重试'); }
+    };
+    if (immediate) apply();
+    else chase.timer = setTimeout(apply, 90);
+  }, []);
+  const seekByDelta = useCallback((deltaSec) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const chase = seekChaseRef.current;
+    const base = (chase.target != null && Date.now() - chase.at < 1500)
+      ? chase.target
+      : (video.currentTime || 0);
+    commitSeekTarget(base + deltaSec, { immediate: false });
+  }, [commitSeekTarget]);
+  const clearMediaBuffering = useCallback(() => {
+    clearTimeout(mediaBufferingTimerRef.current);
+    mediaBufferingTimerRef.current = null;
+    setMediaBuffering(false);
+  }, []);
+  const scheduleMediaBuffering = useCallback(() => {
+    clearTimeout(mediaBufferingTimerRef.current);
+    mediaBufferingTimerRef.current = setTimeout(() => {
+      mediaBufferingTimerRef.current = null;
+      setMediaBuffering(true);
+    }, 450);
+  }, []);
   const [holdingFrame, setHoldingFrame] = useState(false);
   const [frameWaiting, setFrameWaiting] = useState(false);
   const [onlineProgress, setOnlineProgress] = useState(null); // {percent, phase}
@@ -1105,8 +1136,39 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     };
   }, [holdingFrame, loading, canPlay, videoSrc, playbackVersion, softwareDecode]);
 
+  const [cloudFav, setCloudFav] = useState({ signedIn: false, ids: new Set(), busy: false });
+  const [cloudLikes, setCloudLikes] = useState({ signedIn: false, ids: new Set() });
+
+  useEffect(() => {
+    if (!active || typeof window === 'undefined' || typeof window.electronAPI?.getAccountFavorites !== 'function') return undefined;
+    let cancelled = false;
+    const syncCloud = async (refresh = false) => {
+      try {
+        const [favRes, likesRes] = await Promise.all([
+          window.electronAPI.getAccountFavorites({ refresh }),
+          window.electronAPI.getAccountLikes?.({ refresh })?.catch?.(() => null) || Promise.resolve(null),
+        ]);
+        if (cancelled) return;
+        if (favRes?.success && favRes.signedIn) {
+          setCloudFav({ signedIn: true, ids: new Set((favRes.results || []).map(row => String(row.series_id))), busy: false });
+        } else {
+          setCloudFav({ signedIn: false, ids: new Set(), busy: false });
+        }
+        if (likesRes?.success && likesRes.signedIn) {
+          setCloudLikes({ signedIn: true, ids: new Set((likesRes.results || []).map(row => String(row.series_id))) });
+        } else {
+          setCloudLikes({ signedIn: false, ids: new Set() });
+        }
+      } catch {}
+    };
+    syncCloud(false);
+    const unsub = window.electronAPI.onAccountUpdated?.(() => { void syncCloud(true); });
+    return () => { cancelled = true; unsub?.(); };
+  }, [active]);
+
   const playableCount = episodes.filter((e) => e.status === 'completed').length;
-  const favorite = (localLibrary?.items || []).some(item => item.id === String(activeSeriesId) && item.favorite);
+  const localFavorite = (localLibrary?.items || []).some(item => item.id === String(activeSeriesId) && item.favorite);
+  const favorite = cloudFav.signedIn ? cloudFav.ids.has(String(activeSeriesId)) : localFavorite;
   const likeText = (() => {
     const value = Number(socialCounts ?? infoDetail?.like_count);
     if (!Number.isFinite(value) || value <= 0) return '点赞';
@@ -1115,26 +1177,65 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     return String(value);
   })();
 
-  const toggleFavorite = () => {
-    if (!detail || typeof saveLocalSeries !== 'function') return;
-    const next = saveLocalSeries({ id: String(activeSeriesId), title: detail.series_title || '', cover: detail.cover || '', favorite: !favorite });
+  const toggleFavorite = async () => {
+    if (!detail) return;
+    const sid = String(activeSeriesId);
+    const wantAdd = !favorite;
+    if (cloudFav.signedIn && typeof window.electronAPI?.setAccountFavorite === 'function') {
+      if (cloudFav.busy) return;
+      setCloudFav(prev => ({ ...prev, busy: true }));
+      try {
+        const res = await window.electronAPI.setAccountFavorite({ seriesId: sid, add: wantAdd });
+        if (!res?.success) throw new Error(res?.error || '红果云端收藏操作失败');
+        const nextIds = new Set((res.results || []).map(row => String(row.series_id)));
+        setCloudFav({ signedIn: true, ids: nextIds, busy: false });
+        if (typeof saveLocalSeries === 'function') {
+          const next = saveLocalSeries({ id: sid, title: detail.series_title || '', cover: detail.cover || '', favorite: wantAdd });
+          setLocalLibrary(next);
+        }
+        showToast(wantAdd ? '已同步到红果官方收藏' : '已从红果官方收藏移除');
+      } catch (err) {
+        setCloudFav(prev => ({ ...prev, busy: false }));
+        showToast(err?.message || '红果云端收藏失败，请重试');
+      }
+      return;
+    }
+    if (typeof saveLocalSeries !== 'function') return;
+    const next = saveLocalSeries({ id: sid, title: detail.series_title || '', cover: detail.cover || '', favorite: wantAdd });
     setLocalLibrary(next);
     if (next.error) showToast(next.error);
     else showToast(favorite ? '已取消收藏' : '已收藏到本机');
   };
 
   useEffect(() => {
+    const sid = String(activeSeriesId);
     const list = readJsonPreference('hongguo:player-liked:v1', []);
-    setLiked(Array.isArray(list) && list.map(String).includes(String(activeSeriesId)));
-  }, [activeSeriesId]);
+    const localLiked = Array.isArray(list) && list.map(String).includes(sid);
+    setLiked(localLiked || (cloudLikes.signedIn && cloudLikes.ids.has(sid)));
+  }, [activeSeriesId, cloudLikes]);
 
   const toggleLike = () => {
+    const sid = String(activeSeriesId);
+    const nextLiked = !liked;
     const list = readJsonPreference('hongguo:player-liked:v1', []);
     const values = new Set((Array.isArray(list) ? list : []).map(String));
-    if (values.has(String(activeSeriesId))) values.delete(String(activeSeriesId));
-    else values.add(String(activeSeriesId));
+    if (nextLiked) values.add(sid);
+    else values.delete(sid);
     writeJsonPreference('hongguo:player-liked:v1', [...values]);
-    setLiked(values.has(String(activeSeriesId)));
+    setLiked(nextLiked);
+    if (cloudLikes.signedIn) {
+      setCloudLikes(prev => {
+        const nextIds = new Set(prev.ids);
+        if (nextLiked) nextIds.add(sid);
+        else nextIds.delete(sid);
+        return { ...prev, ids: nextIds };
+      });
+    }
+    void window.electronAPI?.setSeriesLike?.({
+      seriesId: sid,
+      videoId: String(current?.vid || ''),
+      liked: nextLiked,
+    })?.catch?.(() => {});
   };
 
   const shareSeries = async () => {
@@ -1841,7 +1942,8 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     if (v.currentSrc && v.currentSrc !== videoSrc) return;
     // Software decoding emits only loadedmetadata while paused (no MediaStream is attached
     // before play), so onCanPlay never fires and the buffering overlay would block clicks.
-    if (softwareDecode) setMediaBuffering(false);
+    if (softwareDecode) clearMediaBuffering();
+    initialLoadStateRef.current = { startedAt: 0, retries: 0, lastBufferedEnd: 0, src: videoSrc || '' };
     loadedMediaRef.current = { element: v, seriesId: activeSeriesId, vidIndex: currentIndex, version: mediaVersion.current, played: false };
     clearTimeout(softwareDecodeWatchdogRef.current);
     v.defaultPlaybackRate = playbackRateRef.current;
@@ -1855,6 +1957,50 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     if (compatMap[currentIndex]) releaseOnline();
     if (activeRef.current && pendingAutoplayRef.current) v.play().catch(() => { if (playbackVersion === mediaVersion.current) setAutoAdvancing(false); });
   };
+
+  useEffect(() => () => {
+    clearTimeout(mediaBufferingTimerRef.current);
+    clearTimeout(seekChaseRef.current.timer);
+  }, []);
+
+  useEffect(() => {
+    if (!playbackActive || !canPlay || !videoSrc || softwareDecode || playbackError || waitingFor != null) {
+      initialLoadStateRef.current = { startedAt: 0, retries: 0, lastBufferedEnd: 0, src: '' };
+      return undefined;
+    }
+    const state = initialLoadStateRef.current;
+    if (state.src !== videoSrc) {
+      initialLoadStateRef.current = { startedAt: Date.now(), retries: 0, lastBufferedEnd: 0, src: videoSrc };
+    } else if (!state.startedAt) {
+      state.startedAt = Date.now();
+    }
+    const timer = setInterval(() => {
+      const v = videoRef.current;
+      const cur = initialLoadStateRef.current;
+      if (!v || !activeRef.current || cur.src !== videoSrc || !cur.startedAt) return;
+      if (Number.isFinite(v.duration) && v.duration > 0 && v.readyState >= 1) {
+        cur.startedAt = 0;
+        cur.retries = 0;
+        return;
+      }
+      if (Date.now() - cur.startedAt < 8000) return;
+      let bufferedEnd = 0;
+      try {
+        if (v.buffered && v.buffered.length > 0) bufferedEnd = Number(v.buffered.end(v.buffered.length - 1)) || 0;
+      } catch {}
+      if (bufferedEnd > cur.lastBufferedEnd + 0.5) {
+        cur.lastBufferedEnd = bufferedEnd;
+        cur.startedAt = Date.now();
+        return;
+      }
+      if (cur.retries >= 2) return;
+      cur.retries += 1;
+      cur.startedAt = Date.now();
+      cur.lastBufferedEnd = 0;
+      void retryPlayback(pendingAutoplayRef.current);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [playbackActive, canPlay, videoSrc, softwareDecode, playbackError, waitingFor]);
 
   // 让弹幕层跟随视频内容框，而不是铺满整块黑色/环境光舞台。
   useEffect(() => {
@@ -1968,10 +2114,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       if (press.active) changePlaybackRate(press.rate, false, false);
       else if (activate && press.action === 'play') togglePlay();
       else if (activate && press.action === 'forward' && videoRef.current) {
-        const video = videoRef.current;
-        const limit = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
-        try { video.currentTime = Math.min(limit, video.currentTime + 5); }
-        catch { showToast('暂时无法跳转，请稍后重试'); }
+        seekByDelta(5);
       }
     };
     const onKey = (event) => {
@@ -2000,9 +2143,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       if (action.id === 'play') {
         togglePlay();
       } else if (action.id === 'forward' || action.id === 'backward') {
-        const limit = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
-        try { video.currentTime = Math.max(0, Math.min(limit, video.currentTime + (action.id === 'forward' ? 5 : -5))); }
-        catch { showToast('暂时无法跳转，请稍后重试'); }
+        seekByDelta(action.id === 'forward' ? 5 : -5);
       } else if (action.id === 'previous' || action.id === 'next') {
         const episode = action.id === 'previous' ? findPrev(index) : findNext(index);
         if (episode) { goToEpisode(episode.vid_index); setAutoAdvancing(true); }
@@ -2061,6 +2202,10 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
     pendingTargetRef.current = null;
     reconnectAttemptRef.current = null;
     onlineSourceRef.current = null;
+    loadedMediaRef.current = null;
+    setOnlineVid(null);
+    setOnlineUrl('');
+    clearMediaBuffering();
     resetPlayback(autoplay);
     setHoldingFrame(false);
     setPlaybackRequested(autoplay);
@@ -2104,8 +2249,10 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         const list = await loadSeriesList();
         if (cancelled) return;
         const wanted = target?.seriesId && list.find(s => String(s.series_id) === String(target.seriesId));
-        const selected = wanted || [...list].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-        if (selected) await switchSeries(selected.series_id, wanted ? target.vidIndex : 0, !!(wanted && target.resume), !!wanted && target.autoplay !== false && navigation === navigationVersion.current, wanted ? Number(target.startTime) || 0 : 0);
+        const targetSeriesId = target?.seriesId ? String(target.seriesId) : '';
+        const fallbackSelected = [...list].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+        const sid = targetSeriesId || fallbackSelected?.series_id;
+        if (sid) await switchSeries(sid, targetSeriesId ? (target.vidIndex || 1) : 0, !!(wanted && target.resume), !targetSeriesId ? false : (target.autoplay !== false && navigation === navigationVersion.current), targetSeriesId ? (Number(target.startTime) || 0) : 0);
         else setLoading(false);
       } catch (e) {
         if (!cancelled) { setLoading(false); showToast('加载剧库失败: ' + e.message); }
@@ -2387,7 +2534,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       {detail && detailError && (
         <div className="alert alert-error player-detail-error" role="alert">
           <span>{t("更新分集状态失败，当前显示上次结果：")}{t(detailError)}</span>
-          <button className="btn btn-outline btn-sm" onClick={() => loadDetail(activeSeriesId)}>{t("重试")}</button>
+          <button className="btn btn-outline btn-sm" onClick={() => switchSeries(activeSeriesId, Math.max(1, currentIndex || 1), false, true)}>{t("重试")}</button>
         </div>
       )}
 
@@ -2509,6 +2656,14 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                     <Zap size={14} /><span className="ps-toggle-title">{t("兼容模式")}</span>
                     <span className="ps-switch">{t(autoCompat ? '开' : '关')}</span>
                   </button>
+
+                  <button type="button" aria-pressed={extSubtitle.enabled} className={`ps-toggle-row ${extSubtitle.enabled ? 'is-on' : ''}`}
+                    onClick={extSubtitle.toggle}
+                    onContextMenu={(e) => { e.preventDefault(); extSubtitle.openPicker(); }}
+                    title={t(extSubtitle.hasSubtitle ? '点击切换显示，右键重新选择字幕文件' : '加载本地 SRT / VTT 字幕文件')}>
+                    <Film size={14} /><span className="ps-toggle-title">{t("外挂字幕")}</span>
+                    <span className="ps-switch">{t(extSubtitle.hasSubtitle ? (extSubtitle.enabled ? '开' : '关') : '选择')}</span>
+                  </button>
                 </div>
               </div>
             </details>
@@ -2615,8 +2770,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             }}
             onEnded={() => { if (activeRef.current && canPlay && playbackVersion === mediaVersion.current && (!videoRef.current || loadedMediaRef.current?.version === mediaVersion.current)) handleEnded(); }}
             onPause={() => persistPosition(true)}
-            onPlaying={(event) => { handlePlaying(event); prepareNextEpisode(event); captureAmbientFrame(); }}
-            onWaiting={() => { if (canPlay && playbackVersion === mediaVersion.current) setMediaBuffering(true); }}
+            onPlaying={(event) => { clearMediaBuffering(); handlePlaying(event); prepareNextEpisode(event); captureAmbientFrame(); }}
+            onCanPlay={() => clearMediaBuffering()}
+            onWaiting={() => { if (canPlay && playbackVersion === mediaVersion.current) scheduleMediaBuffering(); }}
             onCanPlay={() => { if (canPlay && playbackVersion === mediaVersion.current) setMediaBuffering(false); }}
             onError={(event) => {
               if (!canPlay || compatRequestRef.current || playbackVersion !== mediaVersion.current) return;
@@ -2663,6 +2819,19 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         {danmakuSource === 'official'
           ? <OfficialDanmaku videoRef={videoRef} source={mediaSource} available={visualActive} danmaku={danmaku} />
           : <CommentDanmaku videoRef={videoRef} source={mediaSource} available={visualActive} danmaku={danmaku} />}
+        <SubtitleOverlay cues={extSubtitle.cues} videoRef={videoRef} bottomOffset={104} />
+        <input
+          ref={extSubtitle.inputRef}
+          type="file"
+          accept=".srt,.vtt"
+          style={{ display: 'none' }}
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const res = await extSubtitle.loadFile(file);
+            showToast(res.ok ? `已加载字幕：${res.name}` : (res.error || '加载字幕失败'));
+          }}
+        />
       <PlayerControls floating={floatingPlayer.floating || nativePictureInPicture} onToggleFloating={async () => {
           if (document.querySelector('.stealth-mode')) throw new Error('请先退出小窗模式');
           changeWindowFill(false);
@@ -2901,7 +3070,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
             duration={videoRef.current?.duration || 0}
             currentTime={videoRef.current?.currentTime || 0}
             danmaku={danmaku}
-            onSeek={(sec) => { if (videoRef.current) videoRef.current.currentTime = sec; }}
+            onSeek={(sec) => commitSeekTarget(sec, { immediate: false })}
             onNotice={showToast}
             onCounts={(counts) => setCommentCount(counts.episode || 0)}
           />
@@ -3177,7 +3346,7 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
                 duration={videoRef.current?.duration || 0}
                 currentTime={videoRef.current?.currentTime || 0}
                 danmaku={danmaku}
-                onSeek={(sec) => { if (videoRef.current) videoRef.current.currentTime = sec; }}
+                onSeek={(sec) => commitSeekTarget(sec, { immediate: false })}
                 onNotice={showToast}
                 onCounts={(counts) => setCommentCount(counts.episode || 0)}
               />

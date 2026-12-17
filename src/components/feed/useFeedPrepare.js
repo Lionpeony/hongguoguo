@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { detectHevcSupport } from '../mediaCapabilities';
 import { allowsLowerQuality } from '../../playbackQualityPolicy.mjs';
+import { PLAYBACK_BUDGET_MS, prepareOnlineWithBudget } from '../playback/playbackStateMachine.mjs';
 
 // 推荐流取源准备：缓存命中、快照集、回退首集与正常选集走同一条构造路径。
 // 组件只提供缓存/详情依赖，避免三分支各写一份 entry 结构。
@@ -31,42 +32,26 @@ export default function useFeedPrepare({
         throw err;
       }
       const requestId = crypto.randomUUID();
-      if (prepareRequestRef) prepareRequestRef.current = requestId;
-      let onAbort = null;
-      const abortPromise = signal
-        ? new Promise((_, reject) => {
-            onAbort = () => {
-              window.electronAPI?.releaseOnlinePlay?.({ requestId }).catch(() => {});
-              const err = new Error('准备已取消');
-              err.name = 'AbortError';
-              reject(err);
-            };
-            signal.addEventListener('abort', onAbort, { once: true });
-          })
-        : null;
-      const playPromise = withTimeout(window.electronAPI.prepareOnlinePlay({
-        requestId,
-        vid,
-        seriesId: id,
-        vidIndex,
-        contentType: contentType || '',
-        quality: chosenQuality,
-        allowLowerQuality: allowsLowerQuality(chosenQuality),
-        hevcSupported: detectHevcSupport(),
-        prefetch: prefetch === true,
-      }), prefetch ? 25000 : 50000, '准备片源超时').catch(error => {
-        // 超时只 reject 不会让主进程停手；显式释放，避免会话与缓存槽位泄漏。
-        window.electronAPI?.releaseOnlinePlay?.({ requestId }).catch(() => {});
-        if (error && error.message === '准备片源超时' && !error.code) error.code = 'PREPARE_TIMEOUT';
-        throw error;
-      });
+      if (prepareRequestRef && !prefetch) prepareRequestRef.current = requestId;
       try {
-        const prepared = abortPromise
-          ? await Promise.race([playPromise, abortPromise])
-          : await playPromise;
+        const prepared = await prepareOnlineWithBudget(
+          {
+            requestId,
+            vid,
+            seriesId: id,
+            vidIndex,
+            contentType: contentType || '',
+            quality: chosenQuality,
+            allowLowerQuality: allowsLowerQuality(chosenQuality),
+            hevcSupported: detectHevcSupport(),
+            prefetch: prefetch === true,
+            force: options.force === true,
+          },
+          prefetch ? PLAYBACK_BUDGET_MS.PREFETCH : PLAYBACK_BUDGET_MS.INTERACTIVE,
+          { signal, timeoutMessage: '准备片源超时' },
+        );
         return { requestId, prepared };
       } finally {
-        if (signal && onAbort) signal.removeEventListener('abort', onAbort);
         if (prepareRequestRef?.current === requestId) prepareRequestRef.current = '';
       }
     };
@@ -138,7 +123,7 @@ export default function useFeedPrepare({
           // 失败、超时或快照集已失效时，释放可能已建立的在线会话。
           if (pendingRequestId) window.electronAPI?.releaseOnlinePlay?.({ requestId: pendingRequestId }).catch(() => {});
           // 快照集失败时回退到正常解析出的首个可播放集。
-          const data = await detailPromise;
+          const data = await ensureDetail(item);
           const chosen = firstPlayable(data);
           if (!playable(chosen)) throw new Error('暂无可播放分集');
           const { requestId, prepared } = await request({
@@ -167,9 +152,11 @@ export default function useFeedPrepare({
       if (!playable(chosen) && options.vid) chosen = options.episode || firstPlayable(data);
       if (!playable(chosen)) throw new Error('暂无可播放分集');
       const key = `${id}:${chosen.vid}:${chosenQuality}`;
-      const existing = streamCache.current.get(key);
-      if (existing) return { detail: data, episode: chosen, entry: existing };
-      if (pendingPrepareRef.current.has(key)) return pendingPrepareRef.current.get(key);
+      if (options.force !== true) {
+        const existing = streamCache.current.get(key);
+        if (existing) return { detail: data, episode: chosen, entry: existing };
+        if (pendingPrepareRef.current.has(key)) return pendingPrepareRef.current.get(key);
+      }
       const task = (async () => {
         const { requestId, prepared } = await request({
           vid: chosen.vid,
@@ -201,9 +188,11 @@ export default function useFeedPrepare({
         cover: item.cover || '',
         content_type: item.content_type || '',
       };
-      const existingHint = streamCache.current.get(hintKey);
-      if (existingHint) return { detail: detailCache.current.get(id) || null, episode: provisional, entry: existingHint };
-      if (!pendingPrepareRef.current.has(hintKey)) {
+      if (options.force !== true) {
+        const existingHint = streamCache.current.get(hintKey);
+        if (existingHint) return { detail: detailCache.current.get(id) || null, episode: provisional, entry: existingHint };
+      }
+      if (options.force === true || !pendingPrepareRef.current.has(hintKey)) {
         const hintTask = (async () => {
           try {
             const { requestId, prepared } = await request({
@@ -220,6 +209,9 @@ export default function useFeedPrepare({
           } catch (error) {
             if (error?.name === 'AbortError') throw error;
           }
+          if (options.prefetch === true) {
+            throw Object.assign(new Error('预取跳过完整分集解析'), { code: 'PREFETCH_SKIPPED' });
+          }
           const data = await ensureDetail(item);
           return normal(data);
         })().finally(() => {
@@ -230,6 +222,9 @@ export default function useFeedPrepare({
       return pendingPrepareRef.current.get(hintKey);
     }
 
+    if (options.prefetch === true) {
+      throw Object.assign(new Error('预取跳过完整分集解析'), { code: 'PREFETCH_SKIPPED' });
+    }
     const data = await ensureDetail(item);
     return normal(data);
   }, [qualityRef, detailCache, streamCache, pendingPrepareRef, prepareRequestRef, ensureDetail, firstPlayable, itemKey, playable, readEpCache, withTimeout]);

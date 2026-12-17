@@ -845,7 +845,25 @@ export default function ReleaseCalendar({
                   <span className="w-1 h-4 rounded-full bg-[var(--cinema-accent)]/80" />
                   <h2 className="font-headline-sm text-headline-sm text-white m-0">{t('我的预约')}</h2>
                 </div>
-                <span className="font-label-sm text-label-sm text-white/50">{t(`共 ${filteredResItems.length} 部`)}</span>
+                <div className="flex items-center gap-3">
+                  <span className="font-label-sm text-label-sm text-white/50">{t(`共 ${filteredResItems.length} 部`)}</span>
+                  {window.electronAPI?.deleteAccountReservations && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={async () => {
+                        try {
+                          const ids = filteredResItems.map(item => item.series_id).filter(Boolean);
+                          const res = await window.electronAPI.deleteAccountReservations(ids);
+                          if (res?.success === false) showToast(res.error || '取消预约失败');
+                          else { showToast('已取消全部预约'); loadReservations(); }
+                        } catch (err) { showToast(err?.message || '取消预约失败'); }
+                      }}
+                    >
+                      {t('清空预约')}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
                 {filteredResItems.map(item => {

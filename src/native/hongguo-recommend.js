@@ -19,6 +19,7 @@ const MAX_SEEN = 2000;
 const MAX_BATCH = 30;
 const MAX_FILTER_IDS = 540; // Android 实测 540 条（约 12.6 KiB URL）仍返回 200
 const FILTER_IDS_MAX_CHARS = 12000;
+let lastLoggedOfficialTabsSig = '';
 
 const EPISODE_VID = /^\d{1,30}$/;
 /** 推荐卡里的首集提示：优先 first_vid/video_list，最低 vid_index，供播放器跳过完整分集解析。 */
@@ -190,6 +191,8 @@ function parseFeed(payload, tabType = '16') {
       description: cleanTitle(row?.series_intro || row?.video_desc),
       tags: Array.isArray(row?.sub_title_list)
         ? row.sub_title_list.map((item) => cleanTitle(item?.content)).filter(Boolean).slice(0, 4) : [],
+      like_count: parseSearchInteger(row?.digg_cnt ?? row?.series_like_count ?? row?.like_count ?? row?.digg_count ?? outer?.digg_count) || 0,
+      favorite_count: parseSearchInteger(row?.followed_cnt ?? row?.series_favorite_count ?? row?.favorite_count ?? row?.collect_count) || 0,
       source: 'hongguo',
       url: `${SITE}/detail?series_id=${id}`,
     });
@@ -207,11 +210,17 @@ function parseFeed(payload, tabType = '16') {
     tabSeen.add(String(tabType));
     tabs.push({ tab_type: tabType, title });
   }
-  // 诊断：官方真实返回了几个频道、字段名是什么，便于确认顶部 tab 是否为官方真值。
+  // 诊断：仅当官方频道结构变化时打印一次，避免每次切栏/翻页重复刷日志。
   try {
-    if (rawTabs.length) console.log('[Feed] official tabs', rawTabs.length, 'parsed', tabs.length,
-      tabs.map(tab => `${tab.tab_type}:${tab.title}`).join(' | ') || '(none)',
-      'keys', rawTabs.slice(0, 3).map(tab => Object.keys(tab || {}).join(',')).join(' / '));
+    if (rawTabs.length) {
+      const summary = tabs.map(tab => `${tab.tab_type}:${tab.title}`).join(' | ') || '(none)';
+      const sig = `${rawTabs.length}:${tabs.length}:${summary}`;
+      if (sig !== lastLoggedOfficialTabsSig) {
+        lastLoggedOfficialTabsSig = sig;
+        console.log('[Feed] official tabs', rawTabs.length, 'parsed', tabs.length, summary,
+          'keys', rawTabs.slice(0, 3).map(tab => Object.keys(tab || {}).join(',')).join(' / '));
+      }
+    }
   } catch { /* 日志失败忽略 */ }
   return {
     items,

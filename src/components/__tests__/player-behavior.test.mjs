@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { transformSync } from 'esbuild';
 import * as shortcuts from '../../shortcuts.js';
 import * as qualityPolicy from '../../playbackQualityPolicy.mjs';
+import * as playbackStateMachine from '../playback/playbackStateMachine.mjs';
 
 const progressHookSource = transformSync(fs.readFileSync(new URL('../usePlaybackProgress.js', import.meta.url), 'utf8'), { loader: 'js', format: 'cjs' }).code;
 
@@ -135,6 +136,12 @@ function mountPlayer(props, { api, softwareDecode = false, shortcuts } = {}) {
     './PlayerStatsOverlay': 'PlayerStatsOverlay',
     './mediaCapabilities': { detectHevcSupport: () => false },
     '../playbackQualityPolicy.mjs': qualityPolicy,
+    './playback/playbackStateMachine.mjs': playbackStateMachine,
+    './playback/useExternalSubtitle': {
+      __esModule: true,
+      default: () => ({ cues: null, hasSubtitle: false, enabled: false, inputRef: { current: null }, loadFile: async () => ({}), openPicker() {}, toggle() {}, clear() {} }),
+    },
+    './playback/SubtitleOverlay': 'SubtitleOverlay',
     '../lib/preferences.mjs': {
       readStringPreference: (key, fallback = '') => {
         try { const value = windowMock.localStorage.getItem(key); return value == null ? fallback : value; } catch { return fallback; }
@@ -339,7 +346,7 @@ function mountSettings() {
       if (id === './useDialogKeyboard') return () => {};
       if (id === './Settings.css') return {};
       if (id === './icons') return Object.fromEntries(['Settings', 'Folder', 'Check', 'Globe', 'X', 'RefreshCw', 'AlertCircle'].map(name => [name, name]));
-      if (/^\.\/(?:AppearanceSettings|ShortcutSettings|StealthWakeRegion\.jsx|SourcePackSettings|CustomSources|BuiltinSources|AnnouncementSettings)$/.test(id)) {
+      if (/^\.\/(?:AppearanceSettings|ShortcutSettings|StealthWakeRegion\.jsx|SourcePackSettings|CustomSources|BuiltinSources|AnnouncementSettings|PrivacyDiagnosticsSection)$/.test(id)) {
         return { default: id.replace('./', '') };
       }
       throw new Error(`Unexpected import: ${id}`);
@@ -454,6 +461,7 @@ test('software decode ends the buffering overlay on metadata and stays paused', 
   assert.ok(node, 'software video element renders');
   const media = node.props.videoRef.current;
   node.props.onWaiting();
+  await new Promise(resolve => setTimeout(resolve, 480));
   page.render();
   assert.ok(page.find(n => n.type === 'p' && n.children?.some(c => c === '正在加载视频…')),
     'waiting shows the buffering overlay');

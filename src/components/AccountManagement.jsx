@@ -5,6 +5,7 @@ import './AccountManagement.css';
 import './studio-pages.css';
 import useDialogKeyboard from './useDialogKeyboard';
 import OfficialFavorites from './OfficialFavorites';
+import AccountMessagesAndCreatorSection from './AccountMessagesAndCreatorSection';
 import { hasFreshAccountCache } from '../account-sync';
 
 const LOGIN_REGION_STORAGE_KEY = 'hongguo-sms-login-region';
@@ -761,7 +762,7 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-medium text-[#F7F3EA] truncate">{t('本机桌面端 · 红果映')}</span>
+                        <span className="text-sm font-medium text-[#F7F3EA] truncate">{t('本机桌面端 · 红果短剧')}</span>
                         <span className="px-2 py-0.5 rounded-full bg-[#C9A74D]/[0.12] text-[#E7C365] text-[11px] font-medium">{t('当前在线')}</span>
                       </div>
                       <p className="text-xs text-[#8C8375] mt-0.5 truncate m-0">{t(`${platformName} · 本机安全凭据已锁定`)}</p>
@@ -978,6 +979,10 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
 
         <section className="rounded-[14px] bg-[#17140F] border border-[#2E281F] p-5 min-h-0">
           <OfficialFavorites active={active} onNavigate={onNavigate} />
+        </section>
+
+        <section className="rounded-[14px] bg-[#17140F] border border-[#2E281F] p-5 min-h-0">
+          <AccountMessagesAndCreatorSection active={active} signedIn={signedIn} onNavigate={onNavigate} />
         </section>
       </div>
 

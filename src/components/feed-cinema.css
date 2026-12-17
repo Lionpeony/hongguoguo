@@ -1147,7 +1147,18 @@
   align-items: center;
   gap: 0;
 }
-.layout-landscape.recommend-focused .feed-cinema-nav-group { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.layout-landscape.recommend-focused .feed-cinema-nav-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 5px 4px;
+  border-radius: 16px;
+  background: rgba(23, 20, 15, .76);
+  border: 1px solid rgba(46, 40, 31, .88);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
+}
 .layout-landscape.recommend-focused .feed-cinema-nav-foot { margin-top: auto; }
 .layout-landscape.recommend-focused .feed-cinema-nav-item {
   width: 44px;
@@ -1158,9 +1169,13 @@
   border: 1px solid transparent;
   border-radius: 12px;
   background: transparent;
-  color: #b8afa0;
+  color: #d6cebf;
   cursor: pointer;
   transition: color .14s ease, background-color .14s ease, border-color .14s ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-nav-item .material-symbols-outlined {
+  font-size: 20px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .75));
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item:hover { background: rgba(255, 255, 255, .1); color: #f7f3ea; }
 .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active {
@@ -1907,7 +1922,9 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: linear-gradient(270deg, rgba(11, 9, 6, .64) 0, rgba(11, 9, 6, .34) 64px, rgba(11, 9, 6, 0) 190px);
+  background:
+    linear-gradient(90deg, rgba(11, 9, 6, .86) 0, rgba(11, 9, 6, .54) 68px, rgba(11, 9, 6, .2) 132px, rgba(11, 9, 6, 0) 200px),
+    linear-gradient(270deg, rgba(11, 9, 6, .64) 0, rgba(11, 9, 6, .34) 64px, rgba(11, 9, 6, 0) 190px);
 }
 
 /* —— 高 2：弹幕降重（字号/字重/轨道在 danmakuCanvas + danmakuModel） —— */
