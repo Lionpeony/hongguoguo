@@ -1,6 +1,8 @@
+// 二创版本：默认不连接上游作者（jackotom/hongguo-drama）的公告源。
+// 设为 null 时完全不发起公告请求；如需启用，改成自己的 raw 地址即可。
 const ANNOUNCEMENT_URLS = Object.freeze({
-  normal: 'https://raw.githubusercontent.com/jackotom/hongguo-drama/main/announcements/normal.json',
-  emergency: 'https://raw.githubusercontent.com/jackotom/hongguo-drama/main/announcements/emergency.json',
+  normal: null,
+  emergency: null,
 });
 const EMERGENCY_INTERVAL_MS = 5 * 60 * 1000;
 const MAX_RESPONSE_BYTES = 32 * 1024;
@@ -22,7 +24,7 @@ function parseAnnouncement(response, urgent) {
   return { id: data.id, title: data.title.trim(), body: data.body.trim(), urgent };
 }
 
-function createAnnouncementService({ store, version, request, now = Date.now, isEnabled = () => true }) {
+function createAnnouncementService({ store, version, request, now = Date.now, isEnabled = () => true, urls = ANNOUNCEMENT_URLS }) {
   let normalRequest = null;
   let emergencyRequest = null;
   let manualRequest = null;
@@ -61,8 +63,10 @@ function createAnnouncementService({ store, version, request, now = Date.now, is
   }
 
   async function fetchAnnouncement(channel) {
+    const url = urls?.[channel];
+    if (!url) return null;
     try {
-      const response = await request(ANNOUNCEMENT_URLS[channel], {
+      const response = await request(url, {
         timeout: 6000,
         signal: AbortSignal.timeout(6000),
         maxRedirects: 0,
@@ -122,6 +126,7 @@ function createAnnouncementService({ store, version, request, now = Date.now, is
   async function getCurrentAnnouncement() {
     const unavailable = { announcement: null, error: '当前环境无法读取公告，请退出预览模式或修复代理设置后重试。' };
     if (!isEnabled()) return unavailable;
+    if (!urls?.emergency && !urls?.normal) return { announcement: null, error: '当前为二创版本，未配置公告来源。' };
     if (!manualRequest) {
       manualRequest = Promise.all([fetchAnnouncement('emergency'), fetchAnnouncement('normal')])
         .then(([emergency, normal]) => {

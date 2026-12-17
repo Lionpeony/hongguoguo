@@ -212,3 +212,34 @@
   .sd-ep:hover:not(:disabled) { transform: none; }
   .studio-press:active { transform: none; }
 }
+
+/* Windows 窗口控制键：贴窗口右上角 46×32 无胶囊热区 */
+.studio-win-controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 30;
+  display: inline-flex;
+  align-items: stretch;
+  -webkit-app-region: no-drag;
+}
+.studio-win-btn {
+  width: 46px;
+  height: 32px;
+  min-width: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(244, 239, 230, .72);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+.studio-win-btn:hover { background: rgba(255, 255, 255, .1); color: #f7f3ea; }
+.studio-win-btn:active { background: rgba(255, 255, 255, .16); }
+.studio-win-btn.is-close:hover { background: #e81123; color: #fff; }
+.studio-win-btn.is-close:active { background: #f1707a; color: #fff; }
+.studio-win-btn .material-symbols-outlined { font-size: 16px; }

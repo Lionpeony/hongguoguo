@@ -27,6 +27,7 @@ import './player-cinema.css';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import { allowsLowerQuality } from '../playbackQualityPolicy.mjs';
 import { readJsonPreference, readStringPreference, writeJsonPreference, writeStringPreference } from '../lib/preferences.mjs';
+import { normalizePlaybackPrefs } from './playback/playbackPrefs.mjs';
 import usePlaybackProgress from './usePlaybackProgress';
 import {
   PLAYBACK_BUDGET_MS,
@@ -50,14 +51,10 @@ const playbackQualities = (quality, seriesId) => quality === 'auto' && !/^(xifan
 const prepareOnlineWithBudget = (payload, timeoutMs = PLAYBACK_BUDGET_MS.INTERACTIVE) =>
   sharedPrepareOnlineWithBudget(payload, timeoutMs);
 const PLAYBACK_PREFERENCES_KEY = 'hongguo:playback-preferences';
-const readPlaybackPreferences = () => {
-  const saved = readJsonPreference(PLAYBACK_PREFERENCES_KEY, null);
-  return {
-    rate: Number.isFinite(saved?.rate) && saved.rate >= 0.25 && saved.rate <= 4 ? saved.rate : 1,
-    volume: Number.isFinite(saved?.volume) && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 0.5,
-    muted: saved?.muted === true,
-  };
-};
+const readPlaybackPreferences = () => normalizePlaybackPrefs(
+  readJsonPreference(PLAYBACK_PREFERENCES_KEY, null),
+  { rateMin: 0.25, rateMax: 4 },
+);
 
 const prefetchKey = (seriesId, vid, quality) => JSON.stringify([String(seriesId || ''), String(vid || ''), quality || 'auto']);
 

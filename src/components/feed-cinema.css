@@ -1063,7 +1063,7 @@
   height: 120px;
   align-items: flex-start;
   gap: 24px;
-  padding: 20px 24px 0;
+  padding: 4px 24px 0;
   background: linear-gradient(180deg, rgba(11, 9, 6, .95) 0%, rgba(11, 9, 6, .6) 45%, rgba(11, 9, 6, 0) 100%);
 }
 .layout-landscape.recommend-focused .feed-cinema-top.is-home {
@@ -1620,7 +1620,7 @@
   align-items: start;
   gap: 0;
   height: 120px;
-  padding: 20px 24px 0;
+  padding: 4px 24px 0;
 }
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-left { justify-self: start; gap: 8px; }
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-back {
@@ -3280,3 +3280,25 @@
   color: #e7c365;
 }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-cm-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* Windows 窗口控制键贴右上角：顶栏 zoom .8，CSS 尺寸按 1/.8 补回 46×32 视觉热区 */
+.platform-win.layout-landscape.recommend-focused .feed-cinema-top { padding-right: 196px; }
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  height: 40px;
+  gap: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button {
+  width: 57.5px;
+  height: 40px;
+  min-width: 57.5px;
+  border-radius: 0;
+  color: #b8afa0;
+}
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button:hover { background: rgba(255, 255, 255, .1); color: #f7f3ea; }
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button.is-close:hover { background: #e81123; color: #fff; }

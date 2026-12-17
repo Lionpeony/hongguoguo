@@ -1,24 +1,44 @@
 import { Msi } from "../msi";
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import './studio.css';
 
 export const isWindows = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
 
-// 与 Stitch 原型一致的窗口控制组（仅 Windows；macOS 使用系统交通灯）。
+// Windows 窗口控制组：贴右上角 46×32 热区，最大化/还原随窗口状态切换。
 export function StudioWindowControls() {
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => {
+    if (!isWindows) return undefined;
+    let active = true;
+    const sync = () => {
+      Promise.resolve(window.electronAPI?.windowControl?.('isMaximized'))
+        .then(value => { if (active) setMaximized(Boolean(value)); })
+        .catch(() => {});
+    };
+    sync();
+    window.addEventListener('resize', sync);
+    return () => { active = false; window.removeEventListener('resize', sync); };
+  }, []);
   if (!isWindows) return null;
   const control = action => window.electronAPI?.windowControl?.(action);
-  const base = 'w-[28px] h-[28px] rounded-[9999px] flex items-center justify-center text-white/60 hover:text-white transition-colors cursor-pointer';
+  const toggleMaximize = () => {
+    control('maximize');
+    Promise.resolve(window.electronAPI?.windowControl?.('isMaximized'))
+      .then(value => setMaximized(Boolean(value)))
+      .catch(() => {});
+  };
   return (
-    <div className="flex items-center gap-2 studio-no-drag" data-purpose="studio-window-controls">
-      <button type="button" aria-label="最小化" title="最小化" className={`${base} hover:bg-white/[0.12]`} onClick={() => control('minimize')}>
-        <Msi className="material-symbols-outlined text-[16px]">remove</Msi>
+    <div className="studio-win-controls studio-no-drag" data-purpose="studio-window-controls">
+      <button type="button" aria-label="最小化" title="最小化" className="studio-win-btn" onClick={() => control('minimize')}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>
       </button>
-      <button type="button" aria-label="全屏窗口" title="全屏窗口" className={`${base} hover:bg-white/[0.12]`} onClick={() => control('maximize')}>
-        <Msi className="material-symbols-outlined text-[15px]">crop_square</Msi>
+      <button type="button" aria-label={maximized ? '还原' : '最大化'} title={maximized ? '还原' : '最大化'} className="studio-win-btn" onClick={toggleMaximize}>
+        {maximized
+          ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="8" y="4" width="12" height="12" rx="1.5" /><path d="M16 20H5a1 1 0 0 1-1-1V8" /></svg>
+          : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" /></svg>}
       </button>
-      <button type="button" aria-label="关闭" title="关闭" className={`${base} hover:bg-[var(--cinema-accent)]/80`} onClick={() => control('close')}>
-        <Msi className="material-symbols-outlined text-[16px]">close</Msi>
+      <button type="button" aria-label="关闭" title="关闭" className="studio-win-btn is-close" onClick={() => control('close')}>
+        <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">close</Msi>
       </button>
     </div>
   );

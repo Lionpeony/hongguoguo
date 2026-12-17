@@ -52,6 +52,7 @@ function registerAccountSocialIpc({ ipc, getMainWindow, getAccountHost }) {
       else win.maximize();
       return true;
     }
+    if (action === 'isMaximized') return win.isMaximized();
     if (action === 'close') { win.close(); return true; }
     return false;
   });

@@ -2,7 +2,6 @@ const DEFAULT_BOSS_KEY = Object.freeze({ enabled: false, accelerator: 'CommandOr
 const MODIFIERS = { ctrl: 'Control', control: 'Control', cmd: 'Command', command: 'Command', meta: 'Command',
   commandorcontrol: 'CommandOrControl', cmdorctrl: 'CommandOrControl', alt: 'Alt', option: 'Alt', shift: 'Shift' };
 const PAUSE_MEDIA = `(() => {
-  try { window.__hgFishPauseAll?.(); } catch (_) {}
   document.querySelectorAll('video, audio').forEach(media => media.pause());
   if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
   return true;

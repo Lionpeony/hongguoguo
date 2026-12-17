@@ -10,6 +10,7 @@ import { formatClock, formatQualityMeta } from '../playerDisplay.mjs';
 import { CONTROLS_IDLE_MS } from './controlsIdle.mjs';
 import { AttachVideo, CinemaTimeProvider, CinemaTimeSlider, CinemaVolumeSlider } from './videojs/CinemaVideo';
 import PlayerHint, { HintProvider } from './PlayerHint';
+import { isPipShortcut } from './playback/pipShortcut.mjs';
 
 const formatTime = seconds => {
   const value = Math.max(0, Math.floor(seconds || 0));
@@ -354,12 +355,10 @@ export default function PlayerControls({ danmaku, enhancement, loudness = null, 
       }
     };
     const onPipKey = event => {
-      if (mobile || event.isComposing || event.repeat || event.defaultPrevented) return;
-      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === 'Backquote') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        void toggleFloating();
-      }
+      if (mobile || event.defaultPrevented || !isPipShortcut(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void toggleFloating();
     };
     stageWindow.addEventListener('keydown', onToggleHud);
     window.addEventListener('keydown', onPipKey, true);

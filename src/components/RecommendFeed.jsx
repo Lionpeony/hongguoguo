@@ -33,6 +33,8 @@ import usePlaybackBuffering from './playback/usePlaybackBuffering';
 import { PLAYBACK_BUDGET_MS, resolveEpisodeNavigation, resolveErrorAction } from './playback/playbackStateMachine.mjs';
 import { createStallTracker } from './playback/weakNetworkPolicy.mjs';
 import useExternalSubtitle from './playback/useExternalSubtitle';
+import { normalizePlaybackPrefs } from './playback/playbackPrefs.mjs';
+import { isPipShortcut, toggleNativePictureInPicture, PIP_SHORTCUT_LABEL } from './playback/pipShortcut.mjs';
 import SubtitleOverlay from './playback/SubtitleOverlay';
 import PlayerStatsOverlay from './PlayerStatsOverlay';
 import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
@@ -158,14 +160,7 @@ const FIT_OPTIONS = [
 
 const readJson = (key, fallback) => readJsonPreference(key, fallback);
 const writeJson = (key, value) => writeJsonPreference(key, value);
-const readPrefs = () => {
-  const saved = readJson(PREF_KEY, {});
-  return {
-    volume: Number.isFinite(saved?.volume) && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 0.5,
-    muted: saved?.muted === true,
-    rate: Number.isFinite(saved?.rate) && saved.rate >= 0.5 && saved.rate <= 3 ? saved.rate : 1,
-  };
-};
+const readPrefs = () => normalizePlaybackPrefs(readJson(PREF_KEY, {}), { rateMin: 0.5, rateMax: 3 });
 const readQuality = () => {
   const value = readStringPreference(QUALITY_KEY, 'auto');
   return QUALITY_OPTIONS.some(option => option.id === value) ? value : 'auto';
@@ -2066,23 +2061,17 @@ function readWatchedVids() {
   }, []);
 
   const togglePictureInPicture = useCallback(async () => {
-    const video = videoRef.current;
-    if (!video) return;
-    try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else if (document.pictureInPictureEnabled) await video.requestPictureInPicture();
-    } catch { showNotice('当前片源不支持画中画'); }
+    try { await toggleNativePictureInPicture(videoRef.current); }
+    catch { showNotice('当前片源不支持画中画'); }
   }, [showNotice]);
 
   useEffect(() => {
     if (!active) return undefined;
     const onPipShortcut = (event) => {
-      if (event.isComposing || event.repeat || event.defaultPrevented) return;
-      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === 'Backquote') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        void togglePictureInPicture();
-      }
+      if (event.defaultPrevented || !isPipShortcut(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void togglePictureInPicture();
     };
     window.addEventListener('keydown', onPipShortcut, true);
     return () => window.removeEventListener('keydown', onPipShortcut, true);
@@ -3454,7 +3443,7 @@ function readWatchedVids() {
                   onChange={event => changeVolume(event.target.value)}
                 />
               </div>
-              <PlayerHint label={t('画中画')} shortcut={navigator.platform?.includes('Mac') ? 'Option+`' : 'Alt+`'}>
+              <PlayerHint label={t('画中画')} shortcut={PIP_SHORTCUT_LABEL(navigator.platform)}>
               <button type="button" aria-label={t('画中画')}
                 className="feed-cinema-icon feed-cinema-pip"
                 onClick={togglePictureInPicture}>

@@ -71,6 +71,9 @@
   min-height: 60px;
   padding: 10px 36px;
 }
+/* Windows 右上角：仅通知铃与窗口键贴顶部/右侧基准线，搜索框与左侧标题保持原布局 */
+.platform-win .discover-top-actions { align-self: start; margin-top: -10px; padding-right: 106px; }
+.platform-win .discover-top-bar .studio-win-controls { top: 0; }
 @media (min-width: 768px) { .discover-top-bar-inner { padding: 10px 44px; } }
 @media (min-width: 1024px) { .discover-top-bar-inner { padding: 10px 48px; } }
 /* 旧稿为右侧窗口按钮做的搜索位移补偿；现在搜索位于网格中列，必须归零。 */

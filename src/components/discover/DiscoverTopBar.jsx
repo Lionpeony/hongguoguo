@@ -1,4 +1,5 @@
 import { Msi } from "../msi";
+import { StudioWindowControls } from "../studio/StudioUi";
 import React from 'react';
 import { t } from '../../i18n';
 
@@ -64,24 +65,10 @@ export default function DiscoverTopBar({
           >
             <Msi className="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</Msi>
           </button>
-          {isWin && (
-            <>
-              <span className="discover-top-divider" aria-hidden="true" />
-              <div className="glass-win-controls is-minimal" data-purpose="window-controls">
-                <button type="button" className="glass-win-btn" aria-label={t('最小化')} title={t('最小化')} onClick={() => onWindowControl?.('minimize')}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>
-                </button>
-                <button type="button" className="glass-win-btn" aria-label={t('最大化')} title={t('最大化')} onClick={() => onWindowControl?.('maximize')}>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5" /></svg>
-                </button>
-                <button type="button" className="glass-win-btn is-close" aria-label={t('关闭')} title={t('关闭')} onClick={() => onWindowControl?.('close')}>
-                  <Msi className="material-symbols-outlined text-[15px]" aria-hidden="true">close</Msi>
-                </button>
-              </div>
-            </>
-          )}
+          {isWin && <span className="discover-top-divider" aria-hidden="true" />}
         </div>
       </div>
+      {isWin && <StudioWindowControls />}
     </header>
   );
 }

@@ -36,6 +36,7 @@ function fixture(initial = {}, options = {}) {
       if (result instanceof Error) throw result;
       return result;
     },
+    urls: { normal: NORMAL, emergency: EMERGENCY },
     ...options,
   });
   return {
@@ -52,6 +53,22 @@ function fixture(initial = {}, options = {}) {
 
 test('service factory exists before exercising the announcement contract', () => {
   assert.ok(fs.existsSync(servicePath), 'remote announcement service is not implemented');
+});
+
+test('default urls are unset so upstream announcements are never fetched', async () => {
+  let requests = 0;
+  const { createAnnouncementService } = require(servicePath);
+  const service = createAnnouncementService({
+    store: { getAnnouncementState: () => ({}), saveAnnouncementState: () => {} },
+    version: '3.9.0',
+    request: async () => { requests++; return response(notice('upstream')); },
+  });
+  assert.deepEqual(await service.checkAnnouncements({ urgentOnly: false }), { announcement: null });
+  assert.deepEqual(await service.checkAnnouncements({ urgentOnly: true }), { announcement: null });
+  const manual = await service.getCurrentAnnouncement();
+  assert.equal(manual.announcement, null);
+  assert.match(manual.error, /二创版本/);
+  assert.equal(requests, 0);
 });
 
 test('normal fetched once per process; urgent-only polling never initializes normal', async () => {

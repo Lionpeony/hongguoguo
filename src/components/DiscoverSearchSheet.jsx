@@ -101,6 +101,7 @@ export default function DiscoverSearchSheet({
     const settled = new Array(targetSources.length);
     let safetyTimer = null;
     let clusterTriggeredForId = '';
+    let clusterResult = null;
 
     // “第5部/第五部/第5季”都要能解析：复用 useSeriesSeasons 的中文数字解析。
     const seasonNumberOf = extractSeasonNumber;
@@ -158,6 +159,7 @@ export default function DiscoverSearchSheet({
         return changed ? next : prev;
       });
       setSeriesCluster(cluster);
+      clusterResult = cluster;
       const prevCache = searchMemoryCache.get(key);
       if (prevCache) searchMemoryCache.set(key, { ...prevCache, seriesCluster: cluster });
     };
@@ -167,23 +169,35 @@ export default function DiscoverSearchSheet({
       if (!normKw) return null;
       // 仅当结果中存在剧名命中搜索词的红果剧集时才展开顶部系列剧聚合框，
       // 避免模糊/语义召回词把第 1 名的无关剧置顶、挤占正常搜索结果位置。
-      const lead = ranked.find(item => {
+      // 预约/推广卡（带《》或“点击预约/解锁”文案）优先级最低，避免抢当主剧导致系列接口取不到。
+      const leadScore = item => {
+        const raw = String(item?.series_title || '');
+        const title = normalizeSearchText(raw);
+        const promo = /[《》【】]|预约|解锁|点击/.test(raw);
+        return (title === normKw ? 0 : title.startsWith(normKw) ? 1 : 2) + (promo ? 10 : 0);
+      };
+      const candidates = ranked.filter(item => {
         if (!/^\d{6,30}$/.test(String(item?.series_id || '')) || (item.source && item.source !== 'hongguo')) return false;
         const normTitle = normalizeSearchText(item.series_title);
         return normTitle === normKw || (normKw.length >= 2 && normTitle.includes(normKw));
-      });
+      }).sort((a, b) => leadScore(a) - leadScore(b)
+        || normalizeSearchText(a.series_title).length - normalizeSearchText(b.series_title).length);
+      const lead = candidates[0];
       if (!lead || clusterTriggeredForId === String(lead.series_id) || !window.electronAPI?.findSeriesSequels) return null;
       clusterTriggeredForId = String(lead.series_id);
       // 本地兜底：接口慢或失败时，按搜索结果的同系列标题分组，保证聚合区稳定出现。
       const localFallback = async () => {
-        const base = String(lead.series_title || '').split(/[:：]/)[0].trim();
-        const needle = base.length >= 2 ? base : String(lead.series_title || '');
-        if (needle.length < 2) return;
+        const base = String(lead.series_title || '').split(/[:：]/)[0]
+          .replace(/^[《【\[「『"']+|[》】\]」』"']+$/g, '').trim();
+        const baseNorm = normalizeSearchText(base);
         const seasons = [lead];
         const seen = new Set([String(lead.series_id)]);
         for (const item of ranked) {
           const id = String(item?.series_id || '');
-          if (!id || seen.has(id) || !String(item.series_title || '').includes(needle)) continue;
+          if (!id || seen.has(id)) continue;
+          const title = normalizeSearchText(item.series_title);
+          const matches = title.includes(normKw) || (baseNorm.length >= 2 && title.includes(baseNorm));
+          if (!matches) continue;
           seen.add(id);
           seasons.push(item);
         }
@@ -290,7 +304,7 @@ export default function DiscoverSearchSheet({
         ts: Date.now(),
         results: ranked,
         more: nextMore,
-        seriesCluster: existingCache?.seriesCluster || null,
+        seriesCluster: clusterResult || existingCache?.seriesCluster || null,
       });
     }
   }, [mediaSources, results, sourcesLoading]);
