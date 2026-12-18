@@ -3302,3 +3302,42 @@
 }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button:hover { background: rgba(255, 255, 255, .1); color: #f7f3ea; }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button.is-close:hover { background: #e81123; color: #fff; }
+
+/* ============================================================
+   底部字幕区减黑：沉浸观看隐藏全屏底部压暗层，推荐流仅保留轻量渐变
+   ============================================================ */
+.layout-landscape.recommend-focused .feed-copy-scrim {
+  inset: 24% 0 0 0;
+  background:
+    linear-gradient(90deg, rgba(3, 3, 6, .6) 0%, rgba(3, 3, 6, .36) 22%, rgba(3, 3, 6, .08) 44%, rgba(3, 3, 6, 0) 60%),
+    linear-gradient(0deg, rgba(3, 3, 6, .36) 0%, rgba(3, 3, 6, .14) 12%, rgba(3, 3, 6, 0) 24%);
+}
+.layout-landscape.recommend-focused .recommend-feed.is-immersive .feed-copy-scrim { display: none; }
+
+/* 底栏压暗只跟随播控栏显隐：控制栏显示时保留压暗，隐藏时随底栏一起消失，底部恢复画面原色 */
+.layout-landscape.recommend-focused .feed-cinema-footer::before {
+  inset: -120px 0 0;
+  background: linear-gradient(0deg, rgba(11, 9, 6, .97) 0%, rgba(11, 9, 6, .86) 24%, rgba(11, 9, 6, .44) 58%, rgba(11, 9, 6, 0) 100%);
+}
+
+/* 沉浸态慢源准备提示：只给提示本身加轻量暖黑底衬，亮画面下保持可读且不压暗整屏 */
+.layout-landscape.recommend-focused .recommend-feed.is-immersive .feed-preparing {
+  max-width: min(340px, 82vw);
+  padding: 18px 26px 20px;
+  border: 1px solid rgba(231, 195, 101, .18);
+  border-radius: 16px;
+  background: rgba(11, 9, 6, .72);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .42);
+  text-shadow: none;
+}
+.layout-landscape.recommend-focused .recommend-feed.is-immersive .feed-preparing span {
+  color: rgba(247, 243, 234, .64);
+  line-height: 1.5;
+}
+
+/* 顶部 HUD 避让 Toast：Toast 固定在顶部 64px 居中，同屏时把 HUD 下移 52px，避免两层文字重叠 */
+.feed-cinema-hud { transition: transform 180ms cubic-bezier(.23, 1, .32, 1); }
+.feed-cinema-hud.is-toast-open { transform: translate(-50%, 52px); }
+@media (prefers-reduced-motion: reduce) {
+  .feed-cinema-hud { transition: none; }
+}

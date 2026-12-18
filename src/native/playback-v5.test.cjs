@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Offline synthetic vectors: N3urda/hongguoTV 18c37c2afd0567520135abcae312352542f09083.
+// Offline synthetic vectors: N3urda/hongguoTV 2ee8394170 (Signer.kt, V5Constants.kt; envelope fixture from SignerV5Test.kt).
 'use strict';
 
 const test = require('node:test');
@@ -42,9 +42,11 @@ function load(options = {}) {
     capture: message => messages.push(Buffer.from(message)),
   };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8') + `
+    Math.random = () => ${Number(options.random ?? 0.5)};
     const originalXmxor = xmxor;
     xmxor = (message, key) => { capture(message); return originalXmxor(message, key); };
-    module.exports.__test = { hashF13, CarrierV5, getIv, le32, helios };
+    module.exports.__test = { hashF13, CarrierV5, getIv, le32, helios, medusa, deviceTokenOf,
+      setProcessNonce(nonce) { PROCESS_NONCE = nonce; DEVICE_TOKEN = deviceTokenOf(nonce); } };
   `, context, { filename });
   return { ...module.exports, messages, counts: () => ({ hashes, clocks, randoms }) };
 }
@@ -67,7 +69,11 @@ function fields(bytes) {
     const tag = Number(uint()), type = tag & 7;
     let value;
     if (type === 0) value = uint();
-    else {
+    else if (type === 5) {
+      assert.ok(offset + 4 <= bytes.length);
+      value = bytes.readFloatLE(offset);
+      offset += 4;
+    } else {
       assert.equal(type, 2);
       const length = Number(uint());
       assert.ok(offset + length <= bytes.length);
@@ -80,7 +86,7 @@ function fields(bytes) {
   return result;
 }
 const text = (message, tag) => message.get(tag)?.toString();
-const sint = (message, tag) => Number(message.get(tag) >> 1n);
+const sint = (message, tag) => { const n = message.get(tag); return Number((n >> 1n) ^ -(n & 1n)); };
 const md5 = bytes => crypto.createHash('md5').update(bytes).digest();
 
 function ivFold(initial, bytes) {
@@ -188,7 +194,7 @@ test('final encoded query, exact gzip bytes and original second bind all 32 clas
     assert.equal(sint(message, 12), ts); assert.equal(sint(message, 17), ts);
     assert.ok(message.get(14).equals(sm3(Buffer.from(query)).subarray(0, 6)));
     assert.ok(message.get(13).equals(api.__test.hashF13(sm3(Buffer.from(query)), md5(BODY), ts)));
-    assert.equal(sint(message, 3), 0x80808080, 'random u32 must not become signed');
+    assert.equal(sint(message, 3), 2147483648, 'random u32 must not become signed');
     const prefix = Buffer.from(signed.headers['x-medusa'], 'base64').subarray(0, 20);
     const time = api.__test.le32(ts);
     for (let at = 0; at < prefix.length; at++) prefix[at] ^= time[at & 3];
@@ -208,12 +214,12 @@ test('bodyless v5 uses the empty-body digest without body-describing headers', (
   assert.ok(message.get(13).equals(api.__test.hashF13(sm3(Buffer.from(query)), md5(Buffer.alloc(0)), ts)));
 });
 
-test('current-app preload can select wire field21 312 without changing the default profile', () => {
+test('current-app preload can select wire field21 312 without changing the default profile 369', () => {
   const api = load();
   const current = messageFor(api, { field21: 312 });
   assert.equal(sint(current.message, 21), 312);
   const normal = messageFor(api);
-  assert.equal(sint(normal.message, 21), 377);
+  assert.equal(sint(normal.message, 21), 369);
 });
 
 test('registered identity and profile enter both query and serialized Medusa, with no fallback identity', () => {
@@ -222,15 +228,62 @@ test('registered identity and profile enter both query and serialized Medusa, wi
     cdid: 'synthetic-other', version_name: '7.5.1.32', device_type: 'synthetic-model', os_version: '16', channel: 'synthetic-channel' }]) {
     const { signed, message } = messageFor(api, { values: identity });
     const query = new URL(signed.url).searchParams, env = fields(message.get(23)), device = fields(env.get(12));
+    const ts = Math.floor(NOW / 1000);
     for (const key of ['device_id', 'iid', 'cdid']) assert.equal(query.get(key), identity[key]);
-    assert.equal(text(message, 5), identity.device_id); assert.equal(text(device, 4), identity.device_id);
-    assert.equal(text(message, 7), identity.version_name); assert.equal(text(env, 14), identity.version_name);
-    assert.equal(text(env, 8), identity.channel); assert.equal(text(device, 22), identity.os_version);
-    assert.equal(text(device, 30), identity.device_type); assert.equal(text(device, 32), identity.device_type);
+    assert.equal(device.size, 36, 'full v04.10.03 device block through field 38');
+    assert.equal(text(message, 4), '8662'); assert.equal(text(message, 5), identity.device_id);
     assert.equal(text(message, 6), '646637794'); assert.equal(sint(message, 2), 5);
-    assert.equal(sint(message, 9), 0x040a0300); assert.equal(sint(message, 21), 377);
+    assert.equal(text(message, 7), identity.version_name); assert.equal(text(message, 8), 'v04.10.03-ml-android');
+    assert.equal(sint(message, 9), 0x040a0300); assert.equal(sint(message, 21), 369);
+    assert.equal(text(message, 20), 'none');
+    assert.ok(message.get(1).equals(Buffer.from('2d4b4fca49750d433fb5ae2c226dcc56', 'hex')));
     assert.ok(message.get(10).equals(Buffer.alloc(8))); assert.equal(sint(device, 25), NOW);
+    assert.equal(sint(device, 26), NOW); assert.equal(sint(device, 27), NOW); assert.equal(sint(device, 28), NOW);
+    const token = text(message, 16);
+    assert.match(token, /^A[A-Za-z0-9_-]{24}$/);
+    assert.equal(text(device, 5), token, 'device block and message share the process token');
+    assert.equal(sint(device, 1), 1); assert.equal(sint(device, 2), 2); assert.equal(text(device, 3), '8662');
+    assert.equal(text(device, 4), identity.device_id); assert.equal(text(device, 6), '!noperm!');
+    assert.equal(sint(device, 7), -888888); assert.equal(sint(device, 8), -888888); assert.equal(sint(device, 9), 3);
+    assert.equal(sint(device, 10), -888888); assert.equal(text(device, 11), '!notset!');
+    assert.equal(text(device, 12), 'Asia/Shanghai,8'); assert.equal(text(device, 13), 'zh_CN');
+    assert.equal(sint(device, 14), 4);
+    for (const tag of [16, 17, 18, 19, 20, 21]) assert.equal(device.get(tag), 0, `float field ${tag}`);
+    assert.equal(text(device, 22), identity.os_version); assert.equal(sint(device, 23), 41); assert.equal(sint(device, 24), 36);
+    assert.equal(sint(device, 29), -1);
+    for (const tag of [30, 32, 33]) assert.equal(text(device, tag), identity.device_type);
+    for (const tag of [31, 34, 35, 36]) assert.equal(text(device, tag), 'HONOR');
+    assert.equal(sint(device, 38), 31);
+    assert.equal(sint(env, 2), 247235599); assert.equal(sint(env, 3), 247235596); assert.equal(sint(env, 5), 7);
+    assert.equal(text(env, 6), 'v04.10.03.04-bugfix'); assert.ok(sint(env, 1) >= 100 && sint(env, 1) <= 120);
+    assert.ok(sint(env, 7) >= 10001 && sint(env, 7) <= 12000);
+    const envTime = fields(env.get(13));
+    assert.equal(sint(envTime, 1), ts); assert.equal(sint(envTime, 2), -2); assert.equal(sint(envTime, 4), 200);
+    assert.equal(text(env, 8), identity.channel); assert.equal(text(env, 14), identity.version_name);
+    const nested = fields(message.get(15));
+    assert.equal(sint(nested, 1), 305); assert.equal(sint(nested, 2), 4);
+    assert.equal(sint(nested, 3), 694367); assert.equal(sint(nested, 5), 1621072674);
   }
+  const branded = messageFor(api, { values: { ...VALUES, device_brand: 'Xiaomi' } });
+  const brandDevice = fields(fields(branded.message.get(23)).get(12));
+  for (const tag of [31, 34, 35, 36]) assert.equal(text(brandDevice, tag), 'Xiaomi');
+});
+
+test('synthetic wire envelope matches upstream SignerV5Test fixture byte for byte', () => {
+  const fixture = JSON.parse(fs.readFileSync(fixtures + 'signing-v5-playback-envelope.json'));
+  const api = load();
+  api.__test.setProcessNonce('synthetic');
+  const identity = {};
+  for (const key of fixture.queryOrder) identity[key] = fixture.identity[key];
+  const body = Buffer.from(fixture.body, 'base64'), ts = NOW / 1000;
+  const query = fixture.url.slice(fixture.url.indexOf('?') + 1);
+  assert.equal(branch(query, body, ts), 12);
+  const queryHash = sm3(Buffer.from(query)), bodyHash = md5(body);
+  const f13 = api.__test.hashF13(queryHash, bodyHash, ts);
+  assert.equal(api.__test.medusa(queryHash, f13, ts, identity, 369, NOW), fixture.headers['x-medusa']);
+  assert.equal(api.__test.helios(ts), fixture.headers['x-helios']);
+  assert.equal(String(ts), fixture.headers['x-khronos']);
+  assert.equal(bodyHash.toString('hex').toUpperCase(), fixture.headers['x-ss-stub']);
 });
 
 test('body bytes, query bytes, iid and cdid each affect signatures with randomness held fixed', () => {

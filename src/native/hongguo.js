@@ -743,6 +743,106 @@ function describeListSourceError(error) {
   return '暂不可用';
 }
 
+/**
+ * 解析 App 完整分集目录响应（/reading/bookapi/directory/all_items/v/）。
+ * 官网只暴露少量预览 token 时仍能恢复完整、按顺序排列的数字分集编号。
+ */
+function parseDirectoryEpisodeList(seriesId, payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('完整分集响应格式异常');
+  const success = Object.prototype.hasOwnProperty.call(payload, 'code')
+    ? Number(payload.code) === 0
+    : Object.prototype.hasOwnProperty.call(payload, 'Code')
+      ? Number(payload.Code) === 0
+      : String(payload.message || '').toUpperCase() === 'SUCCESS';
+  if (!success) {
+    const code = Number(payload.code ?? payload.Code);
+    if (code === 101104) {
+      throw Object.assign(new Error('该剧暂不支持获取完整分集（错误码 101104），请先观看其他剧集。'), { code: 'DIRECTORY_UNAVAILABLE' });
+    }
+    throw new Error('完整分集接口暂不可用');
+  }
+  const data = payload.data && typeof payload.data === 'object' ? payload.data : {};
+  const rows = Array.isArray(data.item_data_list) ? data.item_data_list : [];
+  const ids = rows.map(row => String(row?.item_id ?? ''));
+  if (!ids.length || ids.some(vid => !/^\d{1,30}$/.test(vid)) || new Set(ids).size !== ids.length) {
+    throw new Error('完整分集数据缺失或异常');
+  }
+  const book = data.book_info && typeof data.book_info === 'object' ? data.book_info : {};
+  const seriesTitle = typeof book.book_name === 'string' && book.book_name.trim() ? book.book_name.trim() : '未命名短剧';
+  const rawCover = [book.expand_thumb_url, book.thumb_url].find(value => typeof value === 'string' && /^https?:\/\//i.test(value.trim()));
+  const cover = rawCover ? rawCover.trim() : '';
+  const contentType = ['1001', '1004'].includes(String(book.content_type)) ? String(book.content_type) : '1004';
+  const episodes = rows.map((row, index) => ({
+    vid: ids[index],
+    vid_index: index + 1,
+    title: typeof row.title === 'string' ? row.title : '',
+    series_id: String(seriesId),
+    series_title: seriesTitle,
+    cover,
+    content_type: contentType,
+  }));
+  return {
+    series_id: String(seriesId),
+    series_title: seriesTitle,
+    cover,
+    total: episodes.length,
+    episode_count: episodes.length,
+    complete: true,
+    episodes,
+    source: 'directory',
+  };
+}
+
+async function fetchDirectoryEpisodeList(seriesId, deadline = 0) {
+  const sid = String(seriesId);
+  if (!/^\d{1,30}$/.test(sid)) throw new Error('完整分集接口暂不可用');
+  const appSource = require('./app-source');
+  const hosts = Array.isArray(appSource?.DIRECTORY_HOSTS) ? appSource.DIRECTORY_HOSTS : [];
+  if (typeof appSource?.signedDirectoryRequest !== 'function' || !hosts.length) throw new Error('完整分集接口暂不可用');
+  const failures = [];
+  for (const host of hosts) {
+    const remaining = deadline ? deadline - Date.now() : 9000;
+    if (deadline && remaining <= 0) {
+      failures.push(Object.assign(new Error('请求超时'), { code: 'ETIMEDOUT' }));
+      break;
+    }
+    const timeout = Math.min(8000, deadline ? Math.max(1, remaining) : 8000);
+    let request;
+    try {
+      request = appSource.signedDirectoryRequest(sid, host);
+    } catch (error) {
+      failures.push(error);
+      continue;
+    }
+    try {
+      const response = await axios.get(request.url, {
+        headers: request.headers,
+        timeout,
+        maxRedirects: 0,
+        responseType: 'arraybuffer',
+        transformResponse: [data => data],
+        validateStatus: () => true,
+      });
+      const status = Number(response?.status) || 200;
+      if (status !== 200) throw Object.assign(new Error(`HTTP ${status}`), { status });
+      const raw = response?.data;
+      const text = typeof raw === 'string' ? raw : Buffer.isBuffer(raw) ? raw.toString('utf8')
+        : raw instanceof ArrayBuffer ? Buffer.from(raw).toString('utf8')
+        : raw && typeof raw === 'object' ? JSON.stringify(raw) : '';
+      if (!text.trim()) throw Object.assign(new Error('完整分集接口返回空响应'), { code: 'EMPTY_RESPONSE' });
+      let payload;
+      try { payload = JSON.parse(text); } catch (_) { throw new Error('完整分集响应格式异常'); }
+      return parseDirectoryEpisodeList(sid, payload);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length && failures.every(item => item?.code === 'DIRECTORY_UNAVAILABLE')) {
+    throw failures[0];
+  }
+  throw Object.assign(new Error('完整分集接口暂不可用'), { code: 'DIRECTORY_FAILED' });
+}
+
 async function fetchEpisodeListFresh(seriesId, { deadline = 0, content_type } = {}) {
   const remaining = deadline ? deadline - Date.now() : OPENHONGGUO_LIST_TIMEOUT_MS;
   if (deadline && remaining <= 0) {
@@ -810,13 +910,23 @@ async function fetchEpisodeListFresh(seriesId, { deadline = 0, content_type } = 
     dr_scene: "preload",
     series_id: seriesId,
   };
-  let j;
+  let backupError;
   try {
-    j = await apiCall("/novel/player/multi_video_detail/preload/v1", body, 3, 25000, deadline);
+    const j = await apiCall("/novel/player/multi_video_detail/preload/v1", body, 3, 25000, deadline);
+    return parsePreloadEpisodeList(seriesId, j);
   } catch (e) {
-    const appPart = appError ? `，App详情（${describeListSourceError(appError)}）` : '';
-    throw new Error(`获取分集失败：openhongguo（${describeListSourceError(sdkError)}）${appPart}，官网数据源（${webError.message}），备用接口（${e.message}）`);
+    backupError = e;
   }
+  try {
+    return await fetchDirectoryEpisodeList(seriesId, deadline);
+  } catch (directoryError) {
+    const appPart = appError ? `，App详情（${describeListSourceError(appError)}）` : '';
+    const directoryPart = `，完整分集接口（${directoryError.message || '完整分集接口暂不可用'}）`;
+    throw new Error(`获取分集失败：openhongguo（${describeListSourceError(sdkError)}）${appPart}，官网数据源（${webError.message}），备用接口（${backupError.message}）${directoryPart}`);
+  }
+}
+
+function parsePreloadEpisodeList(seriesId, j) {
   if (!j || j.code !== 0) {
     throw new Error("detail API 失败: " + JSON.stringify(j || {}).slice(0, 200));
   }

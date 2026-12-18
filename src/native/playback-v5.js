@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Port of N3urda/hongguoTV 18c37c2afd0567520135abcae312352542f09083:
-// Signer.kt, AesV3.kt, V5Constants.kt; originally drpys 22261ad (GPL-3.0).
-// Public wire constants, no captured sessions, SDK, VM or PolyForm implementation.
+// Port of N3urda/hongguoTV 2ee8394170 (Signer.kt, V5Constants.kt; earlier 18c37c2afd0567520135abcae312352542f09083):
+// originally drpys 22261ad (GPL-3.0). Public wire constants, no captured sessions, SDK, VM or PolyForm implementation.
 'use strict';
 
 const crypto = require('node:crypto');
 const { gunzipSync } = require('node:zlib');
 const sm3 = require('./sm3');
-const PROCESS_NONCE = crypto.randomBytes(18).toString('base64url');
+let PROCESS_NONCE = crypto.randomBytes(18).toString('base64url');
+// v04.10.03 wire field 5/16 token: 24-char process nonce prefixed with 'A' to reach 25 characters.
+function deviceTokenOf(nonce) {
+  return nonce.length === 25 && nonce.startsWith('A')
+    ? nonce
+    : 'A' + (nonce + 'AAAAAAAAAAAAAAAAAAAAAAAA').slice(0, 24);
+}
+let DEVICE_TOKEN = deviceTokenOf(PROCESS_NONCE);
 const PROCESS_STARTED = Date.now();
+const DEFAULT_FIELD21 = 369;
 const MAGIC = Buffer.from('2d4b4fca49750d433fb5ae2c226dcc56', 'hex');
 const SIGN_KEY = Buffer.from('b23c2a470a20d105dc3f8c4438f8272ed46d6c89ffdcdedd5108698d26e9489d', 'hex');
 const SBOX = Buffer.from('53290fe9e51f316f90f74a7e034d367784ab49237cd0135cdc632c322fd3be0e2624a417ecd9151a7ff64f60730a87f9445ec6ada2f865d22b696c4188f24c0df37b75510b939f6bc2fe6883e68bc8c722181ba0bdb08c9871b50c9a16b46eea8eed20ba4b8a14e0fcf1468dbbef05a93e5a9d7dcf06898635c1fd99f5de287a80c594daaab19b6279fbd75070cb52eb2555c456e39e7839853874e2f0013ac0b64742d8ca10e4b79c955de8b843ce4ed464a6a72ed508091c92e7b3eedd1e1dd12afac321618fa3d65f9167c982f43d66a53c6a1997585b346dbf9672ff37cdbc073b2dae11453304df00815476b2a13fccdb30b957a8acafe127400248591238922563e36406d37a24100b7902a028044e218453c2a399199c9d13dc40c55ba67e502273850ebdc1a2e2188b8f2d9e3cb909b8c46a2a9f4a6dd93007eafa65b7b3a881aa908cc74f0ad76bbbb58617c37012ca05a469fd44e62eecf1e4272ce860c0ae5eadf99b20d8f0234174006f3f110d7657d01645d4eff8f71471cbfe1cb2f52648727bf3c9de55153e031b4d61757db63dbf7782eeafe9018a8891362fb14759ac32bab03b349aeb5a377c5156be4c8dfbe13a684bda39cf836697c894545fe0f2491acea9fc6252f4ff1e0fe72bd2df6e67a7f635e5bcc6d1a5dd951d89960887a18eb40c785cdb1f80ed42299333ab98cdd67f316cd54346585dccd759fb722789b08807cc0fda293f7e5e1819bb0353517020b31d3d00374952bea2c421e862040a9ec892a05b266b7a0d0cc316f483b81af39715657ffe32ad8de0c13077646035236ee5363e5f900e9a7cf850a81cd9960b6df73317226f99eaa6fff15cec34acb98246639b918ab2851466a7cdfc4ad1b52c2ae95a58d3734e47ddd5b7560193f644ef9c408b7dee39b4d6aabf4de761e3252d4c7ba3843187745d55e6a5db05d42b45caed43c0c5d0b64bfa9d94a4a9d8f2f0e1a108dcfd288fd2bc1fc7bd675412138169cb09249875ba3b68cfb11180afae104fc9789571c6dfce02413886796ae21e3c488cc21b9f423a066c2eabf98e2fdeeb5776e4f5d09a515ba58cbbab3e37b09fd4f6d9244df80512e84cd7956be301cf64f1429d58577cc241f3a2c655144f81aaf95a4e108da894b38970561ae9002619fbbac91fa922ed202bfc62cb08e0de2a7f3631435f8b47c8a3c563b4db4071ce74c46da6fa696a9e282d1e825d663b93bfd56c48dce1884bb10fccea063929f746443fd830a4232e53da21a1f2d1bdfebc3a02c10a1b8ad31d04fd616590d272ac737e98eb33af60528716bee78ec0ee8699031177277d9cff32542c67caf5f44591681335ae0e178f3409a7803db83892dde5b9b7f0c750e24aef077badd678a09b850b84ec1597e4963cb5e675df1c0d6fb618496ecd76c35c798325590c2fb27a5e', 'hex');
 const HASH_TABLE = [0xebb64faf,0x7aadcc2,0xcf3187bf,0xe01138ff,0x6d0bfcff,0x5a30a3be,0xb41ad638,0x34180eb8,0xf233eb6f,0xb1a584cc,0xccc30dc7,0x47d1db51,0xd55653de,0x70a84fa1,0x57473c12,0xf76f0288,0x2c077f0a,0xda0dcad0,0xfbb86f6c,0xfdc4cf00,0x688a020d,0xe676c6a6,0x8cd6338b,0x1a3c8d0e,0xcce8b06b,0x6ad0ed0b,0xa0522717,0xdc71ac83,0x2285db71,0xd5b4dda6,0x736f8650,0x6560306c,0x617ce2a6,0xe423417e,0xa40e143,0x544e4032,0x88dffb2a,0x716c1ae0,0x4c467a88,0x5b23bb3,0xe1d0b866,0xbaa3dcb8,0xae3374d3,0xc3381a50,0x1702f75b,0xfe6da368,0xf0b4cf48,0x4e0ffbb8,0x72aad10d,0x26c53a3d,0xf2bce0f6,0xb4557581,0x4a257fdd,0x8c3182a2,0xab0b3b86,0x3d5dfb14,0x4f103634,0xd37b52d7,0x444eff16,0xeb0a33d1,0x6ca86f6e,0x284ba7,0x8387cfa,0x5fb37586];
 const md5 = value => crypto.createHash('md5').update(value).digest();
-const random32 = () => crypto.randomBytes(4).readUInt32LE();
+const random32 = () => Math.floor(Math.random() * 4294967296) >>> 0;
 const rol32 = (value, count) => ((value << (count & 31)) | (value >>> ((32 - count) & 31))) >>> 0;
 const ror32 = (value, count) => rol32(value, -count);
 const u64 = value => BigInt.asUintN(64, value);
@@ -33,6 +40,11 @@ function proto(fields) {
     if (type === 'sint') {
       const n = BigInt(value);
       return Buffer.concat([varint(tag * 8), varint(n < 0n ? -n * 2n - 1n : n * 2n)]);
+    }
+    if (type === 'float') {
+      const out = Buffer.alloc(4);
+      out.writeFloatLE(Number(value));
+      return Buffer.concat([varint(tag * 8 + 5), out]);
     }
     const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value);
     return bytes.length ? Buffer.concat([varint(tag * 8 + 2), varint(bytes.length), bytes]) : Buffer.alloc(0);
@@ -187,18 +199,33 @@ function xmxor(data, key) {
   return encoded;
 }
 
-function medusa(query, f13, ts, who, field21 = 377) {
+function medusa(query, f13, ts, who, field21 = DEFAULT_FIELD21, now = Date.now()) {
+  // v04.10.03 envelope: all-zero flags, the full 36-field device block through field 38,
+  // the 25-char device token in f5/f16, and current-app field 21. Incomplete envelopes
+  // are answered with HTTP 200 and an empty body for freshly registered devices.
   const flags = Buffer.alloc(8);
-  const device = proto([[1,1,'sint'], [2,2,'sint'], [3,'8662'], [4,who.device_id],
-    [5,PROCESS_NONCE], [6,'!noperm!'], [12,'Asia/Shanghai,8'], [13,'zh_CN'],
-    [22,who.os_version], [25,PROCESS_STARTED,'sint'], [30,who.device_type], [31,'HONOR'],
-    [32,who.device_type], [34,'HONOR']]);
-  const env = proto([[6,'v04.10.03.04-bugfix'], [8,who.channel], [12,device], [14,who.version_name]]);
+  const brand = who.device_brand && who.device_brand.length ? who.device_brand : 'HONOR';
+  const type = who.device_type;
+  const device = proto([
+    [1,1,'sint'], [2,2,'sint'], [3,'8662'], [4,who.device_id], [5,DEVICE_TOKEN], [6,'!noperm!'],
+    [7,-888888,'sint'], [8,-888888,'sint'], [9,3,'sint'], [10,-888888,'sint'], [11,'!notset!'],
+    [12,'Asia/Shanghai,8'], [13,'zh_CN'], [14,4,'sint'],
+    [16,0,'float'], [17,0,'float'], [18,0,'float'], [19,0,'float'], [20,0,'float'], [21,0,'float'],
+    [22,who.os_version], [23,41,'sint'], [24,36,'sint'],
+    [25,PROCESS_STARTED,'sint'], [26,PROCESS_STARTED,'sint'], [27,PROCESS_STARTED,'sint'], [28,now,'sint'],
+    [29,-1,'sint'], [30,type], [31,brand], [32,type], [33,type], [34,brand], [35,brand], [36,brand], [38,31,'sint'],
+  ]);
+  const env = proto([
+    [1, Math.floor(Math.random() * 21) + 100, 'sint'], [2,247235599,'sint'], [3,247235596,'sint'],
+    [5,7,'sint'], [6,'v04.10.03.04-bugfix'], [7, Math.floor(Math.random() * 2000) + 10001, 'sint'],
+    [8,who.channel], [12,device],
+    [13, proto([[1,ts,'sint'], [2,-2,'sint'], [4,200,'sint']])], [14,who.version_name],
+  ]);
   const message = proto([[1,MAGIC], [2,5,'sint'], [3,random32(),'sint'], [4,'8662'], [5,who.device_id],
     [6,'646637794'], [7,who.version_name], [8,'v04.10.03-ml-android'], [9,0x040a0300,'sint'],
     [10,flags], [12,ts,'sint'], [13,f13], [14,query.subarray(0,6)],
-    [15,proto([[1,1,'sint'], [2,1,'sint'], [3,1,'sint'], [5,1,'sint']])],
-    [17,ts,'sint'], [20,'none'], [21,field21,'sint'], [23,env],
+    [15,proto([[1,305,'sint'], [2,4,'sint'], [3,694367,'sint'], [5,1621072674,'sint']])],
+    [16,DEVICE_TOKEN], [17,ts,'sint'], [20,'none'], [21,field21,'sint'], [23,env],
     [24,'{"cmr":16777216,"cmr2":16777216,"un_h":11,"vpn":0,"kd":0,"dyn":"","do":1,"tk":true}']]);
   const nonce = random32(), high = (nonce >>> 16) & 255;
   const hash = sm3(Buffer.concat([SIGN_KEY, le32(nonce), SIGN_KEY]));
@@ -270,7 +297,7 @@ function validatedValues(values) {
 
 function signPlaybackV5(input) {
   if (!plainObject(input)) throw new TypeError('V5 signing options are required');
-  const { base, values, body, now = Date.now(), field21 = 377 } = input;
+  const { base, values, body, now = Date.now(), field21 = DEFAULT_FIELD21 } = input;
   if (typeof base !== 'string' || base.length > 8192 || /[\s?#]/.test(base)) throw new TypeError('V5 base must be an HTTPS URL without query or fragment');
   let parsed;
   try { parsed = new URL(base); } catch { throw new TypeError('V5 base must be a valid HTTPS URL'); }
@@ -295,7 +322,7 @@ function signPlaybackV5(input) {
     if (branch(queryHash, bodyHash, ts) !== 12) continue;
     const f13 = hashF13(queryHash, bodyHash, ts);
     return { url: `${parsed.href}?${query}`, headers: {
-      'x-khronos': String(ts), 'x-helios': helios(ts), 'x-medusa': medusa(queryHash, f13, ts, who, field21),
+      'x-khronos': String(ts), 'x-helios': helios(ts), 'x-medusa': medusa(queryHash, f13, ts, who, field21, now),
       ...(hasBody ? { 'x-ss-stub': bodyHash.toString('hex').toUpperCase() } : {}),
     } };
   }

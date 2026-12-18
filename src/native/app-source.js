@@ -282,9 +282,11 @@ function playbackRequest(payload, identity, videoId = '', routeId = 'legacy') {
     const route = { ...(routeId === 'legacy' ? { auth: 'player' } : {}), ...(sourcePolicy.route(routeId) || {}) };
     const body = gzipSync(Buffer.from(payload));
     const values = videoId
-        ? { aid: '8662', app_name: 'novelread', version_code: '74332', version_name: '7.4.3.32',
-            channel: 'vivo_8662_64', device_platform: 'android', device_type: 'PGT-AN10', os_version: '12',
-            update_version_code: '74332', iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id }
+        ? { aid: '8662', app_name: 'novelread', version_code: '74532', version_name: '7.4.5.32',
+            update_version_code: '74532', manifest_version_code: '74532', os: 'android', ssmix: 'a',
+            channel: 'update_64', device_platform: 'android', device_type: '25053RT47C',
+            device_brand: 'Redmi', os_version: '16', os_api: '36', ac: 'wifi', language: 'zh',
+            host_abi: 'arm64-v8a', iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id }
         : { ...PLAYBACK_DEVICE, ...identity };
     const base = videoId
         ? (routeId === 'player_a' ? PLAYER_API.replace('sinfonlineb.', 'sinfonlinea.') : PLAYER_API)
@@ -302,9 +304,11 @@ function playbackModelRequest(identity, videoId, base, contentType = '1004', rou
         video_id: String(videoId),
     }, route.body));
     const body = gzipSync(Buffer.from(payload));
-    return signedRoute(base, { aid: '8662', app_name: 'novelread', version_code: '74332', version_name: '7.4.3.32',
-        channel: 'vivo_8662_64', device_platform: 'android', device_type: 'PGT-AN10', os_version: '12',
-        update_version_code: '74332', iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id }, body, route);
+    return signedRoute(base, { aid: '8662', app_name: 'novelread', version_code: '74532', version_name: '7.4.5.32',
+        update_version_code: '74532', manifest_version_code: '74532', os: 'android', ssmix: 'a',
+        channel: 'update_64', device_platform: 'android', device_type: '25053RT47C',
+        device_brand: 'Redmi', os_version: '16', os_api: '36', ac: 'wifi', language: 'zh',
+        host_abi: 'arm64-v8a', iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id }, body, route);
 }
 
 function preloadRequest(identity, videoId, contentType = '1004', routeId = 'preload_current') {
@@ -324,22 +328,32 @@ function preloadRequest(identity, videoId, contentType = '1004', routeId = 'prel
             channel: 'update_64', device_platform: 'android', device_type: '25053RT47C',
             device_brand: 'Redmi', os_version: '16', os_api: '36', ac: 'wifi', language: 'zh',
             host_abi: 'arm64-v8a', iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id,
-        }, body, route, { field21: 312 });
+        }, body, route);
+}
+
+const VIDEO_TAB_UA = 'com.phoenix.read/73932 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)';
+function videoTabValues(identity, videoId, route = {}) {
+    return {
+        aid: '8662', app_name: 'novelread', version_code: '74732', version_name: '7.4.7.32',
+        update_version_code: '74732', manifest_version_code: '74732', os: 'android', ssmix: 'a',
+        channel: 'update_64', device_platform: 'android', device_type: '25053RT47C',
+        device_brand: 'Redmi', os_version: '16', os_api: '36', ac: 'wifi', language: 'zh',
+        host_abi: 'arm64-v8a', iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id,
+        video_id: String(videoId), video_id_type: '0', device_level: '1',
+        need_all_video_definition: '1', need_mp4_align: '0', use_os_player: '0',
+        video_platform: '1024', source: '0', from_video_id: '',
+        ...(route.values || {}),
+    };
+}
+function signedVideoTabRequest(identity, videoId, route = {}) {
+    const signed = signedRoute(VIDEO_TAB_API, videoTabValues(identity, videoId, route),
+        null, { ...route, headers: { 'user-agent': VIDEO_TAB_UA, ...(route.headers || {}) } }, { method: 'GET' });
+    return { ...signed, body: null, method: 'GET' };
 }
 
 function videoTabRequest(identity, videoId, routeId = 'video_tab') {
-    // video_tab belongs to the player family; generic Argus/Ladon signing is rejected with an empty body.
-    const route = sourcePolicy.route(routeId) || {};
-    const signed = signedRoute(VIDEO_TAB_API, {
-            aid: '8662', app_name: 'novelread', version_code: '74332', version_name: '7.4.3.32',
-            channel: 'vivo_8662_64', device_platform: 'android', device_type: 'PGT-AN10',
-            os_version: '12', update_version_code: '74332',
-            iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id,
-            video_id: String(videoId), video_id_type: '0', device_level: '1',
-            need_all_video_definition: '1', need_mp4_align: '0', use_os_player: '0',
-            video_platform: '1024', source: '0', from_video_id: '',
-        }, null, route, { method: 'GET' });
-    return { ...signed, body: null, method: 'GET' };
+    // video_tab belongs to the current 7.4.7 app profile; the former 7.4.3 profile is answered with an empty body.
+    return signedVideoTabRequest(identity, videoId, sourcePolicy.route(routeId) || {});
 }
 
 function parseSearchInteger(value) {
@@ -433,6 +447,36 @@ function signedMetadataRequest(apiPath, values = {}, payload = null, options = {
     };
     if (body) { headers['Content-Type'] = 'application/json; charset=utf-8'; headers['x-ss-stub'] = md5(body); }
     return { url, headers, body };
+}
+
+// 完整分集目录接口：官网只暴露少量预览 token 时，分集编号仍可从 App 目录接口取得。
+// 浏览签名沿用固定匿名厂商身份与 v3 请求头，不注册播放设备、不携带账号 Cookie。
+const DIRECTORY_HOSTS = ['api5-normal-sinfonlinea.fqnovel.com', 'api5-normal-sinfonlineb.fqnovel.com'];
+const DIRECTORY_UA = 'com.phoenix.read/72232 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)';
+function signedDirectoryRequest(seriesId, host = DIRECTORY_HOSTS[0]) {
+    const sid = String(seriesId || '');
+    if (!/^\d{1,30}$/.test(sid)) throw Object.assign(new Error('红果剧集编号无效'), { code: 'INVALID_OPTIONS' });
+    if (!DIRECTORY_HOSTS.includes(host)) throw new Error('不支持的 App 目录接口节点');
+    const device = { ...DEVICE, iid: '1905892595382586', device_id: '1905892595378490', book_id: sid, need_version: 'true' };
+    const khronos = Math.floor(Date.now() / 1000), ticketBase = Date.now();
+    let query, url, requestTicket;
+    for (let n = 0; n < 128; n += 1) {
+        requestTicket = ticketBase + n;
+        query = pythonUrlEncode({ ...device, ts: String(khronos), _rticket: String(requestTicket) });
+        url = `https://${host}/reading/bookapi/directory/all_items/v/?${query}`;
+        if (branchOf(url, null, khronos) === 0) break;
+        if (n === 127) throw new Error('无法生成 App 目录请求签名');
+    }
+    const random = Math.floor(Math.random() * 65536);
+    const headers = {
+        'User-Agent': DIRECTORY_UA, Accept: 'application/json; charset=utf-8,application/x-protobuf',
+        'x-ss-req-ticket': String(requestTicket), 'x-tt-request-tag': 't=0;n=0', 'passport-sdk-version': '50561',
+        'sdk-version': '2', 'x-xs-from-web': '0', 'x-khronos': String(khronos),
+        'x-ladon': be32(khronos).toString('base64'), 'x-argus': le32(khronos).toString('base64'),
+        'x-gorgon': xGorgon(query, null, khronos, random), 'x-helios': helios(khronos),
+        'x-medusa': buildMedusa(url, null, khronos, device), 'x-tt-dt': '',
+    };
+    return { url, headers };
 }
 
 // Account reads/writes use the registered device identity plus the website login cookie.
@@ -1195,7 +1239,7 @@ function videoDetailRequest(identity, seriesId, host = '') {
         channel: 'update_64', device_platform: 'android', device_type: '25053RT47C',
         device_brand: 'Redmi', os_version: '16', os_api: '36', ac: 'wifi', language: 'zh',
         host_abi: 'arm64-v8a', iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id,
-    }, body, { auth: 'v5' }, { field21: 312 });
+    }, body, { auth: 'v5' });
 }
 
 function safeDetailCover(value) {
@@ -1359,20 +1403,10 @@ function buildRaceRequest(kind, identity, vid, contentType = '1004', host = '', 
             channel: 'update_64', device_platform: 'android', device_type: '25053RT47C',
             device_brand: 'Redmi', os_version: '16', os_api: '36', ac: 'wifi', language: 'zh',
             host_abi: 'arm64-v8a', iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id,
-        }, body, { auth: 'v5' }, { field21: 312 });
+        }, body, { auth: 'v5' });
     }
     if (kind === 'video_tab') {
-        const base = withHost(VIDEO_TAB_API);
-        const signed = signedRoute(base, {
-            aid: '8662', app_name: 'novelread', version_code: '74332', version_name: '7.4.3.32',
-            channel: 'vivo_8662_64', device_platform: 'android', device_type: 'PGT-AN10',
-            os_version: '12', update_version_code: '74332',
-            iid: identity.iid, cdid: identity.cdid, device_id: identity.device_id,
-            video_id: String(vid), video_id_type: '0', device_level: '1',
-            need_all_video_definition: '1', need_mp4_align: '0', use_os_player: '0',
-            video_platform: '1024', source: '0', from_video_id: '',
-        }, null, { auth: 'v5' }, { method: 'GET' });
-        return { ...signed, body: null, method: 'GET' };
+        return signedVideoTabRequest(identity, vid, { url: withHost(VIDEO_TAB_API) });
     }
     if (kind === 'model') {
         const base = withHost(MODEL_APIS[0]);
@@ -1481,4 +1515,4 @@ async function resolveAppPlayModel(model, vid, options = {}, deadline = Date.now
     }
 }
 
-module.exports = { fetchAppPlayUrl, fetchAppEpisodeList, buildRaceRequest, resolveAppPlayModel, jsonBody, signedSearchRequest, signedMetadataRequest, signedAccountRequest, signedPassportRequest, PASSPORT_HOSTS, parseSearchInteger, preserveLargeJsonIntegers, requestJson, resetPlaybackRuntime, SEARCH_API, SEARCH_UA, METADATA_HOSTS };
+module.exports = { fetchAppPlayUrl, fetchAppEpisodeList, buildRaceRequest, resolveAppPlayModel, jsonBody, signedSearchRequest, signedMetadataRequest, signedDirectoryRequest, DIRECTORY_HOSTS, signedAccountRequest, signedPassportRequest, PASSPORT_HOSTS, parseSearchInteger, preserveLargeJsonIntegers, requestJson, resetPlaybackRuntime, SEARCH_API, SEARCH_UA, METADATA_HOSTS };

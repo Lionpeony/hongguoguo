@@ -35,6 +35,25 @@
   background: transparent;
   cursor: default;
 }
+/* 切集持帧：冻结上一集画面盖在视频上，新集首帧呈现后画布淡出露出新画面。 */
+.feed-hold-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  will-change: opacity;
+}
+.feed-hold-frame.is-enhanced {
+  filter: contrast(1.07) saturate(1.1) brightness(1.02);
+}
+@media (prefers-reduced-motion: reduce) {
+  .feed-hold-frame { transition: none !important; }
+}
 
 .feed-scroll {
   position: absolute;

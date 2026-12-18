@@ -33,6 +33,12 @@ export default function useFeedPrepare({
       }
       const requestId = crypto.randomUUID();
       if (prepareRequestRef && !prefetch) prepareRequestRef.current = requestId;
+      // 顺带把目标集之后的几集 vid 交给主进程批量取源（App 竞速会一次换回后续 model 并写入缓存），
+      // 后续切集直接命中缓存，不再逐集重新联网。
+      const batchVids = Array.isArray(options.batchVids)
+        ? [...new Set(options.batchVids.map(item => String(item || '').trim())
+            .filter(item => /^\d{1,30}$/.test(item) && item !== String(vid)))].slice(0, 3)
+        : [];
       try {
         const prepared = await prepareOnlineWithBudget(
           {
@@ -46,6 +52,7 @@ export default function useFeedPrepare({
             hevcSupported: detectHevcSupport(),
             prefetch: prefetch === true,
             force: options.force === true,
+            ...(batchVids.length ? { sdkBatchVids: batchVids } : {}),
           },
           prefetch ? PLAYBACK_BUDGET_MS.PREFETCH : PLAYBACK_BUDGET_MS.INTERACTIVE,
           { signal, timeoutMessage: '准备片源超时' },
