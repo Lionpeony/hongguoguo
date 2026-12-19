@@ -178,6 +178,149 @@ pub fn hg_native_get_app_info(state: tauri::State<'_, NativeState>) -> Value {
 }
 
 #[tauri::command]
+pub fn hg_native_hide_to_tray(app: tauri::AppHandle) -> Value {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+        return json!({ "success": true });
+    }
+    json!({ "success": false, "error": "主窗口不可用" })
+}
+
+#[tauri::command]
+pub fn hg_native_window_control(
+    app: tauri::AppHandle,
+    sidecar: tauri::State<'_, std::sync::Arc<crate::Sidecar>>,
+    action: String,
+) -> Value {
+    let Some(window) = app.get_webview_window("main") else {
+        return json!(false);
+    };
+    match action.as_str() {
+        "minimize" => json!(window.minimize().is_ok()),
+        "maximize" => {
+            if window.is_maximized().unwrap_or(false) {
+                json!(window.unmaximize().is_ok())
+            } else {
+                json!(window.maximize().is_ok())
+            }
+        }
+        "isMaximized" => json!(window.is_maximized().unwrap_or(false)),
+        "close" => {
+            if sidecar.ready.load(std::sync::atomic::Ordering::SeqCst) {
+                let sc = std::sync::Arc::clone(&*sidecar);
+                std::thread::spawn(move || {
+                    let _ = sc.call("window-control", vec![json!("close")]);
+                });
+                json!(true)
+            } else {
+                app.exit(0);
+                json!(true)
+            }
+        }
+        _ => json!(false),
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_test_proxy(draft: Option<Value>) -> Result<Value, String> {
+    let obj = draft.as_ref().and_then(Value::as_object);
+    let enabled = obj
+        .and_then(|m| m.get("proxy_enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mode = obj
+        .and_then(|m| m.get("proxy_mode"))
+        .and_then(Value::as_str)
+        .unwrap_or("direct");
+    let host = obj
+        .and_then(|m| m.get("proxy_host"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let port = obj
+        .and_then(|m| m.get("proxy_port"))
+        .and_then(|v| {
+            v.as_u64()
+                .map(|n| n.to_string())
+                .or_else(|| v.as_str().map(|s| s.trim().to_string()))
+        })
+        .unwrap_or_default();
+
+    let mut proxy_url = String::new();
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("Mozilla/5.0");
+
+    if enabled && mode == "custom" {
+        if host.is_empty() {
+            return Ok(json!({ "success": false, "error": "请填写完整的代理地址与端口" }));
+        }
+        let base = if host.contains("://") {
+            host.to_string()
+        } else {
+            format!("http://{}", host)
+        };
+        proxy_url = if !port.is_empty() && !base.split("://").nth(1).unwrap_or("").contains(':') {
+            format!("{}:{}", base.trim_end_matches('/'), port)
+        } else {
+            base
+        };
+        let Ok(mut proxy) = reqwest::Proxy::all(&proxy_url) else {
+            return Ok(json!({ "success": false, "error": "代理地址格式无效" }));
+        };
+        let user = obj
+            .and_then(|m| m.get("proxy_username"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let pass = obj
+            .and_then(|m| m.get("proxy_password"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if !user.is_empty() {
+            proxy = proxy.basic_auth(user, pass);
+        }
+        builder = builder.proxy(proxy);
+    } else if !enabled || mode == "direct" {
+        builder = builder.no_proxy();
+    }
+
+    let client = match builder.build() {
+        Ok(c) => c,
+        Err(err) => return Ok(json!({ "success": false, "error": err.to_string() })),
+    };
+
+    let started = std::time::Instant::now();
+    match client.get("https://hongguoduanju.com/").send().await {
+        Ok(resp) => {
+            let ms = started.elapsed().as_millis() as u64;
+            let status = resp.status().as_u16();
+            if (200..400).contains(&status) {
+                Ok(json!({
+                    "success": true,
+                    "elapsed": ms,
+                    "mode": if enabled { mode } else { "direct" },
+                    "via": if proxy_url.is_empty() { "(直连)" } else { &proxy_url },
+                    "message": format!("红果官网连接正常（HTTP {}，耗时 {}ms）", status, ms),
+                }))
+            } else {
+                Ok(json!({
+                    "success": false,
+                    "error": format!("请求返回 HTTP {}（耗时 {}ms）", status, ms),
+                }))
+            }
+        }
+        Err(err) => {
+            let ms = started.elapsed().as_millis() as u64;
+            Ok(json!({
+                "success": false,
+                "error": format!("连接失败：{}（耗时 {}ms）", err, ms),
+            }))
+        }
+    }
+}
+
+#[tauri::command]
 pub fn hg_native_status(state: tauri::State<'_, NativeState>) -> Value {
     state.store.reload();
     let has_settings = state.store.get_section("settings").is_object();

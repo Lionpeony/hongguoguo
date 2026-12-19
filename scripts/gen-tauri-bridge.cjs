@@ -37,7 +37,10 @@ function generateBridge() {
     'clear-online-cache': { cmd: 'hg_native_clear_online_cache', params: [] },
     'clear-cache': { cmd: 'hg_native_clear_cache', params: ['category'] },
     'decode-capability': { cmd: 'hg_native_decode_capability', params: [] },
-    'get-proxy-status': { cmd: 'hg_native_get_proxy_status', params: [] }
+    'get-proxy-status': { cmd: 'hg_native_get_proxy_status', params: [] },
+    'test-proxy': { cmd: 'hg_native_test_proxy', params: ['draft'] },
+    'hide-to-tray': { cmd: 'hg_native_hide_to_tray', params: [] },
+    'window-control': { cmd: 'hg_native_window_control', params: ['action'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
