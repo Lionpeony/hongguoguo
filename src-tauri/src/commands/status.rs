@@ -182,6 +182,83 @@ pub fn hg_native_dismissed_count(state: tauri::State<'_, NativeState>) -> u64 {
 }
 
 #[tauri::command]
+pub fn hg_native_forget_series(
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+    options: Option<Value>,
+) -> Value {
+    let sid = series_id.trim();
+    let clear_cache = options
+        .as_ref()
+        .and_then(|o| o.get("clearCache"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    let path = state.paths.user_data.join("data.series.json");
+    let Some(raw) = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+    else {
+        return json!({ "success": false, "error": "未找到该剧" });
+    };
+    let is_wrapped = raw.is_object();
+    let mut list = if is_wrapped {
+        raw.get("series").and_then(Value::as_array).cloned().unwrap_or_default()
+    } else {
+        raw.as_array().cloned().unwrap_or_default()
+    };
+    let mut found = false;
+    for item in &mut list {
+        let item_sid = item
+            .get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default();
+        if item_sid == sid {
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert("dismissed".to_string(), json!(true));
+                obj.insert("forgotten".to_string(), json!(true));
+                found = true;
+            }
+        }
+    }
+    if !found {
+        return json!({ "success": false, "error": "未找到该剧" });
+    }
+    if clear_cache {
+        for dir_name in ["online-cache", "compat-cache"] {
+            let dir = state.paths.user_data.join(dir_name);
+            if let Ok(entries) = fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let fname = entry.file_name().to_string_lossy().to_string();
+                    if fname.contains(sid) {
+                        let _ = fs::remove_file(entry.path());
+                    }
+                }
+            }
+        }
+    }
+    let next = if is_wrapped {
+        let mut obj = raw;
+        if let Some(m) = obj.as_object_mut() {
+            m.insert("series".to_string(), json!(list));
+        }
+        obj
+    } else {
+        json!(list)
+    };
+    let tmp = path.with_extension("json.tmp");
+    if let Ok(text) = serde_json::to_string_pretty(&next) {
+        if fs::write(&tmp, text.as_bytes()).is_ok() && fs::rename(&tmp, &path).is_ok() {
+            return json!({ "success": true });
+        }
+    }
+    json!({ "success": false, "error": "无法保存剧集列表" })
+}
+
+#[tauri::command]
 pub fn hg_native_remove_series(
     state: tauri::State<'_, NativeState>,
     series_id: String,

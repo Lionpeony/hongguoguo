@@ -79,7 +79,8 @@ function generateBridge() {
     'restore-dismissed-series': { cmd: 'hg_native_restore_dismissed_series', params: [] },
     'clear-all-local-data': { cmd: 'hg_native_clear_all_local_data', params: ['payload'] },
     'remove-series': { cmd: 'hg_native_remove_series', params: ['series_id'] },
-    'remove-watch-history': { cmd: 'hg_native_remove_watch_history', params: ['series_id'] }
+    'remove-watch-history': { cmd: 'hg_native_remove_watch_history', params: ['series_id'] },
+    'forget-series': { cmd: 'hg_native_forget_series', params: ['series_id', 'options'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
