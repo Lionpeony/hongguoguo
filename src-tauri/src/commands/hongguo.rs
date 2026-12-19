@@ -2,7 +2,7 @@
 
 use serde_json::{json, Value};
 
-use crate::hongguo::catalog::browse_categories;
+use crate::hongguo::catalog::{browse_categories, CatalogService};
 use crate::hongguo::comments::AppCommentsService;
 use crate::hongguo::danmaku::DanmakuService;
 use crate::hongguo::details::PublicDetailsService;
@@ -10,6 +10,7 @@ use crate::hongguo::http::build_web_client;
 use crate::hongguo::search::WebSearchService;
 
 pub struct HongguoState {
+    pub catalog: CatalogService,
     pub search: WebSearchService,
     pub details: PublicDetailsService,
     pub comments: AppCommentsService,
@@ -20,6 +21,7 @@ impl HongguoState {
     pub fn start() -> Result<Self, String> {
         let client = build_web_client()?;
         Ok(Self {
+            catalog: CatalogService::new(client.clone()),
             search: WebSearchService::new(client.clone()),
             details: PublicDetailsService::new(client.clone()),
             comments: AppCommentsService::new(client.clone()),
@@ -31,6 +33,35 @@ impl HongguoState {
 #[tauri::command]
 pub fn hg_native_browse_categories() -> Value {
     browse_categories()
+}
+
+#[tauri::command]
+pub async fn hg_native_browse_list(
+    state: tauri::State<'_, HongguoState>,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let obj = options.as_ref().and_then(Value::as_object);
+    let category = obj
+        .and_then(|m| m.get("category"))
+        .and_then(Value::as_str)
+        .unwrap_or("real-drama");
+    let genre = obj
+        .and_then(|m| m.get("genre"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let page = obj
+        .and_then(|m| m.get("page"))
+        .and_then(Value::as_u64)
+        .map(|n| n as u32)
+        .unwrap_or(1);
+    let force_refresh = obj
+        .and_then(|m| m.get("forceRefresh"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    Ok(state
+        .catalog
+        .browse_category(category, genre, page, force_refresh)
+        .await)
 }
 
 #[tauri::command]

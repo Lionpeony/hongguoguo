@@ -864,6 +864,7 @@ fn main() {
             commands::media::hg_native_media_status,
             commands::media::hg_native_proxy_probe,
             commands::hongguo::hg_native_browse_categories,
+            commands::hongguo::hg_native_browse_list,
             commands::hongguo::hg_native_search_web,
             commands::hongguo::hg_native_public_details,
             commands::hongguo::hg_native_app_comments,
