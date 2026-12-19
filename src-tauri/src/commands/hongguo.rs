@@ -3,6 +3,8 @@
 use serde_json::{json, Value};
 
 use crate::hongguo::catalog::browse_categories;
+use crate::hongguo::comments::AppCommentsService;
+use crate::hongguo::danmaku::DanmakuService;
 use crate::hongguo::details::PublicDetailsService;
 use crate::hongguo::http::build_web_client;
 use crate::hongguo::search::WebSearchService;
@@ -10,6 +12,8 @@ use crate::hongguo::search::WebSearchService;
 pub struct HongguoState {
     pub search: WebSearchService,
     pub details: PublicDetailsService,
+    pub comments: AppCommentsService,
+    pub danmaku: DanmakuService,
 }
 
 impl HongguoState {
@@ -17,7 +21,9 @@ impl HongguoState {
         let client = build_web_client()?;
         Ok(Self {
             search: WebSearchService::new(client.clone()),
-            details: PublicDetailsService::new(client),
+            details: PublicDetailsService::new(client.clone()),
+            comments: AppCommentsService::new(client.clone()),
+            danmaku: DanmakuService::new(client),
         })
     }
 }
@@ -50,13 +56,42 @@ pub async fn hg_native_public_details(
 }
 
 #[tauri::command]
+pub async fn hg_native_app_comments(
+    state: tauri::State<'_, HongguoState>,
+    series_id: String,
+    vid: String,
+    offset: Option<u32>,
+    count: Option<u32>,
+) -> Result<Value, String> {
+    Ok(state
+        .comments
+        .fetch(&series_id, &vid, offset.unwrap_or(0), count.unwrap_or(20))
+        .await)
+}
+
+#[tauri::command]
+pub async fn hg_native_app_danmaku(
+    state: tauri::State<'_, HongguoState>,
+    series_id: String,
+    vid: String,
+    limit: Option<usize>,
+) -> Result<Value, String> {
+    Ok(state
+        .danmaku
+        .fetch(&series_id, &vid, limit.unwrap_or(3000))
+        .await)
+}
+
+#[tauri::command]
 pub fn hg_native_hongguo_status() -> Value {
     json!({
-        "phase": 4,
+        "phase": 7,
         "nativeCommands": [
             "browse-categories",
             "hg_native_search_web",
             "hg_native_public_details",
+            "hg_native_app_comments",
+            "hg_native_app_danmaku",
         ],
     })
 }

@@ -4,6 +4,7 @@
 
 mod commands;
 mod downloader;
+mod dpapi;
 mod hongguo;
 mod media_proxy;
 mod paths;
@@ -848,10 +849,19 @@ fn main() {
             commands::hongguo::hg_native_browse_categories,
             commands::hongguo::hg_native_search_web,
             commands::hongguo::hg_native_public_details,
+            commands::hongguo::hg_native_app_comments,
+            commands::hongguo::hg_native_app_danmaku,
             commands::hongguo::hg_native_hongguo_status,
+            commands::library::hg_native_get_playback_position,
+            commands::library::hg_native_save_playback_position,
+            commands::library::hg_native_cache_disk_stats,
+            commands::ffmpeg::hg_native_get_ffmpeg_status,
         ])
         .setup(|app| {
-            app.manage(commands::core::NativeState::new());
+            let native_state = commands::core::NativeState::new();
+            let playback_file = native_state.paths.playback_file.clone();
+            app.manage(native_state);
+            app.manage(commands::library::PlaybackState::open(playback_file));
             if let Ok(media_state) = commands::media::MediaState::start() {
                 app.manage(media_state);
             }
