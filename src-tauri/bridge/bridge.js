@@ -40,7 +40,12 @@
     'get-app-update-state': { cmd: 'hg_native_get_app_update_state', params: [] },
     'get-queue-status': { cmd: 'hg_native_get_queue_status', params: [] },
     'get-source-health': { cmd: 'hg_native_get_source_health', params: [] },
-    'dismissed-count': { cmd: 'hg_native_dismissed_count', params: [] }
+    'dismissed-count': { cmd: 'hg_native_dismissed_count', params: [] },
+    'set-window-layout': { cmd: 'hg_native_set_window_layout', params: ['layout'] },
+    'get-portrait-fit': { cmd: 'hg_native_get_portrait_fit', params: [] },
+    'get-mouse-passthrough': { cmd: 'hg_native_get_mouse_passthrough', params: [] },
+    'set-mouse-passthrough': { cmd: 'hg_native_set_mouse_passthrough', params: ['enabled'] },
+    'toggle-mouse-passthrough': { cmd: 'hg_native_toggle_mouse_passthrough', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

@@ -15,6 +15,8 @@ pub struct NativeState {
     pub always_on_top: Mutex<bool>,
     pub opacity: Mutex<f64>,
     pub window_layout: Mutex<String>,
+    pub passthrough: Mutex<bool>,
+    pub portrait_fitted: Mutex<bool>,
 }
 
 impl NativeState {
@@ -27,6 +29,8 @@ impl NativeState {
             always_on_top: Mutex::new(false),
             opacity: Mutex::new(1.0),
             window_layout: Mutex::new("landscape".to_string()),
+            passthrough: Mutex::new(false),
+            portrait_fitted: Mutex::new(false),
         }
     }
 }
@@ -38,6 +42,96 @@ pub fn hg_native_get_window_layout(state: tauri::State<'_, NativeState>) -> Stri
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()
+}
+
+#[tauri::command]
+pub fn hg_native_set_window_layout(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    layout: String,
+) -> Value {
+    let next = if layout == "portrait" { "portrait" } else { "landscape" };
+    *state.window_layout.lock().unwrap_or_else(|e| e.into_inner()) = next.to_string();
+    if let Some(window) = app.get_webview_window("main") {
+        let (w, h) = if next == "portrait" { (450.0, 800.0) } else { (1600.0, 900.0) };
+        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, h)));
+    }
+    json!(next)
+}
+
+#[tauri::command]
+pub fn hg_native_get_portrait_fit(state: tauri::State<'_, NativeState>) -> Value {
+    let fitted = *state.portrait_fitted.lock().unwrap_or_else(|e| e.into_inner());
+    json!({ "success": true, "fitted": fitted })
+}
+
+#[tauri::command]
+pub fn hg_native_get_mouse_passthrough(state: tauri::State<'_, NativeState>) -> Value {
+    let enabled = *state.passthrough.lock().unwrap_or_else(|e| e.into_inner());
+    let key = state
+        .store
+        .get_section("settings")
+        .get("mouse_passthrough_key")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    json!({
+        "success": true,
+        "enabled": enabled,
+        "key": key,
+        "shortcutRegistered": false,
+    })
+}
+
+fn apply_mouse_passthrough(
+    app: &tauri::AppHandle,
+    state: &NativeState,
+    enabled: bool,
+) -> Value {
+    let Some(window) = app.get_webview_window("main") else {
+        return json!({ "success": false, "error": "主窗口尚未就绪" });
+    };
+    let _ = window.set_ignore_cursor_events(enabled);
+    if enabled {
+        let _ = window.set_always_on_top(true);
+    } else {
+        let prev_top = *state.always_on_top.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = window.set_always_on_top(prev_top);
+    }
+    *state.passthrough.lock().unwrap_or_else(|e| e.into_inner()) = enabled;
+    let key = state
+        .store
+        .get_section("settings")
+        .get("mouse_passthrough_key")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let payload = json!({
+        "success": true,
+        "enabled": enabled,
+        "key": key,
+        "shortcutRegistered": false,
+    });
+    let _ = app.emit("mouse-passthrough-state", payload.clone());
+    payload
+}
+
+#[tauri::command]
+pub fn hg_native_set_mouse_passthrough(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    enabled: bool,
+) -> Value {
+    apply_mouse_passthrough(&app, &state, enabled)
+}
+
+#[tauri::command]
+pub fn hg_native_toggle_mouse_passthrough(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+) -> Value {
+    let current = *state.passthrough.lock().unwrap_or_else(|e| e.into_inner());
+    apply_mouse_passthrough(&app, &state, !current)
 }
 
 fn clamp_opacity(value: f64) -> f64 {
