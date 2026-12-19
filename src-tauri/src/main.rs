@@ -887,6 +887,11 @@ fn main() {
             commands::status::hg_native_get_queue_status,
             commands::status::hg_native_get_source_health,
             commands::status::hg_native_dismissed_count,
+            commands::prefs::hg_native_get_settings,
+            commands::prefs::hg_native_get_playback_source_order,
+            commands::prefs::hg_native_set_playback_source_order,
+            commands::prefs::hg_native_dislike_series,
+            commands::prefs::hg_native_save_taste_preferences,
         ])
         .setup(|app| {
             let native_state = commands::core::NativeState::new();

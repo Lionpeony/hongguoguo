@@ -45,7 +45,12 @@
     'get-portrait-fit': { cmd: 'hg_native_get_portrait_fit', params: [] },
     'get-mouse-passthrough': { cmd: 'hg_native_get_mouse_passthrough', params: [] },
     'set-mouse-passthrough': { cmd: 'hg_native_set_mouse_passthrough', params: ['enabled'] },
-    'toggle-mouse-passthrough': { cmd: 'hg_native_toggle_mouse_passthrough', params: [] }
+    'toggle-mouse-passthrough': { cmd: 'hg_native_toggle_mouse_passthrough', params: [] },
+    'get-settings': { cmd: 'hg_native_get_settings', params: [] },
+    'get-playback-source-order': { cmd: 'hg_native_get_playback_source_order', params: [] },
+    'set-playback-source-order': { cmd: 'hg_native_set_playback_source_order', params: ['value'] },
+    'dislike-series': { cmd: 'hg_native_dislike_series', params: ['series_id', 'disliked'] },
+    'save-taste-preferences': { cmd: 'hg_native_save_taste_preferences', params: ['payload'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
