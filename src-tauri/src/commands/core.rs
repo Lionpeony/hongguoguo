@@ -14,6 +14,7 @@ pub struct NativeState {
     pub store: JsonStore,
     pub always_on_top: Mutex<bool>,
     pub opacity: Mutex<f64>,
+    pub window_layout: Mutex<String>,
 }
 
 impl NativeState {
@@ -25,8 +26,18 @@ impl NativeState {
             store,
             always_on_top: Mutex::new(false),
             opacity: Mutex::new(1.0),
+            window_layout: Mutex::new("landscape".to_string()),
         }
     }
+}
+
+#[tauri::command]
+pub fn hg_native_get_window_layout(state: tauri::State<'_, NativeState>) -> String {
+    state
+        .window_layout
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 fn clamp_opacity(value: f64) -> f64 {

@@ -22,7 +22,14 @@ function generateBridge() {
     'set-window-opacity': { cmd: 'hg_native_set_window_opacity', params: ['value'] },
     'open-external-url': { cmd: 'hg_native_open_external_url', params: ['url'] },
     'select-folder': { cmd: 'hg_native_select_folder', params: [] },
-    'browse-categories': { cmd: 'hg_native_browse_categories', params: [] }
+    'browse-categories': { cmd: 'hg_native_browse_categories', params: [] },
+    'get-ffmpeg-status': { cmd: 'hg_native_get_ffmpeg_status', params: [] },
+    'get-public-details': { cmd: 'hg_native_public_details', params: ['series_id', 'vid'] },
+    'get-episode-danmaku': { cmd: 'hg_native_app_danmaku_options', params: ['options'] },
+    'get-episode-comments': { cmd: 'hg_native_episode_comments_options', params: ['options'] },
+    'get-series-producer': { cmd: 'hg_native_series_producer', params: ['series_id'] },
+    'get-window-layout': { cmd: 'hg_native_get_window_layout', params: [] },
+    'get-app-info': { cmd: 'hg_native_get_app_info', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

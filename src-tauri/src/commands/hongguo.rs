@@ -83,6 +83,115 @@ pub async fn hg_native_app_danmaku(
 }
 
 #[tauri::command]
+pub async fn hg_native_app_danmaku_options(
+    state: tauri::State<'_, HongguoState>,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let Some(obj) = options.as_ref().and_then(Value::as_object) else {
+        return Ok(json!({
+            "success": false,
+            "source": "official",
+            "series_id": "",
+            "episode_id": "",
+            "items": [],
+            "total": 0,
+            "truncated": false,
+            "partial": false,
+            "error": "弹幕请求无效",
+            "notice": "弹幕请求无效",
+        }));
+    };
+    let series_id = obj
+        .get("seriesId")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let vid = obj.get("vid").and_then(Value::as_str).unwrap_or("");
+    let limit = obj
+        .get("limit")
+        .and_then(Value::as_u64)
+        .map(|n| n as usize)
+        .unwrap_or(3000);
+    Ok(state.danmaku.fetch(series_id, vid, limit).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_episode_comments_options(
+    state: tauri::State<'_, HongguoState>,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    const NOTICE: &str = "官网仅提供本集部分评论，暂未提供可用的公开翻页接口；更多评论请到红果短剧 App 查看。";
+    let Some(obj) = options.as_ref().and_then(Value::as_object) else {
+        return Ok(json!({ "success": false, "error": "评论请求无效" }));
+    };
+    let series_id = obj.get("seriesId").and_then(Value::as_str).unwrap_or("");
+    let episode_id = obj.get("episodeId").and_then(Value::as_str).unwrap_or("");
+    let limit = obj
+        .get("limit")
+        .and_then(Value::as_u64)
+        .map(|n| n as usize)
+        .unwrap_or(30)
+        .clamp(1, 30);
+    if !obj.get("cursor").map_or(true, Value::is_null) {
+        return Ok(json!({
+            "success": false,
+            "source_limited": true,
+            "error": NOTICE
+        }));
+    }
+    let details = state.details.fetch(series_id, episode_id, limit).await;
+    if details.get("success").and_then(Value::as_bool) != Some(true) {
+        return Ok(details);
+    }
+    let items: Vec<Value> = details
+        .get("episode_reviews")
+        .and_then(|r| r.get("items"))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|review| {
+                    let content = review.get("content").and_then(Value::as_str)?.trim();
+                    if content.is_empty() {
+                        return None;
+                    }
+                    let author = review.get("author").and_then(Value::as_str).unwrap_or("");
+                    let created = review.get("created_at").and_then(Value::as_u64).unwrap_or(0);
+                    let raw_id = format!("{}:{}:{}:{}:{}", series_id, episode_id, author, created, content);
+                    let id = crate::hongguo::sign::md5_hex(raw_id.as_bytes());
+                    Some(json!({ "id": id, "content": content }))
+                })
+                .take(limit)
+                .collect()
+        })
+        .unwrap_or_default();
+    let total = details
+        .get("episode_reviews")
+        .and_then(|r| r.get("total"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    Ok(json!({
+        "success": true,
+        "series_id": series_id,
+        "episode_id": episode_id,
+        "items": items,
+        "next_cursor": Value::Null,
+        "has_more": false,
+        "total": total,
+        "source_limited": true,
+        "notice": NOTICE,
+    }))
+}
+
+#[tauri::command]
+pub async fn hg_native_series_producer(
+    state: tauri::State<'_, HongguoState>,
+    series_id: String,
+) -> Result<Value, String> {
+    let details = state.details.fetch(&series_id, "", 1).await;
+    let producer = details.get("producer").cloned().unwrap_or(Value::Null);
+    Ok(json!({ "success": true, "producer": producer }))
+}
+
+#[tauri::command]
 pub fn hg_native_hongguo_status() -> Value {
     json!({
         "phase": 7,

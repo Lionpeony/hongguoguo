@@ -27,14 +27,16 @@ pub async fn hg_native_get_ffmpeg_status() -> Value {
     tauri::async_runtime::spawn_blocking(|| {
         let ffmpeg_ver = probe_tool("ffmpeg");
         let ffprobe_ver = probe_tool("ffprobe");
-        let available = ffmpeg_ver.is_some();
+        let ff_ok = ffmpeg_ver.is_some();
+        let fp_ok = ffprobe_ver.is_some();
         json!({
-            "available": available,
-            "ffmpeg": if available { "ffmpeg" } else { "" },
+            "success": true,
+            "available": ff_ok && fp_ok,
+            "ffmpeg": if ff_ok { "ffmpeg" } else { "" },
+            "ffprobe": if fp_ok { "ffprobe" } else { "" },
             "version": ffmpeg_ver.unwrap_or_default(),
-            "ffprobe": ffprobe_ver.is_some(),
         })
     })
     .await
-    .unwrap_or_else(|_| json!({ "available": false, "ffmpeg": "", "version": "", "ffprobe": false }))
+    .unwrap_or_else(|_| json!({ "success": true, "available": false, "ffmpeg": "", "ffprobe": "", "version": "" }))
 }
