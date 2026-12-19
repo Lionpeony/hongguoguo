@@ -207,6 +207,61 @@ pub fn hg_native_save_taste_preferences(
     }
 }
 
+#[tauri::command]
+pub fn hg_native_get_custom_sources(state: tauri::State<'_, NativeState>) -> Value {
+    let settings = current_settings_obj(&state);
+    let sources = settings
+        .get("custom_sources")
+        .filter(|v| v.is_array())
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+    json!({
+        "success": true,
+        "sources": sources,
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_get_boss_key_state(state: tauri::State<'_, NativeState>) -> Value {
+    let settings = current_settings_obj(&state);
+    let bk = settings.get("boss_key");
+    let enabled = bk
+        .and_then(|b| b.get("enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let accelerator = bk
+        .and_then(|b| b.get("accelerator"))
+        .and_then(Value::as_str)
+        .unwrap_or("CommandOrControl+Shift+H");
+    json!({
+        "enabled": enabled,
+        "accelerator": accelerator,
+        "registered": false,
+        "error": "",
+        "hidden": false,
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_set_mouse_passthrough_key(
+    state: tauri::State<'_, NativeState>,
+    key: Option<String>,
+) -> Value {
+    let trimmed = key.unwrap_or_default().trim().to_string();
+    let mut settings = current_settings_obj(&state);
+    if let Some(obj) = settings.as_object_mut() {
+        obj.insert("mouse_passthrough_key".to_string(), json!(trimmed));
+    }
+    match state.store.set_section("settings", settings) {
+        Ok(()) => json!({
+            "success": true,
+            "key": trimmed,
+            "shortcutRegistered": false,
+        }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

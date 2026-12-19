@@ -46,17 +46,22 @@ pub fn hg_native_get_window_layout(state: tauri::State<'_, NativeState>) -> Stri
 
 #[tauri::command]
 pub fn hg_native_set_window_layout(
-    app: tauri::AppHandle,
     state: tauri::State<'_, NativeState>,
     layout: String,
 ) -> Value {
-    let next = if layout == "portrait" { "portrait" } else { "landscape" };
-    *state.window_layout.lock().unwrap_or_else(|e| e.into_inner()) = next.to_string();
-    if let Some(window) = app.get_webview_window("main") {
-        let (w, h) = if next == "portrait" { (450.0, 800.0) } else { (1600.0, 900.0) };
-        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, h)));
+    if layout == "portrait" {
+        return json!({ "success": false, "error": "竖屏模式已移除" });
     }
-    json!(next)
+    *state.window_layout.lock().unwrap_or_else(|e| e.into_inner()) = "landscape".to_string();
+    json!({ "success": true, "mode": "landscape" })
+}
+
+#[tauri::command]
+pub fn hg_native_set_window_chrome(mode: String) -> Value {
+    if mode != "light" && mode != "dark" {
+        return json!({ "success": false, "error": "无法切换窗口配色" });
+    }
+    json!({ "success": true })
 }
 
 #[tauri::command]

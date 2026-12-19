@@ -845,6 +845,7 @@ fn main() {
             commands::core::hg_native_get_app_info,
             commands::core::hg_native_get_window_layout,
             commands::core::hg_native_set_window_layout,
+            commands::core::hg_native_set_window_chrome,
             commands::core::hg_native_get_portrait_fit,
             commands::core::hg_native_get_mouse_passthrough,
             commands::core::hg_native_set_mouse_passthrough,
@@ -892,6 +893,9 @@ fn main() {
             commands::prefs::hg_native_set_playback_source_order,
             commands::prefs::hg_native_dislike_series,
             commands::prefs::hg_native_save_taste_preferences,
+            commands::prefs::hg_native_get_custom_sources,
+            commands::prefs::hg_native_get_boss_key_state,
+            commands::prefs::hg_native_set_mouse_passthrough_key,
         ])
         .setup(|app| {
             let native_state = commands::core::NativeState::new();
