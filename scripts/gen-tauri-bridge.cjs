@@ -71,7 +71,9 @@ function generateBridge() {
     'delete-custom-source': { cmd: 'hg_native_delete_custom_source', params: ['id'] },
     'get-merge-tasks': { cmd: 'hg_native_get_merge_tasks', params: [] },
     'cancel-app-update': { cmd: 'hg_native_cancel_app_update', params: [] },
-    'get-account-login-regions': { cmd: 'hg_native_get_account_login_regions', params: [] }
+    'get-account-login-regions': { cmd: 'hg_native_get_account_login_regions', params: [] },
+    'delete-merge-task': { cmd: 'hg_native_delete_merge_task', params: ['id'] },
+    'get-playback-position': { cmd: 'hg_native_get_playback_position', params: ['key'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

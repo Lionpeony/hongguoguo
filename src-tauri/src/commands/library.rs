@@ -217,8 +217,13 @@ pub fn hg_native_get_playback_position(
     state: tauri::State<'_, PlaybackState>,
     key: String,
 ) -> Value {
+    state.store.reload();
+    let sid = key.trim();
+    if let Some(val) = state.store.get_section(sid).as_object() {
+        return Value::Object(val.clone());
+    }
     let positions = state.store.get_section("positions");
-    positions.get(&key).cloned().unwrap_or(Value::Null)
+    positions.get(sid).cloned().unwrap_or(Value::Null)
 }
 
 #[tauri::command]

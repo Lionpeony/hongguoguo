@@ -890,6 +890,7 @@ fn main() {
             commands::status::hg_native_get_queue_status,
             commands::status::hg_native_get_source_health,
             commands::status::hg_native_get_merge_tasks,
+            commands::status::hg_native_delete_merge_task,
             commands::status::hg_native_dismissed_count,
             commands::prefs::hg_native_get_settings,
             commands::prefs::hg_native_get_playback_source_order,

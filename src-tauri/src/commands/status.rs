@@ -111,6 +111,57 @@ pub fn hg_native_get_merge_tasks(state: tauri::State<'_, NativeState>) -> Value 
 }
 
 #[tauri::command]
+pub fn hg_native_delete_merge_task(
+    state: tauri::State<'_, NativeState>,
+    id: String,
+) -> Value {
+    let path = state.paths.user_data.join("mergeTasks.json");
+    let raw = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let Some(val) = raw else {
+        return json!({ "success": true });
+    };
+    let is_wrapped = val.is_object();
+    let list_opt = if is_wrapped {
+        val.get("mergeTasks").and_then(Value::as_array)
+    } else {
+        val.as_array()
+    };
+    let Some(list) = list_opt else {
+        return json!({ "success": true });
+    };
+    if list.iter().any(|t| {
+        t.get("id").and_then(Value::as_str) == Some(id.as_str())
+            && t.get("status").and_then(Value::as_str) == Some("running")
+    }) {
+        return json!({ "success": false, "error": "请先取消合并，再移除记录" });
+    }
+    let filtered: Vec<Value> = list
+        .iter()
+        .filter(|t| t.get("id").and_then(Value::as_str) != Some(id.as_str()))
+        .cloned()
+        .collect();
+    let next = if is_wrapped {
+        let mut obj = val.clone();
+        if let Some(m) = obj.as_object_mut() {
+            m.insert("mergeTasks".to_string(), json!(filtered));
+        }
+        obj
+    } else {
+        json!(filtered)
+    };
+    let tmp = path.with_extension("json.tmp");
+    let Ok(text) = serde_json::to_string_pretty(&next) else {
+        return json!({ "success": false, "error": "无法保存任务记录" });
+    };
+    if fs::write(&tmp, text.as_bytes()).is_err() || fs::rename(&tmp, &path).is_err() {
+        return json!({ "success": false, "error": "无法保存任务记录" });
+    }
+    json!({ "success": true })
+}
+
+#[tauri::command]
 pub fn hg_native_dismissed_count(state: tauri::State<'_, NativeState>) -> u64 {
     let series_path = state.paths.user_data.join("series.json");
     let raw = fs::read_to_string(&series_path)
