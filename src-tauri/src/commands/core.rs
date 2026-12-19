@@ -177,6 +177,39 @@ pub fn hg_native_get_app_info(state: tauri::State<'_, NativeState>) -> Value {
     })
 }
 
+#[cfg(windows)]
+fn apply_keep_awake(active: bool) {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetThreadExecutionState(es_flags: u32) -> u32;
+    }
+    const ES_CONTINUOUS: u32 = 0x8000_0000;
+    const ES_DISPLAY_REQUIRED: u32 = 0x0000_0002;
+    const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+    let flags = if active {
+        ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED
+    } else {
+        ES_CONTINUOUS
+    };
+    unsafe {
+        let _ = SetThreadExecutionState(flags);
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_set_keep_awake(enabled: bool) -> Value {
+    #[cfg(windows)]
+    {
+        apply_keep_awake(enabled);
+        json!({ "success": true, "active": enabled })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = enabled;
+        json!({ "success": true, "active": false })
+    }
+}
+
 #[tauri::command]
 pub fn hg_native_hide_to_tray(app: tauri::AppHandle) -> Value {
     if let Some(window) = app.get_webview_window("main") {

@@ -29,7 +29,14 @@
     'get-proxy-status': { cmd: 'hg_native_get_proxy_status', params: [] },
     'test-proxy': { cmd: 'hg_native_test_proxy', params: ['draft'] },
     'hide-to-tray': { cmd: 'hg_native_hide_to_tray', params: [] },
-    'window-control': { cmd: 'hg_native_window_control', params: ['action'] }
+    'window-control': { cmd: 'hg_native_window_control', params: ['action'] },
+    'set-keep-awake': { cmd: 'hg_native_set_keep_awake', params: ['enabled'] },
+    'check-announcements': { cmd: 'hg_native_check_announcements', params: [] },
+    'get-current-announcement': { cmd: 'hg_native_get_current_announcement', params: [] },
+    'acknowledge-announcement': { cmd: 'hg_native_acknowledge_announcement', params: [] },
+    'dismiss-announcement': { cmd: 'hg_native_dismiss_announcement', params: ['payload'] },
+    'get-announcement-preferences': { cmd: 'hg_native_get_announcement_preferences', params: [] },
+    'set-announcement-preferences': { cmd: 'hg_native_set_announcement_preferences', params: ['patch'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
