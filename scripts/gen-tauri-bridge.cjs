@@ -29,7 +29,15 @@ function generateBridge() {
     'get-episode-comments': { cmd: 'hg_native_episode_comments_options', params: ['options'] },
     'get-series-producer': { cmd: 'hg_native_series_producer', params: ['series_id'] },
     'get-window-layout': { cmd: 'hg_native_get_window_layout', params: [] },
-    'get-app-info': { cmd: 'hg_native_get_app_info', params: [] }
+    'get-app-info': { cmd: 'hg_native_get_app_info', params: [] },
+    'get-cache-usage': { cmd: 'hg_native_get_cache_usage', params: [] },
+    'compat-cache-status': { cmd: 'hg_native_compat_cache_status', params: [] },
+    'online-cache-status': { cmd: 'hg_native_online_cache_status', params: [] },
+    'clear-compat-cache': { cmd: 'hg_native_clear_compat_cache', params: [] },
+    'clear-online-cache': { cmd: 'hg_native_clear_online_cache', params: [] },
+    'clear-cache': { cmd: 'hg_native_clear_cache', params: ['category'] },
+    'decode-capability': { cmd: 'hg_native_decode_capability', params: [] },
+    'get-proxy-status': { cmd: 'hg_native_get_proxy_status', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

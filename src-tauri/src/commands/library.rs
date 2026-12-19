@@ -21,22 +21,195 @@ impl PlaybackState {
     }
 }
 
-fn dir_size(path: &Path) -> u64 {
+fn dir_stats(path: &Path) -> (u64, u64) {
     let Ok(entries) = fs::read_dir(path) else {
-        return 0;
+        return (0, 0);
     };
     let mut total = 0u64;
+    let mut count = 0u64;
     for entry in entries.flatten() {
         let p = entry.path();
         if let Ok(meta) = entry.metadata() {
             if meta.is_file() {
                 total = total.saturating_add(meta.len());
+                count = count.saturating_add(1);
             } else if meta.is_dir() {
-                total = total.saturating_add(dir_size(&p));
+                let (sub_bytes, sub_count) = dir_stats(&p);
+                total = total.saturating_add(sub_bytes);
+                count = count.saturating_add(sub_count);
             }
         }
     }
-    total
+    (total, count)
+}
+
+fn dir_size(path: &Path) -> u64 {
+    dir_stats(path).0
+}
+
+fn clear_dir_contents(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let entries = fs::read_dir(path).map_err(|e| e.to_string())?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            fs::remove_dir_all(&p).map_err(|e| e.to_string())?;
+        } else {
+            fs::remove_file(&p).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn cache_usage_json(user_data: &Path) -> Value {
+    let (media_bytes, media_count) = dir_stats(&user_data.join("online-cache"));
+    let (compat_bytes, compat_count) = dir_stats(&user_data.join("compat-cache"));
+    let (http_bytes, _) = dir_stats(&user_data.join("Cache"));
+    json!({
+        "success": true,
+        "media": { "bytes": media_bytes, "count": media_count },
+        "compat": { "bytes": compat_bytes, "count": compat_count },
+        "http": { "bytes": http_bytes },
+        "total": media_bytes.saturating_add(compat_bytes).saturating_add(http_bytes),
+    })
+}
+
+const COMPAT_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+#[tauri::command]
+pub fn hg_native_get_cache_usage(state: tauri::State<'_, NativeState>) -> Value {
+    cache_usage_json(&state.paths.user_data)
+}
+
+#[tauri::command]
+pub fn hg_native_compat_cache_status(state: tauri::State<'_, NativeState>) -> Value {
+    let (bytes, files) = dir_stats(&state.paths.user_data.join("compat-cache"));
+    json!({
+        "success": true,
+        "bytes": bytes,
+        "files": files,
+        "maxBytes": COMPAT_MAX_BYTES,
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_online_cache_status(state: tauri::State<'_, NativeState>) -> Value {
+    let (bytes, count) = dir_stats(&state.paths.user_data.join("online-cache"));
+    json!({
+        "success": true,
+        "count": count,
+        "bytes": bytes,
+        "items": [],
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_clear_compat_cache(state: tauri::State<'_, NativeState>) -> Value {
+    match clear_dir_contents(&state.paths.user_data.join("compat-cache")) {
+        Ok(()) => json!({ "success": true }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_clear_online_cache(state: tauri::State<'_, NativeState>) -> Value {
+    match clear_dir_contents(&state.paths.user_data.join("online-cache")) {
+        Ok(()) => json!({ "success": true }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_clear_cache(
+    state: tauri::State<'_, NativeState>,
+    category: Option<String>,
+) -> Value {
+    let which = category.unwrap_or_default();
+    if !matches!(which.as_str(), "media" | "compat" | "http" | "all") {
+        return json!({ "success": false, "error": "不支持的缓存类型" });
+    }
+    let user_data = &state.paths.user_data;
+    let before = cache_usage_json(user_data)["total"].as_u64().unwrap_or(0);
+    let mut warning = String::new();
+    if which == "media" || which == "all" {
+        if let Err(err) = clear_dir_contents(&user_data.join("online-cache")) {
+            warning = err;
+        }
+    }
+    if which == "compat" || which == "all" {
+        if let Err(err) = clear_dir_contents(&user_data.join("compat-cache")) {
+            warning = err;
+        }
+    }
+    if which == "http" || which == "all" {
+        if let Err(err) = clear_dir_contents(&user_data.join("Cache")) {
+            warning = err;
+        }
+    }
+    let mut after = cache_usage_json(user_data);
+    let after_total = after["total"].as_u64().unwrap_or(0);
+    if let Some(obj) = after.as_object_mut() {
+        obj.insert("freed".to_string(), json!(before.saturating_sub(after_total)));
+        obj.insert("success".to_string(), json!(warning.is_empty()));
+        if !warning.is_empty() {
+            obj.insert("error".to_string(), json!(warning));
+        }
+    }
+    after
+}
+
+#[tauri::command]
+pub fn hg_native_decode_capability(state: tauri::State<'_, NativeState>) -> Value {
+    json!({
+        "ffmpegEncoder": Value::Null,
+        "compatDir": state.paths.user_data.join("compat-cache").to_string_lossy(),
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_get_proxy_status(state: tauri::State<'_, NativeState>) -> Value {
+    state.store.reload();
+    let settings = state.store.get_section("settings");
+    let enabled = settings
+        .get("proxy_enabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mode = settings
+        .get("proxy_mode")
+        .and_then(Value::as_str)
+        .unwrap_or("direct");
+    let host = settings
+        .get("proxy_host")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let port = settings
+        .get("proxy_port")
+        .and_then(|v| v.as_u64().map(|n| n.to_string()).or_else(|| v.as_str().map(|s| s.trim().to_string())))
+        .unwrap_or_default();
+    let url = if enabled && mode == "custom" && !host.is_empty() {
+        let base = if host.contains("://") {
+            host.to_string()
+        } else {
+            format!("http://{}", host)
+        };
+        if !port.is_empty() && !base.split("://").nth(1).unwrap_or("").contains(':') {
+            format!("{}:{}", base.trim_end_matches('/'), port)
+        } else {
+            base
+        }
+    } else {
+        String::new()
+    };
+    let effective = enabled && mode != "direct" && !url.is_empty();
+    json!({
+        "enabled": enabled,
+        "mode": if enabled { mode } else { "direct" },
+        "url": url,
+        "effective": effective,
+    })
 }
 
 #[tauri::command]

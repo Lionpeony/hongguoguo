@@ -859,6 +859,14 @@ fn main() {
             commands::library::hg_native_get_playback_position,
             commands::library::hg_native_save_playback_position,
             commands::library::hg_native_cache_disk_stats,
+            commands::library::hg_native_get_cache_usage,
+            commands::library::hg_native_compat_cache_status,
+            commands::library::hg_native_online_cache_status,
+            commands::library::hg_native_clear_compat_cache,
+            commands::library::hg_native_clear_online_cache,
+            commands::library::hg_native_clear_cache,
+            commands::library::hg_native_decode_capability,
+            commands::library::hg_native_get_proxy_status,
             commands::ffmpeg::hg_native_get_ffmpeg_status,
         ])
         .setup(|app| {
