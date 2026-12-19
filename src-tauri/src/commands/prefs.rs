@@ -262,6 +262,113 @@ pub fn hg_native_set_mouse_passthrough_key(
     }
 }
 
+const BUILTIN_SOURCES: &[(&str, &str)] = &[
+    ("hongguo", "红果"),
+    ("xifan", "西饭"),
+    ("hema", "河马"),
+    ("reelshort", "ReelShort（海外）"),
+    ("dramabox", "DramaBox（海外）"),
+];
+
+#[tauri::command]
+pub fn hg_native_get_media_sources(state: tauri::State<'_, NativeState>) -> Value {
+    let settings = current_settings_obj(&state);
+    let builtin = settings.get("builtin_sources");
+    let mut out: Vec<Value> = Vec::new();
+    for &(id, label) in BUILTIN_SOURCES {
+        let enabled = id == "hongguo"
+            || builtin
+                .and_then(|b| b.get(id))
+                .and_then(Value::as_bool)
+                == Some(true);
+        if enabled {
+            out.push(json!({ "id": id, "label": label }));
+        }
+    }
+    if let Some(arr) = settings.get("custom_sources").and_then(Value::as_array) {
+        for source in arr {
+            if source.get("enabled").and_then(Value::as_bool) == Some(true) {
+                if let (Some(id), Some(name)) = (
+                    source.get("id").and_then(Value::as_str),
+                    source.get("name").and_then(Value::as_str),
+                ) {
+                    out.push(json!({
+                        "id": format!("custom:{}", id),
+                        "label": name,
+                        "custom": true,
+                    }));
+                }
+            }
+        }
+    }
+    json!({ "success": true, "sources": out })
+}
+
+#[tauri::command]
+pub fn hg_native_set_builtin_source_enabled(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    id: String,
+    enabled: bool,
+) -> Value {
+    if id == "hongguo" {
+        return json!({ "success": false, "error": "红果来源固定开启，不能关闭" });
+    }
+    if !matches!(id.as_str(), "xifan" | "hema" | "reelshort" | "dramabox") {
+        return json!({ "success": false, "error": "来源开关无效" });
+    }
+    let mut settings = current_settings_obj(&state);
+    if let Some(obj) = settings.as_object_mut() {
+        let entry = obj
+            .entry("builtin_sources".to_string())
+            .or_insert_with(|| json!({}));
+        if !entry.is_object() {
+            *entry = json!({});
+        }
+        if let Some(b_obj) = entry.as_object_mut() {
+            b_obj.insert(id, json!(enabled));
+        }
+    }
+    match state.store.set_section("settings", settings) {
+        Ok(()) => {
+            use tauri::Emitter;
+            let _ = app.emit("media-sources-changed", json!({}));
+            json!({ "success": true })
+        }
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_delete_custom_source(
+    state: tauri::State<'_, NativeState>,
+    id: String,
+) -> Value {
+    let mut settings = current_settings_obj(&state);
+    let existing = settings
+        .get("custom_sources")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if !existing
+        .iter()
+        .any(|s| s.get("id").and_then(Value::as_str) == Some(id.as_str()))
+    {
+        return json!({ "success": false, "error": "播放源不存在" });
+    }
+    let filtered: Vec<Value> = existing
+        .into_iter()
+        .filter(|s| s.get("id").and_then(Value::as_str) != Some(id.as_str()))
+        .collect();
+    if let Some(obj) = settings.as_object_mut() {
+        obj.insert("custom_sources".to_string(), json!(filtered));
+    }
+    match state.store.set_section("settings", settings) {
+        Ok(()) => json!({ "success": true }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

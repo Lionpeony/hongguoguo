@@ -65,7 +65,11 @@ function generateBridge() {
     'set-window-chrome': { cmd: 'hg_native_set_window_chrome', params: ['mode'] },
     'get-custom-sources': { cmd: 'hg_native_get_custom_sources', params: [] },
     'get-boss-key-state': { cmd: 'hg_native_get_boss_key_state', params: [] },
-    'set-mouse-passthrough-key': { cmd: 'hg_native_set_mouse_passthrough_key', params: ['key'] }
+    'set-mouse-passthrough-key': { cmd: 'hg_native_set_mouse_passthrough_key', params: ['key'] },
+    'get-media-sources': { cmd: 'hg_native_get_media_sources', params: [] },
+    'set-builtin-source-enabled': { cmd: 'hg_native_set_builtin_source_enabled', params: ['id', 'enabled'] },
+    'delete-custom-source': { cmd: 'hg_native_delete_custom_source', params: ['id'] },
+    'get-merge-tasks': { cmd: 'hg_native_get_merge_tasks', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

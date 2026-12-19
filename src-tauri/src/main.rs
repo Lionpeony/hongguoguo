@@ -887,6 +887,7 @@ fn main() {
             commands::status::hg_native_get_app_update_state,
             commands::status::hg_native_get_queue_status,
             commands::status::hg_native_get_source_health,
+            commands::status::hg_native_get_merge_tasks,
             commands::status::hg_native_dismissed_count,
             commands::prefs::hg_native_get_settings,
             commands::prefs::hg_native_get_playback_source_order,
@@ -894,6 +895,9 @@ fn main() {
             commands::prefs::hg_native_dislike_series,
             commands::prefs::hg_native_save_taste_preferences,
             commands::prefs::hg_native_get_custom_sources,
+            commands::prefs::hg_native_get_media_sources,
+            commands::prefs::hg_native_set_builtin_source_enabled,
+            commands::prefs::hg_native_delete_custom_source,
             commands::prefs::hg_native_get_boss_key_state,
             commands::prefs::hg_native_set_mouse_passthrough_key,
         ])

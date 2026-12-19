@@ -58,6 +58,31 @@ pub fn hg_native_get_source_health() -> Value {
 }
 
 #[tauri::command]
+pub fn hg_native_get_merge_tasks(state: tauri::State<'_, NativeState>) -> Value {
+    let path = state.paths.user_data.join("mergeTasks.json");
+    let raw = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let arr = raw
+        .as_ref()
+        .and_then(|v| v.as_array().or_else(|| v.get("mergeTasks").and_then(Value::as_array)));
+    let items: Vec<Value> = arr
+        .map(|list| {
+            list.iter()
+                .map(|item| {
+                    let mut copy = item.clone();
+                    if let Some(obj) = copy.as_object_mut() {
+                        obj.remove("child");
+                    }
+                    copy
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    json!(items)
+}
+
+#[tauri::command]
 pub fn hg_native_dismissed_count(state: tauri::State<'_, NativeState>) -> u64 {
     let series_path = state.paths.user_data.join("series.json");
     let raw = fs::read_to_string(&series_path)
