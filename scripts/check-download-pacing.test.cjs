@@ -10,7 +10,7 @@ function fixture(concurrency = 1) {
     const start = main.indexOf('// ===== 下载队列调度 ====='), end = main.indexOf('// ===== 下载分发 =====', start);
     const tasks = [], started = [], timers = [], running = [], handlers = {};
     let now = 10000;
-    const context = vm.createContext({ quitCleanup: null, downloadQueue: tasks, downloadTasks: [], activeDownloads: 0,
+    const context = vm.createContext({ require: id => (id === './src/main/modules/download-queue' ? require('../src/main/modules/download-queue') : require(id)), quitCleanup: null, downloadQueue: tasks, downloadTasks: [], activeDownloads: 0,
         MAX_CONCURRENT_DOWNLOADS: concurrency, runningDownloads: new Set(), runningDownloadPaths: new Set(), downloadRuns: new Map(),
         repairTaskDestination() {}, saveDownloadTasks() {}, sendToRenderer() {}, hasCompleteTaskFile: () => true,
         ipcMain: { handle: (channel, fn) => handlers[channel] = fn }, console, Date: { now: () => now },

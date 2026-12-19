@@ -297,7 +297,7 @@ export default function DiscoverSearchSheet({
     setMore(nextMore);
     if (!merged.length && failures.length) setError(failures.join('；'));
     setLoading(false);
-    if (ranked.length) {
+    if (allDone && ranked.length) {
       const existingCache = searchMemoryCache.get(key);
       if (searchMemoryCache.size > 20) searchMemoryCache.delete(searchMemoryCache.keys().next().value);
       searchMemoryCache.set(key, {
@@ -319,18 +319,21 @@ export default function DiscoverSearchSheet({
   const loadMore = async () => {
     const entries = Object.entries(more).filter(([, state]) => state?.hasMore);
     if (!entries.length || moreLoading || !searchedKeyword) return;
+    const request = requestVersion.current;
+    const kw = searchedKeyword;
     setMoreLoading(true);
     try {
       const responses = await Promise.all(entries.map(async ([srcId, state]) => {
         const res = await window.electronAPI.searchSeriesMore({
           source: srcId,
-          keyword: searchedKeyword,
+          keyword: kw,
           channel: state.channel,
           cursor: state.cursor,
           page: (state.page || 1) + 1,
         });
         return [srcId, res];
       }));
+      if (request !== requestVersion.current) return;
       const additions = [];
       const nextMore = { ...more };
       for (const [srcId, res] of responses) {
@@ -346,6 +349,7 @@ export default function DiscoverSearchSheet({
       if (additions.length) {
         rememberCatalogTitles(additions);
         setResults(prev => {
+          if (request !== requestVersion.current) return prev;
           const seen = new Set((prev || []).map(item => `${item.source || ''}:${item.series_id}`));
           const merged = [...(prev || [])];
           for (const row of additions) {
@@ -355,14 +359,16 @@ export default function DiscoverSearchSheet({
               merged.push(row);
             }
           }
-          return rankWithFilter(merged, searchedKeyword);
+          return rankWithFilter(merged, kw);
         });
       }
       setMore(nextMore);
     } catch {
-      setError('加载更多失败，请检查网络或来源设置后重试');
+      if (request === requestVersion.current) {
+        setError('加载更多失败，请检查网络或来源设置后重试');
+      }
     } finally {
-      setMoreLoading(false);
+      if (request === requestVersion.current) setMoreLoading(false);
     }
   };
 

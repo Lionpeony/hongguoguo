@@ -237,9 +237,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       setItems((prev) => prev.map((it) => (String(it.series_id) === id ? mergeDetailInto(it, entry) : it)));
       return entry;
     }).catch(() => {
-      const entry = { description: '' };
-      detailsCache.set(id, entry);
-      return entry;
+      // 网络失败不写入 detailsCache，允许后续重新打开或刷新时重试。
+      return { description: '' };
     }).finally(() => detailsInFlight.delete(id));
     detailsInFlight.set(id, task);
     return task;
@@ -262,8 +261,9 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
   const enrichWebItems = useCallback(async (list, nextBoard, token) => {
     if (!Array.isArray(list) || !list.length) return;
     const appLookup = new Map();
-    const appCached = pageCache.get(JSON.stringify(['app', nextBoard, 1]))
-      || readPersistedRankingEntry(JSON.stringify(['app', nextBoard, 1]));
+    const appCacheKey = JSON.stringify(['app', 'hot', nextBoard, 1]);
+    const appCached = pageCache.get(appCacheKey)
+      || readPersistedRankingEntry(appCacheKey);
     if (appCached?.results) {
       appCached.results.forEach((it) => appLookup.set(String(it.series_id), it));
     }

@@ -3,10 +3,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const main = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
+const queuePolicy = require('../src/main/modules/download-queue');
 const native = fs.readFileSync(path.join(__dirname, '../src/native/hongguo.js'), 'utf8');
-const context = vm.createContext({ normalizeDownloadQuality: value => value || 'auto' });
-vm.runInContext(main.slice(main.indexOf('function isTransientRegistrationFailure('), main.indexOf('function armSourceRetry(')), context);
+const normalizeDownloadQuality = value => value || 'auto';
+const context = vm.createContext({
+  normalizeDownloadQuality,
+  ...queuePolicy,
+  isDeferrableSourceError: (t, e) => queuePolicy.isDeferrableSourceError(t, e, normalizeDownloadQuality),
+});
 vm.runInContext(native.slice(native.indexOf('function sourceFailure('), native.indexOf('function unavailableSources(')), context);
 const task = { hongguoInfo: { vid: '11' }, downloadQuality: 'auto' };
 const unavailable = code => ({ code: 'SOURCE_UNAVAILABLE', sources: [

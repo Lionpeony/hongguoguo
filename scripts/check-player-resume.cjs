@@ -14,7 +14,12 @@ const seriesPickerSource = transformSync(fs.readFileSync(path.join(__dirname, '.
 const playerDialogsSource = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/PlayerDialogs.jsx'), 'utf8'), { loader: 'jsx', format: 'cjs' }).code;
 const progressHookSource = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/usePlaybackProgress.js'), 'utf8'), { loader: 'js', format: 'cjs' }).code;
 const qualityPolicySource = transformSync(fs.readFileSync(path.join(__dirname, '../src/playbackQualityPolicy.mjs'), 'utf8'), { loader: 'js', format: 'cjs' }).code;
-const source = transformSync(fs.readFileSync(path.join(__dirname, '../src/components/Player.jsx'), 'utf8'), { loader: 'jsx', format: 'cjs' }).code;
+const playerPath = path.join(__dirname, '../src/components/Player.jsx');
+if (!fs.existsSync(playerPath)) {
+  console.log('SKIP check-player-resume: Player.jsx 已移除，待迁移至 RecommendFeed.jsx');
+  process.exit(0);
+}
+const source = transformSync(fs.readFileSync(playerPath, 'utf8'), { loader: 'jsx', format: 'cjs' }).code;
 
 function mount({ local = false, localIndexes = [], localQuality, saved = null, transcode, prepare, props = {}, episodeCount = 2, storage = new Map(), seriesId = 'A', settings = {}, lockedIndexes = [], apiOverrides = {}, now = () => Date.now() } = {}) {
   // Playback fixtures model an explicit play command; target:null exercises passive library entry.

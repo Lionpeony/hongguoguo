@@ -12,7 +12,7 @@ import DiscoverRail from './components/discover/DiscoverRail';
 import DiscoverTopBar from './components/discover/DiscoverTopBar';
 import FollowHubHeader from './components/follow/FollowHubHeader';
 import useDialogKeyboard from './components/useDialogKeyboard';
-import { pauseHiddenMedia } from './pageLifecycle.mjs';
+import { pauseHiddenMedia, updateVisitedPages } from './pageLifecycle.mjs';
 import { startAccountSync, subscribeAccountSync, getAccountSync, invalidateAccountSync } from './account-sync';
 // 默认首屏 = 推荐页：静态导入，避免首帧命中 Suspense 骨架屏。
 import RecommendFeed from './components/RecommendFeed';
@@ -281,7 +281,7 @@ export default function App({ platformPages = {} }) {
       setToolbarQuery('');
       pageRef.current = nextPage;
     }
-    setVisited((pages) => pages.includes(nextPage) ? pages : [...pages, nextPage]);
+    setVisited((pages) => updateVisitedPages(pages, nextPage, { max: 4, pinned: ['recommend'] }));
     setPage(nextPage);
   };
 

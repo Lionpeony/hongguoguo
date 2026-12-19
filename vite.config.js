@@ -24,7 +24,6 @@ export default defineConfig({
           if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/')) {
             return 'vendor-react';
           }
-          if (id.includes('node_modules/anime4k-webgpu/')) return 'vendor-anime4k';
           if (id.includes('node_modules/lucide-react/')) return 'vendor-icons';
           // DesignLab 开发页（lab.html）使用的动效/无头组件；正式入口不会引入，分块自然不产生。
           if (id.includes('node_modules/framer-motion')) return 'vendor-motion';

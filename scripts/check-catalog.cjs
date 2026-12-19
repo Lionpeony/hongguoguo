@@ -74,7 +74,7 @@ async function checkBrowseBudget() {
   const warmup = main.slice(main.indexOf('// Warm the official-host'), main.indexOf("startupStage = '创建主窗口'"));
   for (const [route, fallback, expected] of [['direct', false, 1], ['system', false, 0], ['custom', false, 0], ['direct', true, 0]]) {
     let warmed = 0;
-    vm.runInNewContext(warmup, { proxyStartupFallback: fallback, getCurrentSettings: () => ({}),
+    vm.runInNewContext(warmup, { proxyStartupFallback: fallback, getCurrentSettings: () => ({}), setTimeout: fn => { fn(); return { unref() {} }; },
       resolveProxyConfig: () => ({ mode: route }), require: () => ({ warmOfficialDns: () => { warmed++; } }) });
     assert.equal(warmed, expected, `DNS warmup must respect ${route} routing and startup fallback=${fallback}`);
   }

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
 const { readFileIdentity, sameFileObject } = require('../src/native/file-identity');
+const { createMediaFs } = require('../src/main/modules/media-fs');
 const handler = source.match(/ipcMain\.handle\('open-episode-external',[\s\S]*?\n\}\);/);
 assert.ok(handler, 'downloaded episodes need an external-player entry');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hongguo-external-'));
@@ -9,12 +10,21 @@ const opened = [], handlers = {};
 const context = vm.createContext({ fs, path, downloadTasks: [], mergeTasks: [], readFileIdentity, sameFileObject,
   shell: { openPath: async file => { opened.push(file); return context.openError || ''; } },
   ipcMain: { handle: (name, fn) => { handlers[name] = fn; } },
-  pathInside: (dir, file) => { const rel = path.relative(fs.realpathSync(dir), fs.realpathSync(file)); return !rel.startsWith('..') && !path.isAbsolute(rel); },
 });
-vm.runInContext(source.match(/function isRecordedMediaFile\([\s\S]*?\n\}/)[0], context);
-for (const name of ['fileIdentityMatches', 'fileIdentityStillSameObject', 'legacyFileMatches', 'isRegularFile']) {
-  vm.runInContext(source.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0], context);
-}
+const mediaFs = createMediaFs({
+  app: { getPath: () => root },
+  path,
+  fs,
+  randomUUID: () => 'test-uuid',
+  readFileIdentity,
+  sameFileObject,
+  nasDirectoryIdentityCurrent: () => true,
+  getCurrentSettings: () => ({ root }),
+  getDownloadTasks: () => context.downloadTasks,
+  getMergeTasks: () => context.mergeTasks,
+  hasCompleteTaskFile: task => context.hasCompleteTaskFile(task),
+});
+Object.assign(context, mediaFs);
 vm.runInContext(source.match(/function hasCompleteTaskFile\([\s\S]*?\n\}/)[0], context);
 vm.runInContext(handler[0], context);
 const open = (sid = '123456', index = 1) => handlers['open-episode-external']({}, sid, index);
@@ -44,8 +54,8 @@ const open = (sid = '123456', index = 1) => handlers['open-episode-external']({}
     assert.equal(opened.length, 2, 'only valid registered videos may reach the OS');
     const preload = fs.readFileSync(path.join(__dirname, '../preload.js'), 'utf8');
     assert.match(preload, /openEpisodeExternal\s*[:=].*invoke\('open-episode-external'/);
-    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../src/components/Player.jsx'), 'utf8'), /openEpisodeExternal/,
-      'Player v4 leaves the external-player bridge to other surfaces');
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../src/components/RecommendFeed.jsx'), 'utf8'), /openEpisodeExternal/,
+      'RecommendFeed leaves the external-player bridge to other surfaces');
     console.log('PASS external player: registered complete MP4 only; wrong episode, pending, conflicts, missing file, executable and symlink rejected; OS errors and bridge');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

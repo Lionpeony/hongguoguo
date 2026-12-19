@@ -7,8 +7,8 @@ export const isPipShortcut = event => Boolean(event)
 export const PIP_SHORTCUT_LABEL = (platform = '') => (String(platform).includes('Mac') ? 'Option+`' : 'Alt+`');
 
 // 切换系统原生画中画；不支持或失败时抛错，由调用方决定提示文案。
-export async function toggleNativePictureInPicture(video, doc = document) {
-  if (!video) return false;
+export async function toggleNativePictureInPicture(video, doc = (typeof document !== 'undefined' ? document : null)) {
+  if (!video || !doc) return false;
   if (doc.pictureInPictureElement) {
     await doc.exitPictureInPicture();
     return true;

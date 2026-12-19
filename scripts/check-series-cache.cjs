@@ -5,11 +5,11 @@ const path=require('node:path');
 const vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'../main.js'),'utf8');
 const slice=(from,to)=>{const start=source.indexOf(from),end=source.indexOf(to,start);assert.ok(start>0&&end>start);return source.slice(start,end);};
+const { DOWNLOAD_QUALITY_OPTIONS } = require('../src/native/download-quality');
+const { createCompatCache } = require('../src/main/modules/compat-cache');
 const naming=[
  slice('function sanitizeFolderName(', '// 按命名模板渲染文件名'),
  slice('function playbackQuality(', 'function mediaRange('),
- slice('function compatSeriesStem(', 'function compatFileName('),
- slice('function compatFileName(', 'function compatCacheStatus('),
 ].join('\n');
 const clearBody=slice('async function clearSeriesPlaybackCache(', "ipcMain.handle('clear-series-playback-cache'");
 const forgetBody=slice("ipcMain.handle('forget-series'", "ipcMain.handle('purge-empty-series'");
@@ -20,8 +20,13 @@ const forgetBody=slice("ipcMain.handle('forget-series'", "ipcMain.handle('purge-
  let handler;
  const sessions=new Map([['own',{seriesId:'1'}],['other',{seriesId:'2'}]]),cache=new Map([['own',{seriesId:'1'}],['other',{seriesId:'2'}]]);
  const jobs=new Map();
- const ctx={require,fs,fsp:fs.promises,path,console,createHash:require('node:crypto').createHash,onlineSessions:sessions,onlineCache:cache,onlinePlaybackSeriesEntries:sid=>({sessions:[...sessions].filter(([,session])=>String(session.seriesId)===String(sid)),cacheKeys:[...cache].filter(([,entry])=>String(entry.seriesId)===String(sid)).map(([key])=>key)}),seriesRegistry:[{series_id:'1',episodes:[{vid_index:5}]},{series_id:'2',episodes:[{vid_index:1}]}],compatPreparing:jobs,getCompatDir:()=>cacheDir,releaseOnlineSession:id=>sessions.delete(id),deleteOnlineCacheEntry:key=>cache.delete(key),isFileInUse:file=>path.basename(file).startsWith('1_003'),store:{saveSeries(value){ctx.seriesRegistry=value;}},ipcMain:{handle:(_channel,fn)=>handler=fn}};
+ const ctx={require,fs,fsp:fs.promises,path,console,DOWNLOAD_QUALITY_OPTIONS,createHash:require('node:crypto').createHash,onlineSessions:sessions,onlineCache:cache,onlinePlaybackSeriesEntries:sid=>({sessions:[...sessions].filter(([,session])=>String(session.seriesId)===String(sid)),cacheKeys:[...cache].filter(([,entry])=>String(entry.seriesId)===String(sid)).map(([key])=>key)}),seriesRegistry:[{series_id:'1',episodes:[{vid_index:5}]},{series_id:'2',episodes:[{vid_index:1}]}],compatPreparing:jobs,getCompatDir:()=>cacheDir,releaseOnlineSession:id=>sessions.delete(id),deleteOnlineCacheEntry:key=>cache.delete(key),isFileInUse:file=>path.basename(file).startsWith('1_003'),store:{saveSeries(value){ctx.seriesRegistry=value;}},ipcMain:{handle:(_channel,fn)=>handler=fn}};
  vm.createContext(ctx);vm.runInContext(`${naming}\n${clearBody}\n${forgetBody}`,ctx);
+ const compatMod=createCompatCache({app:{getPath:()=>root},path,fs,createHash:ctx.createHash,sanitizeFolderName:ctx.sanitizeFolderName,playbackQuality:ctx.playbackQuality,getCompatPreparing:()=>jobs});
+ ctx.compatSeriesStem=compatMod.compatSeriesStem;
+ ctx.compatFileName=compatMod.compatFileName;
+ ctx.compatPathFor=(sid,vidIndex,quality)=>path.join(cacheDir,compatMod.compatFileName(sid,vidIndex,quality));
+ ctx.compatCacheStatus=compatMod.compatCacheStatus;
  for(const index of [2,3])fs.writeFileSync(ctx.compatPathFor('1',index,index===3?'1080p':'auto'),'old');
  fs.writeFileSync(ctx.compatPathFor('1',2,'auto')+'.part','partial');
  fs.writeFileSync(ctx.compatPathFor('2',1,'auto'),'other');

@@ -6,19 +6,24 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = path.resolve(__dirname, '../main.js');
 const main = fs.readFileSync(source, 'utf8');
-const discovery = main.slice(main.indexOf('function resolveFfmpeg('), main.indexOf('function probeDuration('));
+const { createMediaProbe } = require('../src/main/modules/media-probe');
 const decryption = main.slice(main.indexOf('async function decryptContentKeyFile('), main.indexOf('/** Encrypted sources and compatibility'));
-assert(discovery.startsWith('function resolveFfmpeg(') && decryption.startsWith('async function decryptContentKeyFile('));
+assert(decryption.startsWith('async function decryptContentKeyFile('));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hongguo-ffmpeg-'));
 
 function load(platform = 'win32', packaged = false) {
   const dir = fs.mkdtempSync(path.join(root, 'case-'));
+  const proc = { platform, arch: 'x64', resourcesPath: path.join(dir, 'resources'), env: { PATH: '' } };
+  const fakePath = { ...path, delimiter: platform === 'win32' ? ';' : ':' };
+  const probe = createMediaProbe({ app: { isPackaged: packaged }, path: fakePath, fs, baseDir: dir, localMediaEnv: () => proc.env, proc });
   const context = vm.createContext({
-    fs, path: { ...path, delimiter: platform === 'win32' ? ';' : ':' }, __dirname: dir,
+    fs, path: fakePath, __dirname: dir,
     app: { isPackaged: packaged },
-    process: { platform, arch: 'x64', resourcesPath: path.join(dir, 'resources'), env: { PATH: '' } },
+    process: proc,
+    resolveFfmpeg: probe.resolveFfmpeg,
+    findFileRecursive: probe.findFileRecursive,
   });
-  vm.runInContext(discovery + '\n' + decryption, context, { filename: source });
+  vm.runInContext(decryption, context, { filename: source });
   const tool = relative => {
     const file = path.join(dir, relative);
     fs.mkdirSync(path.dirname(file), { recursive: true });

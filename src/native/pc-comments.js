@@ -12,6 +12,7 @@
 
 const axios = require('axios');
 const { fetchPublicDetails } = require('./public-details');
+const { fetchAppEpisodeComments } = require('./app-comments');
 
 const SITE = 'https://hongguoduanju.com';
 const ENDPOINT = `${SITE}/api/pc/comments`;
@@ -119,13 +120,22 @@ async function fetchPcComments(options = {}) {
       let targetGroupId = groupId;
       if (scope === 'episode' && !v1Pattern.test(groupId) && episodeIndex) {
         const resolved = await resolveEpisodeGroup(seriesId, groupId, episodeIndex);
-        if (resolved.locked) {
-          return {
-            success: false,
-            code: 'PC_COMMENTS_LOCKED',
-            source_limited: true,
-            error: '官网未开放本集公开评论，请到红果短剧 App 查看。',
-          };
+        if (resolved.locked || !v1Pattern.test(resolved.groupId)) {
+          // 官网仅公开前几集 v1_... ID；详情失败、无公开映射或超出公开集数时，均回退到 App 签名评论接口。
+          const appResult = await fetchAppEpisodeComments({ seriesId, vid: groupId, offset, count: countValue });
+          if (appResult?.success) {
+            cache.set(cacheKey, { expires: Date.now() + CACHE_TTL, value: appResult });
+            limit(cacheKey);
+            return appResult;
+          }
+          if (resolved.locked) {
+            return {
+              success: false,
+              code: 'PC_COMMENTS_LOCKED',
+              source_limited: true,
+              error: '官网未开放本集公开评论，请到红果短剧 App 查看。',
+            };
+          }
         }
         targetGroupId = resolved.groupId;
       }

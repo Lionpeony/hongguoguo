@@ -686,25 +686,13 @@ function enqueuePendingTasks() {
 }
 
 // Give temporary source/transport failures a bounded recovery window.
-const SOURCE_RETRY_DELAYS = [3, 8, 15].map(minutes => minutes * 60000);
-const TRANSFER_RETRY_DELAYS = [10, 30, 60].map(seconds => seconds * 1000);
-const REJECTION_RETRY_DELAYS = [15, 30, 60, 120, 300, 600].map(seconds => seconds * 1000);
+const downloadRetryPolicy = require('./src/main/modules/download-queue');
+const { SOURCE_RETRY_DELAYS, TRANSFER_RETRY_DELAYS, REJECTION_RETRY_DELAYS } = downloadRetryPolicy;
 const sourceRetryTimers = new Map();
 let sourceRejectionStreak = 0;
 
-function isTransientRegistrationFailure(error) {
-  const app = error?.code === 'DEVICE_REGISTRATION_FAILED' ? error
-    : error?.code === 'SOURCE_UNAVAILABLE' && Array.isArray(error.sources)
-      ? error.sources.find(item => item.source === 'app') : null;
-  return /^(?:TIMEOUT|NETWORK_ERROR|HTTP_(?:408|5\d\d))$/.test(app?.registrationFailure || '');
-}
-
-function isDownloadSourceRejection(error) {
-  if (error?.code === 'DEVICE_REGISTRATION_FAILED') return !isTransientRegistrationFailure(error);
-  return error?.code === 'SOURCE_UNAVAILABLE' && Array.isArray(error.sources)
-    && error.sources.some(item => item.source === 'app'
-      && /^(?:DEVICE_REGISTRATION_FAILED|HTTP_(?:403|429))$/.test(item.code));
-}
+function isTransientRegistrationFailure(error) { return downloadRetryPolicy.isTransientRegistrationFailure(error); }
+function isDownloadSourceRejection(error) { return downloadRetryPolicy.isDownloadSourceRejection(error); }
 
 function holdHongguoLookups(delay) {
   hongguoDownloadReadyAt = Math.max(hongguoDownloadReadyAt, Date.now() + delay);
@@ -715,40 +703,10 @@ function clearHongguoSourceBackoff() {
   hongguoDownloadReadyAt = 0;
 }
 
-function sourceFailureIsTransient(error) {
-  const sources = Array.isArray(error?.sources) ? error.sources : [];
-  // A timeout on another route cannot repair an explicit App/device rejection.
-  if (sources.some(item => item.source === 'app' && /^(?:DEVICE_REGISTRATION_FAILED|HTTP_(?:403|429)|BUSINESS_REJECTED|SECURITY_BLOCKED)$/.test(item.code))) return false;
-  return sources.some(item =>
-    (item.source === 'web' && /^HTTP_(?:404|410)$/.test(item.code))
-    || /^(?:TIMEOUT|NETWORK_ERROR|HTTP_(?:408|5\d\d))$/.test(item.code));
-}
-
-function sourceFailureHasEmpty(error) {
-  return Array.isArray(error?.sources) && error.sources.some(item => item.code === 'EMPTY_RESPONSE');
-}
-
-function sourceFailureIsPublicLimited(error) {
-  return error?.code === 'SOURCE_UNAVAILABLE'
-    && Array.isArray(error.sources)
-    && error.sources.some(item => item.code === 'PUBLIC_ACCESS_LIMITED');
-}
-
-function isDeferrableSourceError(task, error) {
-  if (!/^\d{1,30}$/.test(String(task.hongguoInfo?.vid || ''))) return false;
-  if (sourceFailureIsPublicLimited(error)) return false;
-  if (isTransientRegistrationFailure(error)) return true;
-  if (error?.code === 'EMPTY_RESPONSE') return true;
-  if (error?.code === 'SOURCE_UNAVAILABLE') {
-    const sources = Array.isArray(error.sources) ? error.sources : [];
-    return !sources.some(item => item.code === 'SECURITY_BLOCKED')
-      && (sourceFailureIsTransient(error) || sourceFailureHasEmpty(error));
-  }
-  if (error?.mediaStatus === 408 || error?.mediaStatus >= 500 && error?.mediaStatus <= 599) return true;
-  if (['ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ERR_BAD_RESPONSE', 'ERR_STREAM_PREMATURE_CLOSE', 'EAI_AGAIN',
-    'ENOTFOUND', 'ENETUNREACH', 'EHOSTUNREACH', 'ECONNREFUSED', 'ERR_NETWORK', 'MEDIA_TRANSFER_ERROR'].includes(error?.code)) return true;
-  return [404, 410].includes(error?.mediaStatus) && normalizeDownloadQuality(task.downloadQuality) === 'auto';
-}
+function sourceFailureIsTransient(error) { return downloadRetryPolicy.sourceFailureIsTransient(error); }
+function sourceFailureHasEmpty(error) { return downloadRetryPolicy.sourceFailureHasEmpty(error); }
+function sourceFailureIsPublicLimited(error) { return downloadRetryPolicy.sourceFailureIsPublicLimited(error); }
+function isDeferrableSourceError(task, error) { return downloadRetryPolicy.isDeferrableSourceError(task, error, normalizeDownloadQuality); }
 
 function armSourceRetry(task) {
   clearTimeout(sourceRetryTimers.get(task.id));
@@ -1906,7 +1864,7 @@ async function searchAtSourcePage(keyword, options = {}) {
     }
     throw new Error('该搜索通道不支持加载更多，请重新搜索');
   }
-  const appEnabled = options?.appFirst !== false && options?.appSearch !== false && Date.now() >= appSearchCooldownUntil;
+  const appEnabled = store.getSettings()?.search_app_enabled === true && options?.appFirst !== false && options?.appSearch !== false && Date.now() >= appSearchCooldownUntil;
   let appFallbackError = '';
   if (appEnabled) {
     const appDeadline = Math.min(deadline || Date.now() + 8000, Date.now() + 8000);
@@ -2373,104 +2331,12 @@ ipcMain.handle('dismissed-count', async () => seriesRegistry.filter((s) => s.dis
 let mergeTasks = []; // { id, seriesId, seriesTitle, status, progress, output, total, done, error }
 const mergeRuns = new Map();
 
-function resolveFfmpeg(name) {
-  const executable = process.platform === 'win32' ? `${name}.exe` : name;
-  // 正式包只用随包二进制。PATH / WinGet 只留给开发运行，避免打包后误用系统上的任意同名程序。
-  const devLookup = typeof app !== 'undefined' && app.isPackaged !== true;
-  const candidates = [
-    // 可执行资源必须位于 asar 外；Finder 启动不依赖终端的 PATH。
-    process.resourcesPath ? path.join(process.resourcesPath, 'bin', executable) : null,
-    path.join(__dirname, 'build', 'ffmpeg', `${process.platform}-${process.arch}`, executable),
-    path.join(__dirname, 'build', 'ffmpeg', executable),
-  ];
-  if (devLookup) {
-    for (const dir of (process.env.PATH || '').split(path.delimiter)) {
-      const bare = process.platform === 'win32' ? dir.replace(/^"(.*)"$/, '$1') : dir;
-      if (bare) candidates.push(path.join(bare, executable));
-    }
-  }
-  for (const c of candidates) {
-    if (!c) continue;
-    try {
-      fs.accessSync(c, process.platform === 'win32' ? fs.constants.F_OK : fs.constants.X_OK);
-      if (fs.statSync(c).isFile()) return c;
-    } catch (_) {}
-  }
-  // 兜底：开发时扫 winget 安装目录
-  if (!devLookup || process.platform !== 'win32' || !process.env.LOCALAPPDATA) return null;
-  try {
-    const base = path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Packages');
-    if (base && fs.existsSync(base)) {
-      for (const d of fs.readdirSync(base)) {
-        if (!/ffmpeg/i.test(d)) continue;
-        const exe = path.join(base, d);
-        const found = findFileRecursive(exe, `${name}.exe`, 6);
-        if (found) return found;
-      }
-    }
-  } catch (_) {}
-  return null;
-}
-
-function requireBytevc2Executable() {
-  const executable = resolveFfmpeg('librempeg');
-  if (!executable) throw Object.assign(new Error('未找到内置 ByteVC2 解码组件，请重新下载完整版本后重试'), { code:'LOCAL_MEDIA_TOOL_ERROR' });
-  return executable;
-}
-
-function findFileRecursive(dir, fileName, depth) {
-  if (depth < 0) return null;
-  let entries;
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch (_) {
-    return null;
-  }
-  for (const e of entries) {
-    if (e.isFile() && e.name.toLowerCase() === fileName.toLowerCase()) return path.join(dir, e.name);
-  }
-  for (const e of entries) {
-    if (!e.isDirectory()) continue;
-    const r = findFileRecursive(path.join(dir, e.name), fileName, depth - 1);
-    if (r) return r;
-  }
-  return null;
-}
-
-function probeDuration(ffprobePath, file, task) {
-  return new Promise((resolve) => {
-    const { execFile } = require('child_process');
-    const child = execFile(ffprobePath, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file],
-      { timeout: 30000, env: localMediaEnv() },
-      (err, stdout) => {
-        if (task?.child === child) delete task.child;
-        if (err) return resolve(0);
-        const d = parseFloat(String(stdout).trim());
-        resolve(Number.isFinite(d) ? d : 0);
-      });
-    if (task) task.child = child;
-  });
-}
-
-function probeVideoInfo(ffprobePath, file, task, rejectToolErrors = false) {
-  return new Promise((resolve, reject) => {
-    const { execFile } = require('child_process');
-    const child = execFile(ffprobePath, ['-v', 'error', '-show_data_hash', 'sha256',
-      '-show_entries', 'stream=codec_type,codec_name,codec_tag_string,profile,level,width,height,pix_fmt,sample_aspect_ratio,r_frame_rate,time_base,extradata_hash,sample_rate,channels,channel_layout,bit_rate,color_range,color_space,color_transfer,color_primaries,field_order:format=duration,bit_rate,size', '-of', 'json', file],
-      { timeout: 30000, env: localMediaEnv() }, (err, stdout) => {
-        if (task?.child === child) delete task.child;
-        if (err) {
-          if (rejectToolErrors && (typeof err.code === 'string' || err.killed)) {
-            return reject(Object.assign(new Error('视频检查工具无法运行，请检查安装与权限后重试'), { code: 'LOCAL_MEDIA_TOOL_ERROR', cause: err }));
-          }
-          return resolve(null);
-        }
-        try { resolve(require('./src/native/merge-plan').readMergeInfo(JSON.parse(stdout))); }
-        catch (_) { resolve(null); }
-      });
-    if (task) task.child = child;
-  });
-}
+const mediaProbe = require('./src/main/modules/media-probe').createMediaProbe({ app, path, fs, baseDir: __dirname, localMediaEnv, proc: process });
+function resolveFfmpeg(name) { return mediaProbe.resolveFfmpeg(name); }
+function requireBytevc2Executable() { return mediaProbe.requireBytevc2Executable(); }
+function findFileRecursive(dir, fileName, depth) { return mediaProbe.findFileRecursive(dir, fileName, depth); }
+function probeDuration(ffprobePath, file, task) { return mediaProbe.probeDuration(ffprobePath, file, task); }
+function probeVideoInfo(ffprobePath, file, task, rejectToolErrors = false) { return mediaProbe.probeVideoInfo(ffprobePath, file, task, rejectToolErrors); }
 
 ipcMain.handle('get-ffmpeg-status', async () => {
   const ff = resolveFfmpeg('ffmpeg');
@@ -2478,206 +2344,36 @@ ipcMain.handle('get-ffmpeg-status', async () => {
   return { success: true, ffmpeg: ff, ffprobe: fp, available: !!ff && !!fp };
 });
 
-function pathInside(root, target) {
-  if (!root || !target) return false;
-  let base = path.resolve(String(root));
-  let file = path.resolve(String(target));
-  try { if (fs.existsSync(base)) base = fs.realpathSync(base); } catch (_) {}
-  try { if (fs.existsSync(file)) file = fs.realpathSync(file); } catch (_) {}
-  if (process.platform === 'win32') {
-    base = base.toLowerCase();
-    file = file.toLowerCase();
-  }
-  const rel = path.relative(base, file);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
-}
-
-function readDirectoryIdentity(directory) {
-  directory = fs.realpathSync(directory);
-  // 与核验路径保持一致，统一用 lstat：避免符号链接被跟随，也让两处读到同一个精确 inode。
-  const stat = fs.lstatSync(directory, { bigint: true });
-  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('下载目录不可用');
-  // NTFS 文件索引常超出 Number 安全整数范围；以字符串保存精确值，旧版数字身份仍可兼容比较。
-  return { directory, device: Number(stat.dev), ino: stat.ino.toString() };
-}
-
-function sameDirectoryInode(stored, current) {
-  if (stored === undefined || stored === null || stored === '' || stored === '0' || stored === 0) return true;
-  try {
-    if (typeof stored === 'string') return current.toString() === stored;
-    const exact = typeof current === 'bigint' ? current : BigInt(current);
-    if (Number.isSafeInteger(stored)) return exact === BigInt(stored);
-    // 旧记录可能已把大 inode 存成四舍五入的 Number，仅能比较它的规范化数值。
-    return Number(exact) === stored;
-  } catch { return false; }
-}
-
-function fileIdentityMatches(identity, file) {
-  try {
-    const current = readFileIdentity(file);
-    return ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs', 'birthtimeNs', 'contentHash']
-      .every(key => identity?.[key] === current[key]);
-  } catch (_) { return false; }
-}
-
-// ctime/mtime can change without replacing the file; destructive actions still require the full identity.
-function fileIdentityStillSameObject(identity, file) {
-  try {
-    const current = readFileIdentity(file, { content: false });
-    if (!sameFileObject(identity, current)) return false;
-    if (!identity.contentHash) return true;
-    if (current.mtimeNs === identity.mtimeNs && current.ctimeNs === identity.ctimeNs
-      && current.birthtimeNs === identity.birthtimeNs) return true;
-    return sameFileObject(identity, readFileIdentity(file));
-  } catch (_) { return false; }
-}
-
-function legacyFileMatches(task, file) {
-  try {
-    const started = Number(task.startTime);
-    const ended = Number(task.endTime);
-    if (!Number.isFinite(started) || started <= 0 || !Number.isFinite(ended) || ended < started) return false;
-    const stat = fs.lstatSync(file);
-    const birth = stat.birthtimeMs > 0 ? stat.birthtimeMs : stat.mtimeMs;
-    return stat.isFile() && !stat.isSymbolicLink()
-      && birth >= started - 2000 && birth <= ended + 2000;
-  } catch (_) { return false; }
-}
-
-function validateDirectoryIdentity(identity, file) {
-  try {
-    const stat = fs.lstatSync(identity.directory, { bigint: true });
-    if (!stat.isDirectory() || stat.isSymbolicLink() || Number(stat.dev) !== identity.device
-      || fs.realpathSync(identity.directory) !== identity.directory
-      || fs.realpathSync(path.dirname(file)) !== identity.directory) throw new Error();
-    // shortcut: same path+device can be a fresh replacement; the exact inode disambiguates on stable-ID filesystems.
-    if (!sameDirectoryInode(identity.ino, stat.ino)) throw new Error();
-  } catch (_) { throw new Error('下载目录不可用或挂载已变化，已保留文件和任务记录；请确认原目录后重试'); }
-}
-
-/** 同步核验 NAS 根目录、目标目录的设备与真实路径，防止错挂载同名文件被误认。 */
-function nasDestinationCurrent(destination, file) {
-  try {
-    if (!destination?.root || !destination?.directory) return false;
-    const root = fs.lstatSync(destination.root);
-    if (!root.isDirectory() || root.isSymbolicLink() || root.dev !== destination.device
-      || fs.realpathSync(destination.root) !== destination.root) return false;
-    const directory = fs.lstatSync(destination.directory);
-    if (!directory.isDirectory() || directory.isSymbolicLink() || directory.dev !== destination.device
-      || fs.realpathSync(destination.directory) !== destination.directory) return false;
-    if (!nasDirectoryIdentityCurrent(destination)) return false;
-    return pathInside(destination.directory, file);
-  } catch (_) { return false; }
-}
-
-function mediaRoots() {
-  const roots = [];
-  try {
-    const root = String(getCurrentSettings().root || '').trim();
-    if (root) roots.push(root);
-  } catch (_) {}
-  try {
-    const downloads = app.getPath('downloads');
-    if (downloads) roots.push(downloads);
-  } catch (_) {}
-  return roots;
-}
-
-function isInsideMediaRoot(target) {
-  return mediaRoots().some((root) => pathInside(root, target));
-}
-
-function isRegularFile(file) {
-  try { return fs.lstatSync(file).isFile(); } catch (_) { return false; }
-}
-
-function fileOwnedByRecord(record, file, recordedPath) {
-  if (!recordedPath || path.resolve(recordedPath) !== path.resolve(file)) return false;
-  try {
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink()) return false;
-  } catch (error) {
-    // The final file may already be gone while an exact teammate temporary remains.
-    return error.code === 'ENOENT';
-  }
-  return record.fileIdentity ? fileIdentityMatches(record.fileIdentity, file) : legacyFileMatches(record, file);
-}
-
-function ownsRecordedMediaFile(file) {
-  const target = path.resolve(file);
-  return downloadTasks.some(task => fileOwnedByRecord(task, target, task.savePath))
-    || mergeTasks.some(task => fileOwnedByRecord(task, target, task.output));
-}
-
-function matchingFileRecord(file) {
-  const target = path.resolve(file);
-  const download = downloadTasks.find(task => task.savePath && fileOwnedByRecord(task, target, task.savePath));
-  if (download) return { record: download, recordedPath: download.savePath };
-  const merge = mergeTasks.find(task => task.output && fileOwnedByRecord(task, target, task.output));
-  return merge ? { record: merge, recordedPath: merge.output } : null;
-}
-
-function restoreQuarantinedFile(quarantine, original) {
-  if (fs.existsSync(original)) return false;
-  try { fs.renameSync(quarantine, original); return true; }
-  catch (_) { return false; }
-}
-
-/** Move first, then re-check the moved object so a replacement cannot be deleted. */
-function quarantineAndRemove(file) {
-  const original = path.resolve(file);
-  if (!fs.existsSync(original)) return { count: 0, freed: 0, failed: 0 };
-  const match = matchingFileRecord(original);
-  let before;
-  try { before = readFileIdentity(original); }
-  catch (_) { return { count: 0, freed: 0, failed: 0, warning: `文件已变化或不再是普通文件（${path.basename(original)}），已保留` }; }
-  const quarantine = path.join(path.dirname(original),
-    `.hongguo-delete-${randomUUID()}${path.extname(original)}`);
-  try {
-    fs.renameSync(original, quarantine);
-    const stillOwned = match
-      ? (match.record.fileIdentity
-          ? fileIdentityStillSameObject(match.record.fileIdentity, quarantine)
-          : legacyFileMatches(match.record, quarantine))
-      : fileIdentityStillSameObject(before, quarantine);
-    if (!stillOwned) {
-      const restored = restoreQuarantinedFile(quarantine, original);
-      return { count: 0, freed: 0, failed: 0,
-        warning: restored
-          ? `文件在删除前发生变化（${path.basename(original)}），已保留`
-          : `文件在删除前发生变化（${path.basename(original)}），已隔离保留为 ${path.basename(quarantine)}` };
-    }
-    const stat = fs.lstatSync(quarantine);
-    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('文件类型已变化');
-    fs.unlinkSync(quarantine);
-    return { count: 1, freed: stat.size, failed: 0 };
-  } catch (error) {
-    if (fs.existsSync(quarantine)) restoreQuarantinedFile(quarantine, original);
-    return { count: 0, freed: 0, failed: 1, warning: `文件删除失败（${path.basename(original)}）：${error.message}` };
-  }
-}
-
-function isRecordedMediaFile(target, episode) {
-  try {
-    if (!isRegularFile(target)) return false;
-    const matches = (recorded, dir) => typeof recorded === 'string'
-      && path.relative(path.resolve(recorded), path.resolve(target)) === ''
-      && pathInside(dir || path.dirname(recorded), target);
-    const taskMatches = task => {
-      if (!matches(task.savePath, task.customDir)) return false;
-      if (!task.nasDestination && !task.nasTargets?.length && task.directoryIdentity) {
-        try { validateDirectoryIdentity(task.directoryIdentity, task.savePath); } catch (_) { return false; }
-      }
-      return true;
-    };
-    if (downloadTasks.some(task => taskMatches(task)
-      && (!episode || (hasCompleteTaskFile(task)
-        && String(task.hongguoInfo?.series_id) === String(episode.seriesId)
-        && Number(task.hongguoInfo?.vid_index) === Number(episode.vidIndex)
-        && (!episode.vid || String(task.hongguoInfo?.vid) === String(episode.vid)))))) return true;
-    return !episode && mergeTasks.some(task => matches(task.output));
-  } catch (_) { return false; }
-}
+const mediaFs = require('./src/main/modules/media-fs').createMediaFs({
+  app,
+  path,
+  fs,
+  randomUUID,
+  readFileIdentity,
+  sameFileObject,
+  nasDirectoryIdentityCurrent,
+  getCurrentSettings,
+  getDownloadTasks: () => downloadTasks,
+  getMergeTasks: () => mergeTasks,
+  hasCompleteTaskFile: (task, conflicts) => hasCompleteTaskFile(task, conflicts),
+});
+function pathInside(root, target) { return mediaFs.pathInside(root, target); }
+function readDirectoryIdentity(directory) { return mediaFs.readDirectoryIdentity(directory); }
+function sameDirectoryInode(stored, current) { return mediaFs.sameDirectoryInode(stored, current); }
+function fileIdentityMatches(identity, file) { return mediaFs.fileIdentityMatches(identity, file); }
+function fileIdentityStillSameObject(identity, file) { return mediaFs.fileIdentityStillSameObject(identity, file); }
+function legacyFileMatches(task, file) { return mediaFs.legacyFileMatches(task, file); }
+function validateDirectoryIdentity(identity, file) { return mediaFs.validateDirectoryIdentity(identity, file); }
+function nasDestinationCurrent(destination, file) { return mediaFs.nasDestinationCurrent(destination, file); }
+function mediaRoots() { return mediaFs.mediaRoots(); }
+function isInsideMediaRoot(target) { return mediaFs.isInsideMediaRoot(target); }
+function isRegularFile(file) { return mediaFs.isRegularFile(file); }
+function fileOwnedByRecord(record, file, recordedPath) { return mediaFs.fileOwnedByRecord(record, file, recordedPath); }
+function ownsRecordedMediaFile(file) { return mediaFs.ownsRecordedMediaFile(file); }
+function matchingFileRecord(file) { return mediaFs.matchingFileRecord(file); }
+function restoreQuarantinedFile(quarantine, original) { return mediaFs.restoreQuarantinedFile(quarantine, original); }
+function quarantineAndRemove(file) { return mediaFs.quarantineAndRemove(file); }
+function isRecordedMediaFile(target, episode) { return mediaFs.isRecordedMediaFile(target, episode); }
 
 // 只定位下载目录或已登记媒体，不用 openPath，避免把缺失路径的父级当成可执行文件启动。
 ipcMain.handle('show-in-folder', async (event, filePath) => {
@@ -4780,90 +4476,24 @@ ipcMain.handle('clear-online-cache', async () => {
 });
 
 // ===== 兼容模式：把 HEVC 转成 H.264，解决「黑屏有声」=====
-const COMPAT_MAX_BYTES = 4 * 1024 * 1024 * 1024; // 转码缓存上限
-let compatDir = null;
 let compatEncoder = null; // 探测到的最优 H.264 编码器
-
-function getCompatDir() {
-  if (!compatDir) {
-    compatDir = path.join(app.getPath('userData'), 'compat-cache');
-    try { fs.mkdirSync(compatDir, { recursive: true }); } catch (_) {}
-    // No jobs have used this directory yet; remove leftovers from an interrupted run.
-    try {
-      for (const name of fs.readdirSync(compatDir)) {
-        if ((name.startsWith('.tmp_') && name.endsWith('.mp4')) || name.endsWith('.mp4.part')) {
-          try { fs.unlinkSync(path.join(compatDir, name)); } catch (_) {}
-        }
-      }
-    } catch (_) {}
-  }
-  return compatDir;
-}
-
-function compatSeriesStem(seriesId) {
-  const raw = String(seriesId || '');
-  const safe = sanitizeFolderName(raw);
-  if (safe === raw && safe) return safe;
-  const hash = createHash('sha256').update(raw).digest('hex').slice(0, 12);
-  return `${safe || 'series'}-${hash}`;
-}
-
-function compatFileName(seriesId, vidIndex, quality = 'auto') {
-  if (!['string', 'number'].includes(typeof vidIndex) || !/^[1-9]\d*$/.test(String(vidIndex))
-    || !Number.isSafeInteger(Number(vidIndex))) throw new Error('集数必须是有效正整数');
-  return `${compatSeriesStem(seriesId)}_${String(Number(vidIndex)).padStart(3, '0')}${quality === 'auto' ? '' : `_${playbackQuality(quality)}`}.mp4`;
-}
-
-function compatPathFor(seriesId, vidIndex, quality = 'auto') {
-  return path.join(getCompatDir(), compatFileName(seriesId, vidIndex, quality));
-}
-
-function compatCacheStatus() {
-  const dir = getCompatDir();
-  let files = 0;
-  let bytes = 0;
-  try {
-    for (const f of fs.readdirSync(dir)) {
-      if (!f.endsWith('.mp4') || f.startsWith('.tmp_')) continue;
-      try { bytes += fs.statSync(path.join(dir, f)).size; files++; } catch (_) {}
-    }
-  } catch (_) {}
-  return { dir, files, bytes };
-}
-
-function trimCompatCache(currentOutput) {
-  const dir = getCompatDir();
-  const protectedFiles = new Set([currentOutput]);
-  for (const [output, job] of compatPreparing) {
-    protectedFiles.add(output);
-    for (const file of job.files || []) protectedFiles.add(file);
-  }
-  let entries = [];
-  try {
-    entries = fs.readdirSync(dir)
-      .filter((f) => f.endsWith('.mp4') && !f.startsWith('.tmp_'))
-      .map((f) => {
-        const p = path.join(dir, f);
-        const st = fs.statSync(p);
-        return { p, size: st.size, at: st.atimeMs || st.mtimeMs };
-      });
-  } catch (_) { return; }
-  let total = entries.reduce((s, e) => s + e.size, 0);
-  if (total <= COMPAT_MAX_BYTES) return;
-  entries.sort((a, b) => a.at - b.at); // 最早访问的先删
-  for (const e of entries) {
-    if (total <= COMPAT_MAX_BYTES) break;
-    if (protectedFiles.has(e.p)) continue;
-    try { fs.unlinkSync(e.p); total -= e.size; } catch (_) {}
-  }
-}
-
-function conversionNotice(meta) {
-  if (!meta?.fastConversion) return '';
-  if (meta.hardwareFallbackReason === 'unavailable') return '显卡加速不可用，已回退CPU转换';
-  if (meta.hardwareFallbackReason) return '显卡加速失败，已回退CPU转换';
-  return meta.encoder && meta.encoder !== 'libx264' ? '正在使用显卡加速转换' : '';
-}
+const compatCache = require('./src/main/modules/compat-cache').createCompatCache({
+  app,
+  path,
+  fs,
+  createHash,
+  sanitizeFolderName,
+  playbackQuality,
+  getCompatPreparing: () => compatPreparing,
+});
+const COMPAT_MAX_BYTES = compatCache.COMPAT_MAX_BYTES;
+function getCompatDir() { return compatCache.getCompatDir(); }
+function compatSeriesStem(seriesId) { return compatCache.compatSeriesStem(seriesId); }
+function compatFileName(seriesId, vidIndex, quality = 'auto') { return compatCache.compatFileName(seriesId, vidIndex, quality); }
+function compatPathFor(seriesId, vidIndex, quality = 'auto') { return compatCache.compatPathFor(seriesId, vidIndex, quality); }
+function compatCacheStatus() { return compatCache.compatCacheStatus(); }
+function trimCompatCache(currentOutput) { return compatCache.trimCompatCache(currentOutput); }
+function conversionNotice(meta) { return compatCache.conversionNotice(meta); }
 
 /** 探测自动兼容路径的编码器；新增显卡编码仅由高性能选项启用。 */
 async function pickH264Encoder(ffmpegPath, task) {

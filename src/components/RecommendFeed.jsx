@@ -12,6 +12,9 @@ import {
 } from './feed/feedModel.mjs';
 const FeedComments = lazy(() => import('./feed/FeedComments'));
 const SoftwareVideo = lazy(() => import('./SoftwareVideo'));
+import { FeedQualityPanel, FeedSkipPanel, FeedSpeedPanel } from './feed/FeedPlaybackPanels';
+import { FeedDanmakuPanel } from './feed/FeedDanmakuPanel';
+import { FeedEpisodeDock } from './feed/FeedEpisodeDock';
 import CommentDanmaku, { useCommentDanmaku } from './CommentDanmaku';
 import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
 import { normalizeCover } from './coverUrl.mjs';
@@ -43,183 +46,43 @@ import './feed/feed-ui.css';
 import './studio/studio.css';
 import './feed-cinema.css';
 
-const PREF_KEY = 'hongguo:playback-preferences';
-const SERIES_LOCK_KEY = 'hongguo:immersive-lock-series:v1';
-const QUALITY_KEY = 'hongguo:online-quality';
-const FIT_KEY = 'hongguo:feed-fit';
-const DISMISS_KEY = 'hongguo:recommend-dismissed:v1';
-const SEEN_KEY = 'hongguo:recommend-seen:v1';
-const EP_CACHE_KEY = 'hongguo:recommend-ep-cache:v1';
-const LIKE_KEY = 'hongguo:feed-liked:v1';
+import {
+  PREF_KEY,
+  SERIES_LOCK_KEY,
+  QUALITY_KEY,
+  FIT_KEY,
+  DISMISS_KEY,
+  LIKE_KEY,
+  readJson,
+  writeJson,
+  readEpCache,
+  writeEpCache,
+  readSeenIds,
+  recordSeenId,
+  readBadFeedIds,
+  markBadFeedId,
+  QUALITY_OPTIONS,
+  RATE_OPTIONS,
+  formatRateLabel,
+  volumeIcon,
+  QUALITY_MENU,
+  QUALITY_DESC,
+  FIT_OPTIONS,
+  readPrefs,
+  readQuality,
+  readFit,
+  withTimeout,
+  itemKey,
+  playable,
+  readFeedCache,
+  writeFeedCache,
+  readChannelCache,
+  writeChannelCache,
+} from './feed/feedStorage.mjs';
 
-// 首页每滑一条都会记 seen / 分集快照，合并到内存后定时落盘，避免逐条同步写 localStorage。
-const DEFERRED_WRITE_MS = 1000;
-let epCacheMem = null;
-let epWriteTimer = null;
-let seenIdsCache = null;
-let seenWriteTimer = null;
-
-const readEpCache = () => {
-  if (!epCacheMem) {
-    const saved = readJson(EP_CACHE_KEY, {});
-    epCacheMem = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
-  }
-  return epCacheMem;
-};
-const writeEpCache = (seriesId, ep, contentType = '') => {
-  const id = String(seriesId || '').trim();
-  if (!id || !ep?.vid || !ep?.vid_index) return;
-  try {
-    const cache = readEpCache();
-    cache[id] = { vid: ep.vid, vid_index: ep.vid_index, content_type: contentType || '', ts: Date.now() };
-    const keys = Object.keys(cache);
-    if (keys.length > 60) {
-      keys.sort((a, b) => (cache[a]?.ts || 0) - (cache[b]?.ts || 0));
-      for (const k of keys.slice(0, keys.length - 60)) delete cache[k];
-    }
-    if (epWriteTimer) return;
-    epWriteTimer = setTimeout(() => {
-      epWriteTimer = null;
-      writeJson(EP_CACHE_KEY, epCacheMem || {});
-    }, DEFERRED_WRITE_MS);
-  } catch {}
-};
-
-const readSeenIds = () => {
-  if (!seenIdsCache) {
-    const list = readJson(SEEN_KEY, []);
-    seenIdsCache = Array.isArray(list) ? list.map(String) : [];
-  }
-  return seenIdsCache;
-};
-const recordSeenId = (seriesId) => {
-  const id = String(seriesId || '').trim();
-  if (!id) return;
-  seenIdsCache = [id, ...readSeenIds().filter(item => item !== id)].slice(0, 80);
-  if (seenWriteTimer) return;
-  seenWriteTimer = setTimeout(() => {
-    seenWriteTimer = null;
-    writeJson(SEEN_KEY, seenIdsCache || []);
-  }, DEFERRED_WRITE_MS);
-};
-
-// 取不到流的剧本地拉黑（24h）：冷启动片单与刷新结果都过滤，避免反复首推同一部坏剧。
-const BAD_FEED_KEY = 'hongguo:feed-bad:v1';
-const BAD_FEED_TTL = 24 * 60 * 60 * 1000;
-let badFeedCache = null;
-const readBadFeedIds = () => {
-  if (badFeedCache) return badFeedCache;
-  const map = readJson(BAD_FEED_KEY, {});
-  const now = Date.now();
-  const set = new Set();
-  if (map && typeof map === 'object') {
-    for (const [id, ts] of Object.entries(map)) if (now - Number(ts) < BAD_FEED_TTL) set.add(id);
-  }
-  badFeedCache = set;
-  return set;
-};
-const markBadFeedId = seriesId => {
-  const id = String(seriesId || '').trim();
-  if (!id) return;
-  const set = readBadFeedIds();
-  set.add(id);
-  const now = Date.now();
-  const map = {};
-  for (const key of set) map[key] = now;
-  writeJson(BAD_FEED_KEY, map);
-};
-const QUALITY_OPTIONS = [
-  { id: 'auto', label: '自动' },
-  { id: '1080p', label: '1080P' },
-  { id: '720p', label: '720P' },
-  { id: '540p', label: '540P' },
-  { id: '360p', label: '360P' },
-  { id: 'compat', label: '兼容' },
-];
-const RATE_OPTIONS = Array.from({ length: 11 }, (_, index) => 0.5 + index * 0.25);
-const formatRateLabel = value => `${Number(value).toFixed(2).replace(/0$/, '')}x`;
-// 音量图标：0 为关闭，低于一半为低音量，其余为正常音量。
-const volumeIcon = (value, isMuted) => isMuted || value <= 0 ? 'volume_off' : value < 0.5 ? 'volume_down' : 'volume_up';
-const QUALITY_MENU = ['auto', 'compat', '1080p', '720p', '540p', '360p']
-  .map(id => QUALITY_OPTIONS.find(option => option.id === id))
-  .filter(Boolean);
-// 画质浮层的标题与副标题（设计稿）
-const QUALITY_DESC = {
-  '1080p': ['1080P 臻彩高清', '高码率 · 影院级画质'],
-  '720p': ['720P 高清', '均衡清晰 · 流畅播放'],
-  '540p': ['540P 标清', '省流 · 稳定播放'],
-  '360p': ['360P 流畅', '弱网极速'],
-  auto: ['自动', '根据网络智能切换'],
-  compat: ['兼容', '弱网兜底'],
-};
-const FIT_OPTIONS = [
-  { id: 'contain', label: '适应' },
-  { id: 'cover', label: '填充' },
-  { id: 'fill', label: '拉伸' },
-];
-
-const readJson = (key, fallback) => readJsonPreference(key, fallback);
-const writeJson = (key, value) => writeJsonPreference(key, value);
-const readPrefs = () => normalizePlaybackPrefs(readJson(PREF_KEY, {}), { rateMin: 0.5, rateMax: 3 });
-const readQuality = () => {
-  const value = readStringPreference(QUALITY_KEY, 'auto');
-  return QUALITY_OPTIONS.some(option => option.id === value) ? value : 'auto';
-};
-const readFit = () => {
-  const value = readStringPreference(FIT_KEY, 'contain');
-  return FIT_OPTIONS.some(option => option.id === value) ? value : 'contain';
-};
-const withTimeout = (promise, ms, message) => {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); }),
-  ]).finally(() => clearTimeout(timer));
-};
-const itemKey = item => String(item?.series_id || '');
 // 数据源熔断：命中限流/拒绝后 60s 内不再请求，避免并发扇出继续打
 const blockedSources = new Map();
 const SOURCE_BLOCK_MS = 60 * 1000;
-const playable = episode => episode && !episode.locked && episode.vid
-  && Number.isSafeInteger(episode.vid_index) && episode.vid_index > 0;
-
-// 秒开快照：对齐 hongguoTV FeedStartupSnapshot（10 分钟有效期）——
-// 有效期内直接作为首屏稳定播放，不再后台静默替换正在播放的首条视频；下滑或过期后才拉取真实接口。
-const FEED_CACHE_KEY = 'hongguo:official-feed-cache:v2';
-const FEED_CACHE_TTL = 10 * 60 * 1000;
-const readFeedCache = () => {
-  const raw = readJson(FEED_CACHE_KEY, null);
-  if (raw && Array.isArray(raw.items) && raw.items.length && Date.now() - (raw.ts || 0) < FEED_CACHE_TTL) return raw.items;
-  return null;
-};
-const writeFeedCache = (value) => {
-  if (Array.isArray(value) && value.length) writeJson(FEED_CACHE_KEY, { ts: Date.now(), items: value });
-};
-
-// 按频道磁盘 SWR（参考 MyDouyin）：仅缓存游客结果，24h 内冷启动先出旧卡再后台刷新。
-const CHANNEL_CACHE_KEY = 'hongguo:feed-channel-cache:v1';
-const CHANNEL_CACHE_TTL = 24 * 60 * 60 * 1000;
-const CHANNEL_CACHE_LIMIT = 6;
-const CHANNEL_CACHE_SKIP = new Set(['following', 'guess']);
-const readChannelCache = tab => {
-  const all = readJson(CHANNEL_CACHE_KEY, {});
-  const row = all && typeof all === 'object' && !Array.isArray(all) ? all[tab] : null;
-  if (!row || !Array.isArray(row.items) || !row.items.length) return null;
-  if (Date.now() - (Number(row.ts) || 0) >= CHANNEL_CACHE_TTL) return null;
-  return row.items.filter(item => item && item.series_id && item.series_title);
-};
-const writeChannelCache = (tab, items, personalized) => {
-  if (personalized || CHANNEL_CACHE_SKIP.has(tab) || !Array.isArray(items) || !items.length) return;
-  const all = readJson(CHANNEL_CACHE_KEY, {});
-  const next = all && typeof all === 'object' && !Array.isArray(all) ? { ...all } : {};
-  next[tab] = { ts: Date.now(), items: items.slice(0, 30) };
-  const keys = Object.keys(next);
-  if (keys.length > CHANNEL_CACHE_LIMIT) {
-    keys.sort((a, b) => (next[a]?.ts || 0) - (next[b]?.ts || 0));
-    for (const key of keys.slice(0, keys.length - CHANNEL_CACHE_LIMIT)) delete next[key];
-  }
-  writeJson(CHANNEL_CACHE_KEY, next);
-};
 
 // 剧名完整展示：按阶梯降字号直到不超行，绝不出现省略号。
 const FEED_TITLE_SIZES = [28, 26, 24, 22];
@@ -414,6 +277,7 @@ function readWatchedVids() {
   const [commentsTab, setCommentsTab] = useState('episode');
   const [dockCommentCount, setDockCommentCount] = useState(0);
   const [dockReviewCount, setDockReviewCount] = useState(0);
+  const [dockDanmakuCount, setDockDanmakuCount] = useState(0);
   const [hotComment, setHotComment] = useState({ status: 'idle', item: null, error: '' });
   const [episodesOpen, setEpisodesOpen] = useState(false);
   // 侧栏（选集/评论）展开时强制 contain 完整展示画面，关闭后恢复用户画质适配偏好。
@@ -1046,15 +910,19 @@ function readWatchedVids() {
     } catch {}
   }, []);
 
-  const releaseAll = useCallback(() => {
-    for (const entry of streamCache.current.values()) releaseEntry(entry);
-    streamCache.current.clear();
+  const abortPreloadOnly = useCallback(() => {
     preloadUrlRef.current = '';
     const pv = preloadVideoRef.current;
     if (pv) {
       try { pv.removeAttribute('src'); pv.load(); } catch {}
     }
-  }, [releaseEntry]);
+  }, []);
+
+  const releaseAll = useCallback(() => {
+    for (const entry of streamCache.current.values()) releaseEntry(entry);
+    streamCache.current.clear();
+    abortPreloadOnly();
+  }, [releaseEntry, abortPreloadOnly]);
 
   useEffect(() => () => { releaseAll(); hideHoldFrame(); }, [releaseAll, hideHoldFrame]);
 
@@ -1279,7 +1147,8 @@ function readWatchedVids() {
       videoRef.current?.removeAttribute('src');
       videoRef.current?.load();
       preparedFromRef.current = '';
-      releaseAll();
+      // 切回已缓存频道时只停止后台隐藏预加载，保留已完成的热缓存条目（参考 hongguoTV 90s 保留策略）。
+      abortPreloadOnly();
       itemsTabRef.current = nextTab;
       setItems(cached.items);
       setIndex(0);
@@ -1308,7 +1177,8 @@ function readWatchedVids() {
       video?.removeAttribute('src');
       video?.load();
       preparedFromRef.current = '';
-      releaseAll();
+      // 切频道时保留已完成的 streamCache LRU 热缓存，仅停掉隐藏预加载，回切频道可秒开。
+      abortPreloadOnly();
     }
     if (switching) {
       // 频道切换是原子操作：新频道数据到达前不再展示旧频道的封面、标题或进度。
@@ -1370,6 +1240,24 @@ function readWatchedVids() {
           if (official && official.length) {
             // 直接采用官方推荐接口返回顺序，不再由前端二次重排
             next = official;
+          } else if (officialTabType === '45') {
+            // 关注频道官方流无数据时定向回退到云端收藏 + 本机收藏，不混回推荐池。
+            let account = [];
+            try {
+              const result = await withTimeout(window.electronAPI.getAccountFavorites?.(), 15000, '云端收藏超时');
+              if (result?.success && Array.isArray(result.results)) account = mergeFeedItems(result.results);
+            } catch {}
+            next = mergeFeedItems(account, localItems);
+          } else if (officialTabType === '39' || officialTabType === '36') {
+            // 真人剧(39)/漫剧(36) 官方流失败或空结果时定向回退对应分类池，禁止串回混合推荐池。
+            const categories = officialTabType === '36'
+              ? ['comic-drama', 'hot-comic-drama']
+              : ['real-drama', 'hot-real-drama'];
+            const pages = await Promise.all(list.map(source => fetchBrowse(source, categories, 1, options.force, 6000)));
+            const merged = mergeFeedItems(...pages);
+            const seenSet = new Set(seenIds);
+            const unseen = merged.filter(item => !seenSet.has(itemKey(item)));
+            next = unseen.length ? mergeFeedItems(unseen, merged) : merged;
           } else if (officialStalled) {
             // 官方流已等 4s，不再串行等主源；直接全源并行、每源三类目并行，首屏最坏约 10s。
             const [historyRes, fallbackPages] = await Promise.all([
@@ -1571,19 +1459,22 @@ function readWatchedVids() {
       prevActiveRef.current = true;
       return;
     }
+    const switchingTab = loadedTabRef.current !== tab;
     const wasInactive = !prevActiveRef.current;
     prevActiveRef.current = true;
-    // 从详情页返回时：已有列表就保持原样，不重新拉取、不重置位置
-    if (wasInactive && itemsRef.current.length) return;
+    // 从详情页返回时：仅在同一标签且已有列表时保持原样，切换了新标签必须放行加载。
+    if (wasInactive && !switchingTab && itemsRef.current.length) return;
     if (loadedRevision.current !== revision) {
       loadedRevision.current = revision;
       const sigChanged = loadedSourceSig.current !== sourceSig;
       loadedSourceSig.current = sourceSig;
       if (sigChanged) {
-        // 已有内容时，数据源列表变化也不重载，避免看剧中途换列表
-        if (itemsRef.current.length) return;
         tabCache.current.clear();
-        loadTab(tab, { force: true });
+        // 只有未切换标签且已有内容时，才跳过数据源变化引发的重载，避免看剧中途换列表。
+        if (!switchingTab && itemsRef.current.length) return;
+        loadedTabRef.current = tab;
+        // 切换频道时允许先命中本地 CHANNEL_CACHE 秒开，再后台拉取远端更新；仅无缓存时走远端。
+        loadTab(tab);
         return;
       }
     }
@@ -1628,20 +1519,24 @@ function readWatchedVids() {
         }
         if (cancelled) return;
         const eps = Array.isArray(info?.episodes) ? info.episodes : [];
+        if (eps.length && info) {
+          detailCache.current.set(sid, { ...info, episodes: eps });
+        }
         let saved = null;
         if (theaterTarget.resume && window.electronAPI?.getPlaybackPosition) {
           try { saved = await window.electronAPI.getPlaybackPosition(sid); } catch {}
         }
         if (cancelled) return;
         const wantIdx = Number(theaterTarget.vidIndex) || Number(saved?.vid_index) || 1;
+        const sameSavedEp = Number(saved?.vid_index) === wantIdx;
         const seekSec = Number(theaterTarget.startTime) > 0
           ? Number(theaterTarget.startTime)
-          : (theaterTarget.resume && Number(saved?.currentTime) > 0 ? Number(saved.currentTime) : 0);
-        const targetEp = eps.find(e => Number(e.vid_index) === wantIdx) || eps[0] || null;
-        if (targetEp?.vid) {
-          preparedFromRef.current = sid;
-          selectedVidRef.current = String(targetEp.vid);
-          setSelectedVid(String(targetEp.vid));
+          : (theaterTarget.resume && sameSavedEp && Number(saved?.currentTime) > 0 ? Number(saved.currentTime) : 0);
+        const targetEp = eps.find(e => Number(e.vid_index) === wantIdx && playable(e)) || eps.find(playable) || null;
+        const targetVid = targetEp?.vid ? String(targetEp.vid) : '';
+        if (targetVid) {
+          selectedVidRef.current = targetVid;
+          setSelectedVid(targetVid);
         }
         resumeRef.current = { time: seekSec, playing: true };
         setExternalItem({
@@ -1651,6 +1546,8 @@ function readWatchedVids() {
           episode_count: info?.total || eps.length || 0,
           content_type: info?.content_type || '',
           source: info?.source || '',
+          target_vid: targetVid,
+          target_vid_index: targetEp?.vid_index || wantIdx,
         });
       } catch {
         if (!cancelled) setActiveState({ status: 'error', error: '加载剧集失败，请重试' });
@@ -1662,9 +1559,10 @@ function readWatchedVids() {
   useEffect(() => {
     if (!activeRef.current || !current) return undefined;
     const sameItem = preparedFromRef.current === currentId;
+    const sameEp = !selectedVidRef.current || lastLoadedEpKeyRef.current === `${currentId}:${selectedVidRef.current}`;
     const existingVideo = videoRef.current;
     // 从其他页切回推荐流且同一剧集已在播放载体上就绪时，保留进度不重新拉源归零，并恢复非用户主动暂停的播放
-    if (sameItem && existingVideo?.src && !softwareSrc && !resumeRef.current?.time && !retryTick
+    if (sameItem && sameEp && existingVideo?.src && !softwareSrc && !resumeRef.current?.time && !retryTick
       && preparedQualityRef.current === quality) {
       if (existingVideo.paused && !pausedByUserRef.current) {
         existingVideo.play().catch(() => {});
@@ -1703,9 +1601,13 @@ function readWatchedVids() {
     setTime(0);
     setDuration(0);
     if (!sameItem) {
-      setDetail(null);
+      const preloadedDetail = detailCache.current.get(currentId) || null;
+      setDetail(preloadedDetail?.episodes?.length ? preloadedDetail : null);
       setEpisode(null);
       setPublicInfo(null);
+      setDockCommentCount(0);
+      setDockReviewCount(0);
+      setDockDanmakuCount(0);
     }
     setActiveState({ status: 'preparing', error: '' });
     setPreparePhase('');
@@ -1719,15 +1621,19 @@ function readWatchedVids() {
           const element = scrollRef.current;
           if (!element) return;
           autoSkipCountRef.current += 1;
+          const slowId = String(current?.series_id || currentId || '');
+          if (slowId) { recordSeenId(slowId); markBadFeedId(slowId); }
           showNotice('当前剧来源较慢，已自动切到下一条');
           scrollAnimUntilRef.current = Date.now() + 450;
           element.scrollTo({ top: (index + 1) * element.clientHeight, behavior: 'smooth' });
           setIndex(index + 1);
           indexRef.current = index + 1;
-        }, 6000)
+        }, 3000)
       : null;
-    let wantedVid = sameItem ? selectedVidRef.current : '';
-    if (!sameItem) setSelectedVid('');
+    let wantedVid = sameItem
+      ? selectedVidRef.current
+      : (theaterMode && current?.target_vid ? String(current.target_vid) : '');
+    if (!sameItem && !wantedVid) setSelectedVid('');
     preparedFromRef.current = currentId;
     if (!sameItem) loadPublic(current);
     const next = theaterMode ? null : items[index + 1];
@@ -1735,30 +1641,7 @@ function readWatchedVids() {
     let resume = resumeRef.current;
     (async () => {
       try {
-        // 冷启动首条：若该剧有最近的观看进度，直接续播而不是从头开始。
-        let resumedFromColdStart = false;
-        if (!sameItem && index === 0 && !theaterMode && !startupResumeCheckedRef.current) {
-          startupResumeCheckedRef.current = true;
-          try {
-            const saved = await window.electronAPI?.getPlaybackPosition?.(currentId);
-            if (cancelled) return;
-            const updatedAt = Number(saved?.updatedAt) || 0;
-            const totalKnown = Number(saved?.knownTotal) || 0;
-            const completed = totalKnown > 0 && Number(saved?.completedEpisode) >= totalKnown;
-            const recent = updatedAt > Date.now() - 7 * 24 * 60 * 60 * 1000;
-            if (recent && !completed && Number(saved?.vid_index) > 0 && Number(saved?.currentTime) >= 5) {
-              const data = await ensureDetail(current);
-              if (cancelled) return;
-              const target = (data.episodes || []).find(item =>
-                Number(item.vid_index) === Number(saved.vid_index) && playable(item));
-              if (target) {
-                wantedVid = String(target.vid);
-                resume = { time: Number(saved.currentTime), playing: true };
-                resumedFromColdStart = true;
-              }
-            }
-          } catch { /* 查询失败就按本集开头播放 */ }
-        }
+        // 推荐流首屏统一从本条起点秒开，不再冷启动自动续播或弹出续播提示（续播仅保留在追剧/历史/详情页入口）。
         const isForceRetry = forceRetryRef.current;
         forceRetryRef.current = false;
         const prepared = await prepare(current, {
@@ -1772,7 +1655,7 @@ function readWatchedVids() {
         if (cancelled) return;
         settledForSkip = true;
         autoSkipCountRef.current = 0;
-        setDetail(prepared.detail);
+        setDetail(prev => (prepared.detail?.episodes?.length ? prepared.detail : (prev?.episodes?.length ? prev : prepared.detail)));
         setEpisode(prepared.episode);
         setSelectedVid(String(prepared.episode.vid));
         if (prepared.detailPromise) {
@@ -1783,7 +1666,6 @@ function readWatchedVids() {
             if (actual) setEpisode(prev => (prev && String(prev.vid) === String(actual.vid) ? { ...prev, ...actual } : prev));
           }).catch(() => {});
         }
-        if (resumedFromColdStart) showNotice('已从上次观看进度续播');
         setStreamMeta({
           codec: prepared.entry.codec || '',
           sourceProvider: prepared.entry.sourceProvider || '',
@@ -1814,7 +1696,7 @@ function readWatchedVids() {
               v.muted = mutedRef.current || volumeRef.current === 0;
               v.volume = volumeRef.current;
               v.playbackRate = rateRef.current;
-              v.style.objectFit = fit;
+              v.style.objectFit = effectiveFitRef.current || fit;
               pendingSeekRef.current = seek;
               const markReady = () => {
                 if (cancelled) return;
@@ -1867,13 +1749,20 @@ function readWatchedVids() {
             if (cachedEntry?.url) warmVideoUrl(cachedEntry.url);
           }
         });
-        // 当前集优先抢占带宽，延后 450ms 且当前未缓冲卡顿时再预取下一条流式元信息
+        // 双阶梯预取（参考 hongguoTV + MyDouyin）：
+        // +1 延后 250ms 预取首段流并喂给隐藏 <video> 缓冲；+2 仅做元数据/详情预热，不占正片带宽。
         if (!theaterMode && items[index + 1]) {
           const nextItem = items[index + 1];
+          const nextTwoItem = items[index + 2] || null;
           prefetchTimer = setTimeout(() => {
             if (cancelled || bufferingRef.current || (videoRef.current && videoRef.current.readyState < 3)) return;
-            prepare(nextItem, { quality: qualityRef.current, prefetch: true, hintVid: nextItem.first_vid, hintVidIndex: nextItem.first_vid_index }).catch(() => {});
-          }, 450);
+            prepare(nextItem, { quality: qualityRef.current, prefetch: true, hintVid: nextItem.first_vid, hintVidIndex: nextItem.first_vid_index })
+              .then(res => {
+                if (!cancelled && res?.entry?.url && !res.entry.stream) warmVideoUrl(res.entry.url);
+                if (!cancelled && nextTwoItem) prefetchPublic(nextTwoItem);
+              })
+              .catch(() => {});
+          }, 250);
         }
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
         if (theaterNext) keep.push(`${currentId}:${theaterNext.vid}:${qualityRef.current}`);
@@ -2031,7 +1920,7 @@ function readWatchedVids() {
               v.muted = mutedRef.current || volumeRef.current === 0;
               v.volume = volumeRef.current;
               v.playbackRate = rateRef.current;
-              v.style.objectFit = fit;
+              v.style.objectFit = effectiveFitRef.current || fit;
               const markReady = () => {
                 if (cancelled) return;
                 setActiveState({ status: 'ready', error: '' });
@@ -2224,13 +2113,21 @@ function readWatchedVids() {
   }, [currentId]);
   useEffect(() => { completionHandledRef.current = ''; }, [currentId, episode?.vid_index]);
   useEffect(() => {
-    if (!seasonTab || seasonTab === currentId) { setSeasonEpisodes([]); return undefined; }
+    if (!seasonTab || seasonTab === currentId) {
+      setSeasonEpisodes([]);
+      setSeasonLoading(false);
+      return undefined;
+    }
     let cancelled = false;
+    setSeasonEpisodes([]);
     setSeasonLoading(true);
     (async () => {
       let list = [];
       try {
-        const resolved = await window.electronAPI?.searchResolve?.(seasonTab);
+        const resolved = await window.electronAPI?.searchResolve?.(
+          seasonTab,
+          current?.content_type ? { contentType: current.content_type } : undefined,
+        );
         list = resolved?.data?.episodes || [];
       } catch { list = []; }
       if ((!Array.isArray(list) || !list.length)) {
@@ -2244,7 +2141,7 @@ function readWatchedVids() {
       setSeasonLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [seasonTab, currentId]);
+  }, [seasonTab, currentId, current?.content_type]);
 
   const enterTheaterMode = useCallback(() => {
     onTheaterModeChange?.(true);
@@ -2441,8 +2338,15 @@ function readWatchedVids() {
       try {
         const res = await window.electronAPI.setAccountFavorite({ seriesId: currentId, add: wantAdd });
         if (!res?.success) throw new Error(res?.error || '红果云端收藏操作失败');
-        const nextIds = new Set((res.results || []).map(row => String(row.series_id)));
-        setCloudFav({ signedIn: true, ids: nextIds, busy: false });
+        setCloudFav(prev => {
+          if (Array.isArray(res.results)) {
+            return { signedIn: true, ids: new Set(res.results.map(row => String(row.series_id))), busy: false };
+          }
+          const nextIds = new Set(prev.ids);
+          if (wantAdd) nextIds.add(currentId);
+          else nextIds.delete(currentId);
+          return { signedIn: true, ids: nextIds, busy: false };
+        });
         if (typeof saveLocalSeries === 'function') {
           const next = saveLocalSeries({
             id: currentId,
@@ -2597,11 +2501,21 @@ function readWatchedVids() {
       clearTimeout(likeBurstTimer.current);
       likeBurstTimer.current = setTimeout(() => setLikeBurst(0), 700);
     }
-    void window.electronAPI?.setSeriesLike?.({
+    void Promise.resolve(window.electronAPI?.setSeriesLike?.({
       seriesId: String(current?.series_id || currentId),
-      videoId: String(current?.vid || ''),
+      videoId: String(episode?.vid || current?.vid || ''),
       liked: nextLiked,
-    }).catch(() => {});
+    })).then(res => {
+      if (res && res.success === false) throw new Error(res.error || '点赞失败');
+    }).catch(err => {
+      setLiked(prev => {
+        const reverted = new Set(prev);
+        if (nextLiked) reverted.delete(currentId);
+        else reverted.add(currentId);
+        return reverted;
+      });
+      showNotice(err?.message || '点赞失败，请重试');
+    });
   };
 
   const dismissCurrent = () => {
@@ -2857,8 +2771,11 @@ function readWatchedVids() {
     completionHandledRef.current = key;
     // 无论切下一集还是原地重播，都属于内部播放衔接，不把结束时的 pause 当成用户暂停。
     internalSwitchRef.current = true;
-    if (theaterMode) {
+    try { console.log('[BootR] ended', key, 'theater', theaterMode, 'lock', episodeLock, 'autoNext', autoNext, 'nextEp', nextEpisode?.vid_index || 0); } catch {}
+    if (theaterMode || episodeLock) {
       if (autoNext && nextEpisode) {
+        resumeRef.current = { time: 0, playing: true };
+        pendingSeekRef.current = 0;
         setSelectedVid(String(nextEpisode.vid));
       } else {
         const v = videoRef.current;
@@ -2870,7 +2787,7 @@ function readWatchedVids() {
       const v = videoRef.current;
       if (v) { completionHandledRef.current = ''; outroTriggeredRef.current.delete(key); v.currentTime = 0; v.play().catch(() => {}); }
     }
-  }, [currentId, episode?.vid_index, theaterMode, autoNext, nextEpisode, index, items.length, goTo]);
+  }, [currentId, episode?.vid_index, theaterMode, episodeLock, autoNext, nextEpisode, index, items.length, goTo]);
 
   const holdFrameActive = holdPhase !== 'idle';
   const videoSharedProps = {
@@ -3055,17 +2972,29 @@ function readWatchedVids() {
   const submitEpJump = event => {
     event.preventDefault();
     const n = Number(epJump);
-    if (!Number.isInteger(n) || n < 1 || n > episodesList.length) {
-      setEpJumpError(t('请输入 1-{0} 之间的整数', [String(episodesList.length)]));
+    const maxIndex = episodesList.reduce((max, ep) => Math.max(max, Number(ep?.vid_index) || 0), episodesList.length);
+    if (!Number.isInteger(n) || n < 1 || n > maxIndex) {
+      setEpJumpError(t('请输入 1-{0} 之间的整数', [String(maxIndex)]));
+      return;
+    }
+    const targetPos = episodesList.findIndex(ep => Number(ep.vid_index) === n);
+    if (targetPos < 0) {
+      setEpJumpError(t('未找到第 {0} 集', [String(n)]));
+      return;
+    }
+    const target = episodesList[targetPos];
+    setEpDockRange(Math.floor(targetPos / 20));
+    if (target.locked === true) {
+      setEpJumpError(t('来源未开放本集'));
       return;
     }
     setEpJumpError('');
     setEpJump('');
-    setEpDockRange(Math.floor((n - 1) / 20));
-    const target = episodesList.find(ep => Number(ep.vid_index) === n);
-    if (target && target.locked !== true) setSelectedVid(String(target.vid));
+    setSelectedVid(String(target.vid));
   };
-  const activeEpisodes = isOtherSeason ? seasonEpisodes : epVisible;
+  const activeEpisodes = isOtherSeason
+    ? (epSortDesc ? [...seasonEpisodes].reverse() : seasonEpisodes)
+    : epVisible;
   // 当前剧季徽标：没有季号就留空，不编造
   const currentSeasonNumber = extractSeasonNumber(current?.series_title) || 0;
   const currentSeasonShort = currentSeasonNumber > 0 ? `第${currentSeasonNumber}季` : '';
@@ -3874,242 +3803,47 @@ function readWatchedVids() {
 
       {/* 画质浮层 */}
       {qualityOpen && (
-        <div className="feed-panel feed-panel--quality" role="dialog" aria-label={t('画质选择')}>
-          <div className="feed-panel-head">
-            <div className="feed-panel-title">
-              {t('画质选择')}<span className="feed-panel-badge">{t(qualityLabel)}</span>
-            </div>
-            <button type="button" className="feed-panel-close" aria-label={t('关闭画质面板')} onClick={() => setQualityOpen(false)}>
-              <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
-            </button>
-          </div>
-          <div className="feed-panel-body">
-            {QUALITY_MENU.map(option => {
-              const activeOpt = quality === option.id;
-              return (
-              <button key={option.id} type="button"
-                className={`feed-panel-opt${activeOpt ? ' is-active' : ''}`}
-                onClick={() => { changeQuality(option.id); setQualityOpen(false); }}>
-                <div className="feed-panel-opt-main">
-                  <span className="feed-panel-opt-title">{t(QUALITY_DESC[option.id]?.[0] || option.label)}</span>
-                  <span className="feed-panel-opt-desc">{t(QUALITY_DESC[option.id]?.[1] || '')}</span>
-                </div>
-                {activeOpt && (
-                  <svg className="feed-panel-opt-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                )}
-              </button>
-              );
-            })}
-          </div>
-          <div className="feed-panel-foot"><span>{t('暖黑影院调色')}</span><span>HDR10</span></div>
-        </div>
+        <FeedQualityPanel
+          quality={quality}
+          qualityLabel={qualityLabel}
+          qualityMenu={QUALITY_MENU}
+          qualityDesc={QUALITY_DESC}
+          onSelectQuality={changeQuality}
+          onClose={() => setQualityOpen(false)}
+        />
       )}
 
       {/* 片头片尾跳过 */}
       {skipOpen && (
-        <div className="feed-panel feed-panel--skip" role="dialog" aria-label={t('跳过片头片尾')}>
-          <div className="feed-panel-head">
-            <div className="feed-panel-title">
-              {t('跳过片头片尾')}<span className="feed-panel-badge">{current?.series_title || ''}</span>
-            </div>
-            <button type="button" className="feed-panel-close" aria-label={t('关闭跳过设置')} onClick={() => setSkipOpen(false)}>
-              <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
-            </button>
-          </div>
-          <div className="feed-panel-group">
-            <span className="feed-panel-group-label">{t('片头跳过（秒）')}</span>
-            <input className="feed-panel-input" type="number" min="0" max="600" inputMode="numeric"
-              aria-label={t('片头跳过秒数')} placeholder="0"
-              value={skipDraft.intro}
-              onChange={event => setSkipDraft(draft => ({ ...draft, intro: event.target.value }))} />
-            <div className="feed-panel-chips">
-              {[0, 30, 60, 90].map(value => (
-                <button key={`intro-${value}`} type="button"
-                  className={`feed-panel-chip${String(value) === skipDraft.intro ? ' is-active' : ''}`}
-                  onClick={() => setSkipDraft(draft => ({ ...draft, intro: String(value) }))}>
-                  {value === 0 ? t('关闭') : `${value}s`}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="feed-panel-group">
-            <span className="feed-panel-group-label">{t('片尾跳过（秒）')}</span>
-            <input className="feed-panel-input" type="number" min="0" max="600" inputMode="numeric"
-              aria-label={t('片尾跳过秒数')} placeholder="0"
-              value={skipDraft.outro}
-              onChange={event => setSkipDraft(draft => ({ ...draft, outro: event.target.value }))} />
-            <div className="feed-panel-chips">
-              {[0, 30, 60, 90].map(value => (
-                <button key={`outro-${value}`} type="button"
-                  className={`feed-panel-chip${String(value) === skipDraft.outro ? ' is-active' : ''}`}
-                  onClick={() => setSkipDraft(draft => ({ ...draft, outro: String(value) }))}>
-                  {value === 0 ? t('关闭') : `${value}s`}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="feed-panel-foot">
-            <span>{t('0 为关闭，最多 600 秒')}</span>
-            <button type="button" className="feed-panel-send" onClick={saveSkipSettings}>{t('保存')}</button>
-          </div>
-        </div>
+        <FeedSkipPanel
+          seriesTitle={current?.series_title || ''}
+          skipDraft={skipDraft}
+          setSkipDraft={setSkipDraft}
+          onSave={saveSkipSettings}
+          onClose={() => setSkipOpen(false)}
+        />
       )}
 
       {/* 倍速浮层 */}
       {rateOpen && (
-        <div className="feed-panel feed-panel--speed" role="dialog" aria-label={t('播放倍速')}>
-          <div className="feed-panel-head">
-            <div className="feed-panel-title">
-              {t('播放倍速')}<span className="feed-panel-badge">{formatRateLabel(rate).replace('x', '×')}</span>
-            </div>
-            <button type="button" className="feed-panel-close" aria-label={t('关闭倍速面板')} onClick={() => setRateOpen(false)}>
-              <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
-            </button>
-          </div>
-          <div className="feed-panel-group">
-            <span className="feed-panel-group-label">{t('常规节奏')}</span>
-            <div className="feed-panel-grid is-4">
-              {[0.75, 1, 1.25, 1.5].map(value => (
-                <button key={value} type="button"
-                  className={`feed-panel-chip${rate === value ? ' is-active' : ''}`}
-                  onClick={() => changeRate(value)}>
-                  {formatRateLabel(value).replace('x', '×')}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="feed-panel-group">
-            <div className="feed-panel-group-row"><span>{t('极速追剧')}</span><span>{t('高能快刷')}</span></div>
-            <div className="feed-panel-grid is-3">
-              {[2, 2.5, 3].map(value => (
-                <button key={value} type="button"
-                  className={`feed-panel-chip${rate === value ? ' is-active' : ''}`}
-                  onClick={() => changeRate(value)}>
-                  {formatRateLabel(value).replace('x', '×')}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="feed-panel-foot"><span>{t('支持长按 2.5× 快进')}</span><span>{t('7 档')}</span></div>
-        </div>
+        <FeedSpeedPanel
+          rate={rate}
+          formatRateLabel={formatRateLabel}
+          onSelectRate={changeRate}
+          onClose={() => setRateOpen(false)}
+        />
       )}
 
       {/* 弹幕设置浮层 */}
       {danmakuSettingsOpen && (
-        <div className="feed-panel feed-panel--danmaku" role="dialog" aria-label={t('弹幕设置与发送')}>
-          <div className="feed-panel-head">
-            <div className="feed-panel-title">
-              {t('弹幕设置与发送')}<span className="feed-panel-badge">{settingsDanmaku.settings.opacity}%</span>
-            </div>
-            <button type="button" className="feed-panel-close" aria-label={t('关闭弹幕面板')} onClick={() => setDanmakuSettingsOpen(false)}>
-              <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
-            </button>
-          </div>
-          <div className="feed-panel-group">
-            <div className="feed-panel-group-row"><span>{t('快捷发弹幕')}</span><span>{t('滚动')}</span></div>
-            <div className="feed-panel-compose">
-              <input className="feed-panel-input" aria-label={t('发条弹幕')} value={dmText} maxLength={60}
-                placeholder={t('发条弹幕一起追剧…')}
-                onChange={event => setDmText(event.target.value)}
-                onKeyDown={event => { if (event.key === 'Enter') sendDanmaku(); }} />
-              <button type="button" className="feed-panel-send" disabled={!dmText.trim() || dmSending} onClick={sendDanmaku}>
-                {t(dmSending ? '发送中' : '发送')}
-              </button>
-            </div>
-            <div className="feed-panel-chips">
-              {['第62集封神！', '这段太解气了', '前方高能预警'].map(text => (
-                <button key={text} type="button" className="feed-panel-chip" onClick={() => setDmText(text)}>{t(text)}</button>
-              ))}
-            </div>
-          </div>
-          <div className="feed-panel-group">
-            <span className="feed-panel-group-label">{t('不透明度')}</span>
-            <div className="feed-panel-grid is-3">
-              {[50, 85, 100].map(value => (
-                <button key={value} type="button"
-                  className={`feed-panel-chip${Math.round(settingsDanmaku.settings.opacity) === value ? ' is-active' : ''}`}
-                  onClick={() => settingsDanmaku.update({ opacity: value })}>
-                  {value}%
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="feed-panel-group">
-            <span className="feed-panel-group-label">{t('显示区域')}</span>
-            <div className="feed-panel-grid is-3">
-              {[['quarter', '顶部 1/4'], ['half', '半屏'], ['full', '全屏']].map(([value, label]) => (
-                <button key={value} type="button"
-                  className={`feed-panel-chip${settingsDanmaku.settings.area === value ? ' is-active' : ''}`}
-                  onClick={() => settingsDanmaku.update({ area: value })}>
-                  {t(label)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="feed-panel-split">
-            <div className="feed-panel-group">
-              <span className="feed-panel-group-label">{t('字体大小')}</span>
-              <div className="feed-panel-grid is-3">
-                {[[16, '小'], [22, '标准'], [28, '大']].map(([value, label]) => (
-                  <button key={value} type="button"
-                    className={`feed-panel-chip${settingsDanmaku.settings.fontSize === value ? ' is-active' : ''}`}
-                    onClick={() => settingsDanmaku.update({ fontSize: value })}>
-                    {t(label)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="feed-panel-group">
-              <span className="feed-panel-group-label">{t('弹幕速度')}</span>
-              <div className="feed-panel-grid is-3">
-                {[[0.5, '慢'], [1, '标准'], [2, '快']].map(([value, label]) => (
-                  <button key={value} type="button"
-                    className={`feed-panel-chip${settingsDanmaku.settings.speed === value ? ' is-active' : ''}`}
-                    onClick={() => settingsDanmaku.update({ speed: value })}>
-                    {t(label)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="feed-panel-group">
-            <span className="feed-panel-group-label">{t('弹幕密度')}</span>
-            <div className="feed-panel-grid is-3">
-              {[['sparse', '稀疏'], ['normal', '适中'], ['dense', '密集']].map(([value, label]) => (
-                <button key={value} type="button"
-                  className={`feed-panel-chip${settingsDanmaku.settings.density === value ? ' is-active' : ''}`}
-                  onClick={() => settingsDanmaku.update({ density: value })}>
-                  {t(label)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="feed-panel-group">
-            <span className="feed-panel-group-label">{t('弹幕来源')}</span>
-            <div className="feed-panel-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              {[['official', '时间轴弹幕'], ['comments', '本集评论']].map(([value, label]) => (
-                <button key={value} type="button"
-                  className={`feed-panel-chip${settingsDanmaku.sourceKind === value ? ' is-active' : ''}`}
-                  onClick={() => settingsDanmaku.setSource?.(value)}>
-                  {t(label)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="feed-panel-group">
-            <button type="button"
-              className={`feed-panel-chip${settingsDanmaku.settings.sensitiveFilter ? ' is-active' : ''}`}
-              onClick={() => settingsDanmaku.update({ sensitiveFilter: !settingsDanmaku.settings.sensitiveFilter })}>
-              {t('内置敏感词过滤')}
-            </button>
-            <input className="feed-panel-input" aria-label={t('自定义屏蔽词')}
-              value={settingsDanmaku.settings.blockedWords}
-              placeholder={t('自定义屏蔽词，每行一个')}
-              onChange={event => settingsDanmaku.update({ blockedWords: event.target.value })} />
-          </div>
-        </div>
+        <FeedDanmakuPanel
+          settingsDanmaku={settingsDanmaku}
+          dmText={dmText}
+          setDmText={setDmText}
+          dmSending={dmSending}
+          onSend={sendDanmaku}
+          onClose={() => setDanmakuSettingsOpen(false)}
+        />
       )}
 
       {(episodesOpen || commentsOpen) && (
@@ -4117,151 +3851,51 @@ function readWatchedVids() {
       <TheaterDock open={episodesOpen || commentsOpen} label={t('选集与评论侧栏')} className="player-cinema-dock">
 
         {episodesOpen && !commentsOpen ? (
-          <div className="feed-ep-panel">
-            <div className="feed-ep-head">
-              <div className="feed-ep-head-left">
-                <h2 className="feed-ep-title">{t('选集 · 全 {0} 集', [String(episodesList.length || current?.episode_count || 0)])}</h2>
-                <span className="feed-ep-badge">{t('当前第 {0} 集', [String(episode?.vid_index || 1)])}</span>
-              </div>
-              <div className="feed-ep-head-right">
-                <button type="button" className="feed-ep-sort" aria-pressed={epSortDesc}
-                  onClick={() => setEpSortDesc(v => !v)}>{t(epSortDesc ? '倒序' : '正序')}</button>
-                <button type="button" className="feed-ep-close" aria-label={t('关闭选集')} onClick={() => setEpisodesOpen(false)}>
-                  <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
-                </button>
-              </div>
-            </div>
-
-            {seasons.length > 0 && (
-              <div className="feed-ep-group">
-                <div className="feed-ep-group-row">
-                  <span>{t('系列剧')}</span>
-                  <span>{t('共 {0} 季', [String(Math.max(rawSeasons.length, seasons.length) + 1)])}</span>
-                </div>
-                <div className="feed-ep-series" role="list">
-                  <button type="button" role="listitem"
-                    className={`feed-ep-series-row${!isOtherSeason ? ' is-active' : ''}`}
-                    onClick={() => setSeasonTab('')}>
-                    {currentSeasonShort && <span className="feed-ep-series-badge">{currentSeasonShort}</span>}
-                    <span className="feed-ep-series-main">
-                      <span className="feed-ep-series-title">{current?.series_title || ''}</span>
-                      <span className="feed-ep-series-meta">{t('全 {0} 集', [String(episodesList.length || current?.episode_count || 0)])}</span>
-                    </span>
-                  </button>
-                  {seasons.map((item) => {
-                    const fullLabel = item.series_title || item.title || '';
-                    const seasonNum = Number(item.seasonNumber) || extractSeasonNumber(fullLabel);
-                    const badge = seasonNum > 0 ? (item.seasonBadge || `第${seasonNum}季`) : '';
-                    const active = seasonTab === item.series_id;
-                    const meta = item.upcoming
-                      ? t('即将上线')
-                      : [
-                        item.episode_count ? t('全 {0} 集', [String(item.episode_count)]) : '',
-                        Number(item.play_count) > 0 ? t('{0} 次播放', [formatCount(Number(item.play_count))]) : '',
-                      ].filter(Boolean).join(' · ');
-                    return (
-                      <button key={item.series_id} type="button" role="listitem"
-                        className={`feed-ep-series-row${active ? ' is-active' : ''}${item.upcoming ? ' is-upcoming' : ''}`}
-                        title={fullLabel}
-                        onClick={() => { if (!item.upcoming) setSeasonTab(item.series_id); }}>
-                        {badge && <span className="feed-ep-series-badge">{badge}</span>}
-                        <span className="feed-ep-series-main">
-                          <span className="feed-ep-series-title">{fullLabel}</span>
-                          <span className="feed-ep-series-meta">{meta}</span>
-                        </span>
-                        {item.upcoming && <span className="feed-ep-series-pill">{t('待上线')}</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {!isOtherSeason && epRangesCount > 1 && (
-              <div className="feed-ep-range-bar">
-                <button type="button" className="feed-ep-range-step" aria-label={t('上一组集数')}
-                  disabled={epDockRange <= 0}
-                  onClick={() => setEpDockRange(v => Math.max(0, v - 1))}>
-                  <Msi className="material-symbols-outlined" aria-hidden="true">chevron_left</Msi>
-                </button>
-                <div className="feed-ep-ranges" role="tablist" aria-label={t('选集区间')} ref={epRangesRef}>
-                  {Array.from({ length: epRangesCount }, (_, i) => {
-                    const start = i * 20 + 1;
-                    const end = Math.min((i + 1) * 20, episodesList.length);
-                    return (
-                      <button key={start} type="button" role="tab" aria-selected={epDockRange === i}
-                        onClick={() => setEpDockRange(i)}
-                        className={`feed-ep-range${epDockRange === i ? ' is-active' : ''}`}>
-                        {start === end ? start : `${start}-${end}`}
-                      </button>
-                    );
-                  })}
-                </div>
-                <button type="button" className="feed-ep-range-step" aria-label={t('下一组集数')}
-                  disabled={epDockRange >= epRangesCount - 1}
-                  onClick={() => setEpDockRange(v => Math.min(epRangesCount - 1, v + 1))}>
-                  <Msi className="material-symbols-outlined" aria-hidden="true">chevron_right</Msi>
-                </button>
-              </div>
-            )}
-
-            {!isOtherSeason && episodesList.length > 20 && (
-              <form className="feed-ep-jump" onSubmit={submitEpJump}>
-                <label htmlFor="feed-ep-jump-input">{t('跳至第')}</label>
-                <input id="feed-ep-jump-input" type="text" inputMode="numeric" autoComplete="off"
-                  value={epJump} placeholder={t('集数')} aria-label={t('跳转到指定集数')}
-                  onChange={event => {
-                    setEpJump(String(event.target.value || '').replace(/[^\d]/g, '').slice(0, 5));
-                    if (epJumpError) setEpJumpError('');
-                  }} />
-                <span>{t('集')}</span>
-                <button type="submit">{t('跳转')}</button>
-                {epJumpError && <span className="feed-ep-jump-error" role="alert">{epJumpError}</span>}
-              </form>
-            )}
-
-            <div className="feed-ep-grid">
-              {seasonLoading && isOtherSeason && (
-                <p className="feed-ep-state">{t('加载中…')}</p>
-              )}
-              {!seasonLoading && isOtherSeason && !activeEpisodes.length && (
-                <p className="feed-ep-state">{t('该季暂无分集数据')}</p>
-              )}
-              {activeEpisodes.map((ep) => {
-                const isCurrent = !isOtherSeason && String(ep.vid) === String(episode?.vid || '');
-                const isWatched = !isOtherSeason && watchedVids.has(`${currentId}:${ep.vid}`);
-                return (
-                  <button key={ep.vid || ep.vid_index} type="button" disabled={ep.locked === true}
-                    onClick={() => {
-                      if (isOtherSeason) {
-                        // 其他季直接进播放页播这一集，不再跳详情页
-                        setEpisodesOpen(false);
-                        setCommentsOpen(false);
-                        setSeasonEpisodes([]);
-                        onNavigate?.('player', { seriesId: seasonTab, vidIndex: ep.vid_index, autoplay: true, resume: false, contentType: current?.content_type || '' });
-                        return;
-                      }
-                      setSelectedVid(String(ep.vid));
-                    }}
-                    className={`feed-ep-cell${isCurrent ? ' is-current' : ''}${isWatched ? ' is-watched' : ''}${ep.locked === true ? ' is-locked' : ''}`}
-                    aria-current={isCurrent ? 'true' : undefined}
-                    aria-label={t('第 {0} 集', [String(ep.vid_index)])}>
-                    {String(ep.vid_index).padStart(2, '0')}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="feed-ep-foot">
-              <span>{current?.series_title || ''}</span>
-              <span>{t('已更新全 {0} 集', [String(episodesList.length || 0)])}</span>
-            </div>
-          </div>
+          <FeedEpisodeDock
+            currentId={currentId}
+            current={current}
+            episode={episode}
+            episodesList={episodesList}
+            activeEpisodes={activeEpisodes}
+            watchedVids={watchedVids}
+            epSortDesc={epSortDesc}
+            setEpSortDesc={setEpSortDesc}
+            onClose={() => setEpisodesOpen(false)}
+            seasons={seasons}
+            rawSeasons={rawSeasons}
+            seasonTab={seasonTab}
+            setSeasonTab={setSeasonTab}
+            isOtherSeason={isOtherSeason}
+            currentSeasonShort={currentSeasonShort}
+            seasonLoading={seasonLoading}
+            epRangesCount={epRangesCount}
+            epDockRange={epDockRange}
+            setEpDockRange={setEpDockRange}
+            epRangesRef={epRangesRef}
+            epJump={epJump}
+            setEpJump={setEpJump}
+            epJumpError={epJumpError}
+            setEpJumpError={setEpJumpError}
+            submitEpJump={submitEpJump}
+            formatCount={formatCount}
+            onSelectEpisode={(ep) => setSelectedVid(String(ep.vid))}
+            onSelectOtherSeasonEpisode={(ep) => {
+              // 其他季直接进播放页播这一集，不再跳详情页
+              setEpisodesOpen(false);
+              setCommentsOpen(false);
+              setSeasonEpisodes([]);
+              onNavigate?.('player', { seriesId: seasonTab, vidIndex: ep.vid_index, autoplay: true, resume: false, contentType: current?.content_type || '' });
+            }}
+          />
         ) : (
           <div className="feed-cm-panel">
             <div className="feed-cm-head">
               <div className="feed-cm-head-left">
-                <h2 className="feed-cm-title">{t('评论')} · {commentCount > 0 ? formatCount(commentCount) : 0}</h2>
+                <h2 className="feed-cm-title">
+                  {commentsTab === 'danmaku'
+                    ? `${t('弹幕')} · ${dockDanmakuCount > 0 ? formatCount(dockDanmakuCount) : 0}`
+                    : `${t('评论')} · ${commentCount > 0 ? formatCount(commentCount) : 0}`}
+                </h2>
                 <span className="feed-cm-badge">{t('第 {0} 集', [String(episode?.vid_index || 1)])}</span>
               </div>
               <button type="button" className="feed-cm-close" aria-label={t('关闭评论')} onClick={() => setCommentsOpen(false)}>
@@ -4269,12 +3903,15 @@ function readWatchedVids() {
               </button>
             </div>
             <div className="feed-cm-scope" role="tablist" aria-label={t('评论范围')}>
-              <button type="button" role="tab" aria-selected={commentsTab !== 'reviews'}
-                className={`feed-cm-scope-btn${commentsTab !== 'reviews' ? ' is-active' : ''}`}
+              <button type="button" role="tab" aria-selected={commentsTab === 'episode'}
+                className={`feed-cm-scope-btn${commentsTab === 'episode' ? ' is-active' : ''}`}
                 onClick={() => setCommentsTab('episode')}>{t('仅看本集')}</button>
               <button type="button" role="tab" aria-selected={commentsTab === 'reviews'}
                 className={`feed-cm-scope-btn${commentsTab === 'reviews' ? ' is-active' : ''}`}
                 onClick={() => setCommentsTab('reviews')}>{t('全剧')}</button>
+              <button type="button" role="tab" aria-selected={commentsTab === 'danmaku'}
+                className={`feed-cm-scope-btn${commentsTab === 'danmaku' ? ' is-active' : ''}`}
+                onClick={() => setCommentsTab('danmaku')}>{t('弹幕')}</button>
             </div>
             <div className="feed-cm-body">
               <Suspense fallback={null}>
@@ -4287,15 +3924,19 @@ function readWatchedVids() {
                 initialTab={commentsTab}
                 onClose={() => setCommentsOpen(false)}
                 seriesId={currentId}
-                videoId={episode?.vid || ''}
-                episodeIndex={episode?.vid_index || 1}
+                videoId={episode?.vid || headerEpisode?.vid || selectedVid || current?.target_vid || ''}
+                episodeIndex={episode?.vid_index || headerEpisode?.vid_index || current?.target_vid_index || 1}
                 title={current?.series_title || ''}
                 duration={duration}
                 currentTime={time}
                 danmaku={danmaku}
                 onSeek={value => commitSeek(value, { immediate: false, playAfter: true })}
                 onNotice={showNotice}
-                onCounts={counts => { setDockCommentCount(counts.episode || 0); setDockReviewCount(counts.reviews || 0); }}
+                onCounts={counts => {
+                  if (counts.episode != null) setDockCommentCount(counts.episode);
+                  if (counts.reviews != null) setDockReviewCount(counts.reviews);
+                  if (counts.danmaku != null) setDockDanmakuCount(counts.danmaku);
+                }}
               />
               </Suspense>
             </div>

@@ -79,8 +79,12 @@ export default function FeedComments({
 
   useEffect(() => {
     if (!onCounts) return;
-    onCounts({ reviews: reviews.loaded ? reviews.total : 0, episode: episode.loaded ? episode.total : 0 });
-  }, [onCounts, reviews.loaded, reviews.total, episode.loaded, episode.total]);
+    onCounts({
+      reviews: reviews.loaded ? reviews.total : null,
+      episode: episode.loaded ? episode.total : null,
+      danmaku: danmakuList.loaded ? danmakuList.items.length : null,
+    });
+  }, [onCounts, reviews.loaded, reviews.total, episode.loaded, episode.total, danmakuList.loaded, danmakuList.items.length]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -100,10 +104,12 @@ export default function FeedComments({
 
   const loadReviews = useCallback(async (offset = 0, append = false) => {
     if (!seriesId) return;
+    const reqVersion = version.current;
     setReviews(prev => ({ ...prev, loading: true, error: '' }));
     const result = await window.electronAPI.getPcComments?.({
       seriesId, groupId: seriesId, scope: 'series', offset, count: PAGE_SIZE,
     });
+    if (reqVersion !== version.current) return;
     const local = readLocalNotes('reviews', seriesId, seriesId);
     if (!result?.success) {
       if (local.length) {
@@ -135,11 +141,13 @@ export default function FeedComments({
       setEpisode({ ...emptyPage(), loaded: true, error: '请先选择可播放的分集' });
       return;
     }
+    const reqVersion = version.current;
     setEpisode(prev => ({ ...prev, loading: true, error: '' }));
     const local = readLocalNotes('comments', seriesId, videoId);
     const pc = await window.electronAPI.getPcComments?.({
       seriesId, groupId: videoId, scope: 'episode', offset, count: PAGE_SIZE, episodeIndex,
     });
+    if (reqVersion !== version.current) return;
     if (pc?.success && Array.isArray(pc.items) && (pc.items.length || append)) {
       setEpisode(prev => {
         const base = append ? prev.items : local;
@@ -156,7 +164,12 @@ export default function FeedComments({
       return;
     }
     if (append) {
-      setEpisode(prev => ({ ...prev, loading: false, hasMore: false }));
+      setEpisode(prev => ({
+        ...prev,
+        loading: false,
+        hasMore: pc?.success ? false : prev.hasMore,
+        error: pc?.success ? '' : (pc?.error || '更多评论加载失败，请重试'),
+      }));
       return;
     }
     if (pc?.source_limited) {
@@ -177,6 +190,7 @@ export default function FeedComments({
       return;
     }
     const fallback = await window.electronAPI.getEpisodeComments?.({ seriesId, episodeId: videoId, cursor: null, limit: 30, episodeIndex });
+    if (reqVersion !== version.current) return;
     if (fallback?.success && fallback.items?.length) {
       const seen = new Set(local.map(item => String(item.id)));
       const mapped = fallback.items.filter(item => !seen.has(String(item.id))).map(item => ({ id: item.id, content: item.content, author: '红果用户', avatar: '',
@@ -219,9 +233,11 @@ export default function FeedComments({
       setDanmakuList({ items: [], loading: false, loaded: true, error: '请先选择可播放的分集', notice: '' });
       return;
     }
+    const reqVersion = version.current;
     setDanmakuList(prev => ({ ...prev, loading: true, error: '' }));
     const local = readLocalNotes('danmaku', seriesId, videoId);
     const result = await window.electronAPI.getEpisodeDanmaku?.({ seriesId, vid: videoId });
+    if (reqVersion !== version.current) return;
     if (!result) {
       setDanmakuList({ items: local, loading: false, loaded: true, error: local.length ? '' : '弹幕接口不可用，可稍后重试', notice: '' });
       return;
@@ -231,7 +247,7 @@ export default function FeedComments({
       return;
     }
     setDanmakuList({
-      items: [...local, ...(result.items || []).map(item => ({ ...item, id: `${item.time}:${item.text}` }))],
+      items: [...local, ...(result.items || []).map((item, idx) => ({ ...item, id: `${item.time}:${idx}:${item.text}` }))],
       loading: false, loaded: true, error: '', notice: result.notice || '',
     });
   }, [seriesId, videoId]);
@@ -242,6 +258,7 @@ export default function FeedComments({
     const key = `${seriesId}:${videoId}:${episodeIndex}`;
     if (lastKey.current === key) return;
     lastKey.current = key;
+    version.current += 1;
     setReviews(emptyPage());
     setEpisode(emptyPage());
     setDanmakuList({ items: [], loading: false, error: '', notice: '', loaded: false });
@@ -253,12 +270,12 @@ export default function FeedComments({
   }, [open, seriesId, panel, reviews.loaded, reviews.loading, loadReviews]);
 
   useEffect(() => {
-    if (!open || !seriesId || panel !== 'episode' || episode.loaded || episode.loading) return;
+    if (!open || !seriesId || !videoId || panel !== 'episode' || episode.loaded || episode.loading) return;
     loadEpisode();
   }, [open, seriesId, panel, episode.loaded, episode.loading, loadEpisode, videoId]);
 
   useEffect(() => {
-    if (!open || !seriesId || panel !== 'danmaku' || danmakuList.loaded || danmakuList.loading) return;
+    if (!open || !seriesId || !videoId || panel !== 'danmaku' || danmakuList.loaded || danmakuList.loading) return;
     loadDanmaku();
   }, [open, seriesId, panel, danmakuList.loaded, danmakuList.loading, loadDanmaku, videoId]);
 
@@ -291,7 +308,7 @@ export default function FeedComments({
       const dmItem = { id, time: currentTime, text: trimmed, mine: true, localOnly: true };
       const nextLocal = [...readLocalNotes('danmaku', seriesId, videoId), dmItem];
       writeLocalNotes('danmaku', seriesId, videoId, nextLocal);
-      setDanmakuList(prev => ({ ...prev, items: [...prev.items, dmItem], error: '' }));
+      setDanmakuList(prev => ({ ...prev, loaded: true, items: [...prev.items, dmItem], error: '' }));
     }
     setText('');
     onNotice?.('已发布（本机即时可见）');
@@ -542,16 +559,19 @@ export default function FeedComments({
           {panel === 'danmaku' ? (
             <>
               {danmakuList.loading && <p className="feed-comments-state" role="status"><RefreshCw size={15} className="spin" />{t('正在加载弹幕…')}</p>}
-              {danmakuList.error && <p className="feed-comments-state is-error" role="alert">{danmakuList.error}</p>}
+              {danmakuList.error && <p className="feed-comments-state is-error" role="alert">{danmakuList.error}<button type="button" className="feed-account-link" onClick={() => loadDanmaku()}>{t('重试')}</button></p>}
               {!danmakuList.loading && !danmakuList.error && !danmakuList.items.length && <p className="feed-comments-state">{t('本集暂无弹幕')}</p>}
               {danmakuList.items.length > 0 && <ul className="feed-danmaku-list">
-                {[...danmakuList.items].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0)).map(item => (
-                  <li key={item.id}>
+                {[...danmakuList.items].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0)).map(item => {
+                  const isActive = Math.abs((Number(item.time) || 0) - currentTime) <= 2;
+                  return (
+                  <li key={item.id} className={isActive ? 'is-active' : undefined}>
                     <button type="button" className="feed-danmaku-time" onClick={() => onSeek?.(Number(item.time) || 0)}>{formatTime(item.time)}</button>
                     <span>{item.text}</span>
                     {item.mine && <button type="button" className="feed-comment-delete" onClick={() => askDelete('danmaku', item)}>{t('删除')}</button>}
                   </li>
-                ))}
+                  );
+                })}
               </ul>}
               {danmakuList.notice && <p className="feed-comments-note">{danmakuList.notice}</p>}
             </>

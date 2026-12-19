@@ -33,7 +33,7 @@ function mountApp() {
   const context = { module: { exports: {} }, window: browserWindow, document, navigator: { platform: 'Mac' }, ...timers, require: name => {
     if (name === 'react') return react;
     if (name === './i18n') return i18nStub;
-    if (name.endsWith('pageLifecycle.mjs')) return { pauseHiddenMedia() {} };
+    if (name.endsWith('pageLifecycle.mjs')) return { pauseHiddenMedia() {}, updateVisitedPages: (pages, nextPage) => (Array.isArray(pages) ? [...pages.filter(id => id !== nextPage), nextPage] : [nextPage]) };
     if (name === './account-sync') return {
       startAccountSync: () => Promise.resolve(),
       subscribeAccountSync: () => () => {},

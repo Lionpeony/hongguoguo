@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "红果短剧",
+  "version": "8.5.0",
+  "identifier": "io.github.jackotom.hongguo-drama-mac",
+  "build": {
+    "frontendDist": "../dist-react",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev:react",
+    "beforeBuildCommand": "npm run build:react"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

@@ -9,7 +9,6 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const PAGES = [
   ['/src/App.jsx', {}],
   ['/src/components/RecommendFeed.jsx', { active: true }],
-  ['/src/components/Player.jsx', { active: true }],
   ['/src/components/Settings.jsx', { active: true }],
   ['/src/components/DesktopUxSettings.jsx', { active: true }],
   ['/src/components/TasteAndLibrarySection.jsx', { active: true }],
@@ -57,7 +56,13 @@ function installBrowserMocks() {
   console.error = () => {};
   console.warn = () => {};
   const { createServer } = await import('vite');
-  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent', ssr: { external: ['react', 'react-dom'] } });
+  const server = await createServer({
+    server: { middlewareMode: true },
+    appType: 'custom',
+    logLevel: 'silent',
+    resolve: { dedupe: ['react', 'react-dom'] },
+    ssr: { noExternal: [] },
+  });
   installBrowserMocks();
   let failed = 0;
   const lines = [];

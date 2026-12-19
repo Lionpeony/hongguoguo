@@ -139,10 +139,12 @@ function feedTab(payload, tabType = '16') {
   const tabs = payload?.data?.tab_item;
   if (!Array.isArray(tabs)) throw appError('推荐数据格式已变化', 'APP_SCHEMA');
   const wanted = String(tabType || '16');
-  const tab = tabs.find((item) => String(item?.tab_type) === wanted)
-    || tabs.find((item) => Array.isArray(item?.cell_data) && item.cell_data.length > 0)
-    || tabs.find((item) => String(item?.tab_type) === '16');
-  if (!tab) throw appError('推荐数据格式已变化', 'APP_SCHEMA');
+  const exact = tabs.find((item) => String(item?.tab_type) === wanted);
+  const tab = exact || (wanted === '16'
+    ? (tabs.find((item) => Array.isArray(item?.cell_data) && item.cell_data.length > 0)
+      || tabs.find((item) => String(item?.tab_type) === '16'))
+    : null);
+  if (!tab) throw appError(wanted === '16' ? '推荐数据格式已变化' : `频道 ${wanted} 暂无官方数据`, 'APP_SCHEMA');
   return tab;
 }
 

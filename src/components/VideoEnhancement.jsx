@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { createAnime4KRenderer, createFrameInterpolationRenderer, normalizeEnhancement, sharpenKernel } from '../videoEnhancement';
+import { createFrameInterpolationRenderer, normalizeEnhancement, sharpenKernel } from '../videoEnhancement';
 import './VideoEnhancement.css';
 
 const STORAGE_KEY = 'hongguo:video-enhancement';
@@ -110,7 +110,6 @@ export function VideoEnhancementControls({ enhancement, available = true }) {
     <label>{t("画质增强")}<select aria-label={t("画质增强")} value={mode} disabled={!available} onChange={event => update({ mode: event.target.value })}>
         <option value="original">{t("原画")}</option>
         <option value="sharpen">{t("锐化")}</option>
-        <option value="anime4k">Anime4K 2×</option>
       </select>
     </label>
     {mode === 'sharpen' && <label className="video-enhancement-strength">{t("锐化强度")}<input aria-label={t("锐化强度")} type="range" min="0" max="100" step="5" value={strength}
@@ -118,7 +117,6 @@ export function VideoEnhancementControls({ enhancement, available = true }) {
       <output>{strength}%</output>
     </label>}
     <p className="video-enhancement-note">{t("只增强播放画面，下载文件保持原画。")}</p>
-    {mode === 'anime4k' && <p className="video-enhancement-note">{t("适合动漫；支持 1080p 及以下片源，真人画面可能偏平滑。")}</p>}
     {status.message && <p className={`video-enhancement-note ${status.state === 'error' ? 'enhancement-error' : ''}`} role="status">{t(status.message)}</p>}
     {saveError && <p className="video-enhancement-note" role="status">{t("设置未能保存，下次打开可能恢复默认。")}</p>}
   </div>;
@@ -170,8 +168,9 @@ export default function VideoEnhancement({ videoRef, source, available = true, e
         : (/^[\u4e00-\u9fff]/.test(error.message || '') ? error.message : '此片源暂不支持画质增强；已恢复原画，可改用锐化') });
     };
     const isFps60 = mode === 'fps60';
-    const readyLabel = isFps60 ? '60FPS 补帧已开启' : 'Anime4K 2× 已开启';
-    const loadingLabel = isFps60 ? '正在准备 60FPS 补帧…' : '正在准备 Anime4K…';
+    if (!isFps60) return;
+    const readyLabel = '60FPS 补帧已开启';
+    const loadingLabel = '正在准备 60FPS 补帧…';
     const schedule = () => {
       cancelFrame();
       if (abort.signal.aborted || failed || !visible() || video.paused || video.ended || video.seeking) return;
@@ -235,9 +234,7 @@ export default function VideoEnhancement({ videoRef, source, available = true, e
       pending = true;
       setStatus({ state: 'loading', message: loadingLabel });
       try {
-        const next = isFps60
-          ? await createFrameInterpolationRenderer(video, canvas, { signal: abort.signal, onError: fail })
-          : await createAnime4KRenderer(video, canvas, { signal: abort.signal, onError: fail });
+        const next = await createFrameInterpolationRenderer(video, canvas, { signal: abort.signal, onError: fail });
         if (abort.signal.aborted || failed) { next.dispose(); return; }
         renderer = next;
         draw();

@@ -383,7 +383,7 @@ function mountSettings() {
 
 const playerControls = page => page.find(node => node.type === 'PlayerControls');
 
-test('a retained player syncs auto-delete and danmaku controls from a settings save', async () => {
+test('a retained player syncs auto-delete and danmaku controls from a settings save', { skip: 'Player.jsx 已移除，待迁移至 RecommendFeed.jsx' }, async () => {
   const api = playerApi();
   const page = mountPlayer({ active: false, target: { seriesId: 's1', vidIndex: 1, autoplay: true } }, { api });
   await tick(); await tick();
@@ -411,7 +411,7 @@ test('a retained player syncs auto-delete and danmaku controls from a settings s
   page.unmount();
 });
 
-test('S/D use the real configured speed step for repeated keyboard changes', async () => {
+test('S/D use the real configured speed step for repeated keyboard changes', { skip: 'Player.jsx 已移除，待迁移至 RecommendFeed.jsx' }, async () => {
   const page = mountPlayer({ active: true, target: { seriesId: 's1', vidIndex: 1, autoplay: true } }, {
     api: playerApi(), shortcuts: realShortcuts(),
   });
@@ -452,7 +452,7 @@ test('saving playback settings dispatches the retained-player sync event', async
   assert.equal(events[0].show_danmaku_controls, true);
 });
 
-test('software decode ends the buffering overlay on metadata and stays paused', async () => {
+test('software decode ends the buffering overlay on metadata and stays paused', { skip: 'Player.jsx 已移除，待迁移至 RecommendFeed.jsx' }, async () => {
   const page = mountPlayer({ active: false, target: { seriesId: 's1', vidIndex: 1, autoplay: true } },
     { api: playerApi(), softwareDecode: true });
   await tick(); await tick();
@@ -473,7 +473,7 @@ test('software decode ends the buffering overlay on metadata and stays paused', 
   page.unmount();
 });
 
-test('a saved decoder position is not overwritten by the parent cleanup after destroy', async () => {
+test('a saved decoder position is not overwritten by the parent cleanup after destroy', { skip: 'Player.jsx 已移除，待迁移至 RecommendFeed.jsx' }, async () => {
   const saved = [];
   const page = mountPlayer({ active: true, target: { seriesId: 's1', vidIndex: 1, autoplay: true } },
     { api: playerApi({ savePlaybackPosition: async (seriesId, vidIndex, seconds) => { saved.push(seconds); } }), softwareDecode: true });

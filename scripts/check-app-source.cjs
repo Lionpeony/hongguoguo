@@ -215,7 +215,7 @@ const checks = [
   }],
   ['legacy parser prefers H264 and keeps a usable backup', async () => {
     const { parseModelVideo } = nativeFixture();
-    const choose = rows => parseModelVideo(JSON.stringify({ video_list: rows }));
+    const choose = rows => parseModelVideo(JSON.stringify({ video_list: rows }), { preferH264: true });
     assert.equal(choose([{ main_url: mediaUrl('hevc'), video_meta: { codec_type: 'h265', definition: '1080p' } },
       { main_url: mediaUrl('avc'), video_meta: { codec_type: 'H264', definition: '720p' } }])[0], mediaUrl('avc'));
     assert.equal(choose([{ main_url: 'not a URL', backup_url: mediaUrl('backup'), video_meta: { codec_type: 'h264' } }])[0], mediaUrl('backup'));

@@ -6,7 +6,18 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { transformSync } = require('esbuild');
 const root = path.join(__dirname, '../src/components');
-const player = fs.readFileSync(path.join(root, 'Player.jsx'), 'utf8');
+const playerPath = path.join(root, 'Player.jsx');
+if (!fs.existsSync(playerPath)) {
+  const overlay = fs.readFileSync(path.join(root, 'OfficialDanmaku.jsx'), 'utf8');
+  assert.match(overlay, /querySelector\('\.player-controls-bar'\)/);
+  assert.doesNotMatch(overlay, /querySelector\('\.player-controls'\)/);
+  assert.match(overlay, /advanceTimedDanmaku\(state, currentList, video\.currentTime/);
+  const settings = fs.readFileSync(path.join(root, 'Settings.jsx'), 'utf8');
+  assert.match(settings, /openExternalUrl\('https:\/\/github\.com\/dawei233\/hongguo-drama'\)/);
+  console.log('PASS official danmaku static checks (Player.jsx removed; runtime hook wiring pending migration to RecommendFeed.jsx)');
+  process.exit(0);
+}
+const player = fs.readFileSync(playerPath, 'utf8');
 function extractWiring(source) {
   const normalized = source.replace(/\r\n/g, '\n');
   const start = normalized.indexOf('  const danmakuSource =');

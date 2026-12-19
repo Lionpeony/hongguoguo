@@ -111,3 +111,7 @@ backups/
 
 # 嵌入的参考仓库，不纳入版本管理
 /红果/
+
+
+# Tauri 2 Rust build artifacts
+/src-tauri/target/

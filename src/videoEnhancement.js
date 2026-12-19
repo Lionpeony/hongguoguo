@@ -1,4 +1,4 @@
-export const ENHANCEMENT_MODES = ['original', 'sharpen', 'anime4k', 'fps60'];
+export const ENHANCEMENT_MODES = ['original', 'sharpen', 'fps60'];
 
 export function normalizeEnhancement(value) {
   const strength = Number(value?.strength);
@@ -54,116 +54,9 @@ struct Vertex { @builtin(position) position: vec4f, @location(0) uv: vec2f }
   return vec4f(textureSample(image, imageSampler, input.uv).rgb, 1);
 }`;
 
-// Own the device so all library textures are released together on source changes.
-export async function createAnime4KRenderer(video, canvas, { signal, onError }) {
-  if (!navigator.gpu) throw new Error('此运行环境未开放 WebGPU；已恢复原画，可使用锐化');
-  const width = video.videoWidth;
-  const height = video.videoHeight;
-  if (!width || !height) throw new Error('视频画面尚未准备好，请稍后重新启用');
-  // shortcut: limit input to 1080p to bound GPU memory; expand after device-specific profiling.
-  if (width * height > 1920 * 1080) throw new Error('Anime4K 暂支持 1080p 及以下片源；已恢复原画');
-  const { CNNx2M } = await import('anime4k-webgpu');
-  signal.throwIfAborted();
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-  signal.throwIfAborted();
-  if (!adapter) throw new Error('当前显卡无法启用 WebGPU；已恢复原画，可使用锐化');
-  const device = await adapter.requestDevice();
-  let context;
-  let uploader;
-  let disposed = false;
-  const report = message => { if (!disposed) onError(new Error(message)); };
-  const onUncapturedError = event => {
-    event.preventDefault();
-    report('显卡增强运算失败；已恢复原画，可改用锐化');
-  };
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    signal.removeEventListener('abort', dispose);
-    device.removeEventListener('uncapturederror', onUncapturedError);
-    uploader?.dispose();
-    context?.unconfigure();
-    canvas.width = 0;
-    canvas.height = 0;
-    device.destroy();
-  };
-  if (signal.aborted) { dispose(); signal.throwIfAborted(); }
-  signal.addEventListener('abort', dispose, { once: true });
-  device.lost.then(info => report(`显卡增强已停止（${info.reason}）；已恢复原画`));
-  device.addEventListener('uncapturederror', onUncapturedError);
-  try {
-    context = canvas.getContext('webgpu');
-    if (!context) throw new Error('无法创建增强画面；已恢复原画');
-    device.pushErrorScope('validation');
-    const input = device.createTexture({
-      size: [width, height], format: 'rgba16float',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
-    });
-    uploader = createVideoFrameUploader(video, device.queue, input, width, height);
-    const anime = new CNNx2M({ device, inputTexture: input });
-    const output = anime.getOutputTexture();
-    canvas.width = output.width;
-    canvas.height = output.height;
-    const format = navigator.gpu.getPreferredCanvasFormat();
-    context.configure({ device, format, alphaMode: 'opaque' });
-    const module = device.createShaderModule({ code: displayShader });
-    const pipeline = device.createRenderPipeline({
-      layout: 'auto', vertex: { module, entryPoint: 'vertex' },
-      fragment: { module, entryPoint: 'fragment', targets: [{ format }] },
-      primitive: { topology: 'triangle-list' },
-    });
-    const bindings = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
-        { binding: 1, resource: output.createView() },
-      ],
-    });
-    const error = await device.popErrorScope();
-    signal.throwIfAborted();
-    if (error) throw new Error('当前显卡不支持 Anime4K 运算；已恢复原画');
-    let lastFrameAt = -Infinity;
-    let slowFrames = 0;
-    let inFlightGpu = 0;
-    return {
-      dispose,
-      async draw() {
-        if (disposed || video.readyState < 2 || video.seeking) return false;
-        if (video.videoWidth !== width || video.videoHeight !== height) {
-          throw Object.assign(new Error('片源尺寸发生变化，正在重新准备 Anime4K'), { code: 'DIMENSION_CHANGED' });
-        }
-        const started = performance.now();
-        if (uploader.usesCanvas && !video.paused && started - lastFrameAt < 1000 / 30) return false;
-        // Drop overlapping submissions if GPU queue is already 2 frames behind instead of stalling CPU every frame.
-        if (inFlightGpu >= 2) return false;
-        lastFrameAt = started;
-        uploader.upload();
-        const encoder = device.createCommandEncoder();
-        anime.pass(encoder);
-        const pass = encoder.beginRenderPass({ colorAttachments: [{
-          view: context.getCurrentTexture().createView(),
-          clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store',
-        }] });
-        pass.setPipeline(pipeline);
-        pass.setBindGroup(0, bindings);
-        pass.draw(3);
-        pass.end();
-        device.queue.submit([encoder.finish()]);
-        inFlightGpu++;
-        device.queue.onSubmittedWorkDone().then(() => {
-          inFlightGpu = Math.max(0, inFlightGpu - 1);
-          if (disposed) return;
-          slowFrames = performance.now() - started > 150 ? slowFrames + 1 : 0;
-          if (slowFrames >= 5) report('当前设备增强较慢；已恢复原画，可改用锐化');
-        }, () => {
-          inFlightGpu = Math.max(0, inFlightGpu - 1);
-        });
-        return !disposed;
-      },
-    };
-  } catch (error) {
-    dispose();
-    throw error;
-  }
+// 已剥离 anime4k-webgpu 以减小 3.29 MB 安装包体积；保留函数签名兼容旧调用。
+export async function createAnime4KRenderer() {
+  throw new Error('已精简移除 Anime4K 2× 组件；已恢复原画，可改用锐化或 60FPS 补帧');
 }
 
 const INTERP_VERT = `

@@ -37,7 +37,7 @@ function mount(file, props, api, app = false) {
       if (id.endsWith('.css')) return {};
       if (id === './stealthWakeRegion.mjs') return model;
       if (app && id === './theme') return { initializeTheme() {} };
-      if (app && id === './pageLifecycle.mjs') return { pauseHiddenMedia() {} };
+      if (app && id === './pageLifecycle.mjs') return { pauseHiddenMedia() {}, updateVisitedPages: (pages, next) => pages.includes(next) ? pages : [...pages, next] };
       if (app && id === './account-sync') return { startAccountSync() {}, subscribeAccountSync: () => () => {}, getAccountSync: () => ({}), invalidateAccountSync() {} };
       if (app && id === './components/useStealthWindow') return () => ({ stealthMode: true, toggleStealth() {}, stealthError: '' });
       if (app && id === './components/useDialogKeyboard') return () => {};

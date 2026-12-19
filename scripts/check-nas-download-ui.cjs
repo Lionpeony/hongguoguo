@@ -229,8 +229,8 @@ test('NAS download UI calls the bridge, reports results, and isolates series cha
   await Promise.resolve();
   assert.equal(ui.writesAfterUnmount(), 0, 'an async reply must not set state after unmount');
 
-  // Player v4 no longer mounts the NAS export action; the bridge and component remain covered above.
-  assert.doesNotMatch(fs.readFileSync(path.join(root, 'src/components/Player.jsx'), 'utf8'), /<NasDownload/, 'Player must not mount an unreachable NAS action');
+  // RecommendFeed does not mount the NAS export action; the bridge and component remain covered above.
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'src/components/RecommendFeed.jsx'), 'utf8'), /<NasDownload/, 'RecommendFeed must not mount an unreachable NAS action');
   const community = fs.readFileSync(path.join(root, 'src/components/CommunityPanel.jsx'), 'utf8');
   assert.match(community, /aria-controls=\{panelId\}[^>]*>.*?<\/button>\s*\{trailingAction &&/s,
     'NAS action must follow the public review button');
