@@ -23,7 +23,7 @@ impl AppPaths {
         let downloads = default_downloads_dir(&user_data);
         Self {
             data_file: user_data.join("data.json"),
-            playback_file: user_data.join("playback.json"),
+            playback_file: user_data.join("data.playback.json"),
             user_data,
             downloads,
         }

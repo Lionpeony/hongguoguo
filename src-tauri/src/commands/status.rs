@@ -87,7 +87,7 @@ pub fn hg_native_get_source_health() -> Value {
 
 #[tauri::command]
 pub fn hg_native_get_merge_tasks(state: tauri::State<'_, NativeState>) -> Value {
-    let path = state.paths.user_data.join("mergeTasks.json");
+    let path = state.paths.user_data.join("data.mergeTasks.json");
     let raw = fs::read_to_string(&path)
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok());
@@ -115,7 +115,7 @@ pub fn hg_native_delete_merge_task(
     state: tauri::State<'_, NativeState>,
     id: String,
 ) -> Value {
-    let path = state.paths.user_data.join("mergeTasks.json");
+    let path = state.paths.user_data.join("data.mergeTasks.json");
     let raw = fs::read_to_string(&path)
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok());
@@ -163,7 +163,7 @@ pub fn hg_native_delete_merge_task(
 
 #[tauri::command]
 pub fn hg_native_dismissed_count(state: tauri::State<'_, NativeState>) -> u64 {
-    let series_path = state.paths.user_data.join("series.json");
+    let series_path = state.paths.user_data.join("data.series.json");
     let raw = fs::read_to_string(&series_path)
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok());
@@ -179,4 +179,101 @@ pub fn hg_native_dismissed_count(state: tauri::State<'_, NativeState>) -> u64 {
             .count() as u64
     })
     .unwrap_or(0)
+}
+
+#[tauri::command]
+pub fn hg_native_restore_dismissed_series(state: tauri::State<'_, NativeState>) -> Value {
+    let path = state.paths.user_data.join("data.series.json");
+    let Some(raw) = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+    else {
+        return json!({ "success": true, "count": 0 });
+    };
+    let is_wrapped = raw.is_object();
+    let mut list = if is_wrapped {
+        raw.get("series").and_then(Value::as_array).cloned().unwrap_or_default()
+    } else {
+        raw.as_array().cloned().unwrap_or_default()
+    };
+    let mut count = 0u64;
+    for item in &mut list {
+        if item.get("dismissed").and_then(Value::as_bool) == Some(true)
+            && item.get("forgotten").and_then(Value::as_bool) != Some(true)
+        {
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert("dismissed".to_string(), json!(false));
+                count += 1;
+            }
+        }
+    }
+    if count > 0 {
+        let next = if is_wrapped {
+            let mut obj = raw;
+            if let Some(m) = obj.as_object_mut() {
+                m.insert("series".to_string(), json!(list));
+            }
+            obj
+        } else {
+            json!(list)
+        };
+        let tmp = path.with_extension("json.tmp");
+        if let Ok(text) = serde_json::to_string_pretty(&next) {
+            if fs::write(&tmp, text.as_bytes()).is_ok() {
+                let _ = fs::rename(&tmp, &path);
+            }
+        }
+    }
+    json!({ "success": true, "count": count })
+}
+
+#[tauri::command]
+pub fn hg_native_clear_all_local_data(
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Value {
+    let confirmed = payload
+        .as_ref()
+        .and_then(|p| p.get("confirm"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    if !confirmed {
+        return json!({ "success": false, "error": "需要明确确认后才能清除全部本地数据" });
+    }
+    let user_data = &state.paths.user_data;
+    let names = [
+        "data.json",
+        "data.json.bak",
+        "data.json.bak-pre-shard",
+        "data.playback.json",
+        "data.playback.json.bak",
+        "data.series.json",
+        "data.tasks.json",
+        "data.mergeTasks.json",
+        "account-session.bin",
+        "account-device.bin",
+        "danmaku-client.json",
+        "recommend-state.json",
+        "source-packs.json",
+        "openhongguo",
+        "compat-cache",
+        "online-cache",
+    ];
+    let mut removed = Vec::new();
+    for name in names {
+        let target = user_data.join(name);
+        if !target.exists() {
+            continue;
+        }
+        let res = if target.is_dir() {
+            fs::remove_dir_all(&target)
+        } else {
+            fs::remove_file(&target)
+        };
+        if res.is_ok() {
+            removed.push(name);
+        }
+    }
+    state.store.reload();
+    json!({ "success": true, "removed": removed })
 }
