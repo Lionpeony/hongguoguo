@@ -28,6 +28,34 @@ pub fn hg_native_get_app_update_state() -> Value {
 }
 
 #[tauri::command]
+pub fn hg_native_cancel_app_update() -> Value {
+    json!({ "success": true })
+}
+
+#[tauri::command]
+pub fn hg_native_get_account_login_regions() -> Value {
+    json!({
+        "success": true,
+        "regions": [
+            { "code": "86", "name": "中国大陆", "iso": "cn", "min": 11, "max": 11 },
+            { "code": "852", "name": "中国香港", "iso": "cn-hk", "min": 8, "max": 8 },
+            { "code": "853", "name": "中国澳门", "iso": "cn-mo", "min": 8, "max": 8 },
+            { "code": "886", "name": "中国台湾", "iso": "cn-tw", "min": 9, "max": 10 },
+            { "code": "60", "name": "马来西亚", "iso": "my", "min": 9, "max": 10 },
+            { "code": "65", "name": "新加坡", "iso": "sg", "min": 8, "max": 8 },
+            { "code": "62", "name": "印度尼西亚", "iso": "id", "min": 10, "max": 13 },
+            { "code": "95", "name": "缅甸", "iso": "mm", "min": 9, "max": 10 },
+            { "code": "63", "name": "菲律宾", "iso": "ph", "min": 7, "max": 10 },
+            { "code": "84", "name": "越南", "iso": "vn", "min": 9, "max": 10 },
+            { "code": "855", "name": "柬埔寨", "iso": "kh", "min": 8, "max": 9 },
+            { "code": "81", "name": "日本", "iso": "jp", "min": 9, "max": 11 },
+            { "code": "82", "name": "韩国", "iso": "kr", "min": 8, "max": 11 },
+            { "code": "971", "name": "阿拉伯联合酋长国", "iso": "ae", "min": 9, "max": 9 }
+        ]
+    })
+}
+
+#[tauri::command]
 pub async fn hg_native_get_queue_status(
     media: tauri::State<'_, MediaState>,
 ) -> Result<Value, String> {

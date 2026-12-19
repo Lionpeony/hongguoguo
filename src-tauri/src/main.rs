@@ -885,6 +885,8 @@ fn main() {
             commands::library::hg_native_get_proxy_status,
             commands::ffmpeg::hg_native_get_ffmpeg_status,
             commands::status::hg_native_get_app_update_state,
+            commands::status::hg_native_cancel_app_update,
+            commands::status::hg_native_get_account_login_regions,
             commands::status::hg_native_get_queue_status,
             commands::status::hg_native_get_source_health,
             commands::status::hg_native_get_merge_tasks,

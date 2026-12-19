@@ -58,7 +58,9 @@
     'get-media-sources': { cmd: 'hg_native_get_media_sources', params: [] },
     'set-builtin-source-enabled': { cmd: 'hg_native_set_builtin_source_enabled', params: ['id', 'enabled'] },
     'delete-custom-source': { cmd: 'hg_native_delete_custom_source', params: ['id'] },
-    'get-merge-tasks': { cmd: 'hg_native_get_merge_tasks', params: [] }
+    'get-merge-tasks': { cmd: 'hg_native_get_merge_tasks', params: [] },
+    'cancel-app-update': { cmd: 'hg_native_cancel_app_update', params: [] },
+    'get-account-login-regions': { cmd: 'hg_native_get_account_login_regions', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
