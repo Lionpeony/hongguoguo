@@ -1,0 +1,371 @@
+//! 纯 Rust 异步 HTTP/1.1 本地回环流媒体代理（零缓冲 Range 流式转发）。
+//! 监听 127.0.0.1:0，会话随机 token 鉴权；支持上游 HTTPS 流与本地文件精确切片。
+
+use std::collections::HashMap;
+use std::io::SeekFrom;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use futures_util::StreamExt;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::RwLock;
+
+#[allow(dead_code)]
+#[derive(Clone)]
+pub enum MediaTarget {
+    Remote {
+        url: String,
+        headers: Vec<(String, String)>,
+    },
+    LocalFile {
+        path: PathBuf,
+        content_type: String,
+    },
+}
+
+pub struct NativeMediaProxy {
+    port: u16,
+    token: String,
+    client: reqwest::Client,
+    targets: Arc<RwLock<HashMap<String, MediaTarget>>>,
+    next_id: AtomicU64,
+}
+
+impl NativeMediaProxy {
+    pub fn start() -> Result<Arc<Self>, String> {
+        let std_listener = std::net::TcpListener::bind("127.0.0.1:0")
+            .map_err(|e| format!("MEDIA_PROXY_BIND_FAILED: {}", e))?;
+        let port = std_listener
+            .local_addr()
+            .map_err(|e| format!("MEDIA_PROXY_ADDR_FAILED: {}", e))?
+            .port();
+        std_listener
+            .set_nonblocking(true)
+            .map_err(|e| format!("MEDIA_PROXY_NONBLOCK_FAILED: {}", e))?;
+
+        let token = generate_token();
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(12))
+            .pool_max_idle_per_host(8)
+            .build()
+            .map_err(|e| format!("REQWEST_CLIENT_FAILED: {}", e))?;
+
+        let proxy = Arc::new(Self {
+            port,
+            token,
+            client,
+            targets: Arc::new(RwLock::new(HashMap::new())),
+            next_id: AtomicU64::new(1),
+        });
+
+        let proxy_loop = Arc::clone(&proxy);
+        tauri::async_runtime::spawn(async move {
+            let Ok(listener) = TcpListener::from_std(std_listener) else {
+                eprintln!("[rust-media-proxy] failed to convert TcpListener");
+                return;
+            };
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    continue;
+                };
+                let state = Arc::clone(&proxy_loop);
+                tokio::spawn(async move {
+                    let _ = handle_connection(state, socket).await;
+                });
+            }
+        });
+
+        Ok(proxy)
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    #[allow(dead_code)]
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    pub fn client(&self) -> &reqwest::Client {
+        &self.client
+    }
+
+    #[allow(dead_code)]
+    pub async fn register(&self, target: MediaTarget) -> String {
+        let id = format!("m{}", self.next_id.fetch_add(1, Ordering::Relaxed));
+        self.targets.write().await.insert(id.clone(), target);
+        format!(
+            "http://127.0.0.1:{}/media/{}?token={}",
+            self.port, id, self.token
+        )
+    }
+
+    #[allow(dead_code)]
+    pub async fn unregister(&self, id: &str) {
+        self.targets.write().await.remove(id);
+    }
+
+    pub async fn target_count(&self) -> usize {
+        self.targets.read().await.len()
+    }
+}
+
+fn generate_token() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id() as u128;
+    format!("{:032x}{:016x}", nanos ^ (pid << 64), nanos.wrapping_mul(0x9e3779b97f4a7c15))
+}
+
+async fn write_simple(
+    stream: &mut TcpStream,
+    status: u16,
+    reason: &str,
+    body: &str,
+) -> std::io::Result<()> {
+    let resp = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n{}",
+        status,
+        reason,
+        body.len(),
+        body
+    );
+    stream.write_all(resp.as_bytes()).await
+}
+
+fn parse_query_param<'a>(query: &'a str, key: &str) -> Option<&'a str> {
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == key {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+fn parse_range_header(raw: &str, total: u64) -> Option<(u64, u64)> {
+    let spec = raw.trim().strip_prefix("bytes=")?;
+    let (start_s, end_s) = spec.split_once('-')?;
+    if total == 0 {
+        return None;
+    }
+    let start: u64 = if start_s.is_empty() {
+        let suffix: u64 = end_s.parse().ok()?;
+        total.saturating_sub(suffix)
+    } else {
+        start_s.parse().ok()?
+    };
+    let end: u64 = if start_s.is_empty() || end_s.is_empty() {
+        total - 1
+    } else {
+        end_s.parse::<u64>().ok()?.min(total - 1)
+    };
+    if start > end || start >= total {
+        None
+    } else {
+        Some((start, end))
+    }
+}
+
+async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> std::io::Result<()> {
+    let mut reader = BufReader::new(stream);
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).await? == 0 {
+        return Ok(());
+    }
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let full_path = parts.next().unwrap_or("").to_string();
+
+    let mut range_header: Option<String> = None;
+    let mut token_header: Option<String> = None;
+    loop {
+        let mut line = String::new();
+        let n = reader.read_line(&mut line).await?;
+        if n == 0 || line == "\r\n" || line == "\n" {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            let key = k.trim();
+            let val = v.trim();
+            if key.eq_ignore_ascii_case("range") {
+                range_header = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("x-hg-media-token") {
+                token_header = Some(val.to_string());
+            }
+        }
+    }
+
+    let mut socket = reader.into_inner();
+    if method == "OPTIONS" {
+        let resp = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range, Content-Type\r\nConnection: close\r\n\r\n";
+        return socket.write_all(resp.as_bytes()).await;
+    }
+    if method != "GET" && method != "HEAD" {
+        return write_simple(&mut socket, 405, "Method Not Allowed", "method not allowed").await;
+    }
+
+    let (path, query) = full_path.split_once('?').unwrap_or((&full_path, ""));
+    let query_token = parse_query_param(query, "token").unwrap_or("");
+    let auth = token_header.as_deref().unwrap_or(query_token);
+    if auth != proxy.token {
+        return write_simple(&mut socket, 403, "Forbidden", "forbidden").await;
+    }
+
+    let Some(id) = path.strip_prefix("/media/") else {
+        return write_simple(&mut socket, 404, "Not Found", "not found").await;
+    };
+    let target = proxy.targets.read().await.get(id).cloned();
+    let Some(target) = target else {
+        return write_simple(&mut socket, 404, "Not Found", "media not found").await;
+    };
+
+    match target {
+        MediaTarget::LocalFile { path, content_type } => {
+            serve_local_file(&mut socket, &method, path, &content_type, range_header.as_deref())
+                .await
+        }
+        MediaTarget::Remote { url, headers } => {
+            serve_remote_stream(
+                &proxy.client,
+                &mut socket,
+                &method,
+                &url,
+                &headers,
+                range_header.as_deref(),
+            )
+            .await
+        }
+    }
+}
+
+async fn serve_local_file(
+    socket: &mut TcpStream,
+    method: &str,
+    path: PathBuf,
+    content_type: &str,
+    range: Option<&str>,
+) -> std::io::Result<()> {
+    let mut file = match tokio::fs::File::open(&path).await {
+        Ok(f) => f,
+        Err(_) => return write_simple(socket, 404, "Not Found", "file missing").await,
+    };
+    let total = file.metadata().await?.len();
+    let (status, start, end, content_range) = match range.and_then(|r| parse_range_header(r, total)) {
+        Some((s, e)) => (206, s, e, Some(format!("bytes {}-{}/{}", s, e, total))),
+        None => (200, 0, total.saturating_sub(1), None),
+    };
+    let length = if total == 0 { 0 } else { end - start + 1 };
+
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n",
+        status,
+        if status == 206 { "Partial Content" } else { "OK" },
+        content_type,
+        length
+    );
+    if let Some(cr) = content_range {
+        head.push_str(&format!("Content-Range: {}\r\n", cr));
+    }
+    head.push_str("\r\n");
+    socket.write_all(head.as_bytes()).await?;
+
+    if method == "HEAD" || length == 0 {
+        return Ok(());
+    }
+    file.seek(SeekFrom::Start(start)).await?;
+    let mut remaining = length;
+    let mut buf = vec![0u8; 64 * 1024];
+    while remaining > 0 {
+        let to_read = remaining.min(buf.len() as u64) as usize;
+        let n = file.read(&mut buf[..to_read]).await?;
+        if n == 0 {
+            break;
+        }
+        if socket.write_all(&buf[..n]).await.is_err() {
+            break;
+        }
+        remaining -= n as u64;
+    }
+    Ok(())
+}
+
+async fn serve_remote_stream(
+    client: &reqwest::Client,
+    socket: &mut TcpStream,
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    range: Option<&str>,
+) -> std::io::Result<()> {
+    let mut req = if method == "HEAD" {
+        client.head(url)
+    } else {
+        client.get(url)
+    };
+    for (k, v) in headers {
+        req = req.header(k.as_str(), v.as_str());
+    }
+    if let Some(r) = range {
+        req = req.header("Range", r);
+    }
+    let resp = match req.send().await {
+        Ok(r) => r,
+        Err(err) => {
+            return write_simple(socket, 502, "Bad Gateway", &err.to_string()).await;
+        }
+    };
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("video/mp4");
+    let content_len = resp
+        .headers()
+        .get(reqwest::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok());
+    let content_range = resp
+        .headers()
+        .get(reqwest::header::CONTENT_RANGE)
+        .and_then(|v| v.to_str().ok());
+
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n",
+        status.as_u16(),
+        status.canonical_reason().unwrap_or("OK"),
+        content_type
+    );
+    if let Some(cl) = content_len {
+        head.push_str(&format!("Content-Length: {}\r\n", cl));
+    }
+    if let Some(cr) = content_range {
+        head.push_str(&format!("Content-Range: {}\r\n", cr));
+    }
+    head.push_str("\r\n");
+    socket.write_all(head.as_bytes()).await?;
+
+    if method == "HEAD" {
+        return Ok(());
+    }
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        match chunk {
+            Ok(bytes) => {
+                if socket.write_all(&bytes).await.is_err() {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    Ok(())
+}

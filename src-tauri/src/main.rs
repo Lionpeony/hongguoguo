@@ -2,8 +2,16 @@
 // 渲染层 bridge.js 调 hg_invoke → stdin/stdout JSON 行往返；事件与窗口操作由 stdout 推回 Rust。
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod commands;
+mod downloader;
+mod hongguo;
+mod media_proxy;
+mod paths;
+mod store;
+
 use std::collections::HashMap;
 use std::io::{BufRead, Read, Write};
+use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -12,6 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager};
 
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
@@ -24,6 +34,8 @@ struct Sidecar {
     next_id: AtomicU64,
     ready: AtomicBool,
     failure: Mutex<Option<String>>,
+    media_port: Mutex<u16>,
+    media_token: Mutex<String>,
 }
 
 impl Sidecar {
@@ -35,22 +47,39 @@ impl Sidecar {
             next_id: AtomicU64::new(1),
             ready: AtomicBool::new(false),
             failure: Mutex::new(None),
+            media_port: Mutex::new(0),
+            media_token: Mutex::new(String::new()),
         })
     }
 
-    // 打包后从资源目录 sidecar/index.cjs 启动；开发时回退到 crate 目录。
+    fn write_json(&self, value: &Value) -> Result<(), String> {
+        let line = value.to_string();
+        let mut guard = self.stdin.lock().unwrap_or_else(|e| e.into_inner());
+        match guard.as_mut() {
+            Some(stdin) => stdin
+                .write_all(line.as_bytes())
+                .and_then(|_| stdin.write_all(b"\n"))
+                .and_then(|_| stdin.flush())
+                .map_err(|e| format!("SIDECAR_WRITE_FAILED: {}", e)),
+            None => Err("SIDECAR_WRITE_FAILED: stdin closed".to_string()),
+        }
+    }
+
+    // 开发构建优先使用源码目录 sidecar，确保 ROOT 指向仓库根目录；打包版本使用资源目录。
     fn resolve_script(app: &tauri::AppHandle) -> PathBuf {
+        let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("sidecar")
+            .join("index.cjs");
+        if cfg!(debug_assertions) && dev_path.exists() {
+            return dev_path;
+        }
         let packaged = app
             .path()
             .resource_dir()
             .ok()
             .map(|dir| dir.join("sidecar").join("index.cjs"))
             .filter(|path| path.exists());
-        packaged.unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("sidecar")
-                .join("index.cjs")
-        })
+        packaged.unwrap_or(dev_path)
     }
 
     fn fail(&self, reason: String) {
@@ -181,6 +210,194 @@ impl Sidecar {
     }
 }
 
+// ===== 全局快捷键（Windows RegisterHotKey 消息线程，零新依赖） =====
+#[cfg(windows)]
+mod win_native {
+    use std::collections::HashMap;
+    use std::ffi::c_void;
+    use std::sync::mpsc::{self, Receiver, Sender};
+    use std::sync::{Arc, OnceLock};
+
+    use serde_json::json;
+
+    use super::Sidecar;
+
+    type HWND = *mut c_void;
+
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_LAYERED: isize = 0x0008_0000;
+    const LWA_ALPHA: u32 = 0x0000_0002;
+    const WM_HOTKEY: u32 = 0x0312;
+    const MOD_ALT: u32 = 0x0001;
+    const MOD_CONTROL: u32 = 0x0002;
+    const MOD_SHIFT: u32 = 0x0004;
+    const MOD_WIN: u32 = 0x0008;
+    const MOD_NOREPEAT: u32 = 0x4000;
+    const PM_REMOVE: u32 = 0x0001;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct POINT {
+        x: i32,
+        y: i32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct MSG {
+        hwnd: HWND,
+        message: u32,
+        w_param: usize,
+        l_param: isize,
+        time: u32,
+        pt: POINT,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowLongW(hwnd: HWND, n_index: i32) -> isize;
+        fn SetWindowLongW(hwnd: HWND, n_index: i32, dw_new_long: isize) -> isize;
+        fn SetLayeredWindowAttributes(hwnd: HWND, cr_key: u32, b_alpha: u8, dw_flags: u32) -> i32;
+        fn RegisterHotKey(hwnd: HWND, id: i32, fs_modifiers: u32, vk: u32) -> i32;
+        fn UnregisterHotKey(hwnd: HWND, id: i32) -> i32;
+        fn PeekMessageW(lp_msg: *mut MSG, hwnd: HWND, w_msg_filter_min: u32, w_msg_filter_max: u32, w_remove_msg: u32) -> i32;
+    }
+
+    pub fn set_window_opacity(hwnd_raw: *mut c_void, opacity: f64) {
+        let clamped = opacity.clamp(0.0, 1.0);
+        let alpha = (clamped * 255.0).round() as u8;
+        unsafe {
+            let ex_style = GetWindowLongW(hwnd_raw, GWL_EXSTYLE);
+            if ex_style & WS_EX_LAYERED == 0 {
+                SetWindowLongW(hwnd_raw, GWL_EXSTYLE, ex_style | WS_EX_LAYERED);
+            }
+            let _ = SetLayeredWindowAttributes(hwnd_raw, 0, alpha, LWA_ALPHA);
+        }
+    }
+
+    enum HotkeyCmd {
+        Register { accelerator: String, sidecar: Arc<Sidecar> },
+        Unregister { accelerator: String },
+        UnregisterAll,
+    }
+
+    fn parse_accelerator(acc: &str) -> Option<(u32, u32)> {
+        let mut mods = MOD_NOREPEAT;
+        let parts: Vec<&str> = acc.split('+').map(str::trim).filter(|s| !s.is_empty()).collect();
+        let key = parts.last()?.to_ascii_uppercase();
+        for m in &parts[..parts.len().saturating_sub(1)] {
+            match m.to_ascii_lowercase().as_str() {
+                "ctrl" | "control" | "commandorcontrol" | "cmdorctrl" => mods |= MOD_CONTROL,
+                "alt" | "option" => mods |= MOD_ALT,
+                "shift" => mods |= MOD_SHIFT,
+                "cmd" | "command" | "meta" | "super" | "win" => mods |= MOD_WIN,
+                _ => return None,
+            }
+        }
+        let vk = if key.len() == 1 {
+            let b = key.as_bytes()[0];
+            if b.is_ascii_uppercase() || b.is_ascii_digit() {
+                b as u32
+            } else {
+                return None;
+            }
+        } else if key == "SPACE" {
+            0x20
+        } else if let Some(num) = key.strip_prefix('F').and_then(|s| s.parse::<u32>().ok()) {
+            if (1..=12).contains(&num) {
+                0x6F + num // VK_F1 = 0x70
+            } else {
+                return None;
+            }
+        } else {
+            return None;
+        };
+        Some((mods, vk))
+    }
+
+    static HOTKEY_TX: OnceLock<Sender<HotkeyCmd>> = OnceLock::new();
+
+    fn sender() -> &'static Sender<HotkeyCmd> {
+        HOTKEY_TX.get_or_init(|| {
+            let (tx, rx): (Sender<HotkeyCmd>, Receiver<HotkeyCmd>) = mpsc::channel();
+            std::thread::spawn(move || {
+                let mut next_id: i32 = 1;
+                let mut by_acc: HashMap<String, i32> = HashMap::new();
+                let mut by_id: HashMap<i32, (String, Arc<Sidecar>)> = HashMap::new();
+                let mut msg = MSG {
+                    hwnd: std::ptr::null_mut(),
+                    message: 0,
+                    w_param: 0,
+                    l_param: 0,
+                    time: 0,
+                    pt: POINT { x: 0, y: 0 },
+                };
+                loop {
+                    while let Ok(cmd) = rx.try_recv() {
+                        match cmd {
+                            HotkeyCmd::Register { accelerator, sidecar } => {
+                                if let Some(old_id) = by_acc.remove(&accelerator) {
+                                    unsafe { let _ = UnregisterHotKey(std::ptr::null_mut(), old_id); }
+                                    by_id.remove(&old_id);
+                                }
+                                let Some((mods, vk)) = parse_accelerator(&accelerator) else {
+                                    let _ = sidecar.write_json(&json!({ "hotkeyFailed": accelerator }));
+                                    continue;
+                                };
+                                let id = next_id;
+                                next_id = next_id.wrapping_add(1).max(1);
+                                let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, mods, vk) } != 0;
+                                if ok {
+                                    by_acc.insert(accelerator.clone(), id);
+                                    by_id.insert(id, (accelerator, sidecar));
+                                } else {
+                                    let _ = sidecar.write_json(&json!({ "hotkeyFailed": accelerator }));
+                                }
+                            }
+                            HotkeyCmd::Unregister { accelerator } => {
+                                if let Some(id) = by_acc.remove(&accelerator) {
+                                    unsafe { let _ = UnregisterHotKey(std::ptr::null_mut(), id); }
+                                    by_id.remove(&id);
+                                }
+                            }
+                            HotkeyCmd::UnregisterAll => {
+                                for (_, id) in by_acc.drain() {
+                                    unsafe { let _ = UnregisterHotKey(std::ptr::null_mut(), id); }
+                                }
+                                by_id.clear();
+                            }
+                        }
+                    }
+                    unsafe {
+                        while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                            if msg.message == WM_HOTKEY {
+                                let id = msg.w_param as i32;
+                                if let Some((acc, sidecar)) = by_id.get(&id) {
+                                    let _ = sidecar.write_json(&json!({ "hotkey": acc }));
+                                }
+                            }
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(16));
+                }
+            });
+            tx
+        })
+    }
+
+    pub fn register_hotkey(accelerator: String, sidecar: Arc<Sidecar>) {
+        let _ = sender().send(HotkeyCmd::Register { accelerator, sidecar });
+    }
+
+    pub fn unregister_hotkey(accelerator: String) {
+        let _ = sender().send(HotkeyCmd::Unregister { accelerator });
+    }
+
+    pub fn unregister_all() {
+        let _ = sender().send(HotkeyCmd::UnregisterAll);
+    }
+}
+
 fn read_stdout(app: tauri::AppHandle, state: Arc<Sidecar>, stdout: impl Read) {
     for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
         let line = line.trim();
@@ -190,7 +407,27 @@ fn read_stdout(app: tauri::AppHandle, state: Arc<Sidecar>, stdout: impl Read) {
         let Ok(message) = serde_json::from_str::<Value>(line) else { continue; };
 
         if message.get("ready").and_then(Value::as_bool) == Some(true) {
+            if let Some(port) = message.get("mediaPort").and_then(Value::as_u64) {
+                *state.media_port.lock().unwrap_or_else(|e| e.into_inner()) = port as u16;
+            }
+            if let Some(token) = message.get("mediaToken").and_then(Value::as_str) {
+                *state.media_token.lock().unwrap_or_else(|e| e.into_inner()) = token.to_string();
+            }
             state.ready.store(true, Ordering::SeqCst);
+            continue;
+        }
+        if let Some(host_req_id) = message.get("hostReqId").and_then(Value::as_u64) {
+            let op = message.get("op").and_then(Value::as_str).unwrap_or("").to_string();
+            let data = message.get("data").cloned().unwrap_or(Value::Null);
+            let sidecar = Arc::clone(&state);
+            std::thread::spawn(move || {
+                let result = handle_host_request(&op, &data);
+                let _ = sidecar.write_json(&json!({
+                    "hostResId": host_req_id,
+                    "ok": true,
+                    "result": result,
+                }));
+            });
             continue;
         }
         if let Some(id) = message.get("id").and_then(Value::as_u64) {
@@ -211,12 +448,17 @@ fn read_stdout(app: tauri::AppHandle, state: Arc<Sidecar>, stdout: impl Read) {
         }
         if let Some(op) = message.get("winop").and_then(Value::as_str) {
             let data = message.get("data").cloned().unwrap_or(Value::Null);
-            apply_winop(&app, op, &data);
+            let label = message.get("window").and_then(Value::as_str).unwrap_or("main");
+            apply_winop(&app, &state, label, op, &data);
             continue;
         }
         if let Some(channel) = message.get("event").and_then(Value::as_str) {
             let payload = message.get("payload").cloned().unwrap_or(Value::Null);
-            let _ = app.emit(channel, payload);
+            if let Some(label) = message.get("window").and_then(Value::as_str).filter(|l| *l != "main") {
+                let _ = app.emit_to(label, channel, payload);
+            } else {
+                let _ = app.emit(channel, payload);
+            }
         }
     }
 
@@ -225,9 +467,71 @@ fn read_stdout(app: tauri::AppHandle, state: Arc<Sidecar>, stdout: impl Read) {
     app.exit(0);
 }
 
-// 只处理第一个窗口（shim 的 primary）对应的真实窗口操作，与 Electron 端窗口行为对齐。
-fn apply_winop(app: &tauri::AppHandle, op: &str, data: &Value) {
-    let Some(window) = app.get_webview_window("main") else { return; };
+// 支持主窗口（main）及副窗口/悬浮窗（win-N）的创建与原生操作，并处理全局快捷键指令。
+fn apply_winop(app: &tauri::AppHandle, sidecar: &Arc<Sidecar>, label: &str, op: &str, data: &Value) {
+    match op {
+        "registerHotkey" => {
+            #[cfg(windows)]
+            if let Some(acc) = data.as_str().filter(|s| !s.is_empty()) {
+                win_native::register_hotkey(acc.to_string(), Arc::clone(sidecar));
+            }
+            return;
+        }
+        "unregisterHotkey" => {
+            #[cfg(windows)]
+            if let Some(acc) = data.as_str().filter(|s| !s.is_empty()) {
+                win_native::unregister_hotkey(acc.to_string());
+            }
+            return;
+        }
+        "unregisterAllHotkeys" => {
+            #[cfg(windows)]
+            win_native::unregister_all();
+            return;
+        }
+        "createWindow" => {
+            if app.get_webview_window(label).is_some() {
+                return;
+            }
+            let title = data.get("title").and_then(Value::as_str).unwrap_or("红果短剧");
+            let width = data.get("width").and_then(Value::as_f64).unwrap_or(480.0).max(160.0);
+            let height = data.get("height").and_then(Value::as_f64).unwrap_or(270.0).max(90.0);
+            let always_on_top = data.get("alwaysOnTop").and_then(Value::as_bool).unwrap_or(false);
+            let resizable = data.get("resizable").and_then(Value::as_bool).unwrap_or(true);
+            let decorations = data.get("decorations").and_then(Value::as_bool).unwrap_or(true);
+            let visible = data.get("visible").and_then(Value::as_bool).unwrap_or(true);
+            let target_url = data
+                .get("url")
+                .and_then(Value::as_str)
+                .filter(|u| !u.is_empty() && *u != "about:blank");
+            let webview_url = match target_url {
+                Some(raw) => match raw.parse::<tauri::Url>() {
+                    Ok(parsed) => tauri::WebviewUrl::External(parsed),
+                    Err(_) => tauri::WebviewUrl::App("index.html".into()),
+                },
+                None => tauri::WebviewUrl::App("index.html".into()),
+            };
+            let mut builder = tauri::WebviewWindowBuilder::new(app, label, webview_url)
+                .title(title)
+                .inner_size(width, height)
+                .resizable(resizable)
+                .decorations(decorations)
+                .visible(visible)
+                .always_on_top(always_on_top)
+                .initialization_script(include_str!("../bridge/bridge.js"));
+            if let (Some(x), Some(y)) = (
+                data.get("x").and_then(Value::as_f64),
+                data.get("y").and_then(Value::as_f64),
+            ) {
+                builder = builder.position(x, y);
+            }
+            let _ = builder.build();
+            return;
+        }
+        _ => {}
+    }
+
+    let Some(window) = app.get_webview_window(label) else { return; };
     match op {
         "minimize" => { let _ = window.minimize(); }
         "maximize" => { let _ = window.maximize(); }
@@ -240,6 +544,15 @@ fn apply_winop(app: &tauri::AppHandle, op: &str, data: &Value) {
         "setTitle" => { let _ = window.set_title(data.as_str().unwrap_or("红果短剧")); }
         "setAlwaysOnTop" => { let _ = window.set_always_on_top(data.as_bool().unwrap_or(false)); }
         "setIgnoreMouseEvents" => { let _ = window.set_ignore_cursor_events(data.as_bool().unwrap_or(false)); }
+        "setOpacity" => {
+            #[cfg(windows)]
+            if let (Some(opacity), Ok(hwnd)) = (data.as_f64(), window.hwnd()) {
+                win_native::set_window_opacity(hwnd.0, opacity);
+            }
+        }
+        "setFullScreen" => {
+            let _ = window.set_fullscreen(data.as_bool().unwrap_or(false));
+        }
         "setBounds" => {
             let x = data.get("x").and_then(Value::as_f64).unwrap_or(0.0);
             let y = data.get("y").and_then(Value::as_f64).unwrap_or(0.0);
@@ -248,9 +561,240 @@ fn apply_winop(app: &tauri::AppHandle, op: &str, data: &Value) {
             let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(x, y)));
             let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)));
         }
-        // shortcut: opacity / 全屏 / 托盘 / 全局快捷键 / 原生对话框等 op 待后续接入，暂忽略。
         _ => {}
     }
+}
+
+#[cfg(windows)]
+fn run_powershell_dialog(script: &str) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    let output = Command::new("powershell")
+        .args(["-NoProfile", "-STA", "-Command", script])
+        .creation_flags(0x0800_0000)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+fn handle_host_request(op: &str, data: &Value) -> Value {
+    #[cfg(windows)]
+    match op {
+        "dialog:open" => {
+            let props = data.get("properties").and_then(Value::as_array);
+            let pick_dir = props.map_or(false, |arr| arr.iter().any(|v| v.as_str() == Some("openDirectory")));
+            let title = data.get("title").and_then(Value::as_str).unwrap_or("选择");
+            let safe_title = title.replace('\'', "''");
+            if pick_dir {
+                let script = format!(
+                    "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '{}'; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.SelectedPath }}",
+                    safe_title
+                );
+                if let Some(p) = run_powershell_dialog(&script).filter(|s| !s.is_empty()) {
+                    return json!({ "canceled": false, "filePaths": [p] });
+                }
+            } else {
+                let script = format!(
+                    "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = '{}'; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.FileName }}",
+                    safe_title
+                );
+                if let Some(p) = run_powershell_dialog(&script).filter(|s| !s.is_empty()) {
+                    return json!({ "canceled": false, "filePaths": [p] });
+                }
+            }
+            json!({ "canceled": true, "filePaths": [] })
+        }
+        "dialog:save" => {
+            let title = data.get("title").and_then(Value::as_str).unwrap_or("保存");
+            let safe_title = title.replace('\'', "''");
+            let script = format!(
+                "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Title = '{}'; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.FileName }}",
+                safe_title
+            );
+            if let Some(p) = run_powershell_dialog(&script).filter(|s| !s.is_empty()) {
+                return json!({ "canceled": false, "filePath": p });
+            }
+            json!({ "canceled": true, "filePath": null })
+        }
+        "dialog:message" => {
+            let msg = data.get("message").and_then(Value::as_str).unwrap_or("");
+            let title = data.get("title").and_then(Value::as_str).unwrap_or("红果短剧");
+            let safe_msg = msg.replace('\'', "''");
+            let safe_title = title.replace('\'', "''");
+            let script = format!(
+                "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('{}', '{}') | Out-Null",
+                safe_msg, safe_title
+            );
+            let _ = run_powershell_dialog(&script);
+            json!({ "response": 0, "checkboxChecked": false })
+        }
+        "notify:show" => {
+            let title = data.get("title").and_then(Value::as_str).unwrap_or("红果短剧");
+            let body = data.get("body").and_then(Value::as_str).unwrap_or("");
+            let safe_title = title.replace('\'', "''");
+            let safe_body = body.replace('\'', "''");
+            let script = format!(
+                "try {{ \
+                    [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
+                    [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
+                    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
+                    $t = [System.Security.SecurityElement]::Escape('{}'); \
+                    $b = [System.Security.SecurityElement]::Escape('{}'); \
+                    $xml.LoadXml(\"<toast><visual><binding template='ToastGeneric'><text>$t</text><text>$b</text></binding></visual></toast>\"); \
+                    $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
+                    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('红果短剧').Show($toast); \
+                }} catch {{ \
+                    Add-Type -AssemblyName System.Windows.Forms; \
+                    Add-Type -AssemblyName System.Drawing; \
+                    $n = New-Object System.Windows.Forms.NotifyIcon; \
+                    $n.Icon = [System.Drawing.SystemIcons]::Information; \
+                    $n.BalloonTipTitle = '{}'; \
+                    $n.BalloonTipText = '{}'; \
+                    $n.Visible = $true; \
+                    $n.ShowBalloonTip(4000); \
+                    Start-Sleep -Milliseconds 4200; \
+                    $n.Dispose(); \
+                }}",
+                safe_title, safe_body, safe_title, safe_body
+            );
+            let ok = run_powershell_dialog(&script).is_some();
+            json!({ "ok": ok })
+        }
+        _ => Value::Null,
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (op, data);
+        Value::Null
+    }
+}
+
+fn find_header_end(buf: &[u8]) -> Option<usize> {
+    buf.windows(4).position(|w| w == b"\r\n\r\n")
+}
+
+fn build_err_response(status: u16, text: &str) -> tauri::http::Response<Vec<u8>> {
+    tauri::http::Response::builder()
+        .status(status)
+        .header("Content-Type", "text/plain")
+        .header("Access-Control-Allow-Origin", "*")
+        .body(text.as_bytes().to_vec())
+        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+}
+
+fn handle_media_protocol(
+    sidecar: Arc<Sidecar>,
+    request: tauri::http::Request<Vec<u8>>,
+    responder: tauri::UriSchemeResponder,
+) {
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let (port, token) = loop {
+            let p = *sidecar.media_port.lock().unwrap_or_else(|e| e.into_inner());
+            let t = sidecar.media_token.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            if p > 0 && !t.is_empty() {
+                break (p, t);
+            }
+            if Instant::now() >= deadline {
+                responder.respond(build_err_response(503, "media proxy not ready"));
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+
+        let method = request.method().as_str();
+        if method != "GET" && method != "HEAD" {
+            responder.respond(build_err_response(405, "method not allowed"));
+            return;
+        }
+        let target_url = request.uri().to_string();
+        let range_hdr = request
+            .headers()
+            .get("range")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+
+        let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)) else {
+            responder.respond(build_err_response(502, "media proxy connect failed"));
+            return;
+        };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+
+        // 使用 HTTP/1.0 + Connection: close，保证 Node 服务端不输出 chunked 编码，直接读原始媒体字节。
+        let mut req_text = format!(
+            "{} / HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nX-HG-Media-Token: {}\r\nX-HG-Target-Url: {}\r\n",
+            method, port, token, target_url
+        );
+        if let Some(range) = range_hdr {
+            req_text.push_str(&format!("Range: {}\r\n", range));
+        }
+        req_text.push_str("\r\n");
+
+        if stream.write_all(req_text.as_bytes()).is_err() {
+            responder.respond(build_err_response(502, "media proxy write failed"));
+            return;
+        }
+
+        let mut raw = Vec::new();
+        let mut buf = [0u8; 16384];
+        let header_end = loop {
+            match stream.read(&mut buf) {
+                Ok(0) => break find_header_end(&raw),
+                Ok(n) => {
+                    raw.extend_from_slice(&buf[..n]);
+                    if let Some(pos) = find_header_end(&raw) {
+                        break Some(pos);
+                    }
+                    if raw.len() > 65536 {
+                        responder.respond(build_err_response(502, "response header too large"));
+                        return;
+                    }
+                }
+                Err(_) => {
+                    responder.respond(build_err_response(502, "media proxy read failed"));
+                    return;
+                }
+            }
+        };
+
+        let Some(hdr_end) = header_end else {
+            responder.respond(build_err_response(502, "invalid http response"));
+            return;
+        };
+
+        let header_text = String::from_utf8_lossy(&raw[..hdr_end]);
+        let mut body = raw[(hdr_end + 4)..].to_vec();
+        if method != "HEAD" {
+            let _ = stream.read_to_end(&mut body);
+        }
+
+        let mut lines = header_text.split("\r\n");
+        let status_line = lines.next().unwrap_or("HTTP/1.0 502 Bad Gateway");
+        let status_code = status_line
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse::<u16>().ok())
+            .unwrap_or(502);
+
+        let mut builder = tauri::http::Response::builder().status(status_code);
+        for line in lines {
+            if let Some((k, v)) = line.split_once(':') {
+                let name = k.trim();
+                let val = v.trim();
+                if !name.eq_ignore_ascii_case("transfer-encoding")
+                    && !name.eq_ignore_ascii_case("connection")
+                {
+                    builder = builder.header(name, val);
+                }
+            }
+        }
+        let res = builder
+            .body(body)
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
+        responder.respond(res);
+    });
 }
 
 #[tauri::command]
@@ -278,9 +822,42 @@ async fn hg_window_control(state: tauri::State<'_, Arc<Sidecar>>, action: String
 }
 
 fn main() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![hg_window_control, hg_invoke])
+    let builder = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("hongguo-stream", |ctx, request, responder| {
+            let sidecar = Arc::clone(&*ctx.app_handle().state::<Arc<Sidecar>>());
+            handle_media_protocol(sidecar, request, responder);
+        })
+        .register_asynchronous_uri_scheme_protocol("hongguo-local", |ctx, request, responder| {
+            let sidecar = Arc::clone(&*ctx.app_handle().state::<Arc<Sidecar>>());
+            handle_media_protocol(sidecar, request, responder);
+        });
+    builder
+        .invoke_handler(tauri::generate_handler![
+            hg_window_control,
+            hg_invoke,
+            commands::core::hg_native_get_always_on_top,
+            commands::core::hg_native_set_always_on_top,
+            commands::core::hg_native_get_window_opacity,
+            commands::core::hg_native_set_window_opacity,
+            commands::core::hg_native_open_external_url,
+            commands::core::hg_native_select_folder,
+            commands::core::hg_native_get_app_info,
+            commands::core::hg_native_status,
+            commands::media::hg_native_media_status,
+            commands::media::hg_native_proxy_probe,
+            commands::hongguo::hg_native_browse_categories,
+            commands::hongguo::hg_native_search_web,
+            commands::hongguo::hg_native_public_details,
+            commands::hongguo::hg_native_hongguo_status,
+        ])
         .setup(|app| {
+            app.manage(commands::core::NativeState::new());
+            if let Ok(media_state) = commands::media::MediaState::start() {
+                app.manage(media_state);
+            }
+            if let Ok(hg_state) = commands::hongguo::HongguoState::start() {
+                app.manage(hg_state);
+            }
             let handle = app.handle().clone();
             let sidecar = Sidecar::start(handle);
             app.manage(Arc::clone(&sidecar));
@@ -293,6 +870,50 @@ fn main() {
                 .decorations(false)
                 .initialization_script(include_str!("../bridge/bridge.js"));
             let window = builder.build()?;
+            let show_item = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let tray_sidecar = Arc::clone(&sidecar);
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&tray_menu)
+                .tooltip("红果短剧")
+                .show_menu_on_left_click(false)
+                .on_menu_event(move |app, event| {
+                    if event.id.as_ref() == "show" {
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.unminimize();
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                    } else if event.id.as_ref() == "quit" {
+                        if tray_sidecar.ready.load(Ordering::SeqCst) {
+                            let sc = Arc::clone(&tray_sidecar);
+                            std::thread::spawn(move || {
+                                let _ = sc.call("window-control", vec![json!("close")]);
+                            });
+                        } else {
+                            app.exit(0);
+                        }
+                    }
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        if let Some(win) = tray.app_handle().get_webview_window("main") {
+                            let _ = win.unminimize();
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                    }
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _tray = tray_builder.build(app)?;
             // 原生关闭请求先转给 JS 侧 window-control，保留 before-quit 清理链；清理完才真正 destroy。
             window.on_window_event(move |event| {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {

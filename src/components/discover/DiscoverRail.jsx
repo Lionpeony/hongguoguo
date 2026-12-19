@@ -66,12 +66,16 @@ export default function DiscoverRail({ page, followTab = 'favorites', onNavigate
   return (
     <aside className="studio-rail flex flex-col items-center shrink-0 z-40 h-full relative" aria-label={t('主导航栏')}>
       <nav className="studio-rail-nav" aria-label={t('主导航')}>
-        <span className="studio-rail-label">{t('发现')}</span>
-        <RailGroup items={DISCOVER_ITEMS} {...groupProps} />
+        <div className="studio-rail-group">
+          <span className="studio-rail-label">{t('发现')}</span>
+          <RailGroup items={DISCOVER_ITEMS} {...groupProps} />
+        </div>
         <span className="studio-rail-divider" aria-hidden="true" />
-        <span className="studio-rail-label">{t('我的')}</span>
-        <RailGroup items={LIBRARY_ITEMS} {...groupProps} />
-        <div className="studio-rail-foot">
+        <div className="studio-rail-group">
+          <span className="studio-rail-label">{t('我的')}</span>
+          <RailGroup items={LIBRARY_ITEMS} {...groupProps} />
+        </div>
+        <div className="studio-rail-group studio-rail-foot">
           <RailGroup items={FOOT_ITEMS} {...groupProps} />
         </div>
       </nav>

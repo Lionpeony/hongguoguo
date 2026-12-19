@@ -513,7 +513,12 @@ function secureSessionStore({ filePath, safeStorage }) {
     load() {
       if (!fs.existsSync(filePath)) return null;
       if (!encryptionAvailable()) throw new Error('系统安全存储不可用，无法读取上次登录');
-      const text = safeStorage.decryptString(fs.readFileSync(filePath));
+      let text;
+      try {
+        text = safeStorage.decryptString(fs.readFileSync(filePath));
+      } catch (_) {
+        throw new Error('上次登录凭据无法读取（可能来自旧版客户端或已损坏），请重新扫码登录');
+      }
       const value = JSON.parse(text);
       if (!value || typeof value.cookie !== 'string' || !value.cookie.trim()) throw new Error('登录态文件无效，请重新扫码');
       return value;

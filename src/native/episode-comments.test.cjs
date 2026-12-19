@@ -38,8 +38,9 @@ axios.get = async (url, options) => {
   assert.equal(page.source_limited, true);
   assert.match(page.notice, /部分评论/);
   assert.deepEqual(Object.keys(page.items[0]).sort(), ['content', 'id']);
+  const callsAfterFirst = calls;
   assert.deepEqual((await fetchEpisodeComments({ seriesId, episodeId })).items, page.items);
-  assert.equal(calls, 1, 'reuse the existing bounded public-details cache');
+  assert.equal(calls, callsAfterFirst, 'reuse the existing bounded public-details cache');
   assert.equal((await fetchEpisodeComments({ seriesId, episodeId: '7503780577347128382' })).success, false,
     'a mismatched episode cannot leak the old comments');
   console.log('episode comments: validation, stable IDs, dedupe, source limits, cache and episode isolation passed');

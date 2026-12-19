@@ -1350,6 +1350,10 @@ function getSignedSearchWindow() {
 
 /** 官网 SDK 会为同源 /api/search/result 请求自动补 msToken 与 a_bogus。 */
 async function signedWebSearchRequest(keyword, page, { timeout = SEARCH_TIMEOUT_MS } = {}) {
+  // Tauri sidecar 环境下无隐藏 Electron WebContents 可执行脚本，直接走普通接口请求由外层回退 App 搜索。
+  if (process.env.HG_TAURI_SIDECAR === '1') {
+    throw new HongguoSearchError('当前运行环境跳过隐藏窗口签名搜索', 'upstream', { fallback: true });
+  }
   const win = getSignedSearchWindow();
   try {
     await timeoutAfter(signedSearchWindowReady, timeout, '搜索页面加载超时');
@@ -1400,6 +1404,9 @@ async function signedWebSearchRequest(keyword, page, { timeout = SEARCH_TIMEOUT_
         clearTimeout(timer);
       }
     })()`), timeout, '搜索超时，请稍后重试');
+    if (result == null) {
+      throw new HongguoSearchError('当前环境不支持隐藏窗口签名搜索', 'upstream', { fallback: true });
+    }
     if (result?.timedOut) throw new HongguoSearchError('搜索超时，请稍后重试', 'timeout');
     if (result?.tooLarge) throw new HongguoSearchError('搜索返回异常数据', 'format', { fallback: true });
     if (result?.status < 200 || result?.status >= 300) {
@@ -1424,6 +1431,9 @@ async function signedWebSearchRequest(keyword, page, { timeout = SEARCH_TIMEOUT_
 }
 
 function searchHongguoWeb(keyword, options = {}) {
+  if (process.env.HG_TAURI_SIDECAR === '1' && !options.request) {
+    return searchHongguo(keyword, options);
+  }
   return searchHongguo(keyword, { ...options, request: options.request || signedWebSearchRequest });
 }
 

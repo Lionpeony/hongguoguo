@@ -5,7 +5,10 @@ const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
+const http = require('node:http');
+const crypto = require('node:crypto');
+const { Readable } = require('node:stream');
+const { spawn, execFileSync } = require('node:child_process');
 
 function parseDisplaySize() {
   const match = /^(\d+)x(\d+)$/.exec(process.env.HG_DISPLAY_SIZE || '');
@@ -28,6 +31,7 @@ function createShim({ writeLine, root }) {
   const handlers = new Map();
   const windows = new Set();
   let primary = null;
+  let nextWindowId = 1;
 
   const pathTable = (() => {
     const home = os.homedir();
@@ -145,7 +149,12 @@ function createShim({ writeLine, root }) {
     }
     getURL() { return this._url; }
     isDestroyed() { return this._destroyed; }
-    send(channel, ...args) { if (!this._destroyed) writeLine({ event: channel, payload: args[0] }); }
+    send(channel, ...args) {
+      if (this._destroyed) return;
+      const msg = { event: channel, payload: args[0] };
+      if (this._win && this._win !== primary) msg.window = this._win._id;
+      writeLine(msg);
+    }
     setWindowOpenHandler(handler) { this._openHandler = typeof handler === 'function' ? handler : null; }
     openHandler(info) { return this._openHandler ? this._openHandler(info) : { action: 'allow' }; }
     setZoomFactor(factor) { this._zoomFactor = Number(factor) || 1; }
@@ -196,14 +205,38 @@ function createShim({ writeLine, root }) {
       this.webContents = new ShimWebContents(this);
       this.contentView = makeContentView(this);
       windows.add(this);
-      if (!primary) primary = this;
+      if (!primary) {
+        primary = this;
+        this._id = 'main';
+      } else {
+        this._id = `win-${nextWindowId++}`;
+        this._visible = this.options.show !== false;
+        if (this._visible) {
+          writeLine({
+            winop: 'createWindow',
+            window: this._id,
+            data: {
+              title: String(this.options.title || '红果短剧'),
+              width: this._bounds.width,
+              height: this._bounds.height,
+              x: Number.isFinite(Number(this.options.x)) ? Math.round(Number(this.options.x)) : null,
+              y: Number.isFinite(Number(this.options.y)) ? Math.round(Number(this.options.y)) : null,
+              alwaysOnTop: !!this.options.alwaysOnTop,
+              resizable: this.options.resizable !== false,
+              decorations: this.options.frame !== false,
+              visible: true,
+            },
+          });
+        }
+      }
       app.emit('web-contents-created', {}, this.webContents);
     }
     static getAllWindows() { return [...windows]; }
     static getFocusedWindow() { return primary; }
     static fromWebContents(contents) { return [...windows].find(win => win.webContents === contents) || null; }
-    // 只有第一个窗口（main.js 的 mainWindow）对应 Tauri 的真实窗口。
-    _winop(op, data) { if (this === primary) writeLine({ winop: op, data: data === undefined ? null : data }); }
+    _winop(op, data) {
+      writeLine({ window: this._id || 'main', winop: op, data: data === undefined ? null : data });
+    }
     isDestroyed() { return this._destroyed; }
     isMaximized() { return this._maximized; }
     isMinimized() { return this._minimized; }
@@ -313,12 +346,56 @@ function createShim({ writeLine, root }) {
     }),
   });
 
+  // ===== host 反向请求（dialog 等） =====
+  let nextHostReqId = 1;
+  const pendingHost = new Map();
+  function callHost(op, data, timeoutMs = 120000) {
+    return new Promise((resolve) => {
+      const hostReqId = nextHostReqId++;
+      const timer = setTimeout(() => {
+        pendingHost.delete(hostReqId);
+        resolve(null);
+      }, timeoutMs);
+      pendingHost.set(hostReqId, { resolve, timer });
+      writeLine({ hostReqId, op, data: data || {} });
+    });
+  }
+  function resolveHostResponse(message) {
+    const id = message?.hostResId;
+    if (!Number.isInteger(id)) return false;
+    const entry = pendingHost.get(id);
+    if (!entry) return true;
+    pendingHost.delete(id);
+    clearTimeout(entry.timer);
+    entry.resolve(message.ok ? message.result : null);
+    return true;
+  }
+  const normalizeDialogArgs = (winOrOpts, maybeOpts) => (
+    maybeOpts && typeof maybeOpts === 'object'
+      ? maybeOpts
+      : (winOrOpts && typeof winOrOpts === 'object' && !winOrOpts.webContents ? winOrOpts : {})
+  );
+
   // ===== dialog / shell =====
   const dialog = {
-    // shortcut: 原生对话框需 Rust 侧 Tauri dialog 命令；未接入前统一按“取消”返回。
-    showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
-    showSaveDialog: async () => ({ canceled: true, filePath: undefined }),
-    showMessageBox: async () => ({ response: 0, checkboxChecked: false }),
+    async showOpenDialog(winOrOpts, maybeOpts) {
+      const opts = normalizeDialogArgs(winOrOpts, maybeOpts);
+      const res = await callHost('dialog:open', opts);
+      if (res && typeof res === 'object' && Array.isArray(res.filePaths)) return res;
+      return { canceled: true, filePaths: [] };
+    },
+    async showSaveDialog(winOrOpts, maybeOpts) {
+      const opts = normalizeDialogArgs(winOrOpts, maybeOpts);
+      const res = await callHost('dialog:save', opts);
+      if (res && typeof res === 'object' && 'canceled' in res) return res;
+      return { canceled: true, filePath: undefined };
+    },
+    async showMessageBox(winOrOpts, maybeOpts) {
+      const opts = normalizeDialogArgs(winOrOpts, maybeOpts);
+      const res = await callHost('dialog:message', opts);
+      if (res && typeof res === 'object' && typeof res.response === 'number') return res;
+      return { response: 0, checkboxChecked: false };
+    },
     showErrorBox(title, content) { console.error(`[dialog] ${title}: ${content}`); },
   };
   const shell = {
@@ -330,17 +407,23 @@ function createShim({ writeLine, root }) {
         if (stat.isDirectory()) return launchDetached('explorer.exe', [target]);
         return launchDetached('rundll32.exe', ['url.dll,FileProtocolHandler', target]);
       }
+      if (process.platform === 'darwin') return launchDetached('open', [target]);
+      if (process.platform === 'linux') return launchDetached('xdg-open', [target]);
       return '当前平台不支持';
     },
     showItemInFolder(target) {
       if (typeof target !== 'string' || !target || !fs.existsSync(target)) return;
       if (process.platform === 'win32') launchDetached('explorer.exe', ['/select,', target]);
+      else if (process.platform === 'darwin') launchDetached('open', ['-R', target]);
+      else if (process.platform === 'linux') launchDetached('xdg-open', [path.dirname(target)]);
     },
     async openExternal(url) {
       let parsed;
       try { parsed = new URL(String(url)); } catch (_) { return '链接无效'; }
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '仅支持打开 http/https 链接';
       if (process.platform === 'win32') return launchDetached('rundll32.exe', ['url.dll,FileProtocolHandler', parsed.href]);
+      if (process.platform === 'darwin') return launchDetached('open', [parsed.href]);
+      if (process.platform === 'linux') return launchDetached('xdg-open', [parsed.href]);
       return '当前平台不支持';
     },
   };
@@ -363,11 +446,19 @@ function createShim({ writeLine, root }) {
     popup() {},
   };
   class Notification extends EventEmitter {
-    // shortcut: 尚未接入系统通知（需 Rust 侧 native 通知），返回 false 让上层走无通知分支。
-    static isSupported() { return false; }
-    constructor(options = {}) { super(); this.title = options.title; this.body = options.body; }
-    show() {}
-    close() {}
+    static isSupported() { return process.platform === 'win32'; }
+    constructor(options = {}) {
+      super();
+      this.title = String(options.title || '红果短剧');
+      this.body = String(options.body || '');
+    }
+    show() {
+      if (process.platform !== 'win32') return;
+      callHost('notify:show', { title: this.title, body: this.body })
+        .then(() => { this.emit('show'); })
+        .catch(() => {});
+    }
+    close() { this.emit('close'); }
   }
 
   // ===== 杂项 =====
@@ -388,14 +479,49 @@ function createShim({ writeLine, root }) {
     createFromBuffer: () => makeImage({ present: true }),
     createFromDataURL: () => makeImage({ present: true }),
   };
+  const registeredShortcuts = new Map();
+  function isValidAccelerator(acc) {
+    return typeof acc === 'string' && acc.trim().length > 0 && acc.length <= 80;
+  }
   const globalShortcut = {
-    // shortcut: 尚未接入 Tauri 全局快捷键插件，统一返回注册失败（上层会提示快捷键不可用）。
-    register: () => false,
-    registerIsolated: () => false,
-    isRegistered: () => false,
-    unregister() {},
-    unregisterAll() {},
+    register(accelerator, callback) {
+      if (process.platform !== 'win32' || !isValidAccelerator(accelerator) || typeof callback !== 'function') {
+        return false;
+      }
+      const key = accelerator.trim();
+      registeredShortcuts.set(key, callback);
+      writeLine({ winop: 'registerHotkey', window: 'main', data: key });
+      return true;
+    },
+    registerIsolated(accelerator, callback) {
+      return globalShortcut.register(accelerator, callback);
+    },
+    isRegistered(accelerator) {
+      return registeredShortcuts.has(String(accelerator || '').trim());
+    },
+    unregister(accelerator) {
+      const key = String(accelerator || '').trim();
+      if (!key) return;
+      registeredShortcuts.delete(key);
+      writeLine({ winop: 'unregisterHotkey', window: 'main', data: key });
+    },
+    unregisterAll() {
+      registeredShortcuts.clear();
+      writeLine({ winop: 'unregisterAllHotkeys', window: 'main', data: null });
+    },
   };
+  function dispatchHotkey(accelerator) {
+    const cb = registeredShortcuts.get(String(accelerator || '').trim());
+    if (typeof cb === 'function') {
+      try { cb(); } catch (error) {
+        process.stderr.write(`[sidecar] hotkey callback error: ${error?.stack || error}\n`);
+      }
+    }
+  }
+  function handleHotkeyFailed(accelerator) {
+    const key = String(accelerator || '').trim();
+    registeredShortcuts.delete(key);
+  }
   let blockerId = 0;
   const activeBlockers = new Set();
   const powerSaveBlocker = {
@@ -403,12 +529,39 @@ function createShim({ writeLine, root }) {
     stop: (id) => { activeBlockers.delete(id); },
     isStarted: (id) => activeBlockers.has(id),
   };
-  // shortcut: 系统安全存储需 Rust 侧 DPAPI 接入；当前按“不可用”降级（代理密码/账号登录态不落盘）。
+  // Windows 端通过 DPAPI (ProtectedData) 同步加解密，数据经 stdin/stdout 传 Base64，不经过命令行参数。
+  function runDpapi(mode, inputBase64) {
+    const ps = mode === 'protect'
+      ? "try { Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); $o=[System.Security.Cryptography.ProtectedData]::Protect($b,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Convert]::ToBase64String($o)) } catch { exit 1 }"
+      : "try { Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); $o=[System.Security.Cryptography.ProtectedData]::Unprotect($b,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Convert]::ToBase64String($o)) } catch { exit 1 }";
+    try {
+      const out = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+        input: inputBase64,
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 10000,
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
+      return Buffer.from(String(out || '').trim(), 'base64');
+    } catch (_) {
+      throw new Error(`DPAPI ${mode} failed`);
+    }
+  }
+
+  const dpapiAvailable = process.platform === 'win32';
   const safeStorage = {
-    isEncryptionAvailable: () => false,
-    getSelectedStorageBackend: () => 'unknown',
-    encryptString: () => { throw new Error('safeStorage 在当前运行环境不可用'); },
-    decryptString: () => { throw new Error('safeStorage 在当前运行环境不可用'); },
+    isEncryptionAvailable: () => dpapiAvailable,
+    getSelectedStorageBackend: () => (dpapiAvailable ? 'dpapi' : 'unknown'),
+    encryptString(plainText) {
+      if (!dpapiAvailable) throw new Error('safeStorage 在当前运行环境不可用');
+      const raw = Buffer.from(String(plainText ?? ''), 'utf8');
+      return runDpapi('protect', raw.toString('base64'));
+    },
+    decryptString(cipherBuffer) {
+      if (!dpapiAvailable) throw new Error('safeStorage 在当前运行环境不可用');
+      const buf = Buffer.isBuffer(cipherBuffer) ? cipherBuffer : Buffer.from(cipherBuffer);
+      return runDpapi('unprotect', buf.toString('base64')).toString('utf8');
+    },
   };
 
   // ===== sidecar 协议辅助 =====
@@ -439,9 +592,101 @@ function createShim({ writeLine, root }) {
     session, protocol, Menu, Notification, screen, safeStorage, Tray, nativeImage, powerSaveBlocker,
   };
 
+  // ===== 本地回环流媒体代理（透出 protocol.handle 给 Tauri WebView2，支持直连 Range 流式播放） =====
+  function startMediaProxy() {
+    const token = crypto.randomBytes(24).toString('hex');
+    const server = http.createServer(async (req, res) => {
+      let queryToken = '';
+      let queryUrl = '';
+      if (req.url) {
+        try {
+          const parsed = new URL(req.url, 'http://127.0.0.1');
+          queryToken = parsed.searchParams.get('token') || '';
+          queryUrl = parsed.searchParams.get('url') || '';
+        } catch (_) {}
+      }
+      const reqToken = String(req.headers['x-hg-media-token'] || queryToken || '');
+      if (reqToken !== token) {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
+        res.end('forbidden');
+        return;
+      }
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+          'Access-Control-Allow-Headers': 'Range, Content-Type',
+        });
+        res.end();
+        return;
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { 'Content-Type': 'text/plain' });
+        res.end('method not allowed');
+        return;
+      }
+      const targetUrl = String(req.headers['x-hg-target-url'] || queryUrl || '');
+      let scheme = '';
+      try { scheme = new URL(targetUrl).protocol.replace(/:$/, ''); } catch (_) {}
+      const handler = scheme ? protocolHandlers.get(scheme) : null;
+      if (!handler) {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('scheme not found');
+        return;
+      }
+      const ac = new AbortController();
+      const onClose = () => { if (!res.writableEnded) ac.abort(); };
+      res.on('close', onClose);
+      try {
+        const headers = new Headers();
+        if (req.headers.range) headers.set('range', String(req.headers.range));
+        const webReq = new Request(targetUrl, { method: req.method, headers, signal: ac.signal });
+        const webRes = await handler(webReq);
+        if (ac.signal.aborted || res.writableEnded) return;
+        const outHeaders = {};
+        webRes.headers.forEach((value, key) => { outHeaders[key] = value; });
+        outHeaders['access-control-allow-origin'] = '*';
+        if (!outHeaders['accept-ranges']) outHeaders['accept-ranges'] = 'bytes';
+        res.writeHead(webRes.status || 200, outHeaders);
+        if (req.method === 'HEAD' || !webRes.body) {
+          res.end();
+          return;
+        }
+        const nodeStream = Readable.fromWeb(webRes.body);
+        nodeStream.on('error', () => {
+          if (!res.writableEnded) res.destroy();
+        });
+        res.on('close', () => {
+          if (!res.writableEnded) nodeStream.destroy();
+        });
+        nodeStream.pipe(res);
+      } catch (error) {
+        if (!res.headersSent) {
+          res.writeHead(502, { 'Content-Type': 'text/plain' });
+          res.end(String(error?.message || error));
+        } else if (!res.writableEnded) {
+          res.destroy();
+        }
+      }
+    });
+    return new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', () => {
+        const addr = server.address();
+        resolve({
+          port: addr && typeof addr === 'object' ? addr.port : 0,
+          token,
+          close: () => { try { server.close(); } catch (_) {} },
+        });
+      });
+    });
+  }
+
   return {
-    electron, handlers, makeIpcEvent, dispatchSend, waitForWindow,
+    electron, handlers, makeIpcEvent, dispatchSend, dispatchHotkey, handleHotkeyFailed, waitForWindow,
     getPrimaryWindow: () => primary,
+    resolveHostResponse,
+    startMediaProxy,
   };
 }
 

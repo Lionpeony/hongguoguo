@@ -14,6 +14,16 @@ function generateBridge() {
 (function () {
   if (window.electronAPI) return;
   var METHODS = ${JSON.stringify(manifest)};
+  // 第一批纯 Rust 原生通道：命中的直接调 #[tauri::command]，绕过 Node sidecar。
+  var RUST_CHANNELS = {
+    'get-always-on-top': { cmd: 'hg_native_get_always_on_top', params: [] },
+    'set-always-on-top': { cmd: 'hg_native_set_always_on_top', params: ['enabled'] },
+    'get-window-opacity': { cmd: 'hg_native_get_window_opacity', params: [] },
+    'set-window-opacity': { cmd: 'hg_native_set_window_opacity', params: ['value'] },
+    'open-external-url': { cmd: 'hg_native_open_external_url', params: ['url'] },
+    'select-folder': { cmd: 'hg_native_select_folder', params: [] },
+    'browse-categories': { cmd: 'hg_native_browse_categories', params: [] }
+  };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
   METHODS.forEach(function (entry) {
@@ -30,10 +40,18 @@ function generateBridge() {
       };
       return;
     }
+    var nativeSpec = RUST_CHANNELS[entry.channel];
     api[entry.method] = function () {
       var t = window.__TAURI__;
       if (!t) return Promise.reject(new Error('TAURI_UNAVAILABLE'));
       var args = Array.prototype.slice.call(arguments);
+      if (nativeSpec) {
+        var rustArgs = {};
+        nativeSpec.params.forEach(function (name, idx) {
+          rustArgs[name] = args[idx];
+        });
+        return t.core.invoke(nativeSpec.cmd, rustArgs);
+      }
       var payload = entry.arity === null ? args : args.slice(0, entry.arity);
       if (entry.shape === 'files-option') payload = [args[0], { deleteFiles: args[1] }];
       else if (entry.shape === 'aspect-ratio') payload = [{ width: args[0], height: args[1] }];

@@ -289,14 +289,12 @@
 .layout-landscape .hg-discover { color: var(--ws-text); }
 .layout-landscape .stitch-page .glass-panel { color: var(--ws-text); }
 
-/* ---------- 左栏：与推荐流同一套窄导航（44px 方块 / 金色软底当前项） ---------- */
+/* ---------- 左栏：与推荐流像素级对齐的三段悬浮胶囊导航（取消 zoom: .8） ---------- */
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail {
-  width: 104px;
-  padding: 92px 10px 36px;
+  width: 84px;
+  padding: 64px 8px 36px;
   background: transparent;
-  /* 推荐流对导航应用 --cinema-design-scale(.8)；工作站不在缩放容器内，
-     这里用同一比例，保证栏宽、方块与图标在屏幕上与推荐流等大。 */
-  zoom: .8;
+  zoom: 1;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-nav {
   width: 100%;
@@ -305,13 +303,25 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 0;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 5px 4px;
+  border-radius: 16px;
+  background: rgba(23, 20, 15, .76);
+  border: 1px solid rgba(46, 40, 31, .88);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-label {
   align-self: flex-start;
-  padding-left: 10px;
-  margin-bottom: 6px;
-  font-size: 12px;
+  padding-left: 8px;
+  margin-bottom: 4px;
+  font-size: 10px;
   font-weight: 500;
   letter-spacing: .04em;
   color: var(--ws-faint);
@@ -319,64 +329,61 @@
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item {
   width: 100%;
-  height: 44px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 8px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 8px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
-  color: var(--ws-muted);
+  color: rgba(247, 243, 234, .78);
   cursor: pointer;
   transition: color .14s ease, background-color .14s ease, border-color .14s ease;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item:hover {
-  background: rgba(var(--ui-white-rgb), .1);
-  color: var(--ws-text);
+  background: rgba(255, 255, 255, .1);
+  color: #f7f3ea;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"] {
-  background: var(--action-soft);
+  background: rgba(201, 167, 77, .12);
   border-color: transparent;
-  color: var(--ws-gold);
+  color: #e7c365;
 }
 /* 推荐流用软底表达当前项，不再额外画红色竖条。 */
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"]::before {
   content: none;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item svg {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   flex: none;
+  shape-rendering: geometricPrecision;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-text {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-divider {
-  width: 40px;
+  width: 32px;
   height: 1px;
-  margin: 0;
-  background: var(--ws-line);
+  margin: 5px 0;
+  background: #2e281f;
   flex: none;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-foot {
   margin-top: auto;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid rgba(231, 195, 101, .6);
   outline-offset: 2px;
 }
 @media (max-width: 1599px) {
-  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 64px; }
+  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 52px; padding: 64px 6px 36px; }
   .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item {
+    width: 36px;
     justify-content: center;
     padding: 0;
   }
@@ -385,7 +392,7 @@
   }
 }
 @media (max-width: 1200px) {
-  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 60px; }
+  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 52px; }
 }
 
 /* ---------- 片库 ---------- */
