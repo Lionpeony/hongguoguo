@@ -878,6 +878,10 @@ fn main() {
             commands::library::hg_native_decode_capability,
             commands::library::hg_native_get_proxy_status,
             commands::ffmpeg::hg_native_get_ffmpeg_status,
+            commands::status::hg_native_get_app_update_state,
+            commands::status::hg_native_get_queue_status,
+            commands::status::hg_native_get_source_health,
+            commands::status::hg_native_dismissed_count,
         ])
         .setup(|app| {
             let native_state = commands::core::NativeState::new();

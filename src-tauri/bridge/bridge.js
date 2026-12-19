@@ -36,7 +36,11 @@
     'acknowledge-announcement': { cmd: 'hg_native_acknowledge_announcement', params: [] },
     'dismiss-announcement': { cmd: 'hg_native_dismiss_announcement', params: ['payload'] },
     'get-announcement-preferences': { cmd: 'hg_native_get_announcement_preferences', params: [] },
-    'set-announcement-preferences': { cmd: 'hg_native_set_announcement_preferences', params: ['patch'] }
+    'set-announcement-preferences': { cmd: 'hg_native_set_announcement_preferences', params: ['patch'] },
+    'get-app-update-state': { cmd: 'hg_native_get_app_update_state', params: [] },
+    'get-queue-status': { cmd: 'hg_native_get_queue_status', params: [] },
+    'get-source-health': { cmd: 'hg_native_get_source_health', params: [] },
+    'dismissed-count': { cmd: 'hg_native_dismissed_count', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
