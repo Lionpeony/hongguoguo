@@ -12,6 +12,7 @@
     'open-external-url': { cmd: 'hg_native_open_external_url', params: ['url'] },
     'select-folder': { cmd: 'hg_native_select_folder', params: [] },
     'browse-categories': { cmd: 'hg_native_browse_categories', params: [] },
+    'browse-list': { cmd: 'hg_native_browse_list', params: ['options'] },
     'get-ffmpeg-status': { cmd: 'hg_native_get_ffmpeg_status', params: [] },
     'get-public-details': { cmd: 'hg_native_public_details', params: ['series_id', 'vid'] },
     'get-episode-danmaku': { cmd: 'hg_native_app_danmaku_options', params: ['options'] },

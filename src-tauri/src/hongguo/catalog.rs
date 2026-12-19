@@ -43,20 +43,24 @@ impl CatalogService {
         }
     }
 
-    pub async fn browse_category(
+    pub async fn browse_list(
         &self,
         category: &str,
         genre: &str,
         page: u32,
         force_refresh: bool,
     ) -> Value {
-        if !matches!(category, "real-drama" | "comic-drama" | "ai-drama" | "comic") {
-            return json!({ "success": false, "error": "无效的目录分类或题材" });
-        }
-        if !genre.is_empty()
-            && !genre
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        let is_ranking = matches!(
+            category,
+            "hot-drama" | "hot-real-drama" | "hot-comic-drama" | "hot-ai-drama"
+        );
+        let is_category = matches!(category, "real-drama" | "comic-drama" | "ai-drama" | "comic");
+        if (!is_category && !is_ranking)
+            || (!genre.is_empty()
+                && (is_ranking
+                    || !genre
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')))
         {
             return json!({ "success": false, "error": "无效的目录分类或题材" });
         }
@@ -71,7 +75,8 @@ impl CatalogService {
         } else {
             String::new()
         };
-        let url = format!("{}/category/{}{}{}", SITE_ORIGIN, category, genre_part, page_part);
+        let prefix = if is_ranking { "rank" } else { "category" };
+        let url = format!("{}/{}/{}{}{}", SITE_ORIGIN, prefix, category, genre_part, page_part);
 
         if !force_refresh {
             let mut guard = self.cache.lock().unwrap_or_else(|e| e.into_inner());
@@ -124,7 +129,12 @@ impl CatalogService {
             }
         };
 
-        match parse_catalog(&html, category, pg, &url) {
+        let parsed = if is_ranking {
+            parse_ranking(&html, category, pg, &url)
+        } else {
+            parse_catalog(&html, category, pg, &url)
+        };
+        match parsed {
             Ok(data) => {
                 let mut guard = self.cache.lock().unwrap_or_else(|e| e.into_inner());
                 if guard.len() >= CACHE_LIMIT {
@@ -317,4 +327,195 @@ pub fn parse_catalog(html: &str, category: &str, page: u32, source_url: &str) ->
         "pageTitle": page_title,
         "sourceUrl": source_url,
     }))
+}
+
+fn decode_html_entities(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let after = &rest[amp + 1..];
+        let Some(semi) = after.find(';').filter(|&i| i <= 10) else {
+            out.push('&');
+            rest = after;
+            continue;
+        };
+        let entity = &after[..semi];
+        let decoded = match entity {
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            s if s.starts_with("#x") || s.starts_with("#X") => {
+                u32::from_str_radix(&s[2..], 16).ok().and_then(char::from_u32)
+            }
+            s if s.starts_with('#') => s[1..].parse::<u32>().ok().and_then(char::from_u32),
+            _ => None,
+        };
+        if let Some(ch) = decoded {
+            out.push(ch);
+            rest = &after[semi + 1..];
+        } else {
+            out.push('&');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+pub fn parse_ranking(html: &str, category: &str, page: u32, source_url: &str) -> Result<Value, String> {
+    let target_key = format!("rank_{}/page", category);
+    let mut data: Option<Value> = None;
+    let mut search_from = 0usize;
+    while let Some(rel) = html[search_from..].find("data-fn-name=\"mergeLoaderData\"") {
+        let pos = search_from + rel;
+        search_from = pos + 30;
+        let tag_end = match html[pos..].find('>') {
+            Some(e) => pos + e,
+            None => break,
+        };
+        let attrs = &html[pos..tag_end];
+        let Some(args_pos) = attrs.find("data-fn-args=\"") else {
+            continue;
+        };
+        let val_start = args_pos + "data-fn-args=\"".len();
+        let Some(val_end) = attrs[val_start..].find('"') else {
+            continue;
+        };
+        let decoded = decode_html_entities(&attrs[val_start..val_start + val_end]);
+        let Ok(args) = serde_json::from_str::<Value>(&decoded) else {
+            continue;
+        };
+        if args.get(0).and_then(Value::as_str) != Some(target_key.as_str()) {
+            continue;
+        }
+        let Some(entries) = args.get(1).and_then(Value::as_array) else {
+            continue;
+        };
+        for entry in entries {
+            if entry.get("key").and_then(Value::as_str) == Some("content")
+                && entry.get("routerDataFnName").and_then(Value::as_str) == Some("p")
+            {
+                if let Some(raw_json) = entry
+                    .get("routerDataFnArgs")
+                    .and_then(|a| a.get(0))
+                    .and_then(Value::as_str)
+                {
+                    if let Ok(parsed) = serde_json::from_str::<Value>(raw_json) {
+                        data = Some(parsed);
+                    }
+                }
+            }
+        }
+    }
+
+    let Some(data_val) = data else {
+        return Err("来源榜单暂不可用，请重试或打开来源页面".to_string());
+    };
+    if data_val.get("isSuccess").and_then(Value::as_bool) == Some(false) {
+        return Err("来源榜单暂不可用，请重试或打开来源页面".to_string());
+    }
+    let Some(rank_list) = data_val.get("rankList").and_then(Value::as_array) else {
+        return Err("来源榜单暂不可用，请重试或打开来源页面".to_string());
+    };
+
+    let mut seen = HashSet::new();
+    let mut results = Vec::new();
+    for item in rank_list {
+        let sid = item
+            .get("seriesId")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default();
+        let title = item
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        let rank = item.get("rank").and_then(Value::as_u64).unwrap_or(0);
+        if sid.len() < 6
+            || !sid.bytes().all(|b| b.is_ascii_digit())
+            || title.is_empty()
+            || rank < 1
+            || !seen.insert(sid.clone())
+        {
+            continue;
+        }
+        let desc = ["intro", "description", "seriesIntro", "series_intro", "abstract"]
+            .iter()
+            .filter_map(|k| item.get(*k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
+            .next()
+            .unwrap_or("");
+        let ep_count = item
+            .get("episodeCnt")
+            .or_else(|| item.get("episode_cnt"))
+            .and_then(Value::as_u64)
+            .or_else(|| item.get("episodeVids").and_then(Value::as_array).map(|a| a.len() as u64))
+            .unwrap_or(0);
+        let tags: Vec<String> = item
+            .get("tags")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|t| t.as_str().map(str::to_string))
+                    .take(4)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let cover = normalize_cover_url(item.get("cover").and_then(Value::as_str).unwrap_or(""));
+        let heat = item
+            .get("heatText")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        results.push(json!({
+            "series_id": sid,
+            "series_title": title,
+            "cover": cover,
+            "episode_count": ep_count,
+            "description": desc,
+            "tags": tags,
+            "rank": rank,
+            "heat": heat,
+            "url": format!("{}/detail?series_id={}", SITE_ORIGIN, sid),
+        }));
+    }
+
+    if results.is_empty() {
+        return Err("来源榜单暂不可用，请重试或打开来源页面".to_string());
+    }
+    let pagination = data_val.get("pagination");
+    let current = pagination
+        .and_then(|p| p.get("pageNum"))
+        .and_then(Value::as_u64)
+        .unwrap_or(page as u64);
+    let total_pages = pagination
+        .and_then(|p| p.get("totalPages"))
+        .and_then(Value::as_u64)
+        .unwrap_or(current);
+    Ok(json!({
+        "success": true,
+        "results": results,
+        "page": current,
+        "total": 0,
+        "totalPages": total_pages,
+        "genres": [],
+        "pageTitle": "",
+        "sourceUrl": source_url,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_html_entities_properly() {
+        assert_eq!(decode_html_entities("&quot;hi&quot; &amp; &#x4E2D;&#22269;"), "\"hi\" & 中国");
+    }
 }

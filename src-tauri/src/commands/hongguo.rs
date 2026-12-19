@@ -60,7 +60,7 @@ pub async fn hg_native_browse_list(
         .unwrap_or(false);
     Ok(state
         .catalog
-        .browse_category(category, genre, page, force_refresh)
+        .browse_list(category, genre, page, force_refresh)
         .await)
 }
 
