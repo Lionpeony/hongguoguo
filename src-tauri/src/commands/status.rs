@@ -182,6 +182,97 @@ pub fn hg_native_dismissed_count(state: tauri::State<'_, NativeState>) -> u64 {
 }
 
 #[tauri::command]
+pub fn hg_native_remove_series(
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+) -> Value {
+    let sid = series_id.trim();
+    let path = state.paths.user_data.join("data.series.json");
+    let Some(raw) = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+    else {
+        return json!({ "success": false, "error": "未找到该剧" });
+    };
+    let is_wrapped = raw.is_object();
+    let mut list = if is_wrapped {
+        raw.get("series").and_then(Value::as_array).cloned().unwrap_or_default()
+    } else {
+        raw.as_array().cloned().unwrap_or_default()
+    };
+    let mut found = false;
+    for item in &mut list {
+        let item_sid = item
+            .get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default();
+        if item_sid == sid {
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert("dismissed".to_string(), json!(true));
+                found = true;
+            }
+        }
+    }
+    if !found {
+        return json!({ "success": false, "error": "未找到该剧" });
+    }
+    let next = if is_wrapped {
+        let mut obj = raw;
+        if let Some(m) = obj.as_object_mut() {
+            m.insert("series".to_string(), json!(list));
+        }
+        obj
+    } else {
+        json!(list)
+    };
+    let tmp = path.with_extension("json.tmp");
+    if let Ok(text) = serde_json::to_string_pretty(&next) {
+        if fs::write(&tmp, text.as_bytes()).is_ok() && fs::rename(&tmp, &path).is_ok() {
+            return json!({ "success": true });
+        }
+    }
+    json!({ "success": false, "error": "无法保存剧集列表" })
+}
+
+#[tauri::command]
+pub fn hg_native_remove_watch_history(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+) -> Value {
+    use tauri::Emitter;
+    let sid = series_id.trim();
+    let path = &state.paths.playback_file;
+    if path.exists() {
+        let Some(mut raw) = fs::read_to_string(path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        else {
+            return json!({ "success": false, "error": "读取播放进度失败" });
+        };
+        if let Some(obj) = raw.as_object_mut() {
+            obj.remove(sid);
+            if let Some(pos) = obj.get_mut("positions").and_then(Value::as_object_mut) {
+                pos.remove(sid);
+            }
+        }
+        let tmp = path.with_extension("json.tmp");
+        let Ok(text) = serde_json::to_string_pretty(&raw) else {
+            return json!({ "success": false, "error": "保存播放进度失败" });
+        };
+        if fs::write(&tmp, text.as_bytes()).is_err() || fs::rename(&tmp, path).is_err() {
+            return json!({ "success": false, "error": "保存播放进度失败" });
+        }
+    }
+    let _ = app.emit("watch-history-updated", json!({ "removedSeriesId": sid }));
+    json!({ "success": true })
+}
+
+#[tauri::command]
 pub fn hg_native_restore_dismissed_series(state: tauri::State<'_, NativeState>) -> Value {
     let path = state.paths.user_data.join("data.series.json");
     let Some(raw) = fs::read_to_string(&path)

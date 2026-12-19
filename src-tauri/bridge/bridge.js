@@ -64,7 +64,9 @@
     'delete-merge-task': { cmd: 'hg_native_delete_merge_task', params: ['id'] },
     'get-playback-position': { cmd: 'hg_native_get_playback_position', params: ['key'] },
     'restore-dismissed-series': { cmd: 'hg_native_restore_dismissed_series', params: [] },
-    'clear-all-local-data': { cmd: 'hg_native_clear_all_local_data', params: ['payload'] }
+    'clear-all-local-data': { cmd: 'hg_native_clear_all_local_data', params: ['payload'] },
+    'remove-series': { cmd: 'hg_native_remove_series', params: ['series_id'] },
+    'remove-watch-history': { cmd: 'hg_native_remove_watch_history', params: ['series_id'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

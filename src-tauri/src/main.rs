@@ -892,6 +892,8 @@ fn main() {
             commands::status::hg_native_get_merge_tasks,
             commands::status::hg_native_delete_merge_task,
             commands::status::hg_native_dismissed_count,
+            commands::status::hg_native_remove_series,
+            commands::status::hg_native_remove_watch_history,
             commands::status::hg_native_restore_dismissed_series,
             commands::status::hg_native_clear_all_local_data,
             commands::prefs::hg_native_get_settings,
