@@ -871,6 +871,7 @@ fn main() {
             commands::hongguo::hg_native_app_danmaku,
             commands::hongguo::hg_native_app_danmaku_options,
             commands::hongguo::hg_native_episode_comments_options,
+            commands::hongguo::hg_native_pc_comments,
             commands::hongguo::hg_native_series_producer,
             commands::hongguo::hg_native_hongguo_status,
             commands::library::hg_native_get_playback_position,

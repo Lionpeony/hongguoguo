@@ -223,6 +223,125 @@ pub async fn hg_native_series_producer(
 }
 
 #[tauri::command]
+pub async fn hg_native_pc_comments(
+    state: tauri::State<'_, HongguoState>,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let Some(obj) = options.as_ref().and_then(Value::as_object) else {
+        return Ok(json!({ "success": false, "error": "评论请求无效" }));
+    };
+    let series_id = obj.get("seriesId").and_then(Value::as_str).unwrap_or("").trim();
+    let group_id = obj.get("groupId").and_then(Value::as_str).unwrap_or("").trim();
+    let scope = match obj.get("scope").and_then(Value::as_str) {
+        Some("episode") => "episode",
+        Some("series") => "series",
+        _ => return Ok(json!({ "success": false, "error": "评论请求范围无效" })),
+    };
+    let offset = obj.get("offset").and_then(Value::as_u64).unwrap_or(0).min(100_000) as u32;
+    let count = obj.get("count").and_then(Value::as_u64).unwrap_or(20).clamp(1, 30) as u32;
+
+    if scope == "episode"
+        && (6..=30).contains(&group_id.len())
+        && group_id.bytes().all(|b| b.is_ascii_digit())
+    {
+        let app_res = state.comments.fetch(series_id, group_id, offset, count).await;
+        if app_res.get("success").and_then(Value::as_bool) == Some(true) {
+            return Ok(app_res);
+        }
+    }
+
+    let client = crate::hongguo::http::build_web_client()?;
+    let resp = client
+        .get(format!("{}/api/pc/comments", crate::hongguo::http::SITE_ORIGIN))
+        .query(&[
+            ("series_id", series_id),
+            ("group_id", group_id),
+            ("scope", scope),
+            ("offset", &offset.to_string()),
+            ("count", &count.to_string()),
+        ])
+        .header("Referer", format!("{}/", crate::hongguo::http::SITE_ORIGIN))
+        .send()
+        .await;
+    let Ok(r) = resp else {
+        return Ok(json!({
+            "success": false,
+            "code": "PC_COMMENTS_FAILED",
+            "error": "评论加载失败，请重试"
+        }));
+    };
+    let Ok(body) = r.json::<Value>().await else {
+        return Ok(json!({
+            "success": false,
+            "code": "PC_COMMENTS_FAILED",
+            "error": "评论加载失败，请重试"
+        }));
+    };
+    if body.get("isSuccess").and_then(Value::as_bool) != Some(true) {
+        return Ok(json!({
+            "success": false,
+            "code": "PC_COMMENTS_UNAVAILABLE",
+            "error": "评论暂时无法加载"
+        }));
+    }
+    let data = body.get("data").unwrap_or(&Value::Null);
+    let items: Vec<Value> = data
+        .get("items")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|row| {
+                    let content = row.get("content").and_then(Value::as_str)?.trim();
+                    let id = row
+                        .get("id")
+                        .and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string())))
+                        .unwrap_or_default();
+                    if id.is_empty() || content.is_empty() {
+                        return None;
+                    }
+                    let author = row
+                        .get("user_name")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("红果用户");
+                    let avatar = row
+                        .get("user_avatar")
+                        .and_then(Value::as_str)
+                        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+                        .unwrap_or("");
+                    let created_at = row
+                        .get("create_time")
+                        .and_then(Value::as_u64)
+                        .filter(|&s| s > 0)
+                        .map(|s| if s < 1_000_000_000_000 { s * 1000 } else { s });
+                    Some(json!({
+                        "id": id,
+                        "content": content,
+                        "author": author,
+                        "avatar": avatar,
+                        "createdAt": created_at,
+                        "likes": row.get("digg_count").and_then(Value::as_u64).unwrap_or(0),
+                        "replies": row.get("reply_count").and_then(Value::as_u64).unwrap_or(0),
+                        "rating": row.get("rating").cloned().unwrap_or(Value::Null),
+                    }))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Ok(json!({
+        "success": true,
+        "series_id": series_id,
+        "group_id": group_id,
+        "scope": scope,
+        "total": data.get("total_count").and_then(Value::as_u64).unwrap_or(0),
+        "has_more": data.get("has_more").and_then(Value::as_bool).unwrap_or(false),
+        "next_offset": data.get("next_offset").cloned().unwrap_or(Value::Null),
+        "items": items,
+    }))
+}
+
+#[tauri::command]
 pub fn hg_native_hongguo_status() -> Value {
     json!({
         "phase": 7,

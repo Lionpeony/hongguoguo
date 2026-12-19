@@ -28,6 +28,7 @@ function generateBridge() {
     'get-public-details': { cmd: 'hg_native_public_details', params: ['series_id', 'vid'] },
     'get-episode-danmaku': { cmd: 'hg_native_app_danmaku_options', params: ['options'] },
     'get-episode-comments': { cmd: 'hg_native_episode_comments_options', params: ['options'] },
+    'get-pc-comments': { cmd: 'hg_native_pc_comments', params: ['options'] },
     'get-series-producer': { cmd: 'hg_native_series_producer', params: ['series_id'] },
     'get-window-layout': { cmd: 'hg_native_get_window_layout', params: [] },
     'get-app-info': { cmd: 'hg_native_get_app_info', params: [] },
