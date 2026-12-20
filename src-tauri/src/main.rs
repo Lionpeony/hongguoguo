@@ -948,6 +948,11 @@ fn main() {
             commands::status::hg_native_stop_download,
             commands::status::hg_native_pause_all,
             commands::status::hg_native_resume_all,
+            commands::status::hg_native_delete_series_files,
+            commands::status::hg_native_delete_episode_file,
+            commands::status::hg_native_delete_all_downloaded,
+            commands::status::hg_native_retry_task,
+            commands::status::hg_native_retry_tasks,
             commands::core::hg_native_fit_portrait_window,
         ])
         .setup(|app| {

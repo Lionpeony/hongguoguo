@@ -120,7 +120,12 @@ function generateBridge() {
     'delete-tasks': { cmd: 'hg_native_delete_tasks', params: ['task_ids', 'options'] },
     'stop-download': { cmd: 'hg_native_stop_download', params: ['task_id'] },
     'pause-all': { cmd: 'hg_native_pause_all', params: [] },
-    'resume-all': { cmd: 'hg_native_resume_all', params: [] }
+    'resume-all': { cmd: 'hg_native_resume_all', params: [] },
+    'delete-series-files': { cmd: 'hg_native_delete_series_files', params: ['series_id', 'options'] },
+    'delete-episode-file': { cmd: 'hg_native_delete_episode_file', params: ['series_id', 'vid_index'] },
+    'delete-all-downloaded': { cmd: 'hg_native_delete_all_downloaded', params: [] },
+    'retry-task': { cmd: 'hg_native_retry_task', params: ['task_id'] },
+    'retry-tasks': { cmd: 'hg_native_retry_tasks', params: ['task_ids'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

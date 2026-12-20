@@ -1716,6 +1716,312 @@ pub fn hg_native_resume_all(
     json!({ "success": true, "count": count })
 }
 
+fn task_series_id(task: &Value) -> String {
+    task.get("hongguoInfo")
+        .and_then(|info| info.get("series_id"))
+        .and_then(|v| {
+            v.as_str()
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default()
+}
+
+fn task_vid_index(task: &Value) -> u64 {
+    task.get("hongguoInfo")
+        .and_then(|info| info.get("vid_index"))
+        .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+        .unwrap_or(0)
+}
+
+fn task_id_str(task: &Value) -> String {
+    task.get("id")
+        .and_then(|v| {
+            v.as_str()
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default()
+}
+
+fn remove_file_safe(path_str: &str, still_used: &HashSet<String>) -> (u64, u64, u64) {
+    if path_str.is_empty() || still_used.contains(path_str) {
+        return (0, 0, 0);
+    }
+    let p = std::path::Path::new(path_str);
+    if !p.is_file() {
+        return (0, 0, 0);
+    }
+    let sz = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    if fs::remove_file(p).is_ok() {
+        (1, sz, 0)
+    } else {
+        (0, 0, 1)
+    }
+}
+
+fn delete_series_files_impl(
+    app: &tauri::AppHandle,
+    state: &NativeState,
+    series_id: &str,
+) -> Value {
+    let sid = series_id.trim();
+    if sid.is_empty() {
+        return json!({ "success": false, "count": 0, "freed": 0, "failed": 0, "warning": "", "error": "剧集 ID 无效" });
+    }
+    let merge_tasks = load_array_from_file(&state.paths.user_data.join("data.mergeTasks.json"), "tasks");
+    let merging = merge_tasks.iter().any(|t| {
+        t.get("status").and_then(Value::as_str) == Some("running")
+            && t.get("seriesId")
+                .and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string())))
+                .as_deref()
+                == Some(sid)
+    });
+    if merging {
+        return json!({ "success": false, "count": 0, "freed": 0, "failed": 0, "warning": "", "error": "该剧正在合并中，请稍后再删除" });
+    }
+    let path = state.paths.user_data.join("data.tasks.json");
+    let (is_obj, mut root) = load_tasks_doc(&path);
+    let arr_opt = if is_obj {
+        root.get_mut("tasks").and_then(Value::as_array_mut)
+    } else {
+        root.as_array_mut()
+    };
+    let Some(arr) = arr_opt else {
+        return json!({ "success": true, "count": 0, "freed": 0, "failed": 0, "warning": "" });
+    };
+    let mut removed: Vec<Value> = Vec::new();
+    let mut remaining: Vec<Value> = Vec::with_capacity(arr.len());
+    for task in arr.drain(..) {
+        let status = task.get("status").and_then(Value::as_str).unwrap_or("");
+        let is_running = matches!(status, "downloading" | "preparing");
+        if task_series_id(&task) == sid && !is_running {
+            removed.push(task);
+        } else {
+            remaining.push(task);
+        }
+    }
+    let still_used: HashSet<String> = remaining
+        .iter()
+        .filter_map(|t| t.get("savePath").and_then(Value::as_str).map(str::to_string))
+        .collect();
+    let (mut count, mut freed, mut failed) = (0u64, 0u64, 0u64);
+    for task in &removed {
+        if let Some(sp) = task.get("savePath").and_then(Value::as_str) {
+            let (c, f, e) = remove_file_safe(sp, &still_used);
+            count += c;
+            freed = freed.saturating_add(f);
+            failed += e;
+        }
+    }
+    *arr = remaining;
+    if !removed.is_empty() {
+        if let Err(err) = save_tasks_doc(&path, &root) {
+            return json!({ "success": false, "count": count, "freed": freed, "failed": failed, "warning": "", "error": err });
+        }
+        let _ = app.emit("download-queue-changed", json!({ "action": "delete-series", "seriesId": sid }));
+    }
+    json!({
+        "success": failed == 0,
+        "count": count,
+        "freed": freed,
+        "failed": failed,
+        "warning": "",
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_delete_series_files(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+    _options: Option<Value>,
+) -> Value {
+    delete_series_files_impl(&app, &state, &series_id)
+}
+
+#[tauri::command]
+pub fn hg_native_delete_episode_file(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+    vid_index: u64,
+) -> Value {
+    let sid = series_id.trim();
+    if sid.is_empty() || vid_index == 0 {
+        return json!({ "success": false, "count": 0, "freed": 0, "failed": 0, "warning": "", "error": "剧集或集数无效" });
+    }
+    let path = state.paths.user_data.join("data.tasks.json");
+    let (is_obj, mut root) = load_tasks_doc(&path);
+    let arr_opt = if is_obj {
+        root.get_mut("tasks").and_then(Value::as_array_mut)
+    } else {
+        root.as_array_mut()
+    };
+    let Some(arr) = arr_opt else {
+        return json!({ "success": true, "count": 0, "freed": 0, "failed": 0, "warning": "" });
+    };
+    let mut removed: Vec<Value> = Vec::new();
+    let mut remaining: Vec<Value> = Vec::with_capacity(arr.len());
+    for task in arr.drain(..) {
+        let status = task.get("status").and_then(Value::as_str).unwrap_or("");
+        let is_running = matches!(status, "downloading" | "preparing");
+        if task_series_id(&task) == sid && task_vid_index(&task) == vid_index && !is_running {
+            removed.push(task);
+        } else {
+            remaining.push(task);
+        }
+    }
+    let still_used: HashSet<String> = remaining
+        .iter()
+        .filter_map(|t| t.get("savePath").and_then(Value::as_str).map(str::to_string))
+        .collect();
+    let (mut count, mut freed, mut failed) = (0u64, 0u64, 0u64);
+    for task in &removed {
+        if let Some(sp) = task.get("savePath").and_then(Value::as_str) {
+            let (c, f, e) = remove_file_safe(sp, &still_used);
+            count += c;
+            freed = freed.saturating_add(f);
+            failed += e;
+        }
+    }
+    *arr = remaining;
+    if !removed.is_empty() {
+        if let Err(err) = save_tasks_doc(&path, &root) {
+            return json!({ "success": false, "count": count, "freed": freed, "failed": failed, "warning": "", "error": err });
+        }
+        let _ = app.emit("download-queue-changed", json!({ "action": "delete-episode", "seriesId": sid, "vidIndex": vid_index }));
+    }
+    json!({
+        "success": failed == 0,
+        "count": count,
+        "freed": freed,
+        "failed": failed,
+        "warning": "",
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_delete_all_downloaded(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+) -> Value {
+    let tasks = load_array_from_file(&state.paths.user_data.join("data.tasks.json"), "tasks");
+    let mut series_ids: Vec<String> = Vec::new();
+    let mut seen = HashSet::new();
+    for task in &tasks {
+        let sid = task_series_id(task);
+        if !sid.is_empty() && seen.insert(sid.clone()) {
+            series_ids.push(sid);
+        }
+    }
+    let (mut count, mut freed, mut failed, mut skipped) = (0u64, 0u64, 0u64, 0u64);
+    for sid in series_ids {
+        let res = delete_series_files_impl(&app, &state, &sid);
+        if res.get("success").and_then(Value::as_bool) == Some(false)
+            && res.get("error").and_then(Value::as_str).map_or(false, |e| e.contains("合并中"))
+        {
+            skipped += 1;
+            continue;
+        }
+        count += res.get("count").and_then(Value::as_u64).unwrap_or(0);
+        freed = freed.saturating_add(res.get("freed").and_then(Value::as_u64).unwrap_or(0));
+        failed += res.get("failed").and_then(Value::as_u64).unwrap_or(0);
+    }
+    json!({
+        "success": failed == 0,
+        "count": count,
+        "freed": freed,
+        "failed": failed,
+        "skipped": skipped,
+        "warning": "",
+    })
+}
+
+fn reset_task_for_retry(task: &mut Value) {
+    if let Some(obj) = task.as_object_mut() {
+        obj.insert("status".to_string(), json!("pending"));
+        obj.insert("cancelled".to_string(), json!(false));
+        obj.insert("progress".to_string(), json!(0));
+        obj.insert("downloaded".to_string(), json!(0));
+        obj.remove("error");
+        obj.remove("endTime");
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_retry_task(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    task_id: String,
+) -> Value {
+    let path = state.paths.user_data.join("data.tasks.json");
+    let (is_obj, mut root) = load_tasks_doc(&path);
+    let arr_opt = if is_obj {
+        root.get_mut("tasks").and_then(Value::as_array_mut)
+    } else {
+        root.as_array_mut()
+    };
+    let Some(arr) = arr_opt else {
+        return json!({ "success": false, "error": "任务不存在" });
+    };
+    let mut found = false;
+    for task in arr.iter_mut() {
+        if task_id_str(task) == task_id.trim() {
+            reset_task_for_retry(task);
+            found = true;
+            break;
+        }
+    }
+    if !found {
+        return json!({ "success": false, "error": "任务不存在" });
+    }
+    if let Err(err) = save_tasks_doc(&path, &root) {
+        return json!({ "success": false, "error": err });
+    }
+    let _ = app.emit("download-queue-changed", json!({ "action": "retry", "count": 1 }));
+    json!({ "success": true })
+}
+
+#[tauri::command]
+pub fn hg_native_retry_tasks(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    task_ids: Option<Vec<String>>,
+) -> Value {
+    let Some(list) = task_ids.filter(|v| !v.is_empty()) else {
+        return json!({ "success": false, "count": 0, "error": "没有要重试的任务" });
+    };
+    let ids: HashSet<String> = list
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let path = state.paths.user_data.join("data.tasks.json");
+    let (is_obj, mut root) = load_tasks_doc(&path);
+    let arr_opt = if is_obj {
+        root.get_mut("tasks").and_then(Value::as_array_mut)
+    } else {
+        root.as_array_mut()
+    };
+    let mut count: u64 = 0;
+    if let Some(arr) = arr_opt {
+        for task in arr.iter_mut() {
+            if ids.contains(&task_id_str(task)) {
+                reset_task_for_retry(task);
+                count += 1;
+            }
+        }
+        if count > 0 {
+            if let Err(err) = save_tasks_doc(&path, &root) {
+                return json!({ "success": false, "count": 0, "error": err });
+            }
+        }
+    }
+    let _ = app.emit("download-queue-changed", json!({ "action": "retry", "count": count }));
+    json!({ "success": true, "count": count })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
