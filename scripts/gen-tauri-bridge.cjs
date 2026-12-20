@@ -88,7 +88,9 @@ function generateBridge() {
     'open-app-update': { cmd: 'hg_native_open_app_update', params: [] },
     'download-app-update': { cmd: 'hg_native_download_app_update', params: [] },
     'install-app-update': { cmd: 'hg_native_install_app_update', params: [] },
-    'export-diagnostic-bundle': { cmd: 'hg_native_export_diagnostic_bundle', params: ['payload'] }
+    'export-diagnostic-bundle': { cmd: 'hg_native_export_diagnostic_bundle', params: ['payload'] },
+    'save-video-screenshot': { cmd: 'hg_native_save_video_screenshot', params: ['payload'] },
+    'get-series-list': { cmd: 'hg_native_get_series_list', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

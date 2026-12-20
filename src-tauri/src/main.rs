@@ -902,6 +902,8 @@ fn main() {
             commands::status::hg_native_get_merge_tasks,
             commands::status::hg_native_delete_merge_task,
             commands::status::hg_native_dismissed_count,
+            commands::status::hg_native_save_video_screenshot,
+            commands::status::hg_native_get_series_list,
             commands::status::hg_native_forget_series,
             commands::status::hg_native_remove_series,
             commands::status::hg_native_remove_watch_history,

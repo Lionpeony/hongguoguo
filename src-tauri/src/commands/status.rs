@@ -337,6 +337,106 @@ pub fn hg_native_delete_merge_task(
     json!({ "success": true })
 }
 
+fn sanitize_filename_part(raw: &str, fallback: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    if trimmed.is_empty() {
+        fallback.to_string()
+    } else {
+        trimmed.chars().take(60).collect()
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_save_video_screenshot(
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Value {
+    use base64::engine::general_purpose::STANDARD as BASE64_STD;
+    use base64::Engine;
+    let obj = payload.as_ref().and_then(Value::as_object);
+    let data_url = obj
+        .and_then(|o| o.get("dataUrl"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let Some(b64) = data_url.strip_prefix("data:image/png;base64,") else {
+        return json!({ "success": false, "error": "仅支持 PNG 截图数据" });
+    };
+    let Ok(bytes) = BASE64_STD.decode(b64.trim().as_bytes()) else {
+        return json!({ "success": false, "error": "截图数据解码失败" });
+    };
+    if bytes.len() < 8 || &bytes[0..8] != b"\x89PNG\r\n\x1a\n" {
+        return json!({ "success": false, "error": "截图数据不是有效的 PNG 文件" });
+    }
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from);
+    let base_dir = home
+        .map(|h| h.join("Pictures"))
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| state.paths.downloads.clone());
+    let dir = base_dir.join("红果短剧截图");
+    if let Err(err) = fs::create_dir_all(&dir) {
+        return json!({ "success": false, "error": err.to_string() });
+    }
+    let title_raw = obj
+        .and_then(|o| o.get("seriesTitle"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let title_part = sanitize_filename_part(title_raw, "红果短剧");
+    let vid_index = obj
+        .and_then(|o| o.get("vidIndex"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let ep_part = if vid_index > 0 {
+        format!("-第{}集", vid_index)
+    } else {
+        String::new()
+    };
+    let file_name = format!("{}{}-{}.png", title_part, ep_part, now_ms());
+    let file_path = dir.join(&file_name);
+    if let Err(err) = fs::write(&file_path, &bytes) {
+        return json!({ "success": false, "error": err.to_string() });
+    }
+    json!({
+        "success": true,
+        "filePath": file_path.to_string_lossy(),
+        "fileName": file_name,
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_get_series_list(state: tauri::State<'_, NativeState>) -> Value {
+    let path = state.paths.user_data.join("data.series.json");
+    let raw = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let list = raw
+        .as_ref()
+        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)));
+    let items: Vec<Value> = list
+        .map(|arr| {
+            arr.iter()
+                .filter(|s| {
+                    s.get("dismissed").and_then(Value::as_bool) != Some(true)
+                        && s.get("forgotten").and_then(Value::as_bool) != Some(true)
+                })
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    json!(items)
+}
+
 #[tauri::command]
 pub fn hg_native_dismissed_count(state: tauri::State<'_, NativeState>) -> u64 {
     let series_path = state.paths.user_data.join("data.series.json");
