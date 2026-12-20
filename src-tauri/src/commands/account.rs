@@ -218,6 +218,91 @@ pub fn hg_native_play_account_history(
     emit_account_play_navigate(&app, payload, true)
 }
 
+#[tauri::command]
+pub async fn hg_native_publish_account_interaction(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "发布内容无效" }));
+    };
+    let text = obj.get("text").and_then(Value::as_str).unwrap_or("").trim();
+    if text.is_empty() {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "请输入评论或弹幕内容" }));
+    }
+    let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("comments");
+    let api_path = if matches!(kind, "replies" | "danmaku-replies") {
+        "/novel/commentapi/reply/add/v1/"
+    } else {
+        "/novel/commentapi/comment/add/v1/"
+    };
+    match hg_state
+        .account_client
+        .signed_request(&state.paths.user_data, api_path, &[], payload.as_ref())
+        .await
+    {
+        Ok(resp) => Ok(json!({ "success": true, "data": resp })),
+        Err(err_json) => Ok(err_json),
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_like_account_interaction(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "点赞参数无效" }));
+    };
+    let comment_id = obj.get("commentId").and_then(Value::as_str).unwrap_or("").trim();
+    if comment_id.is_empty() {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "缺少评论 ID" }));
+    }
+    match hg_state
+        .account_client
+        .signed_request(
+            &state.paths.user_data,
+            "/novel/commentapi/comment/digg/v1/",
+            &[],
+            payload.as_ref(),
+        )
+        .await
+    {
+        Ok(resp) => Ok(json!({ "success": true, "data": resp })),
+        Err(err_json) => Ok(err_json),
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_delete_account_interaction(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "删除内容无效" }));
+    };
+    let comment_id = obj.get("commentId").and_then(Value::as_str).unwrap_or("").trim();
+    if comment_id.is_empty() {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "缺少评论 ID" }));
+    }
+    match hg_state
+        .account_client
+        .signed_request(
+            &state.paths.user_data,
+            "/novel/commentapi/comment/delete/v1/",
+            &[],
+            payload.as_ref(),
+        )
+        .await
+    {
+        Ok(resp) => Ok(json!({ "success": true, "data": resp })),
+        Err(err_json) => Ok(err_json),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

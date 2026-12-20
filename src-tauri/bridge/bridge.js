@@ -146,7 +146,10 @@
     'account-host-status': { cmd: 'hg_native_account_host_status', params: [] },
     'account-host-logout': { cmd: 'hg_native_account_host_logout', params: [] },
     'play-account-favorite': { cmd: 'hg_native_play_account_favorite', params: ['payload'] },
-    'play-account-history': { cmd: 'hg_native_play_account_history', params: ['payload'] }
+    'play-account-history': { cmd: 'hg_native_play_account_history', params: ['payload'] },
+    'publish-account-interaction': { cmd: 'hg_native_publish_account_interaction', params: ['payload'] },
+    'like-account-interaction': { cmd: 'hg_native_like_account_interaction', params: ['payload'] },
+    'delete-account-interaction': { cmd: 'hg_native_delete_account_interaction', params: ['payload'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

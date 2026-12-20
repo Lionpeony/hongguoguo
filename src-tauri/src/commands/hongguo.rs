@@ -2,6 +2,7 @@
 
 use serde_json::{json, Value};
 
+use crate::hongguo::account_client::AccountHttpClient;
 use crate::hongguo::app_feed::AppFeedService;
 use crate::hongguo::app_playback::{extract_video_model, resolve_playable_streams, AppPlaybackService};
 use crate::hongguo::app_search::AppSearchService;
@@ -13,6 +14,7 @@ use crate::hongguo::http::build_web_client;
 use crate::hongguo::search::WebSearchService;
 
 pub struct HongguoState {
+    pub account_client: AccountHttpClient,
     pub app_feed: AppFeedService,
     pub app_playback: AppPlaybackService,
     pub app_search: AppSearchService,
@@ -27,6 +29,7 @@ impl HongguoState {
     pub fn start() -> Result<Self, String> {
         let client = build_web_client()?;
         Ok(Self {
+            account_client: AccountHttpClient::new(client.clone()),
             app_feed: AppFeedService::new(client.clone()),
             app_playback: AppPlaybackService::new(client.clone()),
             app_search: AppSearchService::new(client.clone()),
