@@ -80,7 +80,10 @@ function generateBridge() {
     'clear-all-local-data': { cmd: 'hg_native_clear_all_local_data', params: ['payload'] },
     'remove-series': { cmd: 'hg_native_remove_series', params: ['series_id'] },
     'remove-watch-history': { cmd: 'hg_native_remove_watch_history', params: ['series_id'] },
-    'forget-series': { cmd: 'hg_native_forget_series', params: ['series_id', 'options'] }
+    'forget-series': { cmd: 'hg_native_forget_series', params: ['series_id', 'options'] },
+    'get-source-pack-status': { cmd: 'hg_native_get_source_pack_status', params: [] },
+    'set-source-pack-enabled': { cmd: 'hg_native_set_source_pack_enabled', params: ['enabled'] },
+    'rollback-source-pack': { cmd: 'hg_native_rollback_source_pack', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

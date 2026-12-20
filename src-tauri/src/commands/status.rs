@@ -69,6 +69,111 @@ pub async fn hg_native_get_queue_status(
     }))
 }
 
+fn read_source_pack_record(user_data: &std::path::Path) -> Value {
+    let path = user_data.join("source-packs.json");
+    fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| {
+            json!({
+                "enabled": true,
+                "activeEnvelope": Value::Null,
+                "activeSource": "embedded",
+                "previousEnvelope": Value::Null,
+                "previousSource": "",
+                "lastCheckAt": 0,
+                "suppressAutoThroughRevision": 0,
+                "error": "",
+            })
+        })
+}
+
+fn write_source_pack_record(user_data: &std::path::Path, record: &Value) -> Result<(), String> {
+    let path = user_data.join("source-packs.json");
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
+    fs::write(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+fn source_pack_public_status(record: &Value, extra_error: Option<&str>) -> Value {
+    json!({
+        "success": true,
+        "enabled": record.get("enabled").and_then(Value::as_bool).unwrap_or(true),
+        "revision": record.get("activeEnvelope").and_then(|e| e.get("revision")).and_then(Value::as_u64).unwrap_or(0),
+        "issuedAt": record.get("activeEnvelope").and_then(|e| e.get("issuedAt")).and_then(Value::as_str).unwrap_or(""),
+        "source": record.get("activeSource").and_then(Value::as_str).unwrap_or("embedded"),
+        "keyId": record.get("activeEnvelope").and_then(|e| e.get("keyId")).and_then(Value::as_str).unwrap_or(""),
+        "lastCheckAt": record.get("lastCheckAt").and_then(Value::as_u64).unwrap_or(0),
+        "canRollback": record.get("previousEnvelope").map_or(false, |v| !v.is_null()),
+        "suppressedRevision": record.get("suppressAutoThroughRevision").and_then(Value::as_u64).unwrap_or(0),
+        "error": extra_error.unwrap_or_else(|| record.get("error").and_then(Value::as_str).unwrap_or("")),
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_get_source_pack_status(state: tauri::State<'_, NativeState>) -> Value {
+    let record = read_source_pack_record(&state.paths.user_data);
+    source_pack_public_status(&record, None)
+}
+
+#[tauri::command]
+pub fn hg_native_set_source_pack_enabled(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    enabled: bool,
+) -> Value {
+    use tauri::Emitter;
+    let mut record = read_source_pack_record(&state.paths.user_data);
+    if let Some(obj) = record.as_object_mut() {
+        obj.insert("enabled".to_string(), json!(enabled));
+        obj.insert("error".to_string(), json!(""));
+    }
+    let res = match write_source_pack_record(&state.paths.user_data, &record) {
+        Ok(()) => source_pack_public_status(&record, None),
+        Err(err) => json!({ "success": false, "error": err }),
+    };
+    let _ = app.emit("source-pack-status", res.clone());
+    res
+}
+
+#[tauri::command]
+pub fn hg_native_rollback_source_pack(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+) -> Value {
+    use tauri::Emitter;
+    let mut record = read_source_pack_record(&state.paths.user_data);
+    let prev = record.get("previousEnvelope").cloned().unwrap_or(Value::Null);
+    if prev.is_null() {
+        let res = source_pack_public_status(&record, Some("当前没有可回滚的历史取源版本"));
+        let _ = app.emit("source-pack-status", res.clone());
+        return res;
+    }
+    let prev_source = record
+        .get("previousSource")
+        .and_then(Value::as_str)
+        .unwrap_or("saved")
+        .to_string();
+    if let Some(obj) = record.as_object_mut() {
+        obj.insert("activeEnvelope".to_string(), prev);
+        obj.insert("activeSource".to_string(), json!(prev_source));
+        obj.insert("previousEnvelope".to_string(), Value::Null);
+        obj.insert("previousSource".to_string(), json!(""));
+        obj.insert("error".to_string(), json!(""));
+    }
+    let res = match write_source_pack_record(&state.paths.user_data, &record) {
+        Ok(()) => source_pack_public_status(&record, None),
+        Err(err) => json!({ "success": false, "error": err }),
+    };
+    let _ = app.emit("source-pack-status", res.clone());
+    res
+}
+
 #[tauri::command]
 pub fn hg_native_get_source_health() -> Value {
     json!({
