@@ -655,6 +655,107 @@ pub fn hg_native_save_custom_source(
 }
 
 #[tauri::command]
+pub async fn hg_native_test_custom_source(draft: Option<Value>) -> Value {
+    let source = match validate_custom_source(draft.as_ref()) {
+        Ok(s) => s,
+        Err(err) => return json!({ "success": false, "error": err }),
+    };
+    let raw_url = source.get("url").and_then(Value::as_str).unwrap_or("");
+    let Ok(mut url) = tauri::Url::parse(raw_url) else {
+        return json!({ "success": false, "error": "自定义源配置无效" });
+    };
+    // 清理并附加苹果 CMS 标准探测参数
+    let kept: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(k, _)| !matches!(k.as_ref(), "ac" | "pg" | "t" | "wd" | "ids" | "at"))
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    {
+        let mut qp = url.query_pairs_mut();
+        qp.clear();
+        for (k, v) in kept {
+            qp.append_pair(&k, &v);
+        }
+        qp.append_pair("ac", "detail");
+        qp.append_pair("at", "json");
+        qp.append_pair("pg", "1");
+    }
+    let client = match reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("Mozilla/5.0")
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return json!({ "success": false, "error": "自定义源请求失败，请检查公网接口与网络" }),
+    };
+    let resp = match client.get(url.as_str()).header("Accept", "application/json").send().await {
+        Ok(r) => r,
+        Err(e) => {
+            let msg = if e.is_timeout() {
+                "自定义源请求已取消或超时，请重试"
+            } else {
+                "自定义源请求失败，请检查公网接口与网络"
+            };
+            return json!({ "success": false, "error": msg });
+        }
+    };
+    let bytes = match resp.bytes().await {
+        Ok(b) if b.len() <= 8 * 1024 * 1024 => b,
+        _ => return json!({ "success": false, "error": "自定义源未返回有效 JSON" }),
+    };
+    let Ok(data) = serde_json::from_slice::<Value>(&bytes) else {
+        return json!({ "success": false, "error": "自定义源未返回有效 JSON" });
+    };
+    let code_ok = data
+        .get("code")
+        .and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        == Some(1);
+    let Some(list) = data.get("list").and_then(Value::as_array) else {
+        return json!({ "success": false, "error": "自定义源返回的苹果 CMS 数据无效" });
+    };
+    if !code_ok || list.len() > 500 {
+        return json!({ "success": false, "error": "自定义源返回的苹果 CMS 数据无效" });
+    }
+    let genres: Vec<Value> = data
+        .get("class")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .take(500)
+                .filter_map(|item| {
+                    let tid = item
+                        .get("type_id")
+                        .and_then(|v| {
+                            v.as_str()
+                                .map(str::to_string)
+                                .or_else(|| v.as_u64().map(|n| n.to_string()))
+                        })
+                        .unwrap_or_default();
+                    let label = strip_html_tags(
+                        item.get("type_name").and_then(Value::as_str).unwrap_or(""),
+                    );
+                    if tid.is_empty()
+                        || tid.len() > 30
+                        || !tid.bytes().all(|b| b.is_ascii_digit())
+                        || label.is_empty()
+                    {
+                        return None;
+                    }
+                    Some(json!({ "slug": tid, "label": label }))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({
+        "success": true,
+        "count": list.len(),
+        "genres": genres,
+    })
+}
+
+#[tauri::command]
 pub fn hg_native_delete_custom_source(
     state: tauri::State<'_, NativeState>,
     id: String,

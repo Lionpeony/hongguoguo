@@ -929,6 +929,7 @@ fn main() {
             commands::prefs::hg_native_set_builtin_source_enabled,
             commands::prefs::hg_native_delete_custom_source,
             commands::prefs::hg_native_save_custom_source,
+            commands::prefs::hg_native_test_custom_source,
             commands::prefs::hg_native_set_interface_language,
             commands::prefs::hg_native_get_boss_key_state,
             commands::prefs::hg_native_set_boss_key,
