@@ -163,7 +163,15 @@ function generateBridge() {
     'delete-account-interaction': { cmd: 'hg_native_delete_account_interaction', params: ['payload'] },
     'publish-social': { cmd: 'hg_native_publish_social', params: ['payload'] },
     'delete-social-comment': { cmd: 'hg_native_delete_social_comment', params: ['payload'] },
-    'delete-social-comment-status': { cmd: 'hg_native_delete_social_comment_status', params: ['payload'] }
+    'delete-social-comment-status': { cmd: 'hg_native_delete_social_comment_status', params: ['payload'] },
+    'get-account-history': { cmd: 'hg_native_get_account_history', params: [] },
+    'get-account-favorites': { cmd: 'hg_native_get_account_favorites', params: [] },
+    'get-account-likes': { cmd: 'hg_native_get_account_likes', params: [] },
+    'get-account-reservations': { cmd: 'hg_native_get_account_reservations', params: [] },
+    'get-account-message-unread': { cmd: 'hg_native_get_account_message_unread', params: [] },
+    'get-account-messages': { cmd: 'hg_native_get_account_messages', params: [] },
+    'get-creator-profile': { cmd: 'hg_native_get_creator_profile', params: ['user_id'] },
+    'get-creator-works': { cmd: 'hg_native_get_creator_works', params: ['user_id'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

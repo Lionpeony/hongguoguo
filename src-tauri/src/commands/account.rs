@@ -264,7 +264,7 @@ pub async fn hg_native_like_account_interaction(
         .account_client
         .signed_request(
             &state.paths.user_data,
-            "/novel/commentapi/comment/digg/v1/",
+            "/novel/commentapi/comment/do_action/v1/",
             &[],
             payload.as_ref(),
         )
@@ -292,7 +292,7 @@ pub async fn hg_native_delete_account_interaction(
         .account_client
         .signed_request(
             &state.paths.user_data,
-            "/novel/commentapi/comment/delete/v1/",
+            "/novel/commentapi/comment/del/v1/",
             &[],
             payload.as_ref(),
         )
@@ -342,6 +342,96 @@ pub async fn hg_native_delete_social_comment_status(
         "commentId": comment_id,
         "canDelete": true,
     }))
+}
+
+async fn account_get_json(
+    state: &NativeState,
+    hg_state: &crate::commands::hongguo::HongguoState,
+    api_path: &str,
+    extra_query: &[(&str, &str)],
+) -> Value {
+    match hg_state
+        .account_client
+        .signed_request(&state.paths.user_data, api_path, extra_query, None)
+        .await
+    {
+        Ok(resp) => json!({ "success": true, "data": resp }),
+        Err(err_json) => err_json,
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_get_account_history(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+) -> Result<Value, String> {
+    Ok(account_get_json(&state, &hg_state, "/reading/bookapi/read_history/list/v1/", &[("count", "50")]).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_get_account_favorites(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+) -> Result<Value, String> {
+    Ok(account_get_json(&state, &hg_state, "/reading/bookapi/bookshelf/video/list/v1/", &[("count", "50")]).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_get_account_likes(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+) -> Result<Value, String> {
+    Ok(account_get_json(&state, &hg_state, "/reading/ugc/action/mget/v", &[]).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_get_account_reservations(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+) -> Result<Value, String> {
+    Ok(account_get_json(&state, &hg_state, "/reading/user/subscribe/list/v1/", &[("count", "50")]).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_get_account_message_unread(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+) -> Result<Value, String> {
+    Ok(account_get_json(&state, &hg_state, "/reading/msgapi/getnewmsggroupcount/v", &[]).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_get_account_messages(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+) -> Result<Value, String> {
+    Ok(account_get_json(&state, &hg_state, "/reading/msgapi/get_ugc_message/v", &[("count", "30")]).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_get_creator_profile(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    user_id: Option<String>,
+) -> Result<Value, String> {
+    let uid = user_id.unwrap_or_default();
+    if uid.trim().is_empty() {
+        return Ok(json!({ "success": false, "error": "缺少创作者 ID" }));
+    }
+    Ok(account_get_json(&state, &hg_state, "/reading/user/profile/get/v", &[("user_id", uid.trim())]).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_get_creator_works(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    user_id: Option<String>,
+) -> Result<Value, String> {
+    let uid = user_id.unwrap_or_default();
+    if uid.trim().is_empty() {
+        return Ok(json!({ "success": false, "error": "缺少创作者 ID" }));
+    }
+    Ok(account_get_json(&state, &hg_state, "/novel/commentapi/user/profile/v1/", &[("user_id", uid.trim())]).await)
 }
 
 #[cfg(test)]
