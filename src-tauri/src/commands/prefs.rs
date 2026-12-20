@@ -369,6 +369,24 @@ pub fn hg_native_delete_custom_source(
     }
 }
 
+#[tauri::command]
+pub fn hg_native_set_interface_language(
+    state: tauri::State<'_, NativeState>,
+    language: String,
+) -> Value {
+    if language != "zh-CN" && language != "en" {
+        return json!({ "success": false, "error": "Unsupported interface language" });
+    }
+    let mut settings = current_settings_obj(&state);
+    if let Some(obj) = settings.as_object_mut() {
+        obj.insert("ui_language".to_string(), json!(language));
+    }
+    match state.store.set_section("settings", settings) {
+        Ok(()) => json!({ "success": true }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -910,6 +910,7 @@ fn main() {
             commands::status::hg_native_forget_series,
             commands::status::hg_native_remove_series,
             commands::status::hg_native_remove_watch_history,
+            commands::status::hg_native_purge_empty_series,
             commands::status::hg_native_restore_dismissed_series,
             commands::status::hg_native_clear_all_local_data,
             commands::prefs::hg_native_get_settings,
@@ -921,6 +922,7 @@ fn main() {
             commands::prefs::hg_native_get_media_sources,
             commands::prefs::hg_native_set_builtin_source_enabled,
             commands::prefs::hg_native_delete_custom_source,
+            commands::prefs::hg_native_set_interface_language,
             commands::prefs::hg_native_get_boss_key_state,
             commands::prefs::hg_native_set_mouse_passthrough_key,
         ])

@@ -626,6 +626,95 @@ pub fn hg_native_remove_watch_history(
 }
 
 #[tauri::command]
+pub fn hg_native_purge_empty_series(state: tauri::State<'_, NativeState>) -> Value {
+    let series_path = state.paths.user_data.join("data.series.json");
+    let Some(raw) = fs::read_to_string(&series_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+    else {
+        return json!({ "success": true, "count": 0 });
+    };
+    let tasks_path = state.paths.user_data.join("data.tasks.json");
+    let tasks: Vec<Value> = fs::read_to_string(&tasks_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| {
+            v.as_array()
+                .cloned()
+                .or_else(|| v.get("tasks").and_then(Value::as_array).cloned())
+        })
+        .unwrap_or_default();
+
+    let has_disk_file = |sid: &str| -> bool {
+        tasks.iter().any(|t| {
+            let t_sid = t
+                .get("hongguoInfo")
+                .and_then(|i| i.get("series_id"))
+                .and_then(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .or_else(|| v.as_u64().map(|n| n.to_string()))
+                })
+                .unwrap_or_default();
+            if t_sid != sid {
+                return false;
+            }
+            let Some(sp) = t.get("savePath").and_then(Value::as_str) else {
+                return false;
+            };
+            fs::metadata(sp)
+                .map(|m| m.is_file() && m.len() > 100 * 1024)
+                .unwrap_or(false)
+        })
+    };
+
+    let is_wrapped = raw.is_object();
+    let mut list = if is_wrapped {
+        raw.get("series").and_then(Value::as_array).cloned().unwrap_or_default()
+    } else {
+        raw.as_array().cloned().unwrap_or_default()
+    };
+    let mut removed = 0u64;
+    for item in &mut list {
+        if item.get("dismissed").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        let sid = item
+            .get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default();
+        if !sid.is_empty() && !has_disk_file(&sid) {
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert("dismissed".to_string(), json!(true));
+                removed += 1;
+            }
+        }
+    }
+    if removed > 0 {
+        let next = if is_wrapped {
+            let mut obj = raw;
+            if let Some(m) = obj.as_object_mut() {
+                m.insert("series".to_string(), json!(list));
+            }
+            obj
+        } else {
+            json!(list)
+        };
+        let tmp = series_path.with_extension("json.tmp");
+        if let Ok(text) = serde_json::to_string_pretty(&next) {
+            if fs::write(&tmp, text.as_bytes()).is_ok() {
+                let _ = fs::rename(&tmp, &series_path);
+            }
+        }
+    }
+    json!({ "success": true, "count": removed })
+}
+
+#[tauri::command]
 pub fn hg_native_restore_dismissed_series(state: tauri::State<'_, NativeState>) -> Value {
     let path = state.paths.user_data.join("data.series.json");
     let Some(raw) = fs::read_to_string(&path)
