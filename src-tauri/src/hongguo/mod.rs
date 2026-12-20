@@ -1,4 +1,5 @@
 pub mod app_search_parse;
+pub mod app_sign;
 pub mod catalog;
 pub mod comments;
 pub mod danmaku;
