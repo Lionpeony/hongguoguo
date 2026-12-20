@@ -113,7 +113,9 @@ function generateBridge() {
     'recommend-feed': { cmd: 'hg_native_recommend_feed', params: ['options'] },
     'find-series-sequels': { cmd: 'hg_native_find_series_sequels', params: ['series_id', 'options'] },
     'clear-series-playback-cache': { cmd: 'hg_native_clear_series_playback_cache', params: ['series_id'] },
-    'get-storage-usage': { cmd: 'hg_native_get_storage_usage', params: [] }
+    'get-storage-usage': { cmd: 'hg_native_get_storage_usage', params: [] },
+    'play-series': { cmd: 'hg_native_play_series', params: ['payload'] },
+    'fit-portrait-window': { cmd: 'hg_native_fit_portrait_window', params: ['payload'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

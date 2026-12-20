@@ -664,6 +664,94 @@ pub fn hg_native_open_episode_external(
     }
 }
 
+fn compute_portrait_fit_size(
+    vw: f64,
+    vh: f64,
+    work_w: f64,
+    work_h: f64,
+) -> Result<(f64, f64), String> {
+    if !vw.is_finite() || !vh.is_finite() || vw <= 0.0 || vh <= 0.0 {
+        return Err("视频画面尺寸尚未就绪，请开始播放后再试".to_string());
+    }
+    let ratio = vw / vh;
+    let max_h = (work_h * 0.88).max(560.0);
+    let max_w = (work_w * 0.88).max(360.0);
+    let chrome_h = 56.0;
+    let min_w = if ratio < 0.85 { 420.0 } else { 520.0 };
+    let mut video_h = (max_h - chrome_h).max(504.0);
+    let mut width = (video_h * ratio).round();
+    if width > max_w {
+        width = max_w;
+        video_h = (width / ratio).round();
+    }
+    let final_w = width.max(min_w).min(max_w).round();
+    let final_h = (video_h + chrome_h).max(560.0).min(max_h).round();
+    Ok((final_w, final_h))
+}
+
+#[tauri::command]
+pub fn hg_native_fit_portrait_window(
+    app: tauri::AppHandle,
+    payload: Option<Value>,
+) -> Value {
+    let Some(win) = app.get_webview_window("main") else {
+        return json!({ "success": false, "error": "主窗口尚未就绪" });
+    };
+    if win.is_fullscreen().unwrap_or(false) {
+        return json!({ "success": false, "error": "全屏状态下无法贴合窗口，请先退出全屏" });
+    }
+    let restore = payload
+        .as_ref()
+        .and_then(|p| p.get("restore"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if restore {
+        let _ = win.set_size(tauri::LogicalSize::new(1600.0, 900.0));
+        let _ = win.center();
+        let _ = app.emit("portrait-fit-state", json!({ "fitted": false }));
+        return json!({
+            "success": true,
+            "fitted": false,
+            "bounds": { "x": 0, "y": 0, "width": 1600, "height": 900 },
+            "layout": "default",
+        });
+    }
+    let vw = payload
+        .as_ref()
+        .and_then(|p| p.get("videoWidth"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let vh = payload
+        .as_ref()
+        .and_then(|p| p.get("videoHeight"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let (work_w, work_h) = win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map(|m| {
+            let sz = m.size();
+            (sz.width as f64 / scale, sz.height as f64 / scale)
+        })
+        .unwrap_or((1920.0, 1080.0));
+    let (w, h) = match compute_portrait_fit_size(vw, vh, work_w, work_h) {
+        Ok(sz) => sz,
+        Err(err) => return json!({ "success": false, "error": err }),
+    };
+    let _ = win.unmaximize();
+    let _ = win.set_size(tauri::LogicalSize::new(w, h));
+    let _ = win.center();
+    let _ = app.emit("portrait-fit-state", json!({ "fitted": true }));
+    json!({
+        "success": true,
+        "fitted": true,
+        "bounds": { "x": 0, "y": 0, "width": w as i64, "height": h as i64 },
+        "layout": "portrait",
+    })
+}
+
 #[tauri::command]
 pub fn hg_native_status(state: tauri::State<'_, NativeState>) -> Value {
     state.store.reload();

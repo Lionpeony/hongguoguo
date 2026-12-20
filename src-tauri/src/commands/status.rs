@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use tauri::Emitter;
 
 use crate::commands::core::NativeState;
 use crate::commands::media::MediaState;
@@ -1343,6 +1344,104 @@ pub fn hg_native_get_storage_usage(state: tauri::State<'_, NativeState>) -> Valu
         "unverifiedBytes": 0,
         "warning": "",
     })
+}
+
+#[tauri::command]
+pub fn hg_native_play_series(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Value {
+    let series_id = payload
+        .as_ref()
+        .and_then(|p| p.get("seriesId"))
+        .and_then(|v| {
+            v.as_str()
+                .map(str::trim)
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default();
+    let vid_index = payload
+        .as_ref()
+        .and_then(|p| p.get("vidIndex"))
+        .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+        .unwrap_or(0);
+    let resume = payload
+        .as_ref()
+        .and_then(|p| p.get("resume"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let start_time = payload
+        .as_ref()
+        .and_then(|p| p.get("startTime"))
+        .and_then(Value::as_f64)
+        .filter(|f| f.is_finite() && *f > 0.0)
+        .unwrap_or(0.0);
+
+    let path = state.paths.user_data.join("data.series.json");
+    let raw = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let Some(mut root) = raw else {
+        return json!({ "success": false, "code": "SERIES_NOT_FOUND", "error": "未找到短剧档案，请重新打开详情" });
+    };
+    let is_obj = root.is_object();
+    let mut found = false;
+    let mut modified = false;
+    let arr_opt = if is_obj {
+        root.get_mut("series").and_then(Value::as_array_mut)
+    } else {
+        root.as_array_mut()
+    };
+    if let Some(arr) = arr_opt {
+        for item in arr.iter_mut() {
+            let sid = item
+                .get("series_id")
+                .and_then(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .or_else(|| v.as_u64().map(|n| n.to_string()))
+                })
+                .unwrap_or_default();
+            if sid == series_id {
+                found = true;
+                if item.get("dismissed").and_then(Value::as_bool) == Some(true) {
+                    if let Some(obj) = item.as_object_mut() {
+                        obj.insert("dismissed".to_string(), json!(false));
+                        obj.insert("forgotten".to_string(), json!(false));
+                    }
+                    modified = true;
+                }
+                break;
+            }
+        }
+    }
+    if !found {
+        return json!({ "success": false, "code": "SERIES_NOT_FOUND", "error": "未找到短剧档案，请重新打开详情" });
+    }
+    if modified {
+        let tmp = path.with_extension("json.tmp");
+        let Ok(text) = serde_json::to_string_pretty(&root) else {
+            return json!({ "success": false, "error": "无法序列化剧集档案" });
+        };
+        if let Err(err) = fs::write(&tmp, text.as_bytes()).and_then(|_| fs::rename(&tmp, &path)) {
+            return json!({ "success": false, "error": err.to_string() });
+        }
+    }
+    let _ = app.emit(
+        "navigate",
+        json!({
+            "page": "player",
+            "payload": {
+                "seriesId": series_id,
+                "vidIndex": vid_index,
+                "resume": resume,
+                "startTime": start_time,
+            }
+        }),
+    );
+    json!({ "success": true })
 }
 
 #[cfg(test)]
