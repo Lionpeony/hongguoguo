@@ -33,6 +33,77 @@ pub fn hg_native_cancel_app_update() -> Value {
 }
 
 #[tauri::command]
+pub fn hg_native_check_app_update() -> Value {
+    json!({
+        "enabled": false,
+        "release": Value::Null,
+        "error": "当前为二创版本，未配置更新来源。",
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_open_app_update() -> Value {
+    json!({ "success": false, "error": "当前为二创版本，未配置更新来源。" })
+}
+
+#[tauri::command]
+pub fn hg_native_download_app_update() -> Value {
+    json!({ "success": false, "error": "当前 Tauri 版本暂不支持应用内自动下载更新。" })
+}
+
+#[tauri::command]
+pub fn hg_native_install_app_update() -> Value {
+    json!({ "success": false, "error": "当前 Tauri 版本暂不支持应用内自动安装更新。" })
+}
+
+#[tauri::command]
+pub async fn hg_native_export_diagnostic_bundle(
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    let renderer_events = payload
+        .as_ref()
+        .and_then(|p| p.get("rendererEvents"))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            let start = arr.len().saturating_sub(500);
+            arr[start..].to_vec()
+        })
+        .unwrap_or_default();
+    let bundle = json!({
+        "exportedAtMs": now_ms(),
+        "app": {
+            "version": env!("CARGO_PKG_VERSION"),
+            "runtime": "tauri-2-rust",
+            "platform": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+        },
+        "rendererEvents": renderer_events,
+    });
+    let chosen = tauri::async_runtime::spawn_blocking(|| {
+        crate::handle_host_request(
+            "dialog:save",
+            &json!({ "title": "导出脱敏诊断包" }),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let canceled = chosen
+        .get("canceled")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let Some(file_path) = chosen
+        .get("filePath")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty() && !canceled)
+    else {
+        return Ok(json!({ "success": false, "canceled": true }));
+    };
+    let text = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
+    fs::write(file_path, text.as_bytes()).map_err(|e| format!("导出诊断包失败: {}", e))?;
+    Ok(json!({ "success": true, "filePath": file_path }))
+}
+
+#[tauri::command]
 pub fn hg_native_get_account_login_regions() -> Value {
     json!({
         "success": true,
