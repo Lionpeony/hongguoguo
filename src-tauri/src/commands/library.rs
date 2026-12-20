@@ -261,6 +261,98 @@ pub fn hg_native_save_playback_position(
 }
 
 #[tauri::command]
+pub fn hg_native_acknowledge_watch_updates(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, PlaybackState>,
+    series_id: Value,
+    snapshot: Option<Value>,
+) -> Value {
+    let sid = match &series_id {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    };
+    state.store.reload();
+    let existing = state.store.get_section(&sid);
+    if existing.is_object() {
+        let updated = acknowledge_watch_record(&existing, snapshot.as_ref());
+        if let Err(err) = state.store.set_section(&sid, updated) {
+            return json!({ "success": false, "error": err });
+        }
+    }
+    use tauri::Emitter;
+    let _ = app.emit("watch-history-updated", json!({}));
+    json!({ "success": true })
+}
+
+fn acknowledge_watch_record(record: &Value, snapshot: Option<&Value>) -> Value {
+    let mut obj = record.as_object().cloned().unwrap_or_default();
+    let known_total = obj
+        .get("knownTotal")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let visible_total = match snapshot {
+        Some(snap) => snap.get("total").and_then(Value::as_f64).unwrap_or(0.0),
+        None => known_total,
+    };
+    let prev_ack = obj
+        .get("acknowledgedTotal")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let ack_total = prev_ack.max(known_total.min(visible_total));
+    let unread = (known_total - ack_total).max(0.0);
+
+    let known_ids: Vec<String> = obj
+        .get("sequels")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| {
+                    item.get("series_id")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let visible_ids: Vec<String> = match snapshot {
+        Some(snap) => snap
+            .get("sequelIds")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        None => known_ids.clone(),
+    };
+
+    let mut seen: Vec<String> = obj
+        .get("seenSequelIds")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    for id in visible_ids {
+        if known_ids.contains(&id) && !seen.contains(&id) {
+            seen.push(id);
+        }
+    }
+
+    obj.insert("acknowledgedTotal".to_string(), json!(ack_total));
+    obj.insert("unreadEpisodes".to_string(), json!(unread));
+    obj.insert("seenSequelIds".to_string(), json!(seen));
+    Value::Object(obj)
+}
+
+#[tauri::command]
 pub fn hg_native_cache_disk_stats(state: tauri::State<'_, NativeState>) -> Value {
     let user_data = &state.paths.user_data;
     let online_cache = dir_size(&user_data.join("online-cache"));
@@ -273,4 +365,25 @@ pub fn hg_native_cache_disk_stats(state: tauri::State<'_, NativeState>) -> Value
         "appCacheBytes": app_cache,
         "totalBytes": total,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acknowledges_watch_updates_with_snapshot() {
+        let rec = json!({
+            "knownTotal": 20,
+            "acknowledgedTotal": 10,
+            "unreadEpisodes": 10,
+            "sequels": [{ "series_id": "s2" }, { "series_id": "s3" }],
+            "seenSequelIds": ["s2"]
+        });
+        let snap = json!({ "total": 15, "sequelIds": ["s3", "unknown"] });
+        let out = acknowledge_watch_record(&rec, Some(&snap));
+        assert_eq!(out["acknowledgedTotal"], json!(15.0));
+        assert_eq!(out["unreadEpisodes"], json!(5.0));
+        assert_eq!(out["seenSequelIds"], json!(["s2", "s3"]));
+    }
 }

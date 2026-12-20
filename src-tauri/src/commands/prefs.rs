@@ -339,6 +339,201 @@ pub fn hg_native_set_builtin_source_enabled(
     }
 }
 
+fn strip_html_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_tag = false;
+    for ch in input.chars() {
+        if ch == '<' {
+            in_tag = true;
+            continue;
+        }
+        if ch == '>' {
+            in_tag = false;
+            continue;
+        }
+        if !in_tag {
+            out.push(ch);
+        }
+    }
+    out.trim().to_string()
+}
+
+fn is_uuid(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    if bytes.len() != 36 {
+        return false;
+    }
+    for (i, &b) in bytes.iter().enumerate() {
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if b != b'-' {
+                return false;
+            }
+        } else if !b.is_ascii_hexdigit() {
+            return false;
+        }
+    }
+    true
+}
+
+fn generate_uuid_v4() -> String {
+    use sha2::{Digest, Sha256};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    static COUNTER: AtomicU64 = AtomicU64::new(1);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let mut hasher = Sha256::new();
+    hasher.update(nanos.to_le_bytes());
+    hasher.update(seq.to_le_bytes());
+    hasher.update(pid.to_le_bytes());
+    let hash = hasher.finalize();
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&hash[..16]);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
+    )
+}
+
+fn is_public_host(host: &str) -> bool {
+    let h = host.trim().trim_matches(|c| c == '[' || c == ']').to_ascii_lowercase();
+    if h.is_empty() || h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") {
+        return false;
+    }
+    if let Ok(ip) = h.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                !(v4.is_private()
+                    || v4.is_loopback()
+                    || v4.is_link_local()
+                    || v4.is_broadcast()
+                    || v4.is_unspecified()
+                    || v4.is_multicast()
+                    || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1])))
+            }
+            std::net::IpAddr::V6(v6) => {
+                !(v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || v6.is_unique_local() || v6.is_unicast_link_local())
+            }
+        };
+    }
+    true
+}
+
+fn validate_custom_source(draft: Option<&Value>) -> Result<Value, String> {
+    let obj = draft
+        .and_then(Value::as_object)
+        .ok_or_else(|| "自定义源配置无效".to_string())?;
+    let name = strip_html_tags(obj.get("name").and_then(Value::as_str).unwrap_or(""));
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err("来源名称需为 1 至 80 个字符".to_string());
+    }
+    let id_opt = match obj.get("id") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let s = v.as_str().unwrap_or("");
+            if !is_uuid(s) {
+                return Err("自定义源编号无效".to_string());
+            }
+            Some(s.to_ascii_lowercase())
+        }
+    };
+    let raw_url = obj
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "接口需为不含账号密码的公网 HTTP 或 HTTPS 地址".to_string())?;
+    if raw_url.len() > 4096 {
+        return Err("接口需为不含账号密码的公网 HTTP 或 HTTPS 地址".to_string());
+    }
+    let mut parsed = tauri::Url::parse(raw_url)
+        .map_err(|_| "接口需为不含账号密码的公网 HTTP 或 HTTPS 地址".to_string())?;
+    let scheme = parsed.scheme();
+    if (scheme != "http" && scheme != "https")
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || !parsed.host_str().map_or(false, is_public_host)
+    {
+        return Err("接口需为不含账号密码的公网 HTTP 或 HTTPS 地址".to_string());
+    }
+    if parsed.path() == "/" {
+        parsed.set_path("/api.php/provide/vod/");
+    }
+    parsed.set_fragment(None);
+    let enabled = obj.get("enabled").and_then(Value::as_bool) != Some(false);
+    let mut out = json!({
+        "name": name,
+        "url": parsed.as_str(),
+        "enabled": enabled,
+    });
+    if let Some(id) = id_opt {
+        out["id"] = json!(id);
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn hg_native_save_custom_source(
+    state: tauri::State<'_, NativeState>,
+    draft: Option<Value>,
+) -> Value {
+    let mut source = match validate_custom_source(draft.as_ref()) {
+        Ok(s) => s,
+        Err(err) => return json!({ "success": false, "error": err }),
+    };
+    let mut settings = current_settings_obj(&state);
+    let existing = settings
+        .get("custom_sources")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(id) = source.get("id").and_then(Value::as_str) {
+        if !existing
+            .iter()
+            .any(|item| item.get("id").and_then(Value::as_str) == Some(id))
+        {
+            return json!({ "success": false, "error": "播放源不存在" });
+        }
+    } else {
+        source["id"] = json!(generate_uuid_v4());
+    }
+    let sid = source
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let exists = existing
+        .iter()
+        .any(|item| item.get("id").and_then(Value::as_str) == Some(sid.as_str()));
+    let next: Vec<Value> = if exists {
+        existing
+            .into_iter()
+            .map(|item| {
+                if item.get("id").and_then(Value::as_str) == Some(sid.as_str()) {
+                    source.clone()
+                } else {
+                    item
+                }
+            })
+            .collect()
+    } else {
+        let mut arr = existing;
+        arr.push(source.clone());
+        arr
+    };
+    if let Some(obj) = settings.as_object_mut() {
+        obj.insert("custom_sources".to_string(), json!(next));
+    }
+    match state.store.set_section("settings", settings) {
+        Ok(()) => json!({ "success": true, "source": source }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
 #[tauri::command]
 pub fn hg_native_delete_custom_source(
     state: tauri::State<'_, NativeState>,
@@ -607,5 +802,17 @@ mod tests {
         assert_eq!(next_window_zoom(1.8, "reset").unwrap(), 1.0);
         assert_eq!(next_window_zoom(2.0, "in").unwrap(), 2.0);
         assert!(next_window_zoom(1.0, "huge").is_err());
+    }
+
+    #[test]
+    fn validates_custom_source_and_blocks_private_urls() {
+        let ok = json!({ "name": "<b>测试源</b>", "url": "https://example.com/#frag" });
+        let out = validate_custom_source(Some(&ok)).unwrap();
+        assert_eq!(out["name"], json!("测试源"));
+        assert_eq!(out["url"], json!("https://example.com/api.php/provide/vod/"));
+        let local = json!({ "name": "内网", "url": "http://127.0.0.1:8080/" });
+        assert!(validate_custom_source(Some(&local)).is_err());
+        let uuid = generate_uuid_v4();
+        assert!(is_uuid(&uuid));
     }
 }

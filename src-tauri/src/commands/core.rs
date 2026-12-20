@@ -310,6 +310,14 @@ pub fn hg_native_set_keep_awake(enabled: bool) -> Value {
 }
 
 #[tauri::command]
+pub fn hg_native_set_episode_panel_open(value: bool) -> Result<i32, String> {
+    if !value {
+        return Ok(0);
+    }
+    Err("请在竖屏模式打开选集".to_string())
+}
+
+#[tauri::command]
 pub fn hg_native_hide_to_tray(app: tauri::AppHandle) -> Value {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
