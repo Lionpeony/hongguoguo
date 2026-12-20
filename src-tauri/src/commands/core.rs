@@ -452,6 +452,210 @@ pub async fn hg_native_test_proxy(draft: Option<Value>) -> Result<Value, String>
     }
 }
 
+fn load_tasks_array(user_data: &std::path::Path) -> Vec<Value> {
+    let path = user_data.join("data.tasks.json");
+    let raw = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    raw.as_ref()
+        .and_then(|v| {
+            v.as_array()
+                .or_else(|| v.get("tasks").and_then(Value::as_array))
+        })
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn open_path_with_shell(target: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        Command::new("explorer.exe")
+            .arg(target)
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(target)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+fn reveal_path_in_folder(target: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        Command::new("explorer.exe")
+            .arg(format!("/select,{}", target))
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .args(["-R", target])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        let parent = std::path::Path::new(target)
+            .parent()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| target.to_string());
+        Command::new("xdg-open")
+            .arg(&parent)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+fn is_path_inside(root: &std::path::Path, candidate: &std::path::Path) -> bool {
+    let Ok(root_c) = std::fs::canonicalize(root) else {
+        return false;
+    };
+    let Ok(cand_c) = std::fs::canonicalize(candidate) else {
+        return false;
+    };
+    cand_c.starts_with(root_c)
+}
+
+#[tauri::command]
+pub fn hg_native_show_in_folder(
+    state: tauri::State<'_, NativeState>,
+    file_path: String,
+) -> Value {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return json!({ "success": false, "error": "缺少路径" });
+    }
+    let candidate = std::path::PathBuf::from(trimmed);
+    let target = if candidate.exists() {
+        candidate.clone()
+    } else if let Some(parent) = candidate.parent().filter(|p| p.exists()) {
+        parent.to_path_buf()
+    } else {
+        return json!({ "success": false, "error": "路径不存在" });
+    };
+    let settings = state.store.get_section("settings");
+    let root = settings
+        .get("root")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| state.paths.downloads.clone());
+    let tasks = load_tasks_array(&state.paths.user_data);
+    let target_str = target.to_string_lossy().to_string();
+    let recorded = tasks.iter().any(|t| {
+        t.get("savePath")
+            .and_then(Value::as_str)
+            .map_or(false, |sp| sp == trimmed || sp == target_str)
+    });
+    if !recorded && !is_path_inside(&root, &target) {
+        return json!({ "success": false, "error": "只能打开下载目录中的文件" });
+    }
+    match reveal_path_in_folder(&target_str) {
+        Ok(()) => json!({ "success": true }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_open_folder(
+    state: tauri::State<'_, NativeState>,
+    task_id: String,
+) -> Value {
+    let tasks = load_tasks_array(&state.paths.user_data);
+    let Some(task) = tasks
+        .iter()
+        .find(|t| t.get("id").and_then(Value::as_str) == Some(task_id.as_str()))
+    else {
+        return json!({ "success": false, "error": "任务不存在" });
+    };
+    let save_path = task
+        .get("savePath")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let custom_dir = task
+        .get("customDir")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let dir = if !custom_dir.is_empty() && std::path::Path::new(custom_dir).exists() {
+        custom_dir.to_string()
+    } else if !save_path.is_empty() {
+        std::path::Path::new(save_path)
+            .parent()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    if dir.is_empty() || !std::path::Path::new(&dir).exists() {
+        return json!({ "success": false, "error": "保存目录不存在" });
+    }
+    match open_path_with_shell(&dir) {
+        Ok(()) => json!({ "success": true }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_open_episode_external(
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+    vid_index: u64,
+) -> Value {
+    let tasks = load_tasks_array(&state.paths.user_data);
+    let Some(save_path) = tasks.iter().find_map(|t| {
+        if t.get("status").and_then(Value::as_str) != Some("completed") {
+            return None;
+        }
+        let info = t.get("hongguoInfo")?;
+        let sid = info
+            .get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default();
+        let idx = info.get("vid_index").and_then(Value::as_u64).unwrap_or(0);
+        if sid != series_id.trim() || idx != vid_index {
+            return None;
+        }
+        let sp = t.get("savePath").and_then(Value::as_str)?;
+        if sp.to_ascii_lowercase().ends_with(".mp4") && std::path::Path::new(sp).exists() {
+            Some(sp.to_string())
+        } else {
+            None
+        }
+    }) else {
+        return json!({ "success": false, "error": "请先完整下载本集，再使用系统播放器打开" });
+    };
+    match open_path_with_shell(&save_path) {
+        Ok(()) => json!({ "success": true }),
+        Err(_) => json!({ "success": false, "error": "无法打开系统播放器，请检查 MP4 的默认打开方式" }),
+    }
+}
+
 #[tauri::command]
 pub fn hg_native_status(state: tauri::State<'_, NativeState>) -> Value {
     state.store.reload();

@@ -90,7 +90,10 @@ function generateBridge() {
     'install-app-update': { cmd: 'hg_native_install_app_update', params: [] },
     'export-diagnostic-bundle': { cmd: 'hg_native_export_diagnostic_bundle', params: ['payload'] },
     'save-video-screenshot': { cmd: 'hg_native_save_video_screenshot', params: ['payload'] },
-    'get-series-list': { cmd: 'hg_native_get_series_list', params: [] }
+    'get-series-list': { cmd: 'hg_native_get_series_list', params: [] },
+    'show-in-folder': { cmd: 'hg_native_show_in_folder', params: ['file_path'] },
+    'open-folder': { cmd: 'hg_native_open_folder', params: ['task_id'] },
+    'open-episode-external': { cmd: 'hg_native_open_episode_external', params: ['series_id', 'vid_index'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
