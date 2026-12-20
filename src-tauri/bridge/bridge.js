@@ -89,7 +89,9 @@
     'change-window-zoom': { cmd: 'hg_native_change_window_zoom', params: ['direction'] },
     'set-episode-panel-open': { cmd: 'hg_native_set_episode_panel_open', params: ['value'] },
     'acknowledge-watch-updates': { cmd: 'hg_native_acknowledge_watch_updates', params: ['series_id', 'snapshot'] },
-    'save-custom-source': { cmd: 'hg_native_save_custom_source', params: ['draft'] }
+    'save-custom-source': { cmd: 'hg_native_save_custom_source', params: ['draft'] },
+    'get-series-progress': { cmd: 'hg_native_get_series_progress', params: [] },
+    'get-watch-history': { cmd: 'hg_native_get_watch_history', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

@@ -437,6 +437,177 @@ pub fn hg_native_get_series_list(state: tauri::State<'_, NativeState>) -> Value 
     json!(items)
 }
 
+fn series_total_episodes(series: &Value) -> u64 {
+    let t = series
+        .get("total")
+        .and_then(|v| {
+            v.as_u64()
+                .or_else(|| v.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|f| f as u64))
+        })
+        .unwrap_or(0);
+    let len = series
+        .get("episodes")
+        .and_then(Value::as_array)
+        .map(|a| a.len() as u64)
+        .unwrap_or(0);
+    t.max(len)
+}
+
+fn build_watch_history_rows(series_list: &[Value], playback_map: &Value) -> Vec<Value> {
+    let Some(map_obj) = playback_map.as_object() else {
+        return Vec::new();
+    };
+    let mut rows: Vec<(f64, Value)> = Vec::new();
+    for item in series_list {
+        let sid = match item.get("series_id") {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => continue,
+        };
+        let Some(rec) = map_obj.get(&sid).and_then(Value::as_object) else {
+            continue;
+        };
+        let watched = rec.get("watched").and_then(Value::as_bool) == Some(true)
+            || rec.get("currentTime").and_then(Value::as_f64).unwrap_or(0.0) > 0.0;
+        let updated_at = rec
+            .get("updatedAt")
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite());
+        let vid_index = rec
+            .get("vid_index")
+            .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
+            .filter(|&i| i > 0);
+        if !watched {
+            continue;
+        }
+        let (Some(updated_at), Some(vid_index)) = (updated_at, vid_index) else {
+            continue;
+        };
+        let known_total = rec.get("knownTotal").and_then(Value::as_u64).unwrap_or(0);
+        let total = series_total_episodes(item).max(known_total);
+        let completed_ep = rec
+            .get("completedEpisode")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let completed = total > 0 && completed_ep >= total;
+        let unread_eps = rec
+            .get("unreadEpisodes")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let sequels = rec
+            .get("sequels")
+            .filter(|v| v.is_array())
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        let seen_ids: Vec<String> = rec
+            .get("seenSequelIds")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let unread_sequel_ids: Vec<String> = sequels
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|c| c.get("series_id").and_then(Value::as_str))
+                    .filter(|id| !seen_ids.iter().any(|s| s == id))
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let has_updates = unread_eps > 0 || !unread_sequel_ids.is_empty();
+        let title = item
+            .get("series_title")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let cover = item.get("cover").and_then(Value::as_str).unwrap_or("");
+        let row = json!({
+            "series_id": sid,
+            "series_title": title,
+            "cover": cover,
+            "total": total,
+            "completed": completed,
+            "vid_index": vid_index,
+            "currentTime": rec.get("currentTime").and_then(Value::as_f64).unwrap_or(0.0),
+            "updatedAt": updated_at,
+            "unreadEpisodes": unread_eps,
+            "sequels": sequels,
+            "unreadSequelIds": unread_sequel_ids,
+            "similarSeries": [],
+            "hasUpdates": has_updates,
+            "family": "",
+            "season": 1,
+            "isLatestSeason": false,
+            "hasHigherSeason": false,
+            "lastCheckedAt": rec.get("lastCheckedAt").and_then(Value::as_f64).unwrap_or(0.0),
+            "lastCheckError": rec.get("lastCheckError").and_then(Value::as_str).unwrap_or(""),
+            "lastEpisodeCheckError": rec.get("lastEpisodeCheckError").and_then(Value::as_str).unwrap_or(""),
+            "lastSequelCheckError": rec.get("lastSequelCheckError").and_then(Value::as_str).unwrap_or(""),
+        });
+        rows.push((updated_at, row));
+    }
+    rows.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    rows.into_iter().map(|(_, v)| v).collect()
+}
+
+#[tauri::command]
+pub fn hg_native_get_series_progress(state: tauri::State<'_, NativeState>) -> Value {
+    let series_path = state.paths.user_data.join("data.series.json");
+    let raw = fs::read_to_string(&series_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let list = raw
+        .as_ref()
+        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)));
+    let mut progress = serde_json::Map::new();
+    let mut pending: Vec<Value> = Vec::new();
+    if let Some(arr) = list {
+        for item in arr {
+            if item.get("dismissed").and_then(Value::as_bool) == Some(true)
+                || item.get("forgotten").and_then(Value::as_bool) == Some(true)
+            {
+                continue;
+            }
+            let sid = match item.get("series_id") {
+                Some(Value::String(s)) => s.clone(),
+                Some(Value::Number(n)) => n.to_string(),
+                _ => continue,
+            };
+            let total = series_total_episodes(item);
+            progress.insert(sid.clone(), json!({ "completed": 0, "total": total }));
+            pending.push(json!(sid));
+        }
+    }
+    json!({
+        "success": true,
+        "progress": Value::Object(progress),
+        "pending": pending,
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_get_watch_history(state: tauri::State<'_, NativeState>) -> Value {
+    let series_path = state.paths.user_data.join("data.series.json");
+    let series_raw = fs::read_to_string(&series_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let series_list: Vec<Value> = series_raw
+        .as_ref()
+        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)))
+        .cloned()
+        .unwrap_or_default();
+    let playback_raw = fs::read_to_string(&state.paths.playback_file)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .unwrap_or_else(|| json!({}));
+    let results = build_watch_history_rows(&series_list, &playback_raw);
+    json!({ "success": true, "results": results })
+}
+
 #[tauri::command]
 pub fn hg_native_dismissed_count(state: tauri::State<'_, NativeState>) -> u64 {
     let series_path = state.paths.user_data.join("data.series.json");

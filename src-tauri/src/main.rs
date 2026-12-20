@@ -909,6 +909,8 @@ fn main() {
             commands::status::hg_native_dismissed_count,
             commands::status::hg_native_save_video_screenshot,
             commands::status::hg_native_get_series_list,
+            commands::status::hg_native_get_series_progress,
+            commands::status::hg_native_get_watch_history,
             commands::status::hg_native_forget_series,
             commands::status::hg_native_remove_series,
             commands::status::hg_native_remove_watch_history,
