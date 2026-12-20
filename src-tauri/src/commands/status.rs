@@ -2353,6 +2353,95 @@ pub fn hg_native_cancel_merge(
     json!({ "success": true })
 }
 
+#[tauri::command]
+pub async fn hg_native_discover_cast_devices() -> Result<Value, String> {
+    let devices = tokio::task::spawn_blocking(|| -> Vec<Value> {
+        let mut found: Vec<Value> = Vec::new();
+        let mut seen = HashSet::new();
+        let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") else {
+            return found;
+        };
+        let _ = sock.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+        let msg = concat!(
+            "M-SEARCH * HTTP/1.1\r\n",
+            "HOST: 239.255.255.250:1900\r\n",
+            "MAN: \"ssdp:discover\"\r\n",
+            "MX: 1\r\n",
+            "ST: urn:schemas-upnp-org:service:AVTransport:1\r\n",
+            "\r\n"
+        );
+        let _ = sock.send_to(msg.as_bytes(), "239.255.255.250:1900");
+        let start = std::time::Instant::now();
+        let mut buf = [0u8; 4096];
+        while start.elapsed() < std::time::Duration::from_millis(1600) {
+            match sock.recv_from(&mut buf) {
+                Ok((n, addr)) => {
+                    let text = String::from_utf8_lossy(&buf[..n]);
+                    let mut location = String::new();
+                    let mut usn = String::new();
+                    for line in text.lines() {
+                        let lower = line.to_ascii_lowercase();
+                        if let Some(rest) = lower.strip_prefix("location:") {
+                            let val = line[line.len() - rest.len()..].trim();
+                            if val.starts_with("http://") || val.starts_with("https://") {
+                                location = val.to_string();
+                            }
+                        } else if let Some(rest) = lower.strip_prefix("usn:") {
+                            usn = line[line.len() - rest.len()..].trim().to_string();
+                        }
+                    }
+                    if !location.is_empty() && seen.insert(location.clone()) {
+                        let id = if usn.is_empty() { location.clone() } else { usn };
+                        found.push(json!({
+                            "id": id,
+                            "name": format!("DLNA 设备 ({})", addr.ip()),
+                            "location": location,
+                            "host": addr.ip().to_string(),
+                        }));
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        found
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "success": true,
+        "devices": devices,
+    }))
+}
+
+#[tauri::command]
+pub fn hg_native_start_casting(payload: Option<Value>) -> Value {
+    let device_id = payload
+        .as_ref()
+        .and_then(|p| p.get("deviceId"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let source = payload
+        .as_ref()
+        .and_then(|p| p.get("source"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if device_id.is_empty() || source.is_empty() {
+        return json!({ "success": false, "error": "请先选择投屏设备与有效视频源" });
+    }
+    json!({ "success": false, "error": "当前构建尚未接入局域网媒体转发投屏会话，请先下载后使用系统投屏" })
+}
+
+#[tauri::command]
+pub fn hg_native_control_casting(action: Option<String>) -> Value {
+    let act = action.unwrap_or_default();
+    if act.eq_ignore_ascii_case("Stop") {
+        return json!({ "success": true, "casting": false, "state": "stopped" });
+    }
+    json!({ "success": false, "error": "当前没有活跃的投屏会话" })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

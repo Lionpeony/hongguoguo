@@ -125,7 +125,10 @@
     'promote-online-play': { cmd: 'hg_native_promote_online_play', params: ['payload'] },
     'release-online-play': { cmd: 'hg_native_release_online_play', params: ['payload'] },
     'cancel-transcode-for-playback': { cmd: 'hg_native_cancel_transcode_for_playback', params: ['payload'] },
-    'cancel-merge': { cmd: 'hg_native_cancel_merge', params: ['id'] }
+    'cancel-merge': { cmd: 'hg_native_cancel_merge', params: ['id'] },
+    'discover-cast-devices': { cmd: 'hg_native_discover_cast_devices', params: [] },
+    'start-casting': { cmd: 'hg_native_start_casting', params: ['payload'] },
+    'control-casting': { cmd: 'hg_native_control_casting', params: ['action'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
