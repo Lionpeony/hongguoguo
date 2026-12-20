@@ -2554,6 +2554,162 @@ pub async fn hg_native_refresh_watch_history(
     }))
 }
 
+#[tauri::command]
+pub fn hg_native_check_source_pack(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+) -> Value {
+    let status = hg_native_get_source_pack_status(state);
+    let _ = app.emit("source-pack-status", status.clone());
+    json!({
+        "success": false,
+        "status": status,
+        "error": "当前纯 Rust 构建尚未启用 Ed25519 动态策略验签，将继续使用内置默认取源顺序",
+    })
+}
+
+#[tauri::command]
+pub async fn hg_native_merge_series(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+    output_name: Option<String>,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let sid = series_id.trim().to_string();
+    if sid.is_empty() {
+        return Ok(json!({ "success": false, "error": "剧集 ID 无效" }));
+    }
+    let merge_path = state.paths.user_data.join("data.mergeTasks.json");
+    let tasks = load_array_from_file(&state.paths.user_data.join("data.tasks.json"), "tasks");
+    let mut eps: Vec<(u64, String)> = tasks
+        .iter()
+        .filter(|t| {
+            task_series_id(t) == sid
+                && t.get("status").and_then(Value::as_str) == Some("completed")
+        })
+        .filter_map(|t| {
+            let sp = t.get("savePath").and_then(Value::as_str)?.to_string();
+            let idx = task_vid_index(t);
+            if idx > 0 && std::path::Path::new(&sp).is_file() {
+                Some((idx, sp))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if eps.len() < 2 {
+        return Ok(json!({ "success": false, "error": "至少需要 2 集已下载完成的本地文件才能合并" }));
+    }
+    eps.sort_by_key(|(idx, _)| *idx);
+    let first_dir = std::path::Path::new(&eps[0].1)
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| state.paths.user_data.clone());
+    let raw_name = output_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(sanitize_folder_name_compat)
+        .unwrap_or_else(|| format!("{}_合并", compat_series_stem(&sid)));
+    let file_name = if raw_name.to_ascii_lowercase().ends_with(".mp4") {
+        raw_name
+    } else {
+        format!("{}.mp4", raw_name)
+    };
+    let out_path = first_dir.join(&file_name);
+    let list_path = state.paths.user_data.join(format!("concat-{}-{}.txt", sid, now_ms()));
+    let mut list_body = String::new();
+    for (_, p) in &eps {
+        let escaped = p.replace('\'', "'\\''");
+        list_body.push_str(&format!("file '{}'\n", escaped));
+    }
+    if let Err(err) = fs::write(&list_path, list_body.as_bytes()) {
+        return Ok(json!({ "success": false, "error": err.to_string() }));
+    }
+    let task_id = format!("merge-{}-{}", sid, now_ms());
+    let delete_sources = options
+        .as_ref()
+        .and_then(|o| o.get("deleteSources"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let task_obj = json!({
+        "id": task_id,
+        "seriesId": sid,
+        "outputPath": out_path.to_string_lossy(),
+        "status": "running",
+        "progress": 0,
+        "count": eps.len(),
+        "createdAt": now_ms(),
+        "deleteSources": delete_sources,
+    });
+    let (is_obj, mut root) = load_tasks_doc(&merge_path);
+    if is_obj {
+        if let Some(arr) = root.get_mut("tasks").and_then(Value::as_array_mut) {
+            arr.push(task_obj.clone());
+        }
+    } else if let Some(arr) = root.as_array_mut() {
+        arr.push(task_obj.clone());
+    }
+    let _ = save_tasks_doc(&merge_path, &root);
+    let _ = app.emit("merge-task-added", task_obj);
+
+    let app_bg = app.clone();
+    let list_bg = list_path.clone();
+    let out_bg = out_path.clone();
+    let merge_path_bg = merge_path.clone();
+    let tid_bg = task_id.clone();
+    tokio::task::spawn_blocking(move || {
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                &list_bg.to_string_lossy(),
+                "-c",
+                "copy",
+                &out_bg.to_string_lossy(),
+            ])
+            .status();
+        let _ = fs::remove_file(&list_bg);
+        let ok = status.map(|s| s.success()).unwrap_or(false);
+        let (is_o, mut r) = load_tasks_doc(&merge_path_bg);
+        let arr_opt = if is_o {
+            r.get_mut("tasks").and_then(Value::as_array_mut)
+        } else {
+            r.as_array_mut()
+        };
+        if let Some(arr) = arr_opt {
+            for t in arr.iter_mut() {
+                if task_id_str(t) == tid_bg {
+                    if let Some(m) = t.as_object_mut() {
+                        m.insert("status".to_string(), json!(if ok { "completed" } else { "failed" }));
+                        m.insert("progress".to_string(), json!(if ok { 100 } else { 0 }));
+                        m.insert("endTime".to_string(), json!(now_ms()));
+                    }
+                    break;
+                }
+            }
+            let _ = save_tasks_doc(&merge_path_bg, &r);
+        }
+        if ok {
+            let _ = app_bg.emit(
+                "merge-completed",
+                json!({ "id": tid_bg, "outputPath": out_bg.to_string_lossy() }),
+            );
+        } else {
+            let _ = app_bg.emit(
+                "merge-failed",
+                json!({ "id": tid_bg, "error": "FFmpeg 合并失败，请确认本机已安装 FFmpeg" }),
+            );
+        }
+    });
+    Ok(json!({ "success": true, "id": task_id, "outputPath": out_path.to_string_lossy() }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -968,6 +968,8 @@ fn main() {
             commands::status::hg_native_control_casting,
             commands::status::hg_native_check_watch_history_item,
             commands::status::hg_native_refresh_watch_history,
+            commands::status::hg_native_check_source_pack,
+            commands::status::hg_native_merge_series,
             commands::core::hg_native_fit_portrait_window,
             commands::core::hg_native_set_stealth_mode,
             commands::core::hg_native_floating_player_aspect_ratio,
