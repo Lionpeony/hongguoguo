@@ -953,6 +953,10 @@ fn main() {
             commands::status::hg_native_delete_all_downloaded,
             commands::status::hg_native_retry_task,
             commands::status::hg_native_retry_tasks,
+            commands::status::hg_native_get_series_episodes,
+            commands::status::hg_native_warm_series_progress,
+            commands::status::hg_native_cleanup_watched_episode,
+            commands::status::hg_native_rescan_downloads,
             commands::core::hg_native_fit_portrait_window,
         ])
         .setup(|app| {

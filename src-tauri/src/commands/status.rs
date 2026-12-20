@@ -2022,6 +2022,258 @@ pub fn hg_native_retry_tasks(
     json!({ "success": true, "count": count })
 }
 
+#[tauri::command]
+pub fn hg_native_get_series_episodes(
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+) -> Value {
+    let sid = series_id.trim();
+    if sid.is_empty() {
+        return json!({ "success": false, "error": "剧集 ID 无效" });
+    }
+    let series_list = load_array_from_file(&state.paths.user_data.join("data.series.json"), "series");
+    let Some(entry) = series_list.iter().find(|s| {
+        s.get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .as_deref()
+            == Some(sid)
+    }) else {
+        return json!({ "success": false, "error": "未找到剧集档案" });
+    };
+    let tasks = load_array_from_file(&state.paths.user_data.join("data.tasks.json"), "tasks");
+    let mut done_by_ep: HashMap<u64, String> = HashMap::new();
+    for task in &tasks {
+        if task_series_id(task) == sid
+            && task.get("status").and_then(Value::as_str) == Some("completed")
+        {
+            if let Some(sp) = task.get("savePath").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                if std::path::Path::new(sp).is_file() {
+                    let idx = task_vid_index(task);
+                    if idx > 0 {
+                        done_by_ep.insert(idx, sp.to_string());
+                    }
+                }
+            }
+        }
+    }
+    let raw_eps = entry
+        .get("episodes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut episodes_out = Vec::with_capacity(raw_eps.len());
+    for (i, ep) in raw_eps.iter().enumerate() {
+        let mut ep_obj = ep.clone();
+        let idx = ep
+            .get("vid_index")
+            .and_then(Value::as_u64)
+            .unwrap_or((i + 1) as u64);
+        if let Some(sp) = done_by_ep.get(&idx) {
+            if let Some(m) = ep_obj.as_object_mut() {
+                m.insert("downloaded".to_string(), json!(true));
+                m.insert("savePath".to_string(), json!(sp));
+            }
+        } else if let Some(m) = ep_obj.as_object_mut() {
+            m.insert("downloaded".to_string(), json!(false));
+        }
+        episodes_out.push(ep_obj);
+    }
+    let total = series_total_episodes(entry).max(episodes_out.len() as u64);
+    let completed = done_by_ep.len() as u64;
+    let mut data = entry.clone();
+    if let Some(m) = data.as_object_mut() {
+        m.insert("episodes".to_string(), json!(episodes_out));
+        m.insert("total".to_string(), json!(total));
+        m.insert("completed".to_string(), json!(completed));
+    }
+    json!({ "success": true, "data": data })
+}
+
+#[tauri::command]
+pub fn hg_native_warm_series_progress(
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+) -> Value {
+    let sid = series_id.trim();
+    if sid.is_empty() {
+        return json!({ "success": false, "error": "剧集 ID 无效" });
+    }
+    let series_list = load_array_from_file(&state.paths.user_data.join("data.series.json"), "series");
+    let total = series_list
+        .iter()
+        .find(|s| {
+            s.get("series_id")
+                .and_then(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .or_else(|| v.as_u64().map(|n| n.to_string()))
+                })
+                .as_deref()
+                == Some(sid)
+        })
+        .map(series_total_episodes)
+        .unwrap_or(0);
+    let tasks = load_array_from_file(&state.paths.user_data.join("data.tasks.json"), "tasks");
+    let mut completed_eps: HashSet<u64> = HashSet::new();
+    for task in &tasks {
+        if task_series_id(task) == sid
+            && task.get("status").and_then(Value::as_str) == Some("completed")
+        {
+            if let Some(sp) = task.get("savePath").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                if std::path::Path::new(sp).is_file() {
+                    let idx = task_vid_index(task);
+                    if idx > 0 {
+                        completed_eps.insert(idx);
+                    }
+                }
+            }
+        }
+    }
+    json!({
+        "success": true,
+        "progress": {
+            "completed": completed_eps.len() as u64,
+            "total": total,
+        }
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_cleanup_watched_episode(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+    vid_index: u64,
+) -> Value {
+    let sid = series_id.trim();
+    if sid.is_empty() || vid_index == 0 {
+        return json!({ "success": false, "count": 0, "freed": 0, "error": "剧集或集数无效" });
+    }
+    let del = hg_native_delete_episode_file(app, state.clone(), sid.to_string(), vid_index);
+    let mut count = del.get("count").and_then(Value::as_u64).unwrap_or(0);
+    let mut freed = del.get("freed").and_then(Value::as_u64).unwrap_or(0);
+    let compat_dir = state.paths.user_data.join("compat-cache");
+    let stem = compat_series_stem(sid);
+    let ep_prefix = format!("{}_{:03}", stem, vid_index);
+    if let Ok(entries) = fs::read_dir(&compat_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name_str) = name.to_str() else {
+                continue;
+            };
+            if is_series_compat_file(name_str, &stem)
+                && (name_str == format!("{}.mp4", ep_prefix)
+                    || name_str == format!("{}.mp4.part", ep_prefix)
+                    || name_str.starts_with(&format!("{}_", ep_prefix)))
+            {
+                let p = entry.path();
+                if p.is_file() {
+                    let sz = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                    if fs::remove_file(&p).is_ok() {
+                        count += 1;
+                        freed = freed.saturating_add(sz);
+                    }
+                }
+            }
+        }
+    }
+    json!({
+        "success": true,
+        "count": count,
+        "freed": freed,
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_rescan_downloads(state: tauri::State<'_, NativeState>) -> Value {
+    let tasks_path = state.paths.user_data.join("data.tasks.json");
+    let (is_obj, mut root) = load_tasks_doc(&tasks_path);
+    let arr_opt = if is_obj {
+        root.get_mut("tasks").and_then(Value::as_array_mut)
+    } else {
+        root.as_array_mut()
+    };
+    let Some(arr) = arr_opt else {
+        return json!({ "success": true, "count": 0 });
+    };
+    let mut existing_paths: HashSet<String> = HashSet::new();
+    let mut scan_dirs: HashSet<PathBuf> = HashSet::new();
+    let mut dir_to_sid: HashMap<PathBuf, String> = HashMap::new();
+    for task in arr.iter() {
+        if let Some(sp) = task.get("savePath").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            existing_paths.insert(sp.to_string());
+            if let Some(parent) = std::path::Path::new(sp).parent() {
+                let sid = task_series_id(task);
+                if !sid.is_empty() {
+                    scan_dirs.insert(parent.to_path_buf());
+                    dir_to_sid.entry(parent.to_path_buf()).or_insert(sid);
+                }
+            }
+        }
+    }
+    let mut added: u64 = 0;
+    for dir in scan_dirs {
+        let Some(sid) = dir_to_sid.get(&dir) else { continue };
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_file() {
+                continue;
+            }
+            let Some(ext) = p.extension().and_then(|e| e.to_str()) else {
+                continue;
+            };
+            if !ext.eq_ignore_ascii_case("mp4") {
+                continue;
+            }
+            let path_str = p.to_string_lossy().to_string();
+            if existing_paths.contains(&path_str) {
+                continue;
+            }
+            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            let ep_num: u64 = stem
+                .chars()
+                .rev()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect::<String>()
+                .parse()
+                .unwrap_or(0);
+            if ep_num == 0 {
+                continue;
+            }
+            let size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+            arr.push(json!({
+                "id": format!("rescan-{}-{}-{}", sid, ep_num, now_ms()),
+                "status": "completed",
+                "progress": 100,
+                "downloaded": size,
+                "total": size,
+                "savePath": path_str,
+                "hongguoInfo": {
+                    "series_id": sid,
+                    "vid_index": ep_num,
+                },
+                "rescanAdded": true,
+            }));
+            existing_paths.insert(path_str);
+            added += 1;
+        }
+    }
+    if added > 0 {
+        if let Err(err) = save_tasks_doc(&tasks_path, &root) {
+            return json!({ "success": false, "error": err });
+        }
+    }
+    json!({ "success": true, "count": added })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
