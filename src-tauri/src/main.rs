@@ -958,6 +958,9 @@ fn main() {
             commands::status::hg_native_cleanup_watched_episode,
             commands::status::hg_native_rescan_downloads,
             commands::core::hg_native_fit_portrait_window,
+            commands::core::hg_native_set_stealth_mode,
+            commands::core::hg_native_floating_player_aspect_ratio,
+            commands::core::hg_native_search_window_show,
         ])
         .setup(|app| {
             let native_state = commands::core::NativeState::new();

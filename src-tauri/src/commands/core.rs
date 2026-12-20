@@ -753,6 +753,72 @@ pub fn hg_native_fit_portrait_window(
 }
 
 #[tauri::command]
+pub fn hg_native_set_stealth_mode(
+    app: tauri::AppHandle,
+    enabled: bool,
+) -> Value {
+    let Some(win) = app.get_webview_window("main") else {
+        return json!({ "success": false, "error": "无法切换小窗" });
+    };
+    if enabled {
+        let _ = win.unmaximize();
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_size(tauri::LogicalSize::new(360.0, 640.0));
+    } else {
+        let _ = win.set_always_on_top(false);
+        let _ = win.set_size(tauri::LogicalSize::new(1600.0, 900.0));
+        let _ = win.center();
+    }
+    let _ = app.emit("stealth-state", json!({ "enabled": enabled }));
+    json!({ "success": true, "enabled": enabled })
+}
+
+#[tauri::command]
+pub fn hg_native_floating_player_aspect_ratio(
+    app: tauri::AppHandle,
+    width: Option<f64>,
+    height: Option<f64>,
+) -> Value {
+    let (Some(w), Some(h)) = (width, height) else {
+        return json!({ "success": false });
+    };
+    if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
+        return json!({ "success": false });
+    }
+    if let Some(win) = app.get_webview_window("floating") {
+        let ratio = (w / h).clamp(0.4, 2.5);
+        let cur_w = win
+            .inner_size()
+            .ok()
+            .map(|sz| sz.width as f64 / win.scale_factor().unwrap_or(1.0))
+            .unwrap_or(360.0)
+            .clamp(240.0, 1200.0);
+        let next_h = (cur_w / ratio).round().clamp(180.0, 1200.0);
+        let _ = win.set_size(tauri::LogicalSize::new(cur_w, next_h));
+    }
+    json!({ "success": true })
+}
+
+#[tauri::command]
+pub fn hg_native_search_window_show(
+    _app: tauri::AppHandle,
+    visible: Option<bool>,
+    source_url: Option<String>,
+) -> Value {
+    let show = visible.unwrap_or(false);
+    if !show {
+        return json!({ "success": true });
+    }
+    if let Some(url) = source_url.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+        if !(url.starts_with("https://") || url.starts_with("http://")) {
+            return json!({ "success": false, "error": "搜索链接协议无效" });
+        }
+        return hg_native_open_external_url(url.to_string());
+    }
+    json!({ "success": true })
+}
+
+#[tauri::command]
 pub fn hg_native_status(state: tauri::State<'_, NativeState>) -> Value {
     state.store.reload();
     let has_settings = state.store.get_section("settings").is_object();
