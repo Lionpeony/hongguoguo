@@ -434,6 +434,112 @@ pub async fn hg_native_get_creator_works(
     Ok(account_get_json(&state, &hg_state, "/novel/commentapi/user/profile/v1/", &[("user_id", uid.trim())]).await)
 }
 
+async fn account_post_json(
+    state: &NativeState,
+    hg_state: &crate::commands::hongguo::HongguoState,
+    api_path: &str,
+    payload: Option<&Value>,
+) -> Value {
+    match hg_state
+        .account_client
+        .signed_request(&state.paths.user_data, api_path, &[], payload)
+        .await
+    {
+        Ok(resp) => json!({ "success": true, "data": resp }),
+        Err(err_json) => err_json,
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_set_account_favorite(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/reading/bookapi/bookshelf/video/update/v1/", payload.as_ref()).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_move_account_favorite(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/reading/distribution/bookshelf_folder/item/update/v1/", payload.as_ref()).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_create_account_folder(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/reading/distribution/bookshelf_folder/update/v1/", payload.as_ref()).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_rename_account_folder(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/reading/distribution/bookshelf_folder/update/v1/", payload.as_ref()).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_delete_account_folders(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/reading/distribution/bookshelf_folder/update/v1/", payload.as_ref()).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_set_series_like(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/novel/articleapi/do_action/v1/", payload.as_ref()).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_upload_account_progress(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/reading/bookapi/read_progress/upload/v1/", payload.as_ref()).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_set_series_reservation(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/reading/bookapi/search/uncover_subscribe/v", payload.as_ref()).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_delete_account_reservations(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/reading/user/subscribe/delete/v", payload.as_ref()).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_set_follow_creator(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    Ok(account_post_json(&state, &hg_state, "/novel/commentapi/comment/do_action/v1/", payload.as_ref()).await)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

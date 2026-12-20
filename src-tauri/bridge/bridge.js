@@ -160,7 +160,17 @@
     'get-account-message-unread': { cmd: 'hg_native_get_account_message_unread', params: [] },
     'get-account-messages': { cmd: 'hg_native_get_account_messages', params: [] },
     'get-creator-profile': { cmd: 'hg_native_get_creator_profile', params: ['user_id'] },
-    'get-creator-works': { cmd: 'hg_native_get_creator_works', params: ['user_id'] }
+    'get-creator-works': { cmd: 'hg_native_get_creator_works', params: ['user_id'] },
+    'set-account-favorite': { cmd: 'hg_native_set_account_favorite', params: ['payload'] },
+    'move-account-favorite': { cmd: 'hg_native_move_account_favorite', params: ['payload'] },
+    'create-account-folder': { cmd: 'hg_native_create_account_folder', params: ['payload'] },
+    'rename-account-folder': { cmd: 'hg_native_rename_account_folder', params: ['payload'] },
+    'delete-account-folders': { cmd: 'hg_native_delete_account_folders', params: ['payload'] },
+    'set-series-like': { cmd: 'hg_native_set_series_like', params: ['payload'] },
+    'upload-account-progress': { cmd: 'hg_native_upload_account_progress', params: ['payload'] },
+    'set-series-reservation': { cmd: 'hg_native_set_series_reservation', params: ['payload'] },
+    'delete-account-reservations': { cmd: 'hg_native_delete_account_reservations', params: ['payload'] },
+    'set-follow-creator': { cmd: 'hg_native_set_follow_creator', params: ['payload'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
