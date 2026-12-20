@@ -2,6 +2,7 @@
 
 use serde_json::{json, Value};
 
+use crate::hongguo::app_feed::AppFeedService;
 use crate::hongguo::app_search::AppSearchService;
 use crate::hongguo::catalog::{browse_categories, CatalogService};
 use crate::hongguo::comments::AppCommentsService;
@@ -11,6 +12,7 @@ use crate::hongguo::http::build_web_client;
 use crate::hongguo::search::WebSearchService;
 
 pub struct HongguoState {
+    pub app_feed: AppFeedService,
     pub app_search: AppSearchService,
     pub catalog: CatalogService,
     pub search: WebSearchService,
@@ -23,6 +25,7 @@ impl HongguoState {
     pub fn start() -> Result<Self, String> {
         let client = build_web_client()?;
         Ok(Self {
+            app_feed: AppFeedService::new(client.clone()),
             app_search: AppSearchService::new(client.clone()),
             catalog: CatalogService::new(client.clone()),
             search: WebSearchService::new(client.clone()),
@@ -371,6 +374,116 @@ pub async fn hg_native_pc_comments(
         "next_offset": data.get("next_offset").cloned().unwrap_or(Value::Null),
         "items": items,
     }))
+}
+
+#[tauri::command]
+pub async fn hg_native_search_series_more(
+    state: tauri::State<'_, HongguoState>,
+    keyword: String,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let channel = options
+        .as_ref()
+        .and_then(|o| o.get("channel"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let cursor = options
+        .as_ref()
+        .and_then(|o| o.get("cursor"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let page_opt = options
+        .as_ref()
+        .and_then(|o| o.get("page"))
+        .and_then(Value::as_u64);
+    let Some(page_u64) = page_opt.filter(|&p| (2..=50).contains(&p)) else {
+        return Ok(json!({
+            "success": false,
+            "results": [],
+            "error": "加载更多页码必须是 2 至 50 的整数",
+            "channel": channel,
+            "cursor": cursor,
+        }));
+    };
+    let page = page_u64 as u32;
+    let source = options
+        .as_ref()
+        .and_then(|o| o.get("source"))
+        .and_then(Value::as_str)
+        .unwrap_or("hongguo");
+    if source == "hongguo" && channel != "web" {
+        if let Ok(app_res) = state.app_search.search(&keyword, page).await {
+            return Ok(app_res);
+        }
+    }
+    match state.search.search(&keyword, page).await {
+        Ok(res) => Ok(res),
+        Err(err) => Ok(json!({
+            "success": false,
+            "results": [],
+            "error": err,
+            "channel": channel,
+            "cursor": cursor,
+        })),
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_get_new_releases(
+    state: tauri::State<'_, HongguoState>,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let force_refresh = options
+        .as_ref()
+        .and_then(|o| o.get("forceRefresh"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let pages = options
+        .as_ref()
+        .and_then(|o| o.get("pages"))
+        .and_then(Value::as_u64)
+        .map(|n| n as u32)
+        .unwrap_or(2)
+        .clamp(1, 4);
+    Ok(state.app_feed.list_new_releases(pages, !force_refresh).await)
+}
+
+#[tauri::command]
+pub async fn hg_native_recommend_feed(
+    state: tauri::State<'_, HongguoState>,
+    native_state: tauri::State<'_, crate::commands::core::NativeState>,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let reset = options
+        .as_ref()
+        .and_then(|o| o.get("reset"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let count = options
+        .as_ref()
+        .and_then(|o| o.get("count"))
+        .and_then(Value::as_u64)
+        .map(|n| n as usize)
+        .unwrap_or(12)
+        .clamp(1, 30);
+    let tab_type = options
+        .as_ref()
+        .and_then(|o| o.get("tabType"))
+        .and_then(|v| {
+            v.as_str()
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        });
+    let state_path = native_state
+        .paths
+        .playback_file
+        .parent()
+        .map(|p| p.join("recommend-state.json"))
+        .unwrap_or_else(|| std::path::PathBuf::from("recommend-state.json"));
+    Ok(state
+        .app_feed
+        .recommend_feed(count, tab_type.as_deref(), reset, &state_path)
+        .await)
 }
 
 #[tauri::command]

@@ -107,7 +107,10 @@ function generateBridge() {
     'save-playback-position': { cmd: 'hg_native_save_playback_position', params: ['series_id', 'vid_index', 'current_time', 'metadata'] },
     'save-settings': { cmd: 'hg_native_save_settings', params: ['settings'] },
     'test-custom-source': { cmd: 'hg_native_test_custom_source', params: ['draft'] },
-    'search-series': { cmd: 'hg_native_search_series', params: ['keyword', 'options'] }
+    'search-series': { cmd: 'hg_native_search_series', params: ['keyword', 'options'] },
+    'search-series-more': { cmd: 'hg_native_search_series_more', params: ['keyword', 'options'] },
+    'get-new-releases': { cmd: 'hg_native_get_new_releases', params: ['options'] },
+    'recommend-feed': { cmd: 'hg_native_recommend_feed', params: ['options'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

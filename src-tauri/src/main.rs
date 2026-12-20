@@ -936,6 +936,9 @@ fn main() {
             commands::prefs::hg_native_set_boss_key,
             commands::prefs::hg_native_change_window_zoom,
             commands::prefs::hg_native_set_mouse_passthrough_key,
+            commands::hongguo::hg_native_search_series_more,
+            commands::hongguo::hg_native_get_new_releases,
+            commands::hongguo::hg_native_recommend_feed,
         ])
         .setup(|app| {
             let native_state = commands::core::NativeState::new();

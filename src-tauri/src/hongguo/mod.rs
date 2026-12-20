@@ -1,3 +1,4 @@
+pub mod app_feed;
 pub mod app_hash;
 pub mod app_medusa;
 pub mod app_request;

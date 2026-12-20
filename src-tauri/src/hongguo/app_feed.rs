@@ -1,0 +1,750 @@
+//! 红果 App 端「近期上新」与「推荐流」服务（纯 Rust，复用 app_request + app_sign）。
+#![allow(dead_code)]
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use reqwest::Client;
+use serde_json::{json, Value};
+
+use super::app_request::build_app_security_headers;
+use super::app_search_parse::app_cover;
+use super::app_sign::branch_of;
+use super::device::generate_device_id;
+use super::http::{clean_text, SITE_ORIGIN};
+
+const METADATA_HOSTS: [&str; 4] = [
+    "api5-normal-sinfonlinea.fqnovel.com",
+    "api5-normal-sinfonlineb.fqnovel.com",
+    "api5-normal-hl.fqnovel.com",
+    "api5-normal-lf.fqnovel.com",
+];
+const CATEGORY_API: &str = "/reading/distribution/category/landpage/v/";
+const TAB_API: &str = "/reading/bookapi/bookmall/tab/v1/";
+const APP_UA: &str =
+    "com.phoenix.read/72232 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)";
+const NEW_RELEASE_CACHE_TTL: Duration = Duration::from_secs(60);
+const MAX_SEEN_PERSIST: usize = 540;
+
+fn url_encode_component(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for &b in raw.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push('%');
+            out.push_str(&format!("{:02X}", b));
+        }
+    }
+    out
+}
+
+fn build_base_query(
+    extra: &[(&str, &str)],
+    device_id: &str,
+    iid: &str,
+    cdid: &str,
+    khronos: u32,
+    ticket: u64,
+) -> String {
+    let base: [(&str, &str); 28] = [
+        ("ac", "wifi"),
+        ("channel", "update_64"),
+        ("aid", "8662"),
+        ("app_name", "novelread"),
+        ("version_code", "72232"),
+        ("version_name", "7.2.2.32"),
+        ("device_platform", "android"),
+        ("os", "android"),
+        ("ssmix", "a"),
+        ("device_type", "25053RT47C"),
+        ("device_brand", "Redmi"),
+        ("language", "zh"),
+        ("os_api", "36"),
+        ("os_version", "16"),
+        ("manifest_version_code", "72232"),
+        ("resolution", "1280*2772"),
+        ("dpi", "520"),
+        ("update_version_code", "72232"),
+        ("host_abi", "arm64-v8a"),
+        ("dragon_device_type", "phone"),
+        ("pv_player", "72232"),
+        ("compliance_status", "0"),
+        ("need_personal_recommend", "1"),
+        ("player_so_load", "1"),
+        ("is_android_pad_screen", "0"),
+        ("iid", iid),
+        ("device_id", device_id),
+        ("cdid", cdid),
+    ];
+    let mut parts: Vec<String> = base
+        .iter()
+        .chain(extra.iter())
+        .map(|(k, v)| format!("{}={}", k, url_encode_component(v)))
+        .collect();
+    parts.push(format!("ts={}", khronos));
+    parts.push(format!("_rticket={}", ticket));
+    parts.join("&")
+}
+
+fn parse_numeric_id(val: Option<&Value>) -> String {
+    let s = val
+        .and_then(|v| {
+            v.as_str()
+                .map(str::trim)
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default();
+    if !s.is_empty() && s.len() <= 30 && s.bytes().all(|b| b.is_ascii_digit()) {
+        s
+    } else {
+        String::new()
+    }
+}
+
+fn parse_int(val: Option<&Value>) -> u64 {
+    val.and_then(|v| {
+        v.as_u64()
+            .or_else(|| v.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
+    })
+    .unwrap_or(0)
+}
+
+fn new_release_from_row(row: &Value) -> Option<Value> {
+    let obj = row.as_object()?;
+    let id = parse_numeric_id(obj.get("series_id"));
+    if id.is_empty() {
+        return None;
+    }
+    let title_raw = obj
+        .get("title")
+        .or_else(|| obj.get("series_title"))
+        .or_else(|| obj.get("series_name"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let title = clean_text(title_raw);
+    if title.is_empty() {
+        return None;
+    }
+    let mut labels: Vec<String> = Vec::new();
+    let mut add_label = |v: Option<&Value>| {
+        if let Some(s) = v.and_then(Value::as_str) {
+            let t = clean_text(s);
+            if !t.is_empty() && !labels.contains(&t) {
+                labels.push(t);
+            }
+        }
+    };
+    add_label(obj.get("tag_info").and_then(|t| t.get("text")));
+    if let Some(arr) = obj.get("sub_title_list").and_then(Value::as_array) {
+        for item in arr {
+            add_label(item.get("content"));
+        }
+    }
+    let released_today = labels.iter().any(|l| l == "今日上新");
+    let tags: Vec<String> = labels
+        .into_iter()
+        .filter(|l| l != "新剧" && l != "今日上新")
+        .take(4)
+        .collect();
+    let cover = app_cover(obj.get("cover").and_then(Value::as_str).unwrap_or(""));
+    let desc = clean_text(
+        obj.get("video_desc")
+            .or_else(|| obj.get("series_intro"))
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    );
+    let mut item = json!({
+        "series_id": id,
+        "series_title": title,
+        "cover": cover,
+        "episode_count": parse_int(obj.get("episode_cnt")),
+        "description": desc,
+        "tags": tags,
+        "new_release": true,
+        "source": "hongguo",
+        "url": format!("{}/detail?series_id={}", SITE_ORIGIN, id),
+    });
+    if released_today {
+        item["released_today"] = json!(true);
+    }
+    Some(item)
+}
+
+fn collect_new_release_rows(rows: &[Value]) -> Vec<Value> {
+    let mut order: Vec<String> = Vec::new();
+    let mut map: HashMap<String, Value> = HashMap::new();
+    for row in rows {
+        let Some(item) = new_release_from_row(row) else {
+            continue;
+        };
+        let sid = item["series_id"].as_str().unwrap_or("").to_string();
+        if let Some(existing) = map.get_mut(&sid) {
+            if item.get("released_today").and_then(Value::as_bool) == Some(true) {
+                existing["released_today"] = json!(true);
+            }
+            if existing["cover"].as_str().unwrap_or("").is_empty() {
+                existing["cover"] = item["cover"].clone();
+            }
+            if existing["description"].as_str().unwrap_or("").is_empty() {
+                existing["description"] = item["description"].clone();
+            }
+            if existing["episode_count"].as_u64().unwrap_or(0) == 0 {
+                existing["episode_count"] = item["episode_count"].clone();
+            }
+            let mut merged_tags: Vec<String> = existing["tags"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            if let Some(new_tags) = item["tags"].as_array() {
+                for t in new_tags.iter().filter_map(Value::as_str) {
+                    if !merged_tags.iter().any(|x| x == t) {
+                        merged_tags.push(t.to_string());
+                    }
+                }
+            }
+            merged_tags.truncate(4);
+            existing["tags"] = json!(merged_tags);
+        } else {
+            order.push(sid.clone());
+            map.insert(sid, item);
+        }
+    }
+    order.into_iter().filter_map(|id| map.remove(&id)).collect()
+}
+
+fn extract_first_episode(outer: &Value, row: &Value) -> (String, u64) {
+    let direct = parse_numeric_id(row.get("first_vid").or_else(|| outer.get("first_vid")));
+    if !direct.is_empty() {
+        return (direct, 1);
+    }
+    let list = row
+        .get("video_list")
+        .or_else(|| outer.get("video_list"))
+        .and_then(Value::as_array);
+    if let Some(items) = list {
+        let mut best = String::new();
+        let mut best_index = u64::MAX;
+        for item in items {
+            let vid = parse_numeric_id(item.get("vid"));
+            if vid.is_empty() {
+                continue;
+            }
+            let idx = parse_int(item.get("vid_index"));
+            if best.is_empty() || (idx > 0 && idx < best_index) {
+                best = vid;
+                if idx > 0 {
+                    best_index = idx;
+                }
+                if best_index == 1 {
+                    break;
+                }
+            }
+        }
+        if !best.is_empty() {
+            return (best, if best_index == u64::MAX { 1 } else { best_index });
+        }
+    }
+    let fallback = parse_numeric_id(outer.get("vid").or_else(|| row.get("vid")));
+    if !fallback.is_empty() {
+        (fallback, 1)
+    } else {
+        (String::new(), 0)
+    }
+}
+
+#[derive(Default)]
+struct NewReleaseCache {
+    expires: Option<Instant>,
+    pages: u32,
+    items: Vec<Value>,
+}
+
+#[derive(Default)]
+struct RecommendState {
+    loaded: bool,
+    session: String,
+    offset: u64,
+    seen: Vec<String>,
+    seen_set: HashSet<String>,
+    host_index: usize,
+    tab_type: String,
+}
+
+impl RecommendState {
+    fn load_if_needed(&mut self, path: &Path) {
+        if self.loaded {
+            return;
+        }
+        self.loaded = true;
+        let Ok(raw) = fs::read_to_string(path) else {
+            return;
+        };
+        let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+            return;
+        };
+        if let Some(s) = val.get("session").and_then(Value::as_str) {
+            if s.len() <= 4096 && !s.contains(['\r', '\n', '\0']) {
+                self.session = s.to_string();
+            }
+        }
+        if let Some(off) = val.get("offset").and_then(Value::as_u64) {
+            if off <= 1_000_000 {
+                self.offset = off;
+            }
+        }
+        if let Some(arr) = val.get("seen").and_then(Value::as_array) {
+            let start = arr.len().saturating_sub(MAX_SEEN_PERSIST);
+            for id in arr[start..].iter().filter_map(Value::as_str) {
+                if !id.is_empty() && id.len() <= 32 && self.seen_set.insert(id.to_string()) {
+                    self.seen.push(id.to_string());
+                }
+            }
+        }
+    }
+
+    fn persist(&self, path: &Path) {
+        let start = self.seen.len().saturating_sub(MAX_SEEN_PERSIST);
+        let payload = json!({
+            "session": self.session,
+            "offset": self.offset,
+            "seen": &self.seen[start..],
+        });
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = fs::write(path, payload.to_string());
+    }
+
+    fn mark_seen(&mut self, id: &str) {
+        if self.seen_set.insert(id.to_string()) {
+            self.seen.push(id.to_string());
+        }
+    }
+}
+
+pub struct AppFeedService {
+    client: Client,
+    device_id: String,
+    iid: String,
+    cdid: String,
+    seq: AtomicU64,
+    new_cache: Mutex<NewReleaseCache>,
+    rec_state: Mutex<RecommendState>,
+}
+
+impl AppFeedService {
+    pub fn new(client: Client) -> Self {
+        Self {
+            client,
+            device_id: generate_device_id(303),
+            iid: generate_device_id(404),
+            cdid: "9b2c4d6e-1f3a-4b5c-8d7e-0f1a2b3c4d5e".to_string(),
+            seq: AtomicU64::new(1),
+            new_cache: Mutex::new(NewReleaseCache::default()),
+            rec_state: Mutex::new(RecommendState::default()),
+        }
+    }
+
+    async fn signed_json_request(
+        &self,
+        host: &str,
+        api_path: &str,
+        extra_query: &[(&str, &str)],
+        body_bytes: Option<&[u8]>,
+    ) -> Result<Value, String> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| e.to_string())?;
+        let khronos = now.as_secs() as u32;
+        let ticket_base = now.as_millis() as u64;
+
+        let mut chosen_query = String::new();
+        let mut chosen_ticket = ticket_base;
+        for n in 0..128u64 {
+            let ticket = ticket_base + n;
+            let q = build_base_query(
+                extra_query,
+                &self.device_id,
+                &self.iid,
+                &self.cdid,
+                khronos,
+                ticket,
+            );
+            if branch_of(&q, body_bytes, khronos) == 0 {
+                chosen_query = q;
+                chosen_ticket = ticket;
+                break;
+            }
+        }
+        if chosen_query.is_empty() {
+            return Err("无法生成 App 元数据请求签名".to_string());
+        }
+        let seed = self.seq.fetch_add(1, Ordering::Relaxed) ^ ticket_base;
+        let sec_headers = build_app_security_headers(
+            &chosen_query,
+            body_bytes,
+            khronos,
+            chosen_ticket,
+            &self.device_id,
+            "7.2.2.32",
+            seed,
+        );
+        let url = format!("https://{}{}?{}", host, api_path, chosen_query);
+        let mut req = if let Some(b) = body_bytes {
+            self.client
+                .post(&url)
+                .header("Content-Type", "application/json; charset=utf-8")
+                .body(b.to_vec())
+        } else {
+            self.client.get(&url)
+        };
+        req = req
+            .header("User-Agent", APP_UA)
+            .header("Accept", "application/json; charset=utf-8,application/x-protobuf");
+        for (k, v) in sec_headers {
+            req = req.header(k, v);
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| format!("App 元数据网络异常：{}", e))?;
+        let status = resp.status().as_u16();
+        if status != 200 {
+            return Err(format!("App 元数据接口异常（HTTP {}）", status));
+        }
+        resp.json::<Value>()
+            .await
+            .map_err(|e| format!("App 元数据响应解析失败：{}", e))
+    }
+
+    pub async fn list_new_releases(&self, pages: u32, use_cache: bool) -> Value {
+        let pgs = pages.clamp(1, 4);
+        if use_cache {
+            if let Ok(guard) = self.new_cache.lock() {
+                if let Some(exp) = guard.expires {
+                    if Instant::now() < exp && guard.pages >= pgs {
+                        return json!({
+                            "success": true,
+                            "results": guard.items,
+                            "partial": false,
+                            "cached": true,
+                        });
+                    }
+                }
+            }
+        }
+
+        let genres = [("default", "short_play"), ("ai_series", "ai_series")];
+        let mut all_rows: Vec<Value> = Vec::new();
+        let mut partial = false;
+        let mut last_err = String::new();
+
+        for (req_scene, genre) in genres {
+            let mut offset = 0u64;
+            let mut session_id = String::new();
+            for _ in 0..pgs {
+                let body = json!({
+                    "filter_ids": "",
+                    "req_scene": req_scene,
+                    "offset": offset,
+                    "need_selector_panel": false,
+                    "limit": 50,
+                    "select_items": {
+                        "genre": [genre],
+                        "sort": ["online_time"],
+                        "category_dim_theme": [],
+                        "category_dim_role": [],
+                        "category_dim_epoch": [],
+                        "gender": [],
+                        "online_time": ["days_7"],
+                        "creation_status": [],
+                    },
+                    "session_id": session_id,
+                    "req_type": if offset > 0 { "only_content" } else { "default" },
+                    "client_req_type": 3,
+                });
+                let body_bytes = body.to_string().into_bytes();
+                let mut ok_payload = None;
+                for host in METADATA_HOSTS {
+                    match self
+                        .signed_json_request(host, CATEGORY_API, &[], Some(&body_bytes))
+                        .await
+                    {
+                        Ok(p) => {
+                            ok_payload = Some(p);
+                            break;
+                        }
+                        Err(err) => {
+                            last_err = err;
+                        }
+                    }
+                }
+                let Some(payload) = ok_payload else {
+                    partial = true;
+                    break;
+                };
+                let data = payload.get("data").unwrap_or(&payload);
+                if let Some(arr) = data
+                    .get("list")
+                    .or_else(|| data.get("cell_list"))
+                    .and_then(Value::as_array)
+                {
+                    for row in arr {
+                        let inner = row.get("video_data").unwrap_or(row);
+                        all_rows.push(inner.clone());
+                    }
+                    if arr.is_empty() {
+                        break;
+                    }
+                    offset += arr.len() as u64;
+                } else {
+                    break;
+                }
+                if let Some(sid) = data.get("session_id").and_then(Value::as_str) {
+                    if !sid.is_empty() {
+                        session_id = sid.to_string();
+                    }
+                }
+                if data.get("has_more").and_then(Value::as_bool) == Some(false) {
+                    break;
+                }
+            }
+        }
+
+        let items = collect_new_release_rows(&all_rows);
+        if items.is_empty() && !last_err.is_empty() {
+            return json!({
+                "success": false,
+                "results": [],
+                "error": last_err,
+            });
+        }
+        if !items.is_empty() {
+            if let Ok(mut guard) = self.new_cache.lock() {
+                guard.expires = Some(Instant::now() + NEW_RELEASE_CACHE_TTL);
+                guard.pages = pgs;
+                guard.items = items.clone();
+            }
+        }
+        json!({
+            "success": true,
+            "results": items,
+            "partial": partial,
+            "cached": false,
+        })
+    }
+
+    pub async fn recommend_feed(
+        &self,
+        count: usize,
+        tab_type: Option<&str>,
+        reset: bool,
+        state_path: &Path,
+    ) -> Value {
+        let target = count.clamp(1, 30);
+        let tab = tab_type
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+            .unwrap_or("16")
+            .to_string();
+
+        let (session, offset, host_start, seen_filter) = {
+            let Ok(mut st) = self.rec_state.lock() else {
+                return json!({ "success": false, "items": [], "error": "推荐状态锁异常" });
+            };
+            st.load_if_needed(state_path);
+            if reset || st.tab_type != tab {
+                st.session.clear();
+                st.offset = 0;
+                st.host_index = 0;
+                st.tab_type = tab.clone();
+                st.persist(state_path);
+            }
+            let filter_ids = st.seen.iter().rev().take(200).cloned().collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(",");
+            (st.session.clone(), st.offset, st.host_index, filter_ids)
+        };
+
+        let off_str = offset.to_string();
+        let mut extra: Vec<(&str, &str)> = vec![
+            ("tab_type", &tab),
+            ("offset", &off_str),
+            ("user_is_login", "0"),
+        ];
+        if !session.is_empty() {
+            extra.push(("session_id", &session));
+        }
+        if !seen_filter.is_empty() {
+            extra.push(("filter_ids", &seen_filter));
+        }
+
+        let mut payload = None;
+        let mut last_err = String::new();
+        for i in 0..METADATA_HOSTS.len() {
+            let idx = (host_start + i) % METADATA_HOSTS.len();
+            match self
+                .signed_json_request(METADATA_HOSTS[idx], TAB_API, &extra, None)
+                .await
+            {
+                Ok(p) => {
+                    if let Ok(mut st) = self.rec_state.lock() {
+                        st.host_index = idx;
+                    }
+                    payload = Some(p);
+                    break;
+                }
+                Err(err) => {
+                    last_err = err;
+                }
+            }
+        }
+
+        let Some(data_root) = payload else {
+            return json!({
+                "success": false,
+                "items": [],
+                "error": if last_err.is_empty() { "推荐流加载失败".to_string() } else { last_err },
+            });
+        };
+
+        let data = data_root.get("data").unwrap_or(&data_root);
+        let rows = data
+            .get("cell_list")
+            .or_else(|| data.get("list"))
+            .and_then(Value::as_array)
+            .map(|a| a.as_slice())
+            .unwrap_or(&[]);
+
+        let mut items = Vec::new();
+        let mut local_seen = HashSet::new();
+        for row in rows {
+            let inner = row.get("video_data").unwrap_or(row);
+            let sid = parse_numeric_id(
+                inner
+                    .get("series_id")
+                    .or_else(|| row.get("series_id"))
+                    .or_else(|| row.get("book_id")),
+            );
+            if sid.is_empty() || !local_seen.insert(sid.clone()) {
+                continue;
+            }
+            let title = clean_text(
+                inner
+                    .get("series_name")
+                    .or_else(|| inner.get("series_title"))
+                    .or_else(|| inner.get("title"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            );
+            if title.is_empty() {
+                continue;
+            }
+            let cover = app_cover(
+                inner
+                    .get("series_cover")
+                    .or_else(|| inner.get("cover"))
+                    .or_else(|| inner.get("cover_url"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            );
+            let desc = clean_text(
+                inner
+                    .get("series_intro")
+                    .or_else(|| inner.get("video_desc"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+            );
+            let (first_vid, first_index) = extract_first_episode(row, inner);
+            let mut item = json!({
+                "series_id": sid,
+                "series_title": title,
+                "cover": cover,
+                "description": desc,
+                "episode_count": parse_int(inner.get("episode_cnt").or_else(|| inner.get("episode_count"))),
+                "source": "hongguo",
+                "url": format!("{}/detail?series_id={}", SITE_ORIGIN, sid),
+            });
+            if !first_vid.is_empty() {
+                item["first_vid"] = json!(first_vid);
+                item["first_index"] = json!(first_index);
+            }
+            items.push(item);
+            if items.len() >= target {
+                break;
+            }
+        }
+
+        if let Ok(mut st) = self.rec_state.lock() {
+            if let Some(new_sid) = data.get("session_id").and_then(Value::as_str) {
+                if !new_sid.is_empty() {
+                    st.session = new_sid.to_string();
+                }
+            }
+            st.offset = st.offset.saturating_add(rows.len() as u64);
+            for item in &items {
+                if let Some(id) = item["series_id"].as_str() {
+                    st.mark_seen(id);
+                }
+            }
+            st.persist(state_path);
+        }
+
+        let has_more = data
+            .get("has_more")
+            .and_then(Value::as_bool)
+            .unwrap_or(!items.is_empty());
+
+        json!({
+            "success": true,
+            "items": items,
+            "hasMore": has_more,
+            "personalized": false,
+            "tabType": tab,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_release_dedup_merges_fields() {
+        let rows = vec![
+            json!({
+                "series_id": "123456789",
+                "title": "测试新剧",
+                "cover": "",
+                "episode_cnt": 0,
+                "tag_info": { "text": "新剧" },
+                "sub_title_list": [{ "content": "甜宠" }],
+            }),
+            json!({
+                "series_id": "123456789",
+                "title": "测试新剧",
+                "cover": "https://p3-sign.douyinpic.com/a.jpg",
+                "episode_cnt": 80,
+                "video_desc": "简介",
+                "sub_title_list": [{ "content": "今日上新" }, { "content": "古装" }],
+            }),
+        ];
+        let out = collect_new_release_rows(&rows);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["episode_count"], 80);
+        assert_eq!(out[0]["released_today"], true);
+        assert_eq!(out[0]["description"], "简介");
+        assert_eq!(out[0]["tags"], json!(["甜宠", "古装"]));
+    }
+
+    #[test]
+    fn extract_first_episode_prefers_first_vid() {
+        let outer = json!({ "vid": "999" });
+        let row = json!({ "first_vid": "111", "video_list": [{ "vid": "222", "vid_index": 2 }] });
+        assert_eq!(extract_first_episode(&outer, &row), ("111".to_string(), 1));
+    }
+}
