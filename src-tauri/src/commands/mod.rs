@@ -1,3 +1,4 @@
+pub mod account;
 pub mod announcements;
 pub mod core;
 pub mod ffmpeg;

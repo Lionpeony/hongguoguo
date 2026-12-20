@@ -139,7 +139,10 @@
     'download-following-episodes': { cmd: 'hg_native_download_following_episodes', params: ['series_id', 'vid_index', 'quality'] },
     'hongguo-download-batch': { cmd: 'hg_native_hongguo_download_batch', params: ['payload'] },
     'download-series-to-nas': { cmd: 'hg_native_download_series_to_nas', params: ['series_id', 'quality', 'options'] },
-    'transcode-for-playback': { cmd: 'hg_native_transcode_for_playback', params: ['payload'] }
+    'transcode-for-playback': { cmd: 'hg_native_transcode_for_playback', params: ['payload'] },
+    'get-account-status': { cmd: 'hg_native_get_account_status', params: [] },
+    'logout-account': { cmd: 'hg_native_logout_account', params: [] },
+    'account-host-status': { cmd: 'hg_native_account_host_status', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

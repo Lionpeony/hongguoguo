@@ -1,0 +1,170 @@
+//! 纯 Rust 红果账号会话存储与状态命令（基于 Windows 原生 DPAPI）。
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+use tauri::Emitter;
+
+use crate::commands::core::NativeState;
+use crate::dpapi;
+
+fn session_file(user_data: &Path) -> PathBuf {
+    user_data.join("account-session.bin")
+}
+
+#[allow(dead_code)]
+pub fn save_session(user_data: &Path, session: &Value) -> Result<(), String> {
+    if !dpapi::is_available() {
+        return Err("当前平台暂不支持原生安全存储".to_string());
+    }
+    let plain = serde_json::to_vec(session).map_err(|e| e.to_string())?;
+    let cipher = dpapi::protect(&plain)?;
+    let target = session_file(user_data);
+    let tmp = target.with_extension("bin.tmp");
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::write(&tmp, &cipher).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn read_session(user_data: &Path) -> Result<Option<Value>, String> {
+    let target = session_file(user_data);
+    if !target.exists() {
+        return Ok(None);
+    }
+    if !dpapi::is_available() {
+        return Err("当前平台暂不支持原生安全存储".to_string());
+    }
+    let cipher = fs::read(&target).map_err(|e| e.to_string())?;
+    let plain = dpapi::unprotect(&cipher)?;
+    let val: Value = serde_json::from_slice(&plain).map_err(|_| "账号会话数据格式无效".to_string())?;
+    let cookie = val
+        .get("cookie")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    if cookie.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(val))
+}
+
+pub fn clear_session(user_data: &Path) -> Result<(), String> {
+    let target = session_file(user_data);
+    match fs::remove_file(&target) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+fn public_account_view(session: &Value) -> Value {
+    let profile = session.get("profile").and_then(Value::as_object);
+    let id = profile
+        .and_then(|p| p.get("id"))
+        .and_then(|v| {
+            v.as_str()
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default();
+    let nickname = profile
+        .and_then(|p| p.get("nickname"))
+        .and_then(Value::as_str)
+        .unwrap_or("红果用户")
+        .to_string();
+    let avatar = profile
+        .and_then(|p| p.get("avatar"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let auth_source = session
+        .get("authSource")
+        .and_then(Value::as_str)
+        .unwrap_or("app")
+        .to_string();
+    json!({
+        "id": id,
+        "nickname": nickname,
+        "avatar": avatar,
+        "authSource": auth_source,
+    })
+}
+
+#[tauri::command]
+pub fn hg_native_get_account_status(state: tauri::State<'_, NativeState>) -> Value {
+    match read_session(&state.paths.user_data) {
+        Ok(Some(session)) => json!({
+            "success": true,
+            "signedIn": true,
+            "account": public_account_view(&session),
+            "status": "signed-in",
+        }),
+        Ok(None) => json!({
+            "success": true,
+            "signedIn": false,
+            "account": Value::Null,
+            "status": "signed-out",
+        }),
+        Err(err) => json!({
+            "success": true,
+            "signedIn": false,
+            "account": Value::Null,
+            "status": "signed-out",
+            "storageWarning": format!("本地凭据无法读取（{}），请重新扫码登录", err),
+        }),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_logout_account(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+) -> Value {
+    if let Err(err) = clear_session(&state.paths.user_data) {
+        return json!({ "success": false, "error": err });
+    }
+    let payload = json!({
+        "success": true,
+        "signedIn": false,
+        "account": Value::Null,
+        "status": "signed-out",
+    });
+    let _ = app.emit("account-updated", payload.clone());
+    payload
+}
+
+#[tauri::command]
+pub fn hg_native_account_host_status(state: tauri::State<'_, NativeState>) -> Value {
+    let signed_in = matches!(read_session(&state.paths.user_data), Ok(Some(_)));
+    json!({
+        "success": true,
+        "available": false,
+        "signedIn": signed_in,
+        "status": if signed_in { "signed-in" } else { "idle" },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_view_strips_cookie_and_token() {
+        let s = json!({
+            "cookie": "secret=123",
+            "token": "tok_abc",
+            "authSource": "qr",
+            "profile": { "id": "42", "nickname": "测试用户" },
+        });
+        let view = public_account_view(&s);
+        assert_eq!(view["id"], "42");
+        assert_eq!(view["nickname"], "测试用户");
+        assert_eq!(view["authSource"], "qr");
+        assert!(view.get("cookie").is_none());
+        assert!(view.get("token").is_none());
+    }
+}
