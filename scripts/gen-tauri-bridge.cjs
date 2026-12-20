@@ -160,7 +160,10 @@ function generateBridge() {
     'play-account-history': { cmd: 'hg_native_play_account_history', params: ['payload'] },
     'publish-account-interaction': { cmd: 'hg_native_publish_account_interaction', params: ['payload'] },
     'like-account-interaction': { cmd: 'hg_native_like_account_interaction', params: ['payload'] },
-    'delete-account-interaction': { cmd: 'hg_native_delete_account_interaction', params: ['payload'] }
+    'delete-account-interaction': { cmd: 'hg_native_delete_account_interaction', params: ['payload'] },
+    'publish-social': { cmd: 'hg_native_publish_social', params: ['payload'] },
+    'delete-social-comment': { cmd: 'hg_native_delete_social_comment', params: ['payload'] },
+    'delete-social-comment-status': { cmd: 'hg_native_delete_social_comment_status', params: ['payload'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

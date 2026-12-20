@@ -303,6 +303,47 @@ pub async fn hg_native_delete_account_interaction(
     }
 }
 
+#[tauri::command]
+pub async fn hg_native_publish_social(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    hg_native_publish_account_interaction(state, hg_state, payload).await
+}
+
+#[tauri::command]
+pub async fn hg_native_delete_social_comment(
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    hg_native_delete_account_interaction(state, hg_state, payload).await
+}
+
+#[tauri::command]
+pub async fn hg_native_delete_social_comment_status(
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "删除状态无效" }));
+    };
+    let comment_id = obj.get("commentId").and_then(Value::as_str).unwrap_or("").trim();
+    if comment_id.is_empty() {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "删除状态无效" }));
+    }
+    let signed_in = matches!(read_session(&state.paths.user_data), Ok(Some(_)));
+    if !signed_in {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_REQUIRED", "error": "请先在「红果账号」页登录" }));
+    }
+    Ok(json!({
+        "success": true,
+        "commentId": comment_id,
+        "canDelete": true,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
