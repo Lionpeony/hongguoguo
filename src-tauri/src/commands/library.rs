@@ -226,38 +226,148 @@ pub fn hg_native_get_playback_position(
     positions.get(sid).cloned().unwrap_or(Value::Null)
 }
 
+fn record_playback_entry(
+    previous: Option<&Value>,
+    known_total: u64,
+    vid_index: i64,
+    current_time: f64,
+    now_ms: u64,
+    metadata: Option<&Value>,
+) -> Result<Value, String> {
+    if vid_index < 1 || !current_time.is_finite() || current_time < 0.0 {
+        return Err("无效的播放进度".to_string());
+    }
+    let mut obj = previous
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let baseline = obj
+        .get("knownTotal")
+        .and_then(Value::as_u64)
+        .unwrap_or(known_total);
+    let max_total = known_total.max(baseline);
+    let duration = metadata
+        .and_then(|m| m.get("duration"))
+        .and_then(Value::as_f64);
+    let ended = metadata
+        .and_then(|m| m.get("ended"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    let explicitly_completed = metadata
+        .and_then(|m| m.get("completed"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    let reached_end = explicitly_completed
+        || (ended
+            && duration.map_or(false, |d| {
+                d.is_finite()
+                    && d > 0.0
+                    && current_time >= d - (1.0_f64).min(d * 0.01)
+                    && current_time <= d + 1.0
+            }));
+    let completed = reached_end && max_total > 0 && (vid_index as u64) == max_total;
+    obj.insert("vid_index".to_string(), json!(vid_index));
+    obj.insert("currentTime".to_string(), json!(current_time));
+    obj.insert("updatedAt".to_string(), json!(now_ms));
+    obj.insert("watched".to_string(), json!(true));
+    if completed {
+        let prev_done = obj
+            .get("completedEpisode")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        obj.insert(
+            "completedEpisode".to_string(),
+            json!(prev_done.max(vid_index as u64)),
+        );
+    }
+    obj.insert("knownTotal".to_string(), json!(baseline));
+    if !obj.contains_key("acknowledgedTotal") {
+        obj.insert("acknowledgedTotal".to_string(), json!(baseline));
+    }
+    Ok(Value::Object(obj))
+}
+
 #[tauri::command]
 pub fn hg_native_save_playback_position(
+    app: tauri::AppHandle,
+    native_state: tauri::State<'_, NativeState>,
     state: tauri::State<'_, PlaybackState>,
-    key: String,
-    time: f64,
-    duration: Option<f64>,
-    episode_id: Option<String>,
-) -> Result<Value, String> {
-    if key.trim().is_empty() {
-        return Err("INVALID_KEY".to_string());
+    series_id: Value,
+    vid_index: Value,
+    current_time: f64,
+    metadata: Option<Value>,
+) -> Value {
+    let sid = match &series_id {
+        Value::String(s) => s.trim().to_string(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    };
+    if sid.is_empty() {
+        return json!({ "success": false, "error": "缺少剧集编号" });
     }
-    let mut positions = state.store.get_section("positions");
-    if !positions.is_object() {
-        positions = json!({});
+    let ep_index = vid_index
+        .as_i64()
+        .or_else(|| vid_index.as_f64().map(|f| f as i64))
+        .unwrap_or(0);
+
+    // 尝试从 data.series.json 读取剧集档案总集数
+    let series_path = native_state.paths.user_data.join("data.series.json");
+    let series_raw = fs::read_to_string(&series_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let series_entry = series_raw
+        .as_ref()
+        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)))
+        .and_then(|arr| {
+            arr.iter().find(|item| {
+                item.get("series_id").map(|id| match id {
+                    Value::String(s) => s == &sid,
+                    Value::Number(n) => n.to_string() == sid,
+                    _ => false,
+                }) == Some(true)
+            })
+        });
+    let meta_series = metadata.as_ref().and_then(|m| m.get("series"));
+    let target_series = series_entry.or(meta_series);
+    if target_series.is_none() {
+        return json!({ "success": false, "error": "未找到短剧档案" });
     }
+    let known_total = target_series
+        .map(|s| {
+            let t = s.get("total").and_then(Value::as_u64).unwrap_or(0);
+            let len = s
+                .get("episodes")
+                .and_then(Value::as_array)
+                .map(|a| a.len() as u64)
+                .unwrap_or(0);
+            t.max(len)
+        })
+        .unwrap_or(0);
+
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
-    if let Some(map) = positions.as_object_mut() {
-        map.insert(
-            key.clone(),
-            json!({
-                "time": if time.is_finite() && time >= 0.0 { time } else { 0.0 },
-                "duration": duration.filter(|d| d.is_finite() && *d >= 0.0).unwrap_or(0.0),
-                "episodeId": episode_id.unwrap_or_default(),
-                "updatedAt": now_ms,
-            }),
-        );
+    state.store.reload();
+    let prev = state.store.get_section(&sid);
+    let prev_opt = if prev.is_object() { Some(&prev) } else { None };
+    let next = match record_playback_entry(
+        prev_opt,
+        known_total,
+        ep_index,
+        current_time,
+        now_ms,
+        metadata.as_ref(),
+    ) {
+        Ok(v) => v,
+        Err(err) => return json!({ "success": false, "error": err }),
+    };
+    if let Err(err) = state.store.set_section(&sid, next) {
+        return json!({ "success": false, "error": err });
     }
-    state.store.set_section("positions", positions)?;
-    Ok(json!({ "success": true, "key": key }))
+    use tauri::Emitter;
+    let _ = app.emit("watch-history-updated", json!({ "seriesId": sid }));
+    json!({ "success": true })
 }
 
 #[tauri::command]
@@ -385,5 +495,16 @@ mod tests {
         assert_eq!(out["acknowledgedTotal"], json!(15.0));
         assert_eq!(out["unreadEpisodes"], json!(5.0));
         assert_eq!(out["seenSequelIds"], json!(["s2", "s3"]));
+    }
+
+    #[test]
+    fn records_playback_and_marks_completed() {
+        let meta = json!({ "ended": true, "duration": 100.0 });
+        let out = record_playback_entry(None, 20, 20, 99.5, 12345, Some(&meta)).unwrap();
+        assert_eq!(out["watched"], json!(true));
+        assert_eq!(out["completedEpisode"], json!(20));
+        assert_eq!(out["knownTotal"], json!(20));
+        assert_eq!(out["acknowledgedTotal"], json!(20));
+        assert!(record_playback_entry(None, 20, 0, 10.0, 1, None).is_err());
     }
 }

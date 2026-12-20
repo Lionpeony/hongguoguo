@@ -590,6 +590,144 @@ pub fn hg_native_get_series_progress(state: tauri::State<'_, NativeState>) -> Va
 }
 
 #[tauri::command]
+pub fn hg_native_get_download_tasks(
+    state: tauri::State<'_, NativeState>,
+    options: Option<Value>,
+) -> Value {
+    let verify_files = options
+        .as_ref()
+        .and_then(|o| o.get("verifyFiles"))
+        .and_then(Value::as_bool)
+        != Some(false);
+    let tasks_path = state.paths.user_data.join("data.tasks.json");
+    let raw = fs::read_to_string(&tasks_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let tasks: Vec<Value> = raw
+        .as_ref()
+        .and_then(|v| v.as_array().or_else(|| v.get("tasks").and_then(Value::as_array)))
+        .cloned()
+        .unwrap_or_default();
+
+    // 路径冲突检测：同路径指向不同 vid 的任务视为冲突
+    let mut vids_by_path: std::collections::HashMap<String, std::collections::HashSet<String>> =
+        std::collections::HashMap::new();
+    for task in &tasks {
+        let Some(sp) = task.get("savePath").and_then(Value::as_str) else {
+            continue;
+        };
+        if sp.is_empty() {
+            continue;
+        }
+        let vid = task
+            .get("hongguoInfo")
+            .and_then(|i| i.get("vid"))
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default();
+        vids_by_path.entry(sp.to_string()).or_default().insert(vid);
+    }
+
+    let status_rank = |s: &str| -> u8 {
+        match s {
+            "downloading" => 0,
+            "pending" => 1,
+            "failed" => 2,
+            "stopped" => 3,
+            "completed" => 4,
+            _ => 99,
+        }
+    };
+
+    let mut sorted = tasks;
+    sorted.sort_by(|a, b| {
+        let wa = status_rank(a.get("status").and_then(Value::as_str).unwrap_or(""));
+        let wb = status_rank(b.get("status").and_then(Value::as_str).unwrap_or(""));
+        if wa != wb {
+            return wa.cmp(&wb);
+        }
+        if wa <= 1 {
+            let ia = a
+                .get("hongguoInfo")
+                .and_then(|i| i.get("vid_index"))
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            let ib = b
+                .get("hongguoInfo")
+                .and_then(|i| i.get("vid_index"))
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            if ia != ib {
+                return ia.cmp(&ib);
+            }
+            let ta = a.get("startTime").and_then(Value::as_f64).unwrap_or(0.0);
+            let tb = b.get("startTime").and_then(Value::as_f64).unwrap_or(0.0);
+            ta.partial_cmp(&tb).unwrap_or(std::cmp::Ordering::Equal)
+        } else {
+            let ta = a
+                .get("endTime")
+                .or_else(|| a.get("startTime"))
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            let tb = b
+                .get("endTime")
+                .or_else(|| b.get("startTime"))
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            tb.partial_cmp(&ta).unwrap_or(std::cmp::Ordering::Equal)
+        }
+    });
+
+    let out: Vec<Value> = sorted
+        .into_iter()
+        .map(|task| {
+            let mut obj = task.as_object().cloned().unwrap_or_default();
+            obj.remove("cancelSource");
+            obj.remove("writer");
+            let status = obj
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let sp = obj
+                .get("savePath")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let has_conflict = !sp.is_empty()
+                && vids_by_path
+                    .get(&sp)
+                    .map_or(false, |set| set.len() > 1);
+            if status == "completed" {
+                let ok = !has_conflict
+                    && (!verify_files
+                        || fs::metadata(&sp)
+                            .map(|m| m.is_file() && m.len() > 100 * 1024)
+                            .unwrap_or(false));
+                if !ok {
+                    obj.insert("status".to_string(), json!("failed"));
+                    obj.insert("progress".to_string(), json!(0));
+                    obj.insert("qualityNotice".to_string(), json!(""));
+                    obj.insert(
+                        "error".to_string(),
+                        json!("本地文件已丢失或路径冲突，请重新下载"),
+                    );
+                    return Value::Object(obj);
+                }
+            }
+            if status != "downloading" && status != "completed" {
+                obj.insert("qualityNotice".to_string(), json!(""));
+            }
+            Value::Object(obj)
+        })
+        .collect();
+    Value::Array(out)
+}
+
+#[tauri::command]
 pub fn hg_native_get_watch_history(state: tauri::State<'_, NativeState>) -> Value {
     let series_path = state.paths.user_data.join("data.series.json");
     let series_raw = fs::read_to_string(&series_path)

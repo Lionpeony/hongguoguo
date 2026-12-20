@@ -91,7 +91,9 @@
     'acknowledge-watch-updates': { cmd: 'hg_native_acknowledge_watch_updates', params: ['series_id', 'snapshot'] },
     'save-custom-source': { cmd: 'hg_native_save_custom_source', params: ['draft'] },
     'get-series-progress': { cmd: 'hg_native_get_series_progress', params: [] },
-    'get-watch-history': { cmd: 'hg_native_get_watch_history', params: [] }
+    'get-watch-history': { cmd: 'hg_native_get_watch_history', params: [] },
+    'get-download-tasks': { cmd: 'hg_native_get_download_tasks', params: ['options'] },
+    'save-playback-position': { cmd: 'hg_native_save_playback_position', params: ['series_id', 'vid_index', 'current_time', 'metadata'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
