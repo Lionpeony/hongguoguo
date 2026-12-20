@@ -919,6 +919,7 @@ fn main() {
             commands::status::hg_native_restore_dismissed_series,
             commands::status::hg_native_clear_all_local_data,
             commands::prefs::hg_native_get_settings,
+            commands::prefs::hg_native_save_settings,
             commands::prefs::hg_native_get_playback_source_order,
             commands::prefs::hg_native_set_playback_source_order,
             commands::prefs::hg_native_dislike_series,

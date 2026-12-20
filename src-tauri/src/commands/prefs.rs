@@ -78,6 +78,126 @@ fn current_settings_obj(state: &NativeState) -> Value {
     }
 }
 
+const EDITABLE_SETTINGS_KEYS: &[&str] = &[
+    "root",
+    "name_format",
+    "max_concurrent",
+    "download_quality",
+    "download_metadata",
+    "export_text",
+    "auto_delete_watched",
+    "compat_mode",
+    "background_compat_transcode",
+    "lights_off_mode",
+    "tray_enabled",
+    "mouse_passthrough_key",
+    "taste_prefer_tags",
+    "taste_block_tags",
+    "disliked_series_ids",
+    "fast_conversion",
+    "cache_next_episode",
+    "playback_source_order",
+    "picture_in_picture_mode",
+    "stealth_wake_region",
+    "show_danmaku_controls",
+    "app_updates_enabled",
+    "watch_updates_enabled",
+    "watch_sequels_enabled",
+    "watch_notifications_enabled",
+    "search_app_enabled",
+    "proxy_enabled",
+    "proxy_mode",
+    "proxy_host",
+    "proxy_port",
+    "proxy_username",
+];
+
+fn normalize_download_quality(value: Option<&Value>) -> &'static str {
+    match value.and_then(Value::as_str).map(str::trim) {
+        Some("1080p") | Some("1080P") => "1080p",
+        Some("720p") | Some("720P") => "720p",
+        Some("540p") | Some("540P") => "540p",
+        Some("360p") | Some("360P") => "360p",
+        _ => "best",
+    }
+}
+
+fn apply_editable_settings(current: &Value, incoming: Option<&Value>) -> Result<Value, String> {
+    let mut merged = current.as_object().cloned().unwrap_or_default();
+    let src = incoming.and_then(Value::as_object);
+    if let Some(source) = src {
+        if let Some(fc) = source.get("fast_conversion") {
+            if !fc.is_boolean() {
+                return Err("显卡加速设置必须为开关值".to_string());
+            }
+        }
+        if let Some(pip) = source.get("picture_in_picture_mode") {
+            if !matches!(pip.as_str(), Some("native") | Some("custom")) {
+                return Err("不支持的画中画小窗模式".to_string());
+            }
+        }
+        for &key in EDITABLE_SETTINGS_KEYS {
+            if let Some(val) = source.get(key) {
+                merged.insert(key.to_string(), val.clone());
+            }
+        }
+        if let Some(exp) = source.get("export_text") {
+            merged.insert(
+                "export_text".to_string(),
+                json!({
+                    "danmaku": exp.get("danmaku").and_then(Value::as_bool) == Some(true),
+                    "comments": exp.get("comments").and_then(Value::as_bool) == Some(true),
+                    "reviews": exp.get("reviews").and_then(Value::as_bool) == Some(true),
+                }),
+            );
+        }
+        if let Some(order) = source.get("playback_source_order") {
+            merged.insert(
+                "playback_source_order".to_string(),
+                json!(normalize_source_order(Some(order))),
+            );
+        }
+        if source.get("clear_proxy_password").and_then(Value::as_bool) == Some(true) {
+            merged.insert("proxy_password".to_string(), json!(""));
+            merged.insert("proxy_password_set".to_string(), json!(false));
+            merged.remove("proxy_password_ciphertext");
+        } else if let Some(pw) = source.get("proxy_password").and_then(Value::as_str) {
+            if !pw.is_empty() {
+                merged.insert("proxy_password".to_string(), json!(pw));
+                merged.insert("proxy_password_set".to_string(), json!(true));
+            }
+        }
+    }
+    let dq = normalize_download_quality(merged.get("download_quality"));
+    merged.insert("download_quality".to_string(), json!(dq));
+    Ok(Value::Object(merged))
+}
+
+#[tauri::command]
+pub fn hg_native_save_settings(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    settings: Option<Value>,
+) -> Value {
+    let current = current_settings_obj(&state);
+    let was_checking = current.get("app_updates_enabled").and_then(Value::as_bool) != Some(false);
+    let next = match apply_editable_settings(&current, settings.as_ref()) {
+        Ok(v) => v,
+        Err(err) => return json!({ "success": false, "error": err }),
+    };
+    let now_checking = next.get("app_updates_enabled").and_then(Value::as_bool) != Some(false);
+    match state.store.set_section("settings", next) {
+        Ok(()) => {
+            if was_checking != now_checking {
+                use tauri::Emitter;
+                let _ = app.emit("app-update-preference", json!(now_checking));
+            }
+            json!({ "success": true })
+        }
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
 #[tauri::command]
 pub fn hg_native_get_settings(state: tauri::State<'_, NativeState>) -> Value {
     let mut settings = current_settings_obj(&state);
@@ -814,5 +934,18 @@ mod tests {
         assert!(validate_custom_source(Some(&local)).is_err());
         let uuid = generate_uuid_v4();
         assert!(is_uuid(&uuid));
+    }
+
+    #[test]
+    fn merges_editable_settings_and_validates_fields() {
+        let current = json!({ "download_quality": "720p", "custom_sources": [{ "id": "a" }], "proxy_password": "secret" });
+        let incoming = json!({ "download_quality": "1080P", "export_text": { "danmaku": true }, "playback_source_order": ["sdk", "app"] });
+        let merged = apply_editable_settings(&current, Some(&incoming)).unwrap();
+        assert_eq!(merged["download_quality"], json!("1080p"));
+        assert_eq!(merged["export_text"], json!({ "danmaku": true, "comments": false, "reviews": false }));
+        assert_eq!(merged["custom_sources"], json!([{ "id": "a" }]));
+        assert_eq!(merged["proxy_password"], json!("secret"));
+        assert!(apply_editable_settings(&current, Some(&json!({ "fast_conversion": "yes" }))).is_err());
+        assert!(apply_editable_settings(&current, Some(&json!({ "picture_in_picture_mode": "invalid" }))).is_err());
     }
 }
