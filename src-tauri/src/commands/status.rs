@@ -2274,6 +2274,85 @@ pub fn hg_native_rescan_downloads(state: tauri::State<'_, NativeState>) -> Value
     json!({ "success": true, "count": added })
 }
 
+#[tauri::command]
+pub fn hg_native_promote_online_play(
+    _payload: Option<Value>,
+) -> Value {
+    json!({ "success": true })
+}
+
+#[tauri::command]
+pub fn hg_native_release_online_play(
+    _payload: Option<Value>,
+) -> Value {
+    json!({ "success": true })
+}
+
+#[tauri::command]
+pub fn hg_native_cancel_transcode_for_playback(
+    _payload: Option<Value>,
+) -> Value {
+    json!({ "success": true })
+}
+
+#[tauri::command]
+pub fn hg_native_cancel_merge(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    id: String,
+) -> Value {
+    let tid = id.trim();
+    if tid.is_empty() {
+        return json!({ "success": false, "error": "合并任务不存在" });
+    }
+    let path = state.paths.user_data.join("data.mergeTasks.json");
+    let raw = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let Some(mut root) = raw else {
+        return json!({ "success": false, "error": "合并任务不存在" });
+    };
+    let is_obj = root.is_object();
+    let arr_opt = if is_obj {
+        root.get_mut("tasks").and_then(Value::as_array_mut)
+    } else {
+        root.as_array_mut()
+    };
+    let Some(arr) = arr_opt else {
+        return json!({ "success": false, "error": "合并任务不存在" });
+    };
+    let mut found = false;
+    for task in arr.iter_mut() {
+        let cur = task
+            .get("id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default();
+        if cur == tid {
+            found = true;
+            if let Some(obj) = task.as_object_mut() {
+                obj.insert("cancelled".to_string(), json!(true));
+                if obj.get("status").and_then(Value::as_str) == Some("running") {
+                    obj.insert("status".to_string(), json!("cancelled"));
+                    obj.insert("endTime".to_string(), json!(now_ms()));
+                }
+            }
+            break;
+        }
+    }
+    if !found {
+        return json!({ "success": false, "error": "合并任务不存在" });
+    }
+    if let Err(err) = save_tasks_doc(&path, &root) {
+        return json!({ "success": false, "error": err });
+    }
+    let _ = app.emit("merge-failed", json!({ "id": tid, "cancelled": true }));
+    json!({ "success": true })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

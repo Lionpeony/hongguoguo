@@ -121,7 +121,11 @@
     'get-series-episodes': { cmd: 'hg_native_get_series_episodes', params: ['series_id'] },
     'warm-series-progress': { cmd: 'hg_native_warm_series_progress', params: ['series_id'] },
     'cleanup-watched-episode': { cmd: 'hg_native_cleanup_watched_episode', params: ['series_id', 'vid_index'] },
-    'rescan-downloads': { cmd: 'hg_native_rescan_downloads', params: [] }
+    'rescan-downloads': { cmd: 'hg_native_rescan_downloads', params: [] },
+    'promote-online-play': { cmd: 'hg_native_promote_online_play', params: ['payload'] },
+    'release-online-play': { cmd: 'hg_native_release_online_play', params: ['payload'] },
+    'cancel-transcode-for-playback': { cmd: 'hg_native_cancel_transcode_for_playback', params: ['payload'] },
+    'cancel-merge': { cmd: 'hg_native_cancel_merge', params: ['id'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
