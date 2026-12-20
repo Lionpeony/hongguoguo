@@ -1,6 +1,7 @@
 pub mod app_feed;
 pub mod app_hash;
 pub mod app_medusa;
+pub mod app_playback;
 pub mod app_request;
 pub mod app_search;
 pub mod app_search_parse;
