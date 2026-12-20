@@ -939,6 +939,9 @@ fn main() {
             commands::hongguo::hg_native_search_series_more,
             commands::hongguo::hg_native_get_new_releases,
             commands::hongguo::hg_native_recommend_feed,
+            commands::hongguo::hg_native_find_series_sequels,
+            commands::status::hg_native_clear_series_playback_cache,
+            commands::status::hg_native_get_storage_usage,
         ])
         .setup(|app| {
             let native_state = commands::core::NativeState::new();

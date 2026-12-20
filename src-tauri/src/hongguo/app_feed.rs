@@ -707,6 +707,125 @@ impl AppFeedService {
             "tabType": tab,
         })
     }
+
+    pub async fn fetch_related_bundle(&self, series_id: &str) -> Result<Value, String> {
+        let sid = series_id.trim();
+        if sid.is_empty() || sid.len() > 30 || !sid.bytes().all(|b| b.is_ascii_digit()) {
+            return Ok(json!({ "seasons": [], "sameIpWorks": [] }));
+        }
+        let extra: [(&str, &str); 5] = [
+            ("scene", "10"),
+            ("from", "detail_page_more_related"),
+            ("book_id", sid),
+            ("limit", "0"),
+            ("offset", "0"),
+        ];
+        let mut payload = None;
+        let mut last_err = String::new();
+        for host in METADATA_HOSTS {
+            match self
+                .signed_json_request(host, "/reading/bookapi/plan/v:version/", &extra, None)
+                .await
+            {
+                Ok(p) => {
+                    payload = Some(p);
+                    break;
+                }
+                Err(err) => last_err = err,
+            }
+        }
+        let Some(root) = payload else {
+            return Err(if last_err.is_empty() {
+                "官方相关作品接口返回异常".to_string()
+            } else {
+                last_err
+            });
+        };
+        if root.get("code").and_then(Value::as_i64) != Some(0) {
+            return Err("官方相关作品接口返回异常".to_string());
+        }
+        let Some(cells) = root.get("data").and_then(Value::as_array) else {
+            return Err("官方相关作品接口返回异常".to_string());
+        };
+        let mut seasons: Vec<(u64, Value)> = Vec::new();
+        let mut same_ip: Vec<Value> = Vec::new();
+        let mut seen = HashSet::new();
+        for cell in cells {
+            let show_type = cell.get("show_type").and_then(Value::as_i64).unwrap_or(0);
+            let cell_name = cell.get("cell_name").and_then(Value::as_str).unwrap_or("");
+            if show_type != 547 && cell_name != "相关作品" {
+                continue;
+            }
+            let Some(rows) = cell.get("video_data").and_then(Value::as_array) else {
+                continue;
+            };
+            for row in rows {
+                let rid = parse_numeric_id(row.get("series_id"));
+                if rid.is_empty() || rid == sid || !seen.insert(rid.clone()) {
+                    continue;
+                }
+                let title = clean_text(
+                    row.get("title")
+                        .or_else(|| row.get("series_title"))
+                        .or_else(|| row.get("book_name"))
+                        .and_then(Value::as_str)
+                        .unwrap_or(""),
+                );
+                let ep_count = parse_int(row.get("episode_cnt"));
+                if title.is_empty() || ep_count == 0 {
+                    continue;
+                }
+                let cover = app_cover(
+                    row.get("cover")
+                        .or_else(|| row.get("series_cover"))
+                        .and_then(Value::as_str)
+                        .unwrap_or(""),
+                );
+                let desc = clean_text(
+                    row.get("video_desc")
+                        .or_else(|| row.get("series_intro"))
+                        .and_then(Value::as_str)
+                        .unwrap_or(""),
+                );
+                let play_count = parse_int(
+                    row.get("play_count")
+                        .or_else(|| row.get("play_cnt"))
+                        .or_else(|| row.get("social_info").and_then(|s| s.get("play_count"))),
+                );
+                let label = row
+                    .get("label")
+                    .or_else(|| row.get("tag_info").and_then(|t| t.get("text")))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let season_num = row
+                    .get("season_num")
+                    .or_else(|| row.get("season_number"))
+                    .and_then(|v| {
+                        v.as_u64()
+                            .or_else(|| v.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
+                    })
+                    .unwrap_or(0);
+                let item = json!({
+                    "series_id": rid,
+                    "series_title": title,
+                    "cover": cover,
+                    "description": desc,
+                    "episode_count": ep_count,
+                    "play_count": play_count,
+                    "source": "hongguo",
+                    "url": format!("{}/detail?series_id={}", SITE_ORIGIN, rid),
+                });
+                if label != "同IP" && season_num > 0 {
+                    seasons.push((season_num, item));
+                } else {
+                    same_ip.push(item);
+                }
+            }
+        }
+        seasons.sort_by_key(|(n, _)| *n);
+        let seasons_out: Vec<Value> = seasons.into_iter().map(|(_, v)| v).collect();
+        Ok(json!({ "seasons": seasons_out, "sameIpWorks": same_ip }))
+    }
 }
 
 #[cfg(test)]

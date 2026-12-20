@@ -1,9 +1,12 @@
 //! 纯 Rust 应用更新状态、片源健康摘要、下载队列状态与已隐藏剧集计数命令。
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use crate::commands::core::NativeState;
 use crate::commands::media::MediaState;
@@ -1118,4 +1121,253 @@ pub fn hg_native_clear_all_local_data(
     }
     state.store.reload();
     json!({ "success": true, "removed": removed })
+}
+
+fn sanitize_folder_name_compat(name: &str) -> String {
+    let invalid_chars = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+    let mut s = String::new();
+    for c in name.chars() {
+        if c.is_control() || invalid_chars.contains(&c) {
+            s.push('_');
+        } else {
+            s.push(c);
+        }
+    }
+    s.trim().to_string()
+}
+
+pub fn compat_series_stem(series_id: &str) -> String {
+    let raw = series_id;
+    let safe = sanitize_folder_name_compat(raw);
+    if safe == raw && !safe.is_empty() {
+        return safe;
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(raw.as_bytes());
+    let digest = hasher.finalize();
+    let hex_hash: String = digest.iter().take(6).map(|b| format!("{:02x}", b)).collect();
+    let prefix = if safe.is_empty() { "series" } else { &safe };
+    format!("{}-{}", prefix, hex_hash)
+}
+
+pub fn is_series_compat_file(name: &str, stem: &str) -> bool {
+    let prefix = format!("{}_", stem);
+    let Some(mut rest) = name.strip_prefix(&prefix) else {
+        return false;
+    };
+    if let Some(s) = rest.strip_suffix(".part") {
+        rest = s;
+    }
+    let Some(rest) = rest.strip_suffix(".mp4") else {
+        return false;
+    };
+    let digits = if let Some(s) = rest.strip_suffix("_720p") {
+        s
+    } else if let Some(s) = rest.strip_suffix("_1080p") {
+        s
+    } else {
+        rest
+    };
+    if digits.len() < 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let Ok(index) = digits.parse::<u64>() else {
+        return false;
+    };
+    index > 0 && digits == format!("{:03}", index)
+}
+
+#[tauri::command]
+pub fn hg_native_clear_series_playback_cache(
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+) -> Value {
+    let compat_dir = state.paths.user_data.join("compat-cache");
+    if !compat_dir.exists() {
+        return json!({ "success": true });
+    }
+    let stem = compat_series_stem(&series_id);
+    if stem.is_empty() {
+        return json!({ "success": false, "error": "兼容缓存文件名无效，已停止清理" });
+    }
+    let Ok(entries) = fs::read_dir(&compat_dir) else {
+        return json!({ "success": true });
+    };
+    let mut has_error = false;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if is_series_compat_file(name_str, &stem) && entry.path().is_file() {
+            if fs::remove_file(entry.path()).is_err() {
+                has_error = true;
+            }
+        }
+    }
+    if has_error {
+        json!({ "success": false, "error": "部分播放缓存未能清理，请停止播放后重试" })
+    } else {
+        json!({ "success": true })
+    }
+}
+
+fn load_array_from_file(path: &PathBuf, field: &str) -> Vec<Value> {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return Vec::new();
+    };
+    val.as_array()
+        .or_else(|| val.get(field).and_then(Value::as_array))
+        .cloned()
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn hg_native_get_storage_usage(state: tauri::State<'_, NativeState>) -> Value {
+    let series_list = load_array_from_file(&state.paths.user_data.join("data.series.json"), "series");
+    let tasks = load_array_from_file(&state.paths.user_data.join("data.tasks.json"), "tasks");
+    let merge_tasks = load_array_from_file(&state.paths.user_data.join("data.mergeTasks.json"), "tasks");
+
+    let merging_ids: HashSet<String> = merge_tasks
+        .iter()
+        .filter(|t| t.get("status").and_then(Value::as_str) == Some("running"))
+        .filter_map(|t| t.get("seriesId").and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string()))))
+        .collect();
+
+    let mut titles: HashMap<String, String> = HashMap::new();
+    let mut totals: HashMap<String, u64> = HashMap::new();
+    let mut ordered_ids: Vec<String> = Vec::new();
+    let mut seen_ids: HashSet<String> = HashSet::new();
+
+    for entry in &series_list {
+        let Some(sid) = entry
+            .get("series_id")
+            .and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string())))
+        else {
+            continue;
+        };
+        if seen_ids.insert(sid.clone()) {
+            ordered_ids.push(sid.clone());
+        }
+        let title = entry
+            .get("series_title")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        titles.insert(sid.clone(), title);
+        totals.insert(sid, series_total_episodes(entry));
+    }
+
+    let mut paths_by_series: HashMap<String, HashSet<PathBuf>> = HashMap::new();
+    let mut merged_by_series: HashMap<String, HashSet<PathBuf>> = HashMap::new();
+
+    for task in &tasks {
+        let sid = task
+            .get("hongguoInfo")
+            .and_then(|info| info.get("series_id"))
+            .and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string())));
+        let Some(sid) = sid else { continue };
+        if seen_ids.insert(sid.clone()) {
+            ordered_ids.push(sid.clone());
+        }
+        if let Some(save_path) = task.get("savePath").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            paths_by_series.entry(sid).or_default().insert(PathBuf::from(save_path));
+        }
+    }
+
+    for mt in &merge_tasks {
+        let Some(sid) = mt
+            .get("seriesId")
+            .and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string())))
+        else {
+            continue;
+        };
+        if let Some(out) = mt.get("outputPath").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            let p = PathBuf::from(out);
+            merged_by_series.entry(sid.clone()).or_default().insert(p.clone());
+            paths_by_series.entry(sid).or_default().insert(p);
+        }
+    }
+
+    let mut total_bytes: u64 = 0;
+    let mut total_files: u64 = 0;
+    let mut series_rows: Vec<Value> = Vec::new();
+
+    for sid in ordered_ids {
+        let mut bytes: u64 = 0;
+        let mut files: u64 = 0;
+        let mut merged: u64 = 0;
+        if !merging_ids.contains(&sid) {
+            let merged_set = merged_by_series.get(&sid);
+            if let Some(set) = paths_by_series.get(&sid) {
+                for p in set {
+                    if let Ok(meta) = fs::metadata(p) {
+                        if meta.is_file() {
+                            bytes = bytes.saturating_add(meta.len());
+                            files += 1;
+                            if merged_set.map_or(false, |m| m.contains(p)) {
+                                merged += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        total_bytes = total_bytes.saturating_add(bytes);
+        total_files += files;
+        series_rows.push(json!({
+            "series_id": sid,
+            "series_title": titles.get(&sid).cloned().unwrap_or_default(),
+            "total": totals.get(&sid).copied().unwrap_or(0),
+            "files": files,
+            "bytes": bytes,
+            "merged": merged,
+        }));
+    }
+
+    series_rows.sort_by(|a, b| {
+        let ba = a.get("bytes").and_then(Value::as_u64).unwrap_or(0);
+        let bb = b.get("bytes").and_then(Value::as_u64).unwrap_or(0);
+        bb.cmp(&ba)
+    });
+
+    json!({
+        "success": true,
+        "totalBytes": total_bytes,
+        "totalFiles": total_files,
+        "series": series_rows,
+        "unverifiedItems": 0,
+        "unverifiedBytes": 0,
+        "warning": "",
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compat_stem_matches_js_rules() {
+        assert_eq!(compat_series_stem("123456"), "123456");
+        let hashed = compat_series_stem("a/b:c");
+        assert!(hashed.starts_with("a_b_c-"));
+        assert_eq!(hashed.len(), "a_b_c-".len() + 12);
+    }
+
+    #[test]
+    fn compat_file_matcher_validates_episode_index() {
+        let stem = "test_series";
+        assert!(is_series_compat_file("test_series_001.mp4", stem));
+        assert!(is_series_compat_file("test_series_100_720p.mp4", stem));
+        assert!(is_series_compat_file("test_series_1000_1080p.mp4.part", stem));
+        assert!(is_series_compat_file("test_series_010.mp4.part", stem));
+        assert!(!is_series_compat_file("test_series_000.mp4", stem));
+        assert!(!is_series_compat_file("test_series_0001.mp4", stem));
+        assert!(!is_series_compat_file("test_series_1.mp4", stem));
+        assert!(!is_series_compat_file("other_001.mp4", stem));
+        assert!(!is_series_compat_file("test_series_001_480p.mp4", stem));
+    }
 }

@@ -487,6 +487,65 @@ pub async fn hg_native_recommend_feed(
 }
 
 #[tauri::command]
+pub async fn hg_native_find_series_sequels(
+    state: tauri::State<'_, HongguoState>,
+    native_state: tauri::State<'_, crate::commands::core::NativeState>,
+    series_id: String,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let sid = series_id.trim();
+    let local_only = options
+        .as_ref()
+        .and_then(|o| o.get("localOnly"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if !local_only && !sid.is_empty() && sid.len() <= 30 && sid.bytes().all(|b| b.is_ascii_digit()) {
+        if let Ok(bundle) = state.app_feed.fetch_related_bundle(sid).await {
+            if let Some(seasons) = bundle.get("seasons").and_then(Value::as_array) {
+                return Ok(json!({
+                    "success": true,
+                    "officialRelated": true,
+                    "results": seasons,
+                    "candidates": seasons,
+                    "sameIpWorks": bundle.get("sameIpWorks").cloned().unwrap_or_else(|| json!([])),
+                }));
+            }
+        }
+    }
+    let path = native_state.paths.user_data.join("data.series.json");
+    let raw = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let list = raw
+        .as_ref()
+        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)));
+    let has_entry = list
+        .map(|arr| {
+            arr.iter().any(|s| {
+                s.get("series_id")
+                    .and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string())))
+                    .as_deref()
+                    == Some(sid)
+            })
+        })
+        .unwrap_or(false);
+    if !has_entry {
+        return Ok(json!({
+            "success": false,
+            "results": [],
+            "error": "未找到该剧档案，请先打开剧集详情。",
+        }));
+    }
+    Ok(json!({
+        "success": true,
+        "officialRelated": false,
+        "results": [],
+        "candidates": [],
+        "sameIpWorks": [],
+    }))
+}
+
+#[tauri::command]
 pub fn hg_native_hongguo_status() -> Value {
     json!({
         "phase": 7,
