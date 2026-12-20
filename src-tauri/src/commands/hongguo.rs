@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 
 use crate::hongguo::app_feed::AppFeedService;
+use crate::hongguo::app_playback::{extract_video_model, resolve_playable_streams, AppPlaybackService};
 use crate::hongguo::app_search::AppSearchService;
 use crate::hongguo::catalog::{browse_categories, CatalogService};
 use crate::hongguo::comments::AppCommentsService;
@@ -13,6 +14,7 @@ use crate::hongguo::search::WebSearchService;
 
 pub struct HongguoState {
     pub app_feed: AppFeedService,
+    pub app_playback: AppPlaybackService,
     pub app_search: AppSearchService,
     pub catalog: CatalogService,
     pub search: WebSearchService,
@@ -26,6 +28,7 @@ impl HongguoState {
         let client = build_web_client()?;
         Ok(Self {
             app_feed: AppFeedService::new(client.clone()),
+            app_playback: AppPlaybackService::new(client.clone()),
             app_search: AppSearchService::new(client.clone()),
             catalog: CatalogService::new(client.clone()),
             search: WebSearchService::new(client.clone()),
@@ -697,6 +700,189 @@ pub async fn hg_native_search_resolve(
     }
     upsert_series_registry(&native_state.paths.user_data, &detail);
     Ok(json!({ "success": true, "data": detail }))
+}
+
+#[tauri::command]
+pub async fn hg_native_prepare_online_play(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, HongguoState>,
+    native_state: tauri::State<'_, crate::commands::core::NativeState>,
+    media_state: tauri::State<'_, crate::commands::media::MediaState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    use tauri::Emitter;
+    use crate::media_proxy::MediaTarget;
+
+    let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
+        return Ok(json!({ "success": false, "error": "播放请求参数无效" }));
+    };
+    let vid = obj
+        .get("vid")
+        .and_then(|v| {
+            v.as_str()
+                .map(str::trim)
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default();
+    if vid.is_empty() {
+        return Ok(json!({ "success": false, "error": "缺少视频 vid" }));
+    }
+    let series_id = obj
+        .get("seriesId")
+        .and_then(|v| {
+            v.as_str()
+                .map(str::trim)
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default();
+    let vid_index = obj
+        .get("vidIndex")
+        .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+        .unwrap_or(0);
+    let content_type = obj
+        .get("contentType")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("short_drama");
+    let force = obj.get("force").and_then(Value::as_bool).unwrap_or(false);
+    let quality = obj.get("quality").and_then(Value::as_str).unwrap_or("auto");
+    let prefer_h264 = quality == "compat";
+    let request_id = obj.get("requestId").cloned().unwrap_or(Value::Null);
+
+    // 1. 优先命中本地 compat-cache 或已完成下载任务（非强制刷新时）
+    if !force && !series_id.is_empty() && vid_index > 0 {
+        let stem = crate::commands::status::compat_series_stem(&series_id);
+        let compat_path = native_state
+            .paths
+            .user_data
+            .join("compat-cache")
+            .join(format!("{}_{:03}.mp4", stem, vid_index));
+        if compat_path.is_file() {
+            let proxy_url = media_state
+                .proxy
+                .register(MediaTarget::LocalFile {
+                    path: compat_path,
+                    content_type: "video/mp4".to_string(),
+                })
+                .await;
+            return Ok(json!({
+                "success": true,
+                "url": proxy_url,
+                "cached": true,
+                "streaming": false,
+                "extension": "mp4",
+                "codec": "h264",
+                "requestId": request_id,
+            }));
+        }
+        let tasks_path = native_state.paths.user_data.join("data.tasks.json");
+        if let Ok(raw) = std::fs::read_to_string(&tasks_path) {
+            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                let arr = val
+                    .as_array()
+                    .or_else(|| val.get("tasks").and_then(Value::as_array));
+                if let Some(items) = arr {
+                    for t in items {
+                        if t.get("status").and_then(Value::as_str) != Some("completed") {
+                            continue;
+                        }
+                        let info = t.get("hongguoInfo");
+                        let t_sid = info
+                            .and_then(|i| i.get("series_id"))
+                            .and_then(|v| {
+                                v.as_str()
+                                    .map(str::to_string)
+                                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+                            })
+                            .unwrap_or_default();
+                        let t_idx = info
+                            .and_then(|i| i.get("vid_index"))
+                            .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+                            .unwrap_or(0);
+                        if t_sid == series_id && t_idx == vid_index {
+                            if let Some(sp) = t.get("savePath").and_then(Value::as_str) {
+                                let p = std::path::PathBuf::from(sp);
+                                if p.is_file() {
+                                    let proxy_url = media_state
+                                        .proxy
+                                        .register(MediaTarget::LocalFile {
+                                            path: p,
+                                            content_type: "video/mp4".to_string(),
+                                        })
+                                        .await;
+                                    return Ok(json!({
+                                        "success": true,
+                                        "url": proxy_url,
+                                        "cached": true,
+                                        "streaming": false,
+                                        "extension": "mp4",
+                                        "requestId": request_id,
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. 在线调用纯 Rust AppPlaybackService 解析 video_model 并经 NativeMediaProxy 转发
+    let _ = app.emit(
+        "online-play-progress",
+        json!({ "requestId": request_id, "stage": "resolve", "percent": 20 }),
+    );
+    let raw = match state
+        .app_playback
+        .fetch_multi_video_model(&vid, content_type)
+        .await
+    {
+        Ok(v) => v,
+        Err(err) => return Ok(json!({ "success": false, "error": err, "requestId": request_id })),
+    };
+    let model = match extract_video_model(&raw, content_type, &vid) {
+        Ok(m) => m,
+        Err(err) => return Ok(json!({ "success": false, "error": err, "requestId": request_id })),
+    };
+    let resolved = match resolve_playable_streams(&model, &vid, prefer_h264) {
+        Ok(r) => r,
+        Err(err) => return Ok(json!({ "success": false, "error": err, "requestId": request_id })),
+    };
+    let remote_url = resolved
+        .get("url")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    if remote_url.is_empty() {
+        return Ok(json!({ "success": false, "error": "未获取到有效播放地址", "requestId": request_id }));
+    }
+    let proxy_url = media_state
+        .proxy
+        .register(MediaTarget::Remote {
+            url: remote_url,
+            headers: vec![(
+                "User-Agent".to_string(),
+                "com.phoenix.read/72232 (Linux; U; Android 16; zh_CN)".to_string(),
+            )],
+        })
+        .await;
+    let _ = app.emit(
+        "online-play-progress",
+        json!({ "requestId": request_id, "stage": "ready", "percent": 100 }),
+    );
+    Ok(json!({
+        "success": true,
+        "url": proxy_url,
+        "cached": false,
+        "streaming": true,
+        "extension": "mp4",
+        "codec": resolved.get("codec").cloned().unwrap_or(json!("")),
+        "quality": resolved.get("quality").cloned().unwrap_or(json!("")),
+        "encrypted": resolved.get("encrypted").cloned().unwrap_or(json!(false)),
+        "requestId": request_id,
+    }))
 }
 
 #[tauri::command]

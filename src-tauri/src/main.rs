@@ -942,6 +942,7 @@ fn main() {
             commands::hongguo::hg_native_find_series_sequels,
             commands::hongguo::hg_native_hongguo_resolve,
             commands::hongguo::hg_native_search_resolve,
+            commands::hongguo::hg_native_prepare_online_play,
             commands::status::hg_native_clear_series_playback_cache,
             commands::status::hg_native_get_storage_usage,
             commands::status::hg_native_play_series,
