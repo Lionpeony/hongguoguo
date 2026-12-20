@@ -706,6 +706,160 @@ pub fn hg_native_open_account_web_login() -> Value {
     crate::commands::core::hg_native_open_external_url(format!("{}/", WEB_BASE))
 }
 
+#[tauri::command]
+pub fn hg_native_account_host_qr_commit(state: tauri::State<'_, NativeState>) -> Value {
+    match read_session(&state.paths.user_data) {
+        Ok(Some(session)) => json!({
+            "success": true,
+            "signedIn": true,
+            "status": "signed-in",
+            "account": public_account_view(&session),
+        }),
+        _ => json!({
+            "success": false,
+            "code": "ACCOUNT_REQUIRED",
+            "error": "尚未完成扫码确认",
+        }),
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_send_account_sms_code(
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    let phone = payload
+        .as_ref()
+        .and_then(|p| p.get("mobile").or_else(|| p.get("phone")))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if phone.is_empty() || !phone.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "请输入有效的手机号" }));
+    }
+    match hg_state
+        .account_client
+        .signed_request(
+            &state.paths.user_data,
+            "/passport/mobile/send_code/v1/",
+            &[],
+            payload.as_ref(),
+        )
+        .await
+    {
+        Ok(resp) => Ok(json!({ "success": true, "data": resp })),
+        Err(_) => Ok(json!({
+            "success": false,
+            "code": "SMS_LOGIN_REQUIRES_HOST",
+            "error": "当前纯 Rust 短信登录需验证码风控，请优先使用扫码登录",
+        })),
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_login_account_sms(
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    let code = payload
+        .as_ref()
+        .and_then(|p| p.get("code"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if code.is_empty() {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "请输入短信验证码" }));
+    }
+    match hg_state
+        .account_client
+        .signed_request(
+            &state.paths.user_data,
+            "/passport/mobile/sms_login/",
+            &[],
+            payload.as_ref(),
+        )
+        .await
+    {
+        Ok(resp) => Ok(json!({ "success": true, "data": resp })),
+        Err(_) => Ok(json!({
+            "success": false,
+            "code": "SMS_LOGIN_REQUIRES_HOST",
+            "error": "当前纯 Rust 短信登录需验证码风控，请优先使用扫码登录",
+        })),
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_verify_account_sms_mfa(
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    let code = payload
+        .as_ref()
+        .and_then(|p| p.get("code"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if code.is_empty() {
+        return Ok(json!({ "success": false, "code": "ACCOUNT_HOST_INVALID", "error": "请输入二次验证码" }));
+    }
+    match hg_state
+        .account_client
+        .signed_request(
+            &state.paths.user_data,
+            "/passport/auth/validate_mobile_login/",
+            &[],
+            payload.as_ref(),
+        )
+        .await
+    {
+        Ok(resp) => Ok(json!({ "success": true, "data": resp })),
+        Err(_) => Ok(json!({
+            "success": false,
+            "code": "SMS_MFA_REQUIRES_HOST",
+            "error": "二次验证未完成，请优先使用扫码登录",
+        })),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_cancel_account_sms_login() -> Value {
+    json!({ "success": true, "status": "cancelled" })
+}
+
+#[tauri::command]
+pub async fn hg_native_account_host_send_code(
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    hg_native_send_account_sms_code(hg_state, state, payload).await
+}
+
+#[tauri::command]
+pub async fn hg_native_account_host_login(
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    hg_native_login_account_sms(hg_state, state, payload).await
+}
+
+#[tauri::command]
+pub async fn hg_native_account_host_continue(
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    hg_native_verify_account_sms_mfa(hg_state, state, payload).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

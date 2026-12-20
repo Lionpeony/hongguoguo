@@ -188,7 +188,15 @@ function generateBridge() {
     'account-host-qr-start': { cmd: 'hg_native_account_host_qr_start', params: [] },
     'account-host-qr-poll': { cmd: 'hg_native_account_host_qr_poll', params: ['token'] },
     'account-host-qr-cancel': { cmd: 'hg_native_account_host_qr_cancel', params: [] },
-    'open-account-web-login': { cmd: 'hg_native_open_account_web_login', params: [] }
+    'open-account-web-login': { cmd: 'hg_native_open_account_web_login', params: [] },
+    'account-host-qr-commit': { cmd: 'hg_native_account_host_qr_commit', params: [] },
+    'send-account-sms-code': { cmd: 'hg_native_send_account_sms_code', params: ['payload'] },
+    'login-account-sms': { cmd: 'hg_native_login_account_sms', params: ['payload'] },
+    'verify-account-sms-mfa': { cmd: 'hg_native_verify_account_sms_mfa', params: ['payload'] },
+    'cancel-account-sms-login': { cmd: 'hg_native_cancel_account_sms_login', params: [] },
+    'account-host-send-code': { cmd: 'hg_native_account_host_send_code', params: ['payload'] },
+    'account-host-login': { cmd: 'hg_native_account_host_login', params: ['payload'] },
+    'account-host-continue': { cmd: 'hg_native_account_host_continue', params: ['payload'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
