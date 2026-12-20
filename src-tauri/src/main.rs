@@ -943,6 +943,11 @@ fn main() {
             commands::status::hg_native_clear_series_playback_cache,
             commands::status::hg_native_get_storage_usage,
             commands::status::hg_native_play_series,
+            commands::status::hg_native_delete_task,
+            commands::status::hg_native_delete_tasks,
+            commands::status::hg_native_stop_download,
+            commands::status::hg_native_pause_all,
+            commands::status::hg_native_resume_all,
             commands::core::hg_native_fit_portrait_window,
         ])
         .setup(|app| {
