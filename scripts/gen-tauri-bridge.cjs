@@ -153,7 +153,10 @@ function generateBridge() {
     'transcode-for-playback': { cmd: 'hg_native_transcode_for_playback', params: ['payload'] },
     'get-account-status': { cmd: 'hg_native_get_account_status', params: [] },
     'logout-account': { cmd: 'hg_native_logout_account', params: [] },
-    'account-host-status': { cmd: 'hg_native_account_host_status', params: [] }
+    'account-host-status': { cmd: 'hg_native_account_host_status', params: [] },
+    'account-host-logout': { cmd: 'hg_native_account_host_logout', params: [] },
+    'play-account-favorite': { cmd: 'hg_native_play_account_favorite', params: ['payload'] },
+    'play-account-history': { cmd: 'hg_native_play_account_history', params: ['payload'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

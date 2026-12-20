@@ -148,6 +148,76 @@ pub fn hg_native_account_host_status(state: tauri::State<'_, NativeState>) -> Va
     })
 }
 
+#[tauri::command]
+pub fn hg_native_account_host_logout(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+) -> Value {
+    hg_native_logout_account(app, state)
+}
+
+fn emit_account_play_navigate(app: &tauri::AppHandle, payload: Option<Value>, default_resume: bool) -> Value {
+    let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
+        return json!({ "success": false, "error": "播放参数无效" });
+    };
+    let series_id = obj
+        .get("seriesId")
+        .or_else(|| obj.get("series_id"))
+        .and_then(|v| {
+            v.as_str()
+                .map(str::trim)
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default();
+    if series_id.is_empty() {
+        return json!({ "success": false, "error": "剧集 ID 无效" });
+    }
+    let vid_index = obj
+        .get("vidIndex")
+        .or_else(|| obj.get("vid_index"))
+        .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+        .unwrap_or(1);
+    let resume = obj
+        .get("resume")
+        .and_then(Value::as_bool)
+        .unwrap_or(default_resume);
+    let start_time = obj
+        .get("startTime")
+        .and_then(Value::as_f64)
+        .filter(|f| f.is_finite() && *f > 0.0)
+        .unwrap_or(0.0);
+    let _ = app.emit(
+        "navigate",
+        json!({
+            "page": "player",
+            "payload": {
+                "seriesId": series_id,
+                "vidIndex": vid_index,
+                "resume": resume,
+                "startTime": start_time,
+            }
+        }),
+    );
+    json!({ "success": true })
+}
+
+#[tauri::command]
+pub fn hg_native_play_account_favorite(
+    app: tauri::AppHandle,
+    payload: Option<Value>,
+) -> Value {
+    emit_account_play_navigate(&app, payload, false)
+}
+
+#[tauri::command]
+pub fn hg_native_play_account_history(
+    app: tauri::AppHandle,
+    payload: Option<Value>,
+) -> Value {
+    emit_account_play_navigate(&app, payload, true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
