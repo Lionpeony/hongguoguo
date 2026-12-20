@@ -6,7 +6,11 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use base64::engine::general_purpose::STANDARD as BASE64_STD;
+use base64::Engine as _;
+
 use super::http::clean_url;
+use super::spade::{decrypt_spade_url, derive_content_key};
 
 const ALLOWED_MEDIA_HOSTS: &[&str] = &["qznovelvod.com", "fqnovelvod.com", "douyinvod.com"];
 
@@ -30,6 +34,10 @@ pub struct PlayVariant {
     pub source_provider: String,
     pub vid: String,
     pub encrypted: bool,
+    #[serde(rename = "contentKey", skip_serializing_if = "Option::is_none")]
+    pub content_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -150,9 +158,24 @@ pub fn parse_app_play_model(
         .as_deref()
         .unwrap_or("official")
         .to_string();
+    let info_video_id = info
+        .get("video_id")
+        .map(|v| match v {
+            Value::String(s) => s.trim().to_string(),
+            Value::Number(n) => n.to_string(),
+            _ => String::new(),
+        })
+        .unwrap_or_default();
+    let info_duration = info
+        .get("video_duration")
+        .map(|v| match v {
+            Value::String(s) => s.trim().parse::<f64>().unwrap_or(f64::NAN),
+            _ => v.as_f64().unwrap_or(f64::NAN),
+        })
+        .unwrap_or(f64::NAN);
 
-    let mut compatible = Vec::new();
-    let mut has_bytevc2 = false;
+    let mut compatible: Vec<CandidateRow<'_>> = Vec::new();
+    let mut saw_bytevc2 = false;
     for item in video_list.values() {
         let has_url = item.get("main_url").and_then(Value::as_str).map_or(false, |s| !s.is_empty())
             || item.get("backup_url").and_then(Value::as_str).map_or(false, |s| !s.is_empty())
@@ -168,21 +191,39 @@ pub fn parse_app_play_model(
             .trim()
             .to_ascii_lowercase();
         if codec == "bytevc2" {
-            has_bytevc2 = true;
+            saw_bytevc2 = true;
         }
         let codec_rank = codec_rank_of(&codec);
         if codec_rank >= 3 {
             continue;
         }
-        let quality = item
+        let (width, height) = dimensions_of(item);
+        if codec_rank == 2 {
+            // ByteVC2 仅在画面尺寸、video_id 与时长元数据完整时才可作为候选。
+            if width == 0
+                || height == 0
+                || info_video_id.is_empty()
+                || !info_duration.is_finite()
+                || info_duration <= 0.0
+            {
+                continue;
+            }
+        }
+        let mut quality = item
             .get("quality_desc")
             .or_else(|| item.get("definition"))
             .or_else(|| item.get("video_meta").and_then(|m| m.get("definition")))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let (width, height) = dimensions_of(item);
+            .or_else(|| item.get("height"))
+            .or_else(|| item.get("vheight"))
+            .and_then(|v| match v {
+                Value::String(s) => Some(s.trim().to_string()),
+                Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        if quality.is_empty() {
+            quality = String::new();
+        }
         let pixels = if width > 0 && height > 0 {
             width.min(height)
         } else {
@@ -199,13 +240,17 @@ pub fn parse_app_play_model(
         });
     }
 
+    let had_compatible = !compatible.is_empty();
     let mut rows: Vec<CandidateRow<'_>> = compatible
         .into_iter()
-        .filter(|r| allow_lower || req_min == 0 || r.pixels >= req_min)
+        .filter(|r| allow_lower || req_min == 0 || (r.pixels >= req_min))
         .collect();
 
     if rows.is_empty() {
-        return Err(if has_bytevc2 {
+        if had_compatible && requested_quality != "auto" && !allow_lower {
+            return Err(format!("QUALITY_UNAVAILABLE: {}", requested_quality));
+        }
+        return Err(if saw_bytevc2 {
             "NO_COMPATIBLE_SOURCE: ByteVC2 only".to_string()
         } else if req_min > 0 && !allow_lower {
             format!("QUALITY_UNAVAILABLE: {}", requested_quality)
@@ -230,52 +275,72 @@ pub fn parse_app_play_model(
                     .then_with(|| a.codec_rank.cmp(&b.codec_rank))
             }
         } else {
-            let a_meets = a.pixels >= req_min;
-            let b_meets = b.pixels >= req_min;
-            b_meets
-                .cmp(&a_meets)
-                .then_with(|| {
-                    if a_meets {
-                        a.pixels.cmp(&b.pixels)
-                    } else {
-                        b.pixels.cmp(&a.pixels)
+            let a_meets = req_min == 0 || a.pixels >= req_min;
+            let b_meets = req_min == 0 || b.pixels >= req_min;
+            b_meets.cmp(&a_meets).then_with(|| {
+                let a_px = a.width.min(a.height);
+                let b_px = b.width.min(b.height);
+                let ordering = if a_meets {
+                    a_px.cmp(&b_px)
+                } else {
+                    b_px.cmp(&a_px)
+                };
+                if a_meets {
+                    let bvc2 = (a.codec_rank == 2).cmp(&(b.codec_rank == 2));
+                    if bvc2 != std::cmp::Ordering::Equal {
+                        return bvc2;
                     }
-                })
-                .then_with(|| a.codec_rank.cmp(&b.codec_rank))
+                }
+                ordering.then_with(|| a.codec_rank.cmp(&b.codec_rank))
+            })
         }
     });
 
     let best_pixels = rows[0].pixels;
-    let selected_rows: Vec<&CandidateRow<'_>> = if requested_quality == "auto" && best_pixels > 0 {
-        rows.iter().filter(|r| r.pixels == best_pixels).collect()
-    } else if requested_quality == "auto" {
-        rows.iter().take(1).collect()
+    let selected_rows: Vec<&CandidateRow<'_>> = if requested_quality == "auto" {
+        if best_pixels > 0 {
+            rows.iter().filter(|r| r.pixels == best_pixels).collect()
+        } else {
+            rows.iter().take(1).collect()
+        }
     } else {
         rows.iter().collect()
     };
 
+    let key_seed: Option<Vec<u8>> = info
+        .get("key_seed")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .and_then(|s| BASE64_STD.decode(s.trim()).ok());
+
     let mut variants: Vec<PlayVariant> = Vec::new();
     let mut seen = HashSet::new();
-    let mut last_err = String::new();
+    let mut last_err = String::from("INVALID_RESPONSE");
 
     for row in selected_rows {
-        let encrypted = row
+        let spade_a = row
             .item
             .get("spade_a")
-            .or_else(|| row.item.get("encrypt_info").and_then(|e| e.get("spade_a")))
+            .or_else(|| {
+                row.item
+                    .get("encrypt_info")
+                    .and_then(|e| e.get("spade_a"))
+            })
             .and_then(Value::as_str)
-            .map_or(false, |s| !s.is_empty());
+            .filter(|s| !s.trim().is_empty());
+        let content_key = spade_a.and_then(|s| derive_content_key(s).ok());
+        let encrypted = spade_a.is_some();
 
-        let mut candidates: Vec<&str> = Vec::new();
+        let mut candidates: Vec<String> = Vec::new();
         for key in ["main_url", "backup_url", "backup_url_1"] {
             if let Some(u) = row.item.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                candidates.push(u);
+                candidates.push(u.to_string());
             }
         }
         if let Some(arr) = row.item.get("backup_url_list").and_then(Value::as_array) {
             for v in arr {
                 if let Some(u) = v.as_str().filter(|s| !s.is_empty()) {
-                    candidates.push(u);
+                    candidates.push(u.to_string());
                 }
             }
         }
@@ -285,44 +350,75 @@ pub fn parse_app_play_model(
         } else {
             row.codec.clone()
         };
-        let label_quality = if !row.quality.is_empty() {
-            row.quality.clone()
-        } else if row.pixels > 0 {
-            format!("{}p", row.pixels)
-        } else {
-            requested_quality.clone()
-        };
 
-        for raw_url in candidates {
-            match checked_media_url(raw_url) {
-                Ok(url) => {
-                    if !seen.insert(url.clone()) {
+        for candidate in candidates {
+            let media = match &key_seed {
+                Some(seed) => match decrypt_spade_url(&candidate, seed) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        last_err = e;
                         continue;
                     }
-                    variants.push(PlayVariant {
-                        url,
-                        codec: norm_codec.clone(),
-                        quality: label_quality.clone(),
-                        width: row.width,
-                        height: row.height,
-                        source: "app".to_string(),
-                        source_provider: provider.clone(),
-                        vid: vid.to_string(),
-                        encrypted,
-                    });
-                }
+                },
+                None => clean_url(&candidate),
+            };
+            let url = match checked_media_url(&media) {
+                Ok(u) => u,
                 Err(err) => {
                     last_err = err;
+                    continue;
                 }
+            };
+            let key_hex = content_key.map(|k| {
+                k.iter().map(|b| format!("{:02x}", b)).collect::<String>()
+            });
+            let identity = format!("{}:{}", url, key_hex.as_deref().unwrap_or(""));
+            if !seen.insert(identity) {
+                continue;
             }
+            let label_quality = if allow_lower {
+                if row.width > 0 && row.height > 0 {
+                    format!("{}p", row.width.min(row.height))
+                } else {
+                    String::new()
+                }
+            } else if requested_quality == "auto" {
+                if !row.quality.is_empty() {
+                    row.quality.clone()
+                } else if row.pixels > 0 {
+                    format!("{}p", row.pixels)
+                } else {
+                    requested_quality.clone()
+                }
+            } else {
+                requested_quality.clone()
+            };
+            let include_dims = requested_quality != "auto" || row.codec_rank == 2;
+            variants.push(PlayVariant {
+                url,
+                codec: norm_codec.clone(),
+                quality: label_quality,
+                width: if include_dims { row.width } else { 0 },
+                height: if include_dims { row.height } else { 0 },
+                source: "app".to_string(),
+                source_provider: provider.clone(),
+                vid: vid.to_string(),
+                encrypted,
+                content_key: key_hex,
+                duration: if row.codec_rank == 2 && info_duration.is_finite() {
+                    Some(info_duration)
+                } else {
+                    None
+                },
+            });
         }
     }
 
     if variants.is_empty() {
-        return Err(if last_err.is_empty() {
-            "INVALID_RESPONSE".to_string()
-        } else {
+        return Err(if last_err == "SECURITY_BLOCKED" {
             last_err
+        } else {
+            "INVALID_RESPONSE".to_string()
         });
     }
 
@@ -337,6 +433,7 @@ pub fn parse_app_play_model(
         "sourceProvider": first.source_provider,
         "vid": first.vid,
         "encrypted": first.encrypted,
+        "contentKey": first.content_key,
         "variants": variants,
     }))
 }

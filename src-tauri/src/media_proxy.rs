@@ -20,6 +20,12 @@ pub enum MediaTarget {
         url: String,
         headers: Vec<(String, String)>,
     },
+    /// CENC-AES-CTR 加密的远端 MP4：边下边解，对播放器呈现解密后的普通 MP4。
+    EncryptedRemote {
+        url: String,
+        headers: Vec<(String, String)>,
+        decryptor: Arc<crate::hongguo::mp4_decrypt::StreamingMp4Decryptor>,
+    },
     LocalFile {
         path: PathBuf,
         content_type: String,
@@ -243,7 +249,168 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
             )
             .await
         }
+        MediaTarget::EncryptedRemote {
+            url,
+            headers,
+            decryptor,
+        } => {
+            serve_encrypted_remote(
+                &proxy.client,
+                &mut socket,
+                &method,
+                &url,
+                &headers,
+                decryptor,
+                range_header.as_deref(),
+            )
+            .await
+        }
     }
+}
+
+async fn serve_encrypted_remote(
+    client: &reqwest::Client,
+    socket: &mut TcpStream,
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    decryptor: Arc<crate::hongguo::mp4_decrypt::StreamingMp4Decryptor>,
+    range: Option<&str>,
+) -> std::io::Result<()> {
+    let ctx = decryptor;
+    let total = ctx.total_out_size;
+    if method == "HEAD" {
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+            total
+        );
+        return socket.write_all(head.as_bytes()).await;
+    }
+
+    let (status, start, end, content_range) = match range {
+        None => (200u16, 0u64, total.saturating_sub(1), None),
+        Some(raw) => match parse_range_header(raw, total) {
+            Some((s, e)) => (206u16, s, e, Some(format!("bytes {}-{}/{}", s, e, total))),
+            None => {
+                let resp = format!(
+                    "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                    total
+                );
+                return socket.write_all(resp.as_bytes()).await;
+            }
+        },
+    };
+    if total == 0 {
+        return write_simple(socket, 416, "Range Not Satisfiable", "empty media").await;
+    }
+    let length = end - start + 1;
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: video/mp4\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n",
+        status,
+        if status == 206 { "Partial Content" } else { "OK" },
+        length
+    );
+    if let Some(cr) = content_range {
+        head.push_str(&format!("Content-Range: {}\r\n", cr));
+    }
+    head.push_str("\r\n");
+    socket.write_all(head.as_bytes()).await?;
+
+    const FIRST_CHUNK_SIZE: u64 = 256 * 1024;
+    const CHUNK_SIZE: u64 = 1024 * 1024;
+    let moov_end_orig = ctx.moov_end_orig;
+    let tail_end_orig = ctx.moov_end_orig.saturating_add(ctx.initial_tail.len() as u64);
+    let header_out_len = ctx.header_out.len() as u64;
+    let mut cursor = start;
+
+    while cursor <= end {
+        if cursor < header_out_len {
+            let hdr_end = end.min(header_out_len - 1);
+            let s = cursor as usize;
+            let e = (hdr_end + 1) as usize;
+            if socket.write_all(&ctx.header_out[s..e]).await.is_err() {
+                break;
+            }
+            cursor = hdr_end + 1;
+            continue;
+        }
+        let active_chunk = if cursor == start || cursor < FIRST_CHUNK_SIZE {
+            FIRST_CHUNK_SIZE
+        } else {
+            CHUNK_SIZE
+        };
+        let chunk_end = end.min(cursor.saturating_add(active_chunk).saturating_sub(1));
+        let orig_start_i = cursor as i128 - ctx.delta as i128;
+        let orig_end_i = chunk_end as i128 - ctx.delta as i128;
+        if orig_start_i < 0 || orig_end_i < 0 || orig_end_i > u64::MAX as i128 {
+            break;
+        }
+        let orig_start = orig_start_i as u64;
+        let orig_end = orig_end_i as u64;
+        if orig_end < orig_start {
+            break;
+        }
+        let (fetch_start, fetch_end) = ctx.expand_orig_range(orig_start, orig_end);
+        let mut slice: Vec<u8>;
+        if fetch_start >= moov_end_orig && fetch_end < tail_end_orig {
+            let s = (fetch_start - moov_end_orig) as usize;
+            let e = (fetch_end - moov_end_orig + 1) as usize;
+            if e > ctx.initial_tail.len() || s > e {
+                break;
+            }
+            slice = ctx.initial_tail[s..e].to_vec();
+        } else {
+            let mut req = client.get(url);
+            for (k, v) in headers {
+                req = req.header(k.as_str(), v.as_str());
+            }
+            req = req.header(
+                "Range",
+                format!("bytes={}-{}", fetch_start, fetch_end),
+            );
+            let resp = match req.send().await {
+                Ok(r) => r,
+                Err(_) => break,
+            };
+            let code = resp.status().as_u16();
+            if code != 200 && code != 206 {
+                break;
+            }
+            let raw = match resp.bytes().await {
+                Ok(b) => b,
+                Err(_) => break,
+            };
+            if code == 200 {
+                let Ok(s) = usize::try_from(fetch_start) else {
+                    break;
+                };
+                let Ok(e) = usize::try_from(fetch_end + 1) else {
+                    break;
+                };
+                if e > raw.len() || s > e {
+                    break;
+                }
+                slice = raw[s..e].to_vec();
+            } else {
+                slice = raw.to_vec();
+            }
+        }
+        ctx.decrypt_range_in_place(&mut slice, fetch_start);
+        let Ok(cut_start) = usize::try_from(orig_start - fetch_start) else {
+            break;
+        };
+        let Ok(cut_end_excl) = usize::try_from(orig_end - fetch_start + 1) else {
+            break;
+        };
+        if cut_start > cut_end_excl || cut_end_excl > slice.len() {
+            break;
+        }
+        if socket.write_all(&slice[cut_start..cut_end_excl]).await.is_err() {
+            break;
+        }
+        cursor = chunk_end + 1;
+    }
+    Ok(())
 }
 
 async fn serve_local_file(

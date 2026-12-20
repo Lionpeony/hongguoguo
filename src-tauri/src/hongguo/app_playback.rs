@@ -102,10 +102,25 @@ pub fn extract_video_model(
 }
 
 /// 从 `video_model` 提取候选视频流并优选最佳画质，同时校验域名白名单与加密密钥 metadata。
-pub fn resolve_playable_streams(model: &Value, vid: &str, prefer_h264: bool) -> Result<Value, String> {
+pub fn resolve_playable_streams(
+    model: &Value,
+    vid: &str,
+    prefer_h264: bool,
+    quality: Option<&str>,
+    allow_lower_quality: bool,
+) -> Result<Value, String> {
+    let requested = quality
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .unwrap_or("auto");
+    let normalized = if requested.eq_ignore_ascii_case("compat") {
+        "auto"
+    } else {
+        requested
+    };
     let opts = PlayModelOptions {
-        quality: Some("auto".to_string()),
-        allow_lower_quality: true,
+        quality: Some(normalized.to_string()),
+        allow_lower_quality: allow_lower_quality && normalized != "auto",
         prefer_h264,
         hevc_supported: Some(true),
         source_provider: Some("hongguo_app".to_string()),
@@ -145,6 +160,7 @@ pub fn resolve_playable_streams(model: &Value, vid: &str, prefer_h264: bool) -> 
     } else {
         derive_content_key(&spade_a).is_ok()
     };
+    let content_key = parsed.get("contentKey").cloned().unwrap_or(Value::Null);
     Ok(json!({
         "url": url,
         "urls": urls,
@@ -152,8 +168,10 @@ pub fn resolve_playable_streams(model: &Value, vid: &str, prefer_h264: bool) -> 
         "quality": parsed.get("quality").cloned().unwrap_or(json!("")),
         "width": parsed.get("width").cloned().unwrap_or(json!(0)),
         "height": parsed.get("height").cloned().unwrap_or(json!(0)),
+        "contentKey": content_key,
         "encrypted": parsed.get("encrypted").and_then(Value::as_bool).unwrap_or(false) || !spade_a.is_empty(),
         "hasValidKey": has_valid_key,
+        "variants": parsed.get("variants").cloned().unwrap_or(json!([])),
     }))
 }
 

@@ -14,7 +14,7 @@ function generateBridge() {
 (function () {
   if (window.electronAPI) return;
   var METHODS = ${JSON.stringify(manifest)};
-  // 第一批纯 Rust 原生通道：命中的直接调 #[tauri::command]，绕过 Node sidecar。
+  // 全部 181 个非事件通道由纯 Rust 命令直接处理。
   var RUST_CHANNELS = {
     'get-always-on-top': { cmd: 'hg_native_get_always_on_top', params: [] },
     'set-always-on-top': { cmd: 'hg_native_set_always_on_top', params: ['enabled'] },
@@ -164,39 +164,39 @@ function generateBridge() {
     'publish-social': { cmd: 'hg_native_publish_social', params: ['payload'] },
     'delete-social-comment': { cmd: 'hg_native_delete_social_comment', params: ['payload'] },
     'delete-social-comment-status': { cmd: 'hg_native_delete_social_comment_status', params: ['payload'] },
-    'get-account-history': { cmd: 'hg_native_get_account_history', params: [] },
-    'get-account-favorites': { cmd: 'hg_native_get_account_favorites', params: [] },
-    'get-account-likes': { cmd: 'hg_native_get_account_likes', params: [] },
-    'get-account-reservations': { cmd: 'hg_native_get_account_reservations', params: [] },
+    'get-account-history': { cmd: 'hg_native_get_account_history', params: ['options'] },
+    'get-account-favorites': { cmd: 'hg_native_get_account_favorites', params: ['options'] },
+    'get-account-likes': { cmd: 'hg_native_get_account_likes', params: ['options'] },
+    'get-account-reservations': { cmd: 'hg_native_get_account_reservations', params: ['options'] },
     'get-account-message-unread': { cmd: 'hg_native_get_account_message_unread', params: [] },
-    'get-account-messages': { cmd: 'hg_native_get_account_messages', params: [] },
+    'get-account-messages': { cmd: 'hg_native_get_account_messages', params: ['options'] },
     'get-creator-profile': { cmd: 'hg_native_get_creator_profile', params: ['user_id'] },
-    'get-creator-works': { cmd: 'hg_native_get_creator_works', params: ['user_id'] },
-    'set-account-favorite': { cmd: 'hg_native_set_account_favorite', params: ['payload'] },
+    'get-creator-works': { cmd: 'hg_native_get_creator_works', params: ['user_id', 'cursor'] },
+    'set-account-favorite': { cmd: 'hg_native_set_account_favorite', params: ['series_id', 'favorite'] },
     'move-account-favorite': { cmd: 'hg_native_move_account_favorite', params: ['payload'] },
-    'create-account-folder': { cmd: 'hg_native_create_account_folder', params: ['payload'] },
-    'rename-account-folder': { cmd: 'hg_native_rename_account_folder', params: ['payload'] },
-    'delete-account-folders': { cmd: 'hg_native_delete_account_folders', params: ['payload'] },
+    'create-account-folder': { cmd: 'hg_native_create_account_folder', params: ['name'] },
+    'rename-account-folder': { cmd: 'hg_native_rename_account_folder', params: ['folder_id', 'name'] },
+    'delete-account-folders': { cmd: 'hg_native_delete_account_folders', params: ['folder_ids'] },
     'set-series-like': { cmd: 'hg_native_set_series_like', params: ['payload'] },
     'upload-account-progress': { cmd: 'hg_native_upload_account_progress', params: ['payload'] },
     'set-series-reservation': { cmd: 'hg_native_set_series_reservation', params: ['payload'] },
     'delete-account-reservations': { cmd: 'hg_native_delete_account_reservations', params: ['payload'] },
     'set-follow-creator': { cmd: 'hg_native_set_follow_creator', params: ['payload'] },
     'start-account-login': { cmd: 'hg_native_start_account_login', params: [] },
-    'poll-account-login': { cmd: 'hg_native_poll_account_login', params: ['token'] },
-    'cancel-account-login': { cmd: 'hg_native_cancel_account_login', params: [] },
+    'poll-account-login': { cmd: 'hg_native_poll_account_login', params: ['login_id'] },
+    'cancel-account-login': { cmd: 'hg_native_cancel_account_login', params: ['login_id'] },
     'account-host-qr-start': { cmd: 'hg_native_account_host_qr_start', params: [] },
-    'account-host-qr-poll': { cmd: 'hg_native_account_host_qr_poll', params: ['token'] },
-    'account-host-qr-cancel': { cmd: 'hg_native_account_host_qr_cancel', params: [] },
+    'account-host-qr-poll': { cmd: 'hg_native_account_host_qr_poll', params: ['session_id'] },
+    'account-host-qr-cancel': { cmd: 'hg_native_account_host_qr_cancel', params: ['session_id'] },
     'open-account-web-login': { cmd: 'hg_native_open_account_web_login', params: [] },
-    'account-host-qr-commit': { cmd: 'hg_native_account_host_qr_commit', params: [] },
+    'account-host-qr-commit': { cmd: 'hg_native_account_host_qr_commit', params: ['session_id'] },
     'send-account-sms-code': { cmd: 'hg_native_send_account_sms_code', params: ['payload'] },
     'login-account-sms': { cmd: 'hg_native_login_account_sms', params: ['payload'] },
-    'verify-account-sms-mfa': { cmd: 'hg_native_verify_account_sms_mfa', params: ['payload'] },
+    'verify-account-sms-mfa': { cmd: 'hg_native_verify_account_sms_mfa', params: [] },
     'cancel-account-sms-login': { cmd: 'hg_native_cancel_account_sms_login', params: [] },
-    'account-host-send-code': { cmd: 'hg_native_account_host_send_code', params: ['payload'] },
-    'account-host-login': { cmd: 'hg_native_account_host_login', params: ['payload'] },
-    'account-host-continue': { cmd: 'hg_native_account_host_continue', params: ['payload'] }
+    'account-host-send-code': { cmd: 'hg_native_account_host_send_code', params: ['phone'] },
+    'account-host-login': { cmd: 'hg_native_account_host_login', params: ['phone', 'code'] },
+    'account-host-continue': { cmd: 'hg_native_account_host_continue', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
@@ -219,17 +219,15 @@ function generateBridge() {
       var t = window.__TAURI__;
       if (!t) return Promise.reject(new Error('TAURI_UNAVAILABLE'));
       var args = Array.prototype.slice.call(arguments);
-      if (nativeSpec) {
-        var rustArgs = {};
-        nativeSpec.params.forEach(function (name, idx) {
-          rustArgs[name] = args[idx];
-        });
-        return t.core.invoke(nativeSpec.cmd, rustArgs);
+      if (!nativeSpec) {
+        // 全部业务通道均由 Rust 原生实现；缺失映射直接显式失败，不再回退 Node sidecar。
+        return Promise.reject(new Error('TAURI_NATIVE_CHANNEL_MISSING: ' + entry.channel));
       }
-      var payload = entry.arity === null ? args : args.slice(0, entry.arity);
-      if (entry.shape === 'files-option') payload = [args[0], { deleteFiles: args[1] }];
-      else if (entry.shape === 'aspect-ratio') payload = [{ width: args[0], height: args[1] }];
-      return t.core.invoke('hg_invoke', { channel: entry.channel, args: payload });
+      var rustArgs = {};
+      nativeSpec.params.forEach(function (name, idx) {
+        rustArgs[name] = args[idx];
+      });
+      return t.core.invoke(nativeSpec.cmd, rustArgs);
     };
   });
   window.electronAPI = api;

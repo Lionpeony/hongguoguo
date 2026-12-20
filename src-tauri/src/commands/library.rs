@@ -214,11 +214,19 @@ pub fn hg_native_get_proxy_status(state: tauri::State<'_, NativeState>) -> Value
 
 #[tauri::command]
 pub fn hg_native_get_playback_position(
+    app: tauri::AppHandle,
     state: tauri::State<'_, PlaybackState>,
     key: String,
 ) -> Value {
-    state.store.reload();
+    use tauri::Manager;
     let sid = key.trim();
+    if let Some(resume) = app
+        .state::<crate::commands::account::AccountState>()
+        .take_resume_position(sid)
+    {
+        return resume;
+    }
+    state.store.reload();
     if let Some(val) = state.store.get_section(sid).as_object() {
         return Value::Object(val.clone());
     }
@@ -367,6 +375,80 @@ pub fn hg_native_save_playback_position(
     }
     use tauri::Emitter;
     let _ = app.emit("watch-history-updated", json!({ "seriesId": sid }));
+
+    // 已登录且为官方数字剧号时，按 JS 节流规则后台上传云端进度（忽略失败）。
+    let digits_1_30 = |s: &str| !s.is_empty() && s.len() <= 30 && s.bytes().all(|b| b.is_ascii_digit());
+    if digits_1_30(&sid) {
+        let vid = target_series
+            .and_then(|s| s.get("episodes").and_then(Value::as_array))
+            .and_then(|eps| {
+                eps.iter().find(|e| {
+                    e.get("vid_index")
+                        .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
+                        == Some(ep_index)
+                })
+            })
+            .and_then(|ep| ep.get("vid"))
+            .map(|v| match v {
+                Value::String(s) => s.trim().to_string(),
+                Value::Number(n) => n.to_string(),
+                _ => String::new(),
+            })
+            .unwrap_or_default();
+        let ended = metadata
+            .as_ref()
+            .and_then(|m| m.get("ended"))
+            .and_then(Value::as_bool)
+            == Some(true);
+        if digits_1_30(&vid) {
+            use std::sync::{Mutex, OnceLock};
+            static LAST_SYNC: OnceLock<Mutex<std::collections::HashMap<String, (String, u64)>>> = OnceLock::new();
+            let map = LAST_SYNC.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+            let should_sync = {
+                let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
+                let last = guard.get(&sid).cloned();
+                let due = ended
+                    || match &last {
+                        None => true,
+                        Some((last_vid, at)) => *last_vid != vid || now_ms.saturating_sub(*at) >= 15_000,
+                    };
+                if due {
+                    guard.insert(sid.clone(), (vid.clone(), now_ms));
+                }
+                due
+            };
+            if should_sync {
+                let episode_count = target_series
+                    .and_then(|s| s.get("episodes").and_then(Value::as_array))
+                    .map(|a| a.len() as u64)
+                    .unwrap_or(0);
+                let duration = metadata
+                    .as_ref()
+                    .and_then(|m| m.get("duration"))
+                    .and_then(Value::as_f64)
+                    .filter(|d| d.is_finite())
+                    .unwrap_or(0.0);
+                let upload_payload = json!({
+                    "seriesId": sid,
+                    "vid": vid,
+                    "vidIndex": ep_index,
+                    "currentTime": current_time,
+                    "duration": duration,
+                    "episodeCount": episode_count,
+                });
+                use tauri::Manager;
+                let shared = app
+                    .state::<crate::commands::account::AccountState>()
+                    .service
+                    .clone();
+                let app_bg = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut svc = shared.lock().await;
+                    let _ = svc.upload_progress(&app_bg, &upload_payload).await;
+                });
+            }
+        }
+    }
     json!({ "success": true })
 }
 

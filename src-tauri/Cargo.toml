@@ -19,6 +19,8 @@ md-5 = "0.10"
 aes = "0.8"
 cbc = "0.1"
 sha2 = "0.10"
+flate2 = "1"
+ring = "0.17"
 
 [features]
 # 嵌入 dist-react 走 tauri.localhost；没有此特性时使用 devUrl（localhost:5173）

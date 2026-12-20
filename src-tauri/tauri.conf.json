@@ -20,11 +20,6 @@
     "active": true,
     "targets": ["nsis"],
     "resources": [
-      "sidecar/**/*",
-      "../main.js",
-      "../preload.js",
-      "../package.json",
-      "../src/**/*",
       "../source-packs/**/*",
       "../announcements/**/*"
     ],

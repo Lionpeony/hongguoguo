@@ -2,7 +2,6 @@
 
 use serde_json::{json, Value};
 
-use crate::hongguo::account_client::AccountHttpClient;
 use crate::hongguo::app_feed::AppFeedService;
 use crate::hongguo::app_playback::{extract_video_model, resolve_playable_streams, AppPlaybackService};
 use crate::hongguo::app_search::AppSearchService;
@@ -14,7 +13,6 @@ use crate::hongguo::http::build_web_client;
 use crate::hongguo::search::WebSearchService;
 
 pub struct HongguoState {
-    pub account_client: AccountHttpClient,
     pub app_feed: AppFeedService,
     pub app_playback: AppPlaybackService,
     pub app_search: AppSearchService,
@@ -29,7 +27,6 @@ impl HongguoState {
     pub fn start() -> Result<Self, String> {
         let client = build_web_client()?;
         Ok(Self {
-            account_client: AccountHttpClient::new(client.clone()),
             app_feed: AppFeedService::new(client.clone()),
             app_playback: AppPlaybackService::new(client.clone()),
             app_search: AppSearchService::new(client.clone()),
@@ -588,7 +585,7 @@ fn extract_series_id_from_input(raw: &str) -> String {
     }
 }
 
-fn upsert_series_registry(user_data: &std::path::Path, detail: &Value) {
+pub(crate) fn upsert_series_registry(user_data: &std::path::Path, detail: &Value) {
     let Some(sid) = detail
         .get("series_id")
         .or_else(|| detail.get("data").and_then(|d| d.get("series_id")))
@@ -688,8 +685,9 @@ pub async fn hg_native_search_resolve(
     state: tauri::State<'_, HongguoState>,
     native_state: tauri::State<'_, crate::commands::core::NativeState>,
     series_id: String,
-    _options: Option<Value>,
+    options: Option<Value>,
 ) -> Result<Value, String> {
+    let _ = &options;
     let sid = extract_series_id_from_input(&series_id);
     if sid.is_empty() {
         return Ok(json!({ "success": false, "error": "剧集 ID 无效" }));
@@ -705,6 +703,340 @@ pub async fn hg_native_search_resolve(
     Ok(json!({ "success": true, "data": detail }))
 }
 
+const ONLINE_MAX_BYTES: u64 = 300 * 1024 * 1024;
+const ONLINE_UA: &str = "com.phoenix.read/72232 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)";
+
+fn online_cancels(
+) -> &'static std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>> {
+    static MAP: std::sync::OnceLock<
+        std::sync::Mutex<
+            std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+        >,
+    > = std::sync::OnceLock::new();
+    MAP.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+pub(crate) fn cancel_online_request(request_id: &str) {
+    let flag = online_cancels()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(request_id).cloned());
+    if let Some(flag) = flag {
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+fn sanitize_cache_token(raw: &str) -> String {
+    let s: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if s.is_empty() {
+        "unknown".to_string()
+    } else {
+        s.chars().take(48).collect()
+    }
+}
+
+fn online_host_allowed(url: &reqwest::Url) -> bool {
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+    ["qznovelvod.com", "fqnovelvod.com", "douyinvod.com"]
+        .iter()
+        .any(|suffix| host == *suffix || host.ends_with(&format!(".{}", suffix)))
+}
+
+fn parse_content_range_total(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < 7 || !bytes[..6].eq_ignore_ascii_case(b"bytes ") {
+        return None;
+    }
+    let rest = trimmed[6..].trim_start();
+    let (range, total) = rest.split_once('/')?;
+    let (start, end) = range.split_once('-')?;
+    if start.is_empty()
+        || end.is_empty()
+        || total.is_empty()
+        || !start.bytes().all(|b| b.is_ascii_digit())
+        || !end.bytes().all(|b| b.is_ascii_digit())
+        || !total.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    total.parse::<u64>().ok()
+}
+
+fn file_has_mp4_header(path: &std::path::Path) -> bool {
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut head = [0u8; 64];
+    let n = std::io::Read::read(&mut file, &mut head).unwrap_or(0);
+    let slice = &head[..n];
+    slice.windows(4).any(|w| w == b"ftyp" || w == b"moov" || w == b"mdat")
+}
+
+fn online_get(client: &reqwest::Client, url: &str) -> reqwest::RequestBuilder {
+    client
+        .get(url)
+        .header("User-Agent", ONLINE_UA)
+        .header("Accept", "*/*")
+        .header("Accept-Encoding", "identity")
+}
+
+struct OnlineCtx<'a> {
+    app: &'a tauri::AppHandle,
+    vid: &'a str,
+    series_id: &'a str,
+    vid_index: u64,
+    request_id: &'a Value,
+}
+
+fn emit_online_progress(
+    ctx: &OnlineCtx,
+    received: u64,
+    total: u64,
+    phase: &str,
+    notice: Option<&str>,
+) {
+    use tauri::Emitter;
+    let percent = if total > 0 {
+        ((received.min(total) as u128 * 100) / total as u128) as u64
+    } else {
+        0
+    };
+    let mut payload = json!({
+        "vid": ctx.vid,
+        "seriesId": ctx.series_id,
+        "vidIndex": ctx.vid_index,
+        "requestId": ctx.request_id,
+        "received": received,
+        "total": total,
+        "percent": percent,
+        "phase": phase,
+    });
+    if let Some(n) = notice {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("notice".to_string(), json!(n));
+        }
+    }
+    let _ = ctx.app.emit("online-play-progress", payload);
+}
+
+async fn prepare_streaming_encrypted(
+    client: &reqwest::Client,
+    url: &str,
+    key: &[u8; 16],
+) -> Option<crate::hongguo::mp4_decrypt::StreamingMp4Decryptor> {
+    use crate::hongguo::mp4_decrypt::{create_streaming_mp4_decryptor, StreamingCreate};
+    const INIT_BYTES: u64 = 256 * 1024;
+    const MAX_HEADER_BYTES: u64 = 8 * 1024 * 1024;
+    let resp = online_get(client, url)
+        .header("Range", format!("bytes=0-{}", INIT_BYTES - 1))
+        .send()
+        .await
+        .ok()?;
+    if resp.status().as_u16() != 206 {
+        return None;
+    }
+    let cr = resp
+        .headers()
+        .get(reqwest::header::CONTENT_RANGE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let total = parse_content_range_total(&cr)?;
+    if total == 0 || total > ONLINE_MAX_BYTES {
+        return None;
+    }
+    let mut header_buf = resp.bytes().await.ok()?.to_vec();
+    match create_streaming_mp4_decryptor(&header_buf, total, key) {
+        StreamingCreate::Available(ctx) => Some(ctx),
+        StreamingCreate::NeedBytes(need) => {
+            if need as u64 > MAX_HEADER_BYTES {
+                return None;
+            }
+            let start = header_buf.len() as u64;
+            if start >= need as u64 {
+                return None;
+            }
+            let resp2 = online_get(client, url)
+                .header("Range", format!("bytes={}-{}", start, need as u64 - 1))
+                .send()
+                .await
+                .ok()?;
+            if resp2.status().as_u16() != 206 {
+                return None;
+            }
+            let more = resp2.bytes().await.ok()?;
+            header_buf.extend_from_slice(&more);
+            match create_streaming_mp4_decryptor(&header_buf, total, key) {
+                StreamingCreate::Available(ctx) => Some(ctx),
+                _ => None,
+            }
+        }
+        StreamingCreate::Fallback => None,
+    }
+}
+
+async fn download_and_decrypt_online(
+    ctx: &OnlineCtx<'_>,
+    client: &reqwest::Client,
+    url: &str,
+    key: &[u8; 16],
+    cache_path: &std::path::Path,
+    cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<u64, String> {
+    use futures_util::StreamExt;
+    use std::sync::atomic::Ordering;
+    if cancel.load(Ordering::SeqCst) {
+        return Err("已取消播放".to_string());
+    }
+    let resp = online_get(client, url).send().await.map_err(|err| {
+        if err.is_timeout() {
+            "片源请求超时，请重试".to_string()
+        } else {
+            "片源请求失败，请重试".to_string()
+        }
+    })?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(format!(
+            "片源请求失败（HTTP {}），请重新获取片源",
+            status.as_u16()
+        ));
+    }
+    if !online_host_allowed(&resp.url()) {
+        return Err("片源跳转地址非受支持的红果 CDN 域名".to_string());
+    }
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if content_type.contains("text/html") || content_type.contains("application/json") {
+        return Err("片源返回了错误页面，请重新获取片源".to_string());
+    }
+    let total = resp.content_length().unwrap_or(0);
+    if total > ONLINE_MAX_BYTES {
+        return Err("本集过大，请下载后播放".to_string());
+    }
+    if let Some(parent) = cache_path.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("无法创建缓存目录：{}", e))?;
+    }
+    let part_path = cache_path.with_extension("mp4.part");
+    let _ = tokio::fs::remove_file(&part_path).await;
+    let mut file = tokio::fs::File::create(&part_path)
+        .await
+        .map_err(|e| format!("无法创建临时文件：{}", e))?;
+    let mut stream = resp.bytes_stream();
+    let mut received: u64 = 0;
+    let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            drop(file);
+            let _ = tokio::fs::remove_file(&part_path).await;
+            return Err("已取消播放".to_string());
+        }
+        let next = tokio::select! {
+            biased;
+            _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => continue,
+            next = stream.next() => next,
+        };
+        let Some(chunk) = next else { break };
+        let bytes = match chunk {
+            Ok(b) => b,
+            Err(_) => {
+                drop(file);
+                let _ = tokio::fs::remove_file(&part_path).await;
+                return Err("视频下载不完整，请重试".to_string());
+            }
+        };
+        if bytes.is_empty() {
+            continue;
+        }
+        received += bytes.len() as u64;
+        if received > ONLINE_MAX_BYTES {
+            drop(file);
+            let _ = tokio::fs::remove_file(&part_path).await;
+            return Err("本集过大，请下载后播放".to_string());
+        }
+        if tokio::io::AsyncWriteExt::write_all(&mut file, &bytes)
+            .await
+            .is_err()
+        {
+            drop(file);
+            let _ = tokio::fs::remove_file(&part_path).await;
+            return Err("写入缓存文件失败，请检查磁盘空间".to_string());
+        }
+        if last_emit.elapsed() >= std::time::Duration::from_millis(150) {
+            last_emit = std::time::Instant::now();
+            emit_online_progress(ctx, received, total, "downloading", None);
+        }
+    }
+    let _ = tokio::io::AsyncWriteExt::flush(&mut file).await;
+    drop(file);
+    if received == 0 || (total > 0 && received != total) {
+        let _ = tokio::fs::remove_file(&part_path).await;
+        return Err("视频下载不完整，请重试".to_string());
+    }
+    if cancel.load(Ordering::SeqCst) {
+        let _ = tokio::fs::remove_file(&part_path).await;
+        return Err("已取消播放".to_string());
+    }
+    emit_online_progress(ctx, received, total.max(received), "decrypting", None);
+    let key_copy = *key;
+    let part_for_task = part_path.clone();
+    let dec_result = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let enc = std::fs::read(&part_for_task).map_err(|e| format!("读取临时文件失败：{}", e))?;
+        crate::hongguo::mp4_decrypt::decrypt_mp4_buffer(enc, &key_copy)
+    })
+    .await;
+    let _ = tokio::fs::remove_file(&part_path).await;
+    let decrypted = match dec_result {
+        Ok(Ok(buf)) => buf,
+        Ok(Err(e)) => return Err(format!("视频解密失败：{}", e)),
+        Err(e) => return Err(format!("视频解密任务异常：{}", e)),
+    };
+    if decrypted.len() as u64 > ONLINE_MAX_BYTES {
+        return Err("本集过大，请下载后播放".to_string());
+    }
+    if cancel.load(Ordering::SeqCst) {
+        return Err("已取消播放".to_string());
+    }
+    let dec_part = cache_path.with_extension("mp4.dec.part");
+    let _ = tokio::fs::remove_file(&dec_part).await;
+    tokio::fs::write(&dec_part, &decrypted)
+        .await
+        .map_err(|e| format!("写入缓存文件失败：{}", e))?;
+    if cache_path.exists() {
+        let _ = tokio::fs::remove_file(cache_path).await;
+    }
+    tokio::fs::rename(&dec_part, cache_path)
+        .await
+        .map_err(|e| format!("保存缓存文件失败：{}", e))?;
+    emit_online_progress(
+        ctx,
+        decrypted.len() as u64,
+        decrypted.len() as u64,
+        "ready",
+        None,
+    );
+    Ok(decrypted.len() as u64)
+}
+
 #[tauri::command]
 pub async fn hg_native_prepare_online_play(
     app: tauri::AppHandle,
@@ -713,8 +1045,10 @@ pub async fn hg_native_prepare_online_play(
     media_state: tauri::State<'_, crate::commands::media::MediaState>,
     payload: Option<Value>,
 ) -> Result<Value, String> {
-    use tauri::Emitter;
     use crate::media_proxy::MediaTarget;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use tauri::Emitter;
 
     let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
         return Ok(json!({ "success": false, "error": "播放请求参数无效" }));
@@ -750,6 +1084,11 @@ pub async fn hg_native_prepare_online_play(
         .filter(|s| !s.is_empty())
         .unwrap_or("short_drama");
     let force = obj.get("force").and_then(Value::as_bool).unwrap_or(false);
+    let prefetch = obj.get("prefetch").and_then(Value::as_bool).unwrap_or(false);
+    let allow_lower_quality = obj
+        .get("allowLowerQuality")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let quality = obj.get("quality").and_then(Value::as_str).unwrap_or("auto");
     let prefer_h264 = quality == "compat";
     let request_id = obj.get("requestId").cloned().unwrap_or(Value::Null);
@@ -832,60 +1171,347 @@ pub async fn hg_native_prepare_online_play(
         }
     }
 
-    // 2. 在线调用纯 Rust AppPlaybackService 解析 video_model 并经 NativeMediaProxy 转发
-    let _ = app.emit(
-        "online-play-progress",
-        json!({ "requestId": request_id, "stage": "resolve", "percent": 20 }),
-    );
-    let raw = match state
-        .app_playback
-        .fetch_multi_video_model(&vid, content_type)
-        .await
-    {
-        Ok(v) => v,
-        Err(err) => return Ok(json!({ "success": false, "error": err, "requestId": request_id })),
+    let request_id_key = match &request_id {
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
     };
-    let model = match extract_video_model(&raw, content_type, &vid) {
-        Ok(m) => m,
-        Err(err) => return Ok(json!({ "success": false, "error": err, "requestId": request_id })),
-    };
-    let resolved = match resolve_playable_streams(&model, &vid, prefer_h264) {
-        Ok(r) => r,
-        Err(err) => return Ok(json!({ "success": false, "error": err, "requestId": request_id })),
-    };
-    let remote_url = resolved
-        .get("url")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    if remote_url.is_empty() {
-        return Ok(json!({ "success": false, "error": "未获取到有效播放地址", "requestId": request_id }));
+    let cancel = Arc::new(AtomicBool::new(false));
+    if let Some(key) = &request_id_key {
+        online_cancels()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key.clone(), cancel.clone());
     }
-    let proxy_url = media_state
-        .proxy
-        .register(MediaTarget::Remote {
-            url: remote_url,
-            headers: vec![(
-                "User-Agent".to_string(),
-                "com.phoenix.read/72232 (Linux; U; Android 16; zh_CN)".to_string(),
-            )],
+
+    let cache_name = format!(
+        "{}_{}.mp4",
+        sanitize_cache_token(&vid),
+        sanitize_cache_token(if quality.trim().is_empty() {
+            "auto"
+        } else {
+            quality
         })
-        .await;
-    let _ = app.emit(
-        "online-play-progress",
-        json!({ "requestId": request_id, "stage": "ready", "percent": 100 }),
     );
-    Ok(json!({
-        "success": true,
-        "url": proxy_url,
-        "cached": false,
-        "streaming": true,
-        "extension": "mp4",
-        "codec": resolved.get("codec").cloned().unwrap_or(json!("")),
-        "quality": resolved.get("quality").cloned().unwrap_or(json!("")),
-        "encrypted": resolved.get("encrypted").cloned().unwrap_or(json!(false)),
-        "requestId": request_id,
-    }))
+    let cache_path = native_state
+        .paths
+        .user_data
+        .join("online-cache")
+        .join(cache_name);
+
+    let outcome: Result<Value, String> = async {
+        // 2. 在线调用纯 Rust AppPlaybackService 解析 video_model
+        let _ = app.emit(
+            "online-play-progress",
+            json!({
+                "requestId": request_id.clone(),
+                "vid": vid.clone(),
+                "seriesId": series_id.clone(),
+                "vidIndex": vid_index,
+                "stage": "resolve",
+                "phase": "resolving",
+                "percent": 20,
+            }),
+        );
+        let raw = match state
+            .app_playback
+            .fetch_multi_video_model(&vid, content_type)
+            .await
+        {
+            Ok(v) => v,
+            Err(err) => {
+                return Ok(json!({ "success": false, "error": err, "requestId": request_id.clone() }))
+            }
+        };
+        let model = match extract_video_model(&raw, content_type, &vid) {
+            Ok(m) => m,
+            Err(err) => {
+                return Ok(json!({ "success": false, "error": err, "requestId": request_id.clone() }))
+            }
+        };
+        let resolved = match resolve_playable_streams(
+            &model,
+            &vid,
+            prefer_h264,
+            Some(quality),
+            allow_lower_quality,
+        ) {
+            Ok(r) => r,
+            Err(err) => {
+                return Ok(json!({ "success": false, "error": err, "requestId": request_id.clone() }))
+            }
+        };
+
+        // 本地已缓存过“整集下载后解密”的片源：直接复用，跳过网络
+        if !force && cache_path.is_file() && file_has_mp4_header(&cache_path) {
+            if let Ok(meta) = std::fs::metadata(&cache_path) {
+                if meta.len() > 1024 {
+                    let proxy_url = media_state
+                        .proxy
+                        .register(MediaTarget::LocalFile {
+                            path: cache_path.clone(),
+                            content_type: "video/mp4".to_string(),
+                        })
+                        .await;
+                    let _ = app.emit(
+                        "online-play-progress",
+                        json!({
+                            "requestId": request_id.clone(),
+                            "vid": vid.clone(),
+                            "seriesId": series_id.clone(),
+                            "vidIndex": vid_index,
+                            "stage": "ready",
+                            "phase": "ready",
+                            "percent": 100,
+                        }),
+                    );
+                    return Ok(json!({
+                        "success": true,
+                        "url": proxy_url,
+                        "cached": true,
+                        "streaming": false,
+                        "extension": "mp4",
+                        "size": meta.len(),
+                        "requestId": request_id.clone(),
+                    }));
+                }
+            }
+        }
+
+        let client = match reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(12))
+            .read_timeout(std::time::Duration::from_secs(60))
+            .redirect(reqwest::redirect::Policy::limited(4))
+            .build()
+        {
+            Ok(c) => c,
+            Err(err) => {
+                return Ok(json!({
+                    "success": false,
+                    "error": format!("创建网络客户端失败：{}", err),
+                    "requestId": request_id.clone(),
+                }))
+            }
+        };
+        let media_headers = vec![
+            ("User-Agent".to_string(), ONLINE_UA.to_string()),
+            ("Accept".to_string(), "*/*".to_string()),
+            ("Accept-Encoding".to_string(), "identity".to_string()),
+        ];
+        let variants: Vec<Value> = resolved
+            .get("variants")
+            .and_then(Value::as_array)
+            .cloned()
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| vec![resolved.clone()]);
+        let progress_ctx = OnlineCtx {
+            app: &app,
+            vid: &vid,
+            series_id: &series_id,
+            vid_index,
+            request_id: &request_id,
+        };
+        let mut last_error = String::new();
+        for variant in variants {
+            if cancel.load(Ordering::SeqCst) {
+                return Ok(json!({
+                    "success": false,
+                    "error": "已取消播放",
+                    "requestId": request_id.clone(),
+                }));
+            }
+            let remote_url = variant
+                .get("url")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if remote_url.is_empty() {
+                continue;
+            }
+            let raw_key = variant
+                .get("contentKey")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let codec = variant
+                .get("codec")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let variant_quality = variant
+                .get("quality")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let width = variant.get("width").and_then(Value::as_u64).unwrap_or(0);
+            let height = variant.get("height").and_then(Value::as_u64).unwrap_or(0);
+            let source_provider = variant
+                .get("sourceProvider")
+                .and_then(Value::as_str)
+                .unwrap_or("hongguo_app")
+                .to_string();
+
+            if raw_key.is_empty() {
+                let proxy_url = media_state
+                    .proxy
+                    .register(MediaTarget::Remote {
+                        url: remote_url,
+                        headers: media_headers.clone(),
+                    })
+                    .await;
+                let _ = app.emit(
+                    "online-play-progress",
+                    json!({
+                        "requestId": request_id.clone(),
+                        "vid": vid.clone(),
+                        "seriesId": series_id.clone(),
+                        "vidIndex": vid_index,
+                        "stage": "ready",
+                        "phase": "ready",
+                        "percent": 100,
+                    }),
+                );
+                return Ok(json!({
+                    "success": true,
+                    "url": proxy_url,
+                    "cached": false,
+                    "streaming": true,
+                    "extension": "mp4",
+                    "codec": codec,
+                    "quality": variant_quality,
+                    "width": width,
+                    "height": height,
+                    "sourceProvider": source_provider,
+                    "encrypted": variant.get("encrypted").cloned().unwrap_or(json!(false)),
+                    "requestId": request_id.clone(),
+                }));
+            }
+
+            let Some(key) = crate::hongguo::mp4_decrypt::parse_content_key(raw_key) else {
+                last_error = "片源解密密钥格式无效".to_string();
+                continue;
+            };
+
+            // 方案一：faststart 加密片源，边下边解通过本地代理流式播放
+            if let Some(decryptor) = prepare_streaming_encrypted(&client, &remote_url, &key).await {
+                let proxy_url = media_state
+                    .proxy
+                    .register(MediaTarget::EncryptedRemote {
+                        url: remote_url.clone(),
+                        headers: media_headers.clone(),
+                        decryptor: Arc::new(decryptor),
+                    })
+                    .await;
+                let _ = app.emit(
+                    "online-play-progress",
+                    json!({
+                        "requestId": request_id.clone(),
+                        "vid": vid.clone(),
+                        "seriesId": series_id.clone(),
+                        "vidIndex": vid_index,
+                        "stage": "ready",
+                        "phase": "ready",
+                        "percent": 100,
+                    }),
+                );
+                return Ok(json!({
+                    "success": true,
+                    "url": proxy_url,
+                    "cached": false,
+                    "streaming": true,
+                    "extension": "mp4",
+                    "codec": codec,
+                    "quality": variant_quality,
+                    "width": width,
+                    "height": height,
+                    "sourceProvider": source_provider,
+                    "encrypted": true,
+                    "requestId": request_id.clone(),
+                }));
+            }
+
+            // 方案二：整集下载到临时文件、CENC 解密后以本地缓存文件提供播放。
+            // 预取只负责流式头部，不在后台静默下载整集，避免占用起播带宽。
+            if prefetch {
+                last_error = "预取未取得可流式解密片段".to_string();
+                continue;
+            }
+            match download_and_decrypt_online(
+                &progress_ctx,
+                &client,
+                &remote_url,
+                &key,
+                &cache_path,
+                &cancel,
+            )
+            .await
+            {
+                Ok(size) => {
+                    let proxy_url = media_state
+                        .proxy
+                        .register(MediaTarget::LocalFile {
+                            path: cache_path.clone(),
+                            content_type: "video/mp4".to_string(),
+                        })
+                        .await;
+                    let _ = app.emit(
+                        "online-play-progress",
+                        json!({
+                            "requestId": request_id.clone(),
+                            "vid": vid.clone(),
+                            "seriesId": series_id.clone(),
+                            "vidIndex": vid_index,
+                            "stage": "ready",
+                            "phase": "ready",
+                            "percent": 100,
+                        }),
+                    );
+                    return Ok(json!({
+                        "success": true,
+                        "url": proxy_url,
+                        "cached": false,
+                        "streaming": false,
+                        "extension": "mp4",
+                        "size": size,
+                        "codec": codec,
+                        "quality": variant_quality,
+                        "width": width,
+                        "height": height,
+                        "sourceProvider": source_provider,
+                        "encrypted": true,
+                        "requestId": request_id.clone(),
+                    }));
+                }
+                Err(err) => {
+                    if cancel.load(Ordering::SeqCst) || err == "已取消播放" {
+                        return Ok(json!({
+                            "success": false,
+                            "error": "已取消播放",
+                            "requestId": request_id.clone(),
+                        }));
+                    }
+                    last_error = err;
+                    continue;
+                }
+            }
+        }
+
+        Ok(json!({
+            "success": false,
+            "error": if last_error.is_empty() { "未获取到有效播放地址".to_string() } else { last_error },
+            "requestId": request_id.clone(),
+        }))
+    }
+    .await;
+
+    if let Some(key) = request_id_key {
+        online_cancels()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&key);
+    }
+    outcome
 }
 
 #[tauri::command]

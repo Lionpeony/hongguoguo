@@ -108,3 +108,6 @@ pub fn hg_native_set_announcement_preferences(
         Err(_) => json!({ "success": false, "error": "公告开关保存失败，请检查磁盘空间或目录权限后重试。" }),
     }
 }
+
+/// 启动时公告检查：二创版本不连接上游公告源，无需执行任何操作。
+pub fn on_startup(_app: &tauri::AppHandle) {}

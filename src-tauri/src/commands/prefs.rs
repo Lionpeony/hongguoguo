@@ -122,6 +122,29 @@ fn normalize_download_quality(value: Option<&Value>) -> &'static str {
     }
 }
 
+fn validate_stealth_wake_region(value: &Value) -> Result<Value, String> {
+    let err = || "小窗唤醒区域无效：区域须在窗口内，宽高至少为 5%".to_string();
+    let obj = value.as_object().ok_or_else(err)?;
+    if obj.len() != 4 {
+        return Err(err());
+    }
+    let read = |key: &str| -> Result<f64, String> {
+        let n = obj.get(key).and_then(Value::as_f64).ok_or_else(err)?;
+        if !n.is_finite() {
+            return Err(err());
+        }
+        Ok(n)
+    };
+    let x = read("x")?;
+    let y = read("y")?;
+    let w = read("width")?;
+    let h = read("height")?;
+    if x < 0.0 || y < 0.0 || w < 0.05 || h < 0.05 || x + w > 1.0 || y + h > 1.0 {
+        return Err(err());
+    }
+    Ok(json!({ "x": x, "y": y, "width": w, "height": h }))
+}
+
 fn apply_editable_settings(current: &Value, incoming: Option<&Value>) -> Result<Value, String> {
     let mut merged = current.as_object().cloned().unwrap_or_default();
     let src = incoming.and_then(Value::as_object);
@@ -136,7 +159,14 @@ fn apply_editable_settings(current: &Value, incoming: Option<&Value>) -> Result<
                 return Err("不支持的画中画小窗模式".to_string());
             }
         }
+        if let Some(region) = source.get("stealth_wake_region") {
+            let normalized = validate_stealth_wake_region(region)?;
+            merged.insert("stealth_wake_region".to_string(), normalized);
+        }
         for &key in EDITABLE_SETTINGS_KEYS {
+            if key == "stealth_wake_region" {
+                continue;
+            }
             if let Some(val) = source.get(key) {
                 merged.insert(key.to_string(), val.clone());
             }
@@ -192,6 +222,8 @@ pub fn hg_native_save_settings(
                 use tauri::Emitter;
                 let _ = app.emit("app-update-preference", json!(now_checking));
             }
+            crate::runtime::on_settings_saved(&app, settings.as_ref());
+            crate::downloads::on_settings_saved(&app);
             json!({ "success": true })
         }
         Err(err) => json!({ "success": false, "error": err }),
@@ -342,44 +374,16 @@ pub fn hg_native_get_custom_sources(state: tauri::State<'_, NativeState>) -> Val
 }
 
 #[tauri::command]
-pub fn hg_native_get_boss_key_state(state: tauri::State<'_, NativeState>) -> Value {
-    let settings = current_settings_obj(&state);
-    let bk = settings.get("boss_key");
-    let enabled = bk
-        .and_then(|b| b.get("enabled"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let accelerator = bk
-        .and_then(|b| b.get("accelerator"))
-        .and_then(Value::as_str)
-        .unwrap_or("CommandOrControl+Shift+H");
-    json!({
-        "enabled": enabled,
-        "accelerator": accelerator,
-        "registered": false,
-        "error": "",
-        "hidden": false,
-    })
+pub fn hg_native_get_boss_key_state(app: tauri::AppHandle) -> Value {
+    crate::runtime::get_boss_key_state(&app)
 }
 
 #[tauri::command]
 pub fn hg_native_set_mouse_passthrough_key(
-    state: tauri::State<'_, NativeState>,
+    app: tauri::AppHandle,
     key: Option<String>,
 ) -> Value {
-    let trimmed = key.unwrap_or_default().trim().to_string();
-    let mut settings = current_settings_obj(&state);
-    if let Some(obj) = settings.as_object_mut() {
-        obj.insert("mouse_passthrough_key".to_string(), json!(trimmed));
-    }
-    match state.store.set_section("settings", settings) {
-        Ok(()) => json!({
-            "success": true,
-            "key": trimmed,
-            "shortcutRegistered": false,
-        }),
-        Err(err) => json!({ "success": false, "error": err }),
-    }
+    crate::runtime::set_mouse_passthrough_key(&app, key, true)
 }
 
 const BUILTIN_SOURCES: &[(&str, &str)] = &[
@@ -803,7 +807,7 @@ pub fn hg_native_set_interface_language(
     }
 }
 
-fn normalize_boss_key(value: Option<&Value>) -> Result<(bool, String), String> {
+pub(crate) fn normalize_boss_key(value: Option<&Value>) -> Result<(bool, String), String> {
     let obj = value
         .and_then(Value::as_object)
         .ok_or_else(|| "老板键设置无效".to_string())?;
@@ -881,50 +885,8 @@ fn normalize_boss_key(value: Option<&Value>) -> Result<(bool, String), String> {
 }
 
 #[tauri::command]
-pub fn hg_native_set_boss_key(
-    state: tauri::State<'_, NativeState>,
-    value: Option<Value>,
-) -> Value {
-    let (enabled, accelerator) = match normalize_boss_key(value.as_ref()) {
-        Ok(v) => v,
-        Err(err) => return json!({ "success": false, "error": err }),
-    };
-    let mut settings = current_settings_obj(&state);
-    if enabled {
-        let pt_key = settings
-            .get("mouse_passthrough_key")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim();
-        if !pt_key.is_empty() {
-            let draft = json!({ "enabled": true, "accelerator": pt_key });
-            if let Ok((_, norm_pt)) = normalize_boss_key(Some(&draft)) {
-                if norm_pt == accelerator {
-                    return json!({
-                        "success": false,
-                        "error": "该快捷键与鼠标穿透快捷键冲突，请换一组按键",
-                    });
-                }
-            }
-        }
-    }
-    if let Some(obj) = settings.as_object_mut() {
-        obj.insert(
-            "boss_key".to_string(),
-            json!({ "enabled": enabled, "accelerator": accelerator }),
-        );
-    }
-    match state.store.set_section("settings", settings) {
-        Ok(()) => json!({
-            "success": true,
-            "enabled": enabled,
-            "accelerator": accelerator,
-            "registered": false,
-            "error": "",
-            "hidden": false,
-        }),
-        Err(err) => json!({ "success": false, "error": err }),
-    }
+pub fn hg_native_set_boss_key(app: tauri::AppHandle, value: Option<Value>) -> Value {
+    crate::runtime::set_boss_key(&app, value)
 }
 
 fn get_window_scale(value: Option<&Value>) -> f64 {

@@ -1,6 +1,7 @@
 //! 第一批纯 Rust 原生命令（绕过 Node sidecar 直接由宿主执行）。
 
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
@@ -9,6 +10,24 @@ use tauri::{Emitter, Manager};
 use crate::paths::AppPaths;
 use crate::store::JsonStore;
 
+#[derive(Debug, Clone)]
+pub struct StealthSaved {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub always_on_top: bool,
+    pub maximized: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct StealthRuntime {
+    pub enabled: bool,
+    pub concealed: bool,
+    pub saved: Option<StealthSaved>,
+    pub generation: u64,
+}
+
 pub struct NativeState {
     pub paths: AppPaths,
     pub store: JsonStore,
@@ -16,7 +35,18 @@ pub struct NativeState {
     pub opacity: Mutex<f64>,
     pub window_layout: Mutex<String>,
     pub passthrough: Mutex<bool>,
+    pub passthrough_key: Mutex<String>,
+    pub passthrough_key_initialized: AtomicBool,
+    pub passthrough_registered: Mutex<bool>,
+    pub passthrough_prev_aot: Mutex<Option<bool>>,
     pub portrait_fitted: Mutex<bool>,
+    pub stealth: Mutex<StealthRuntime>,
+    pub boss_hidden: AtomicBool,
+    pub boss_registered: Mutex<String>,
+    pub boss_error: Mutex<String>,
+    pub tray_visible: AtomicBool,
+    pub quitting: AtomicBool,
+    pub keep_awake: AtomicBool,
 }
 
 impl NativeState {
@@ -30,7 +60,18 @@ impl NativeState {
             opacity: Mutex::new(1.0),
             window_layout: Mutex::new("landscape".to_string()),
             passthrough: Mutex::new(false),
+            passthrough_key: Mutex::new(String::new()),
+            passthrough_key_initialized: AtomicBool::new(false),
+            passthrough_registered: Mutex::new(false),
+            passthrough_prev_aot: Mutex::new(None),
             portrait_fitted: Mutex::new(false),
+            stealth: Mutex::new(StealthRuntime::default()),
+            boss_hidden: AtomicBool::new(false),
+            boss_registered: Mutex::new(String::new()),
+            boss_error: Mutex::new(String::new()),
+            tray_visible: AtomicBool::new(false),
+            quitting: AtomicBool::new(false),
+            keep_awake: AtomicBool::new(false),
         }
     }
 }
@@ -71,79 +112,25 @@ pub fn hg_native_get_portrait_fit(state: tauri::State<'_, NativeState>) -> Value
 }
 
 #[tauri::command]
-pub fn hg_native_get_mouse_passthrough(state: tauri::State<'_, NativeState>) -> Value {
-    let enabled = *state.passthrough.lock().unwrap_or_else(|e| e.into_inner());
-    let key = state
-        .store
-        .get_section("settings")
-        .get("mouse_passthrough_key")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    json!({
-        "success": true,
-        "enabled": enabled,
-        "key": key,
-        "shortcutRegistered": false,
-    })
-}
-
-fn apply_mouse_passthrough(
-    app: &tauri::AppHandle,
-    state: &NativeState,
-    enabled: bool,
-) -> Value {
-    let Some(window) = app.get_webview_window("main") else {
-        return json!({ "success": false, "error": "主窗口尚未就绪" });
-    };
-    let _ = window.set_ignore_cursor_events(enabled);
-    if enabled {
-        let _ = window.set_always_on_top(true);
-    } else {
-        let prev_top = *state.always_on_top.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = window.set_always_on_top(prev_top);
-    }
-    *state.passthrough.lock().unwrap_or_else(|e| e.into_inner()) = enabled;
-    let key = state
-        .store
-        .get_section("settings")
-        .get("mouse_passthrough_key")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    let payload = json!({
-        "success": true,
-        "enabled": enabled,
-        "key": key,
-        "shortcutRegistered": false,
-    });
-    let _ = app.emit("mouse-passthrough-state", payload.clone());
-    payload
+pub fn hg_native_get_mouse_passthrough(app: tauri::AppHandle) -> Value {
+    crate::runtime::get_mouse_passthrough(&app)
 }
 
 #[tauri::command]
-pub fn hg_native_set_mouse_passthrough(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, NativeState>,
-    enabled: bool,
-) -> Value {
-    apply_mouse_passthrough(&app, &state, enabled)
+pub fn hg_native_set_mouse_passthrough(app: tauri::AppHandle, enabled: bool) -> Value {
+    crate::runtime::set_mouse_passthrough(&app, enabled)
 }
 
 #[tauri::command]
-pub fn hg_native_toggle_mouse_passthrough(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, NativeState>,
-) -> Value {
-    let current = *state.passthrough.lock().unwrap_or_else(|e| e.into_inner());
-    apply_mouse_passthrough(&app, &state, !current)
+pub fn hg_native_toggle_mouse_passthrough(app: tauri::AppHandle) -> Value {
+    crate::runtime::toggle_mouse_passthrough(&app)
 }
 
 fn clamp_opacity(value: f64) -> f64 {
     if !value.is_finite() {
         return 1.0;
     }
-    (value.clamp(0.2, 1.0) * 100.0).round() / 100.0
+    (value.clamp(0.25, 1.0) * 100.0).round() / 100.0
 }
 
 #[tauri::command]
@@ -160,7 +147,18 @@ pub fn hg_native_set_always_on_top(
     enabled: bool,
 ) -> Value {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_always_on_top(enabled);
+        let passthrough = *state.passthrough.lock().unwrap_or_else(|e| e.into_inner());
+        if passthrough {
+            let mut prev = state
+                .passthrough_prev_aot
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if prev.is_some() {
+                *prev = Some(enabled);
+            }
+        } else {
+            let _ = window.set_always_on_top(enabled);
+        }
     }
     *state.always_on_top.lock().unwrap_or_else(|e| e.into_inner()) = enabled;
     json!(enabled)
@@ -184,7 +182,7 @@ pub fn hg_native_set_window_opacity(
     if let Some(window) = app.get_webview_window("main") {
         #[cfg(windows)]
         if let Ok(hwnd) = window.hwnd() {
-            crate::win_native::set_window_opacity(hwnd.0, next);
+            crate::hotkeys::set_window_opacity(hwnd.0, next);
         }
         #[cfg(not(windows))]
         let _ = window;
@@ -296,7 +294,13 @@ fn apply_keep_awake(active: bool) {
 }
 
 #[tauri::command]
-pub fn hg_native_set_keep_awake(enabled: bool) -> Value {
+pub fn hg_native_set_keep_awake(
+    state: tauri::State<'_, NativeState>,
+    enabled: bool,
+) -> Value {
+    state
+        .keep_awake
+        .store(enabled, std::sync::atomic::Ordering::SeqCst);
     #[cfg(windows)]
     {
         apply_keep_awake(enabled);
@@ -304,8 +308,7 @@ pub fn hg_native_set_keep_awake(enabled: bool) -> Value {
     }
     #[cfg(not(windows))]
     {
-        let _ = enabled;
-        json!({ "success": true, "active": false })
+        json!({ "success": true, "active": enabled })
     }
 }
 
@@ -319,19 +322,11 @@ pub fn hg_native_set_episode_panel_open(value: bool) -> Result<i32, String> {
 
 #[tauri::command]
 pub fn hg_native_hide_to_tray(app: tauri::AppHandle) -> Value {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
-        return json!({ "success": true });
-    }
-    json!({ "success": false, "error": "主窗口不可用" })
+    crate::runtime::hide_to_tray(&app)
 }
 
 #[tauri::command]
-pub fn hg_native_window_control(
-    app: tauri::AppHandle,
-    sidecar: tauri::State<'_, std::sync::Arc<crate::Sidecar>>,
-    action: String,
-) -> Value {
+pub fn hg_native_window_control(app: tauri::AppHandle, action: String) -> Value {
     let Some(window) = app.get_webview_window("main") else {
         return json!(false);
     };
@@ -346,14 +341,10 @@ pub fn hg_native_window_control(
         }
         "isMaximized" => json!(window.is_maximized().unwrap_or(false)),
         "close" => {
-            if sidecar.ready.load(std::sync::atomic::Ordering::SeqCst) {
-                let sc = std::sync::Arc::clone(&*sidecar);
-                std::thread::spawn(move || {
-                    let _ = sc.call("window-control", vec![json!("close")]);
-                });
+            if crate::runtime::handle_close_requested(&app) {
                 json!(true)
             } else {
-                app.exit(0);
+                crate::runtime::quit_app(&app);
                 json!(true)
             }
         }
@@ -753,24 +744,8 @@ pub fn hg_native_fit_portrait_window(
 }
 
 #[tauri::command]
-pub fn hg_native_set_stealth_mode(
-    app: tauri::AppHandle,
-    enabled: bool,
-) -> Value {
-    let Some(win) = app.get_webview_window("main") else {
-        return json!({ "success": false, "error": "无法切换小窗" });
-    };
-    if enabled {
-        let _ = win.unmaximize();
-        let _ = win.set_always_on_top(true);
-        let _ = win.set_size(tauri::LogicalSize::new(360.0, 640.0));
-    } else {
-        let _ = win.set_always_on_top(false);
-        let _ = win.set_size(tauri::LogicalSize::new(1600.0, 900.0));
-        let _ = win.center();
-    }
-    let _ = app.emit("stealth-state", json!({ "enabled": enabled }));
-    json!({ "success": true, "enabled": enabled })
+pub fn hg_native_set_stealth_mode(app: tauri::AppHandle, enabled: bool) -> Value {
+    crate::runtime::set_stealth_mode(&app, enabled)
 }
 
 #[tauri::command]
