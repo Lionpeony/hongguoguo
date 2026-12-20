@@ -100,11 +100,9 @@ pub fn x_gorgon_8404(query: &str, body: Option<&[u8]>, timestamp: u32, random: u
     ];
     let mut out = rc4_gorgon(&input, &key);
     let len = out.len();
-    let snapshot = out.clone();
     for i in 0..len {
-        let mut value = snapshot[i];
-        value = value.rotate_right(4);
-        let next = if i + 1 < len { snapshot[i + 1] } else { snapshot[0] };
+        let value = out[i].rotate_right(4);
+        let next = if i + 1 < len { out[i + 1] } else { out[0] };
         out[i] = !(reverse_bits(next ^ value) ^ 20);
     }
 
@@ -181,12 +179,9 @@ mod tests {
         assert!(b <= 2);
 
         let xg = x_gorgon_8404(q, None, 1_700_000_000, 0x1234);
-        assert!(xg.starts_with("840434124001"));
-        assert_eq!(xg.len(), 52);
+        assert_eq!(xg, "8404341240011ad1007bd9fe6cc91364e71df6105a46126993b2");
 
         let hl = helios_with_random(1_700_000_000, 0xdead_beef);
-        let decoded = BASE64_STD.decode(&hl).unwrap();
-        assert_eq!(&decoded[0..4], &0xdead_beefu32.to_le_bytes());
-        assert_eq!(decoded.len(), 4 + 32);
+        assert_eq!(hl, "776t3gyh3YpCSgHoeuRU5Im03LRpAeumNk2vl4wou4crWkgq");
     }
 }
