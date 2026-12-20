@@ -101,6 +101,8 @@
     'get-new-releases': { cmd: 'hg_native_get_new_releases', params: ['options'] },
     'recommend-feed': { cmd: 'hg_native_recommend_feed', params: ['options'] },
     'find-series-sequels': { cmd: 'hg_native_find_series_sequels', params: ['series_id', 'options'] },
+    'hongguo-resolve': { cmd: 'hg_native_hongguo_resolve', params: ['input'] },
+    'search-resolve': { cmd: 'hg_native_search_resolve', params: ['series_id', 'options'] },
     'clear-series-playback-cache': { cmd: 'hg_native_clear_series_playback_cache', params: ['series_id'] },
     'get-storage-usage': { cmd: 'hg_native_get_storage_usage', params: [] },
     'play-series': { cmd: 'hg_native_play_series', params: ['payload'] },

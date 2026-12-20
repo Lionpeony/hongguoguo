@@ -545,6 +545,160 @@ pub async fn hg_native_find_series_sequels(
     }))
 }
 
+fn extract_series_id_from_input(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if trimmed.len() <= 30 && trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return trimmed.to_string();
+    }
+    if let Some(idx) = trimmed.find("series_id=") {
+        let rest = &trimmed[idx + "series_id=".len()..];
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if !digits.is_empty() && digits.len() <= 30 {
+            return digits;
+        }
+    }
+    let mut best = String::new();
+    let mut cur = String::new();
+    for ch in trimmed.chars() {
+        if ch.is_ascii_digit() {
+            cur.push(ch);
+        } else {
+            if cur.len() > best.len() && cur.len() <= 30 {
+                best = cur.clone();
+            }
+            cur.clear();
+        }
+    }
+    if cur.len() > best.len() && cur.len() <= 30 {
+        best = cur;
+    }
+    if best.len() >= 10 {
+        best
+    } else {
+        String::new()
+    }
+}
+
+fn upsert_series_registry(user_data: &std::path::Path, detail: &Value) {
+    let Some(sid) = detail
+        .get("series_id")
+        .or_else(|| detail.get("data").and_then(|d| d.get("series_id")))
+        .and_then(|v| {
+            v.as_str()
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .filter(|s| !s.is_empty())
+    else {
+        return;
+    };
+    let info = detail.get("data").unwrap_or(detail);
+    let path = user_data.join("data.series.json");
+    let raw = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let (is_obj, mut root) = match raw {
+        Some(v) if v.is_object() => (true, v),
+        Some(v) if v.is_array() => (false, v),
+        _ => (false, json!([])),
+    };
+    let arr_opt = if is_obj {
+        root.get_mut("series").and_then(Value::as_array_mut)
+    } else {
+        root.as_array_mut()
+    };
+    let Some(arr) = arr_opt else { return };
+    if let Some(existing) = arr.iter_mut().find(|item| {
+        item.get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .as_deref()
+            == Some(sid.as_str())
+    }) {
+        if let Some(obj) = existing.as_object_mut() {
+            for key in ["series_title", "cover", "description", "episodes", "total"] {
+                if let Some(val) = info.get(key) {
+                    obj.insert(key.to_string(), val.clone());
+                }
+            }
+            obj.insert("dismissed".to_string(), json!(false));
+        }
+    } else {
+        let mut entry = info.clone();
+        if let Some(obj) = entry.as_object_mut() {
+            obj.entry("series_id").or_insert_with(|| json!(sid));
+            obj.entry("dismissed").or_insert_with(|| json!(false));
+        }
+        arr.push(entry);
+    }
+    let tmp = path.with_extension("json.tmp");
+    if let Ok(text) = serde_json::to_string_pretty(&root) {
+        if std::fs::write(&tmp, text.as_bytes()).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_hongguo_resolve(
+    state: tauri::State<'_, HongguoState>,
+    native_state: tauri::State<'_, crate::commands::core::NativeState>,
+    input: Value,
+) -> Result<Value, String> {
+    let raw = match &input {
+        Value::String(s) => s.clone(),
+        Value::Object(m) => m
+            .get("url")
+            .or_else(|| m.get("seriesId"))
+            .or_else(|| m.get("series_id"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        _ => String::new(),
+    };
+    let sid = extract_series_id_from_input(&raw);
+    if sid.is_empty() {
+        return Ok(json!({ "success": false, "error": "无法识别红果短剧链接或剧集 ID" }));
+    }
+    let detail = state.details.fetch(&sid, "", 20).await;
+    if detail.get("success").and_then(Value::as_bool) != Some(true) {
+        return Ok(json!({
+            "success": false,
+            "error": detail.get("error").and_then(Value::as_str).unwrap_or("解析红果短剧失败"),
+        }));
+    }
+    upsert_series_registry(&native_state.paths.user_data, &detail);
+    Ok(json!({ "success": true, "data": detail }))
+}
+
+#[tauri::command]
+pub async fn hg_native_search_resolve(
+    state: tauri::State<'_, HongguoState>,
+    native_state: tauri::State<'_, crate::commands::core::NativeState>,
+    series_id: String,
+    _options: Option<Value>,
+) -> Result<Value, String> {
+    let sid = extract_series_id_from_input(&series_id);
+    if sid.is_empty() {
+        return Ok(json!({ "success": false, "error": "剧集 ID 无效" }));
+    }
+    let detail = state.details.fetch(&sid, "", 20).await;
+    if detail.get("success").and_then(Value::as_bool) != Some(true) {
+        return Ok(json!({
+            "success": false,
+            "error": detail.get("error").and_then(Value::as_str).unwrap_or("获取剧集详情失败"),
+        }));
+    }
+    upsert_series_registry(&native_state.paths.user_data, &detail);
+    Ok(json!({ "success": true, "data": detail }))
+}
+
 #[tauri::command]
 pub fn hg_native_hongguo_status() -> Value {
     json!({
