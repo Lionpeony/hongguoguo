@@ -1,5 +1,6 @@
 pub mod app_hash;
 pub mod app_medusa;
+pub mod app_request;
 pub mod app_search_parse;
 pub mod app_sign;
 pub mod catalog;
