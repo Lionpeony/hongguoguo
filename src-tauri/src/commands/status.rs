@@ -2442,6 +2442,118 @@ pub fn hg_native_control_casting(action: Option<String>) -> Value {
     json!({ "success": false, "error": "当前没有活跃的投屏会话" })
 }
 
+#[tauri::command]
+pub async fn hg_native_check_watch_history_item(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    series_id: String,
+) -> Result<Value, String> {
+    let sid = series_id.trim().to_string();
+    if sid.is_empty() {
+        return Ok(json!({ "success": false, "checked": 0, "failed": 0, "status": "missing", "error": "剧集 ID 无效" }));
+    }
+    let series_list = load_array_from_file(&state.paths.user_data.join("data.series.json"), "series");
+    let exists = series_list.iter().any(|s| {
+        s.get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .as_deref()
+            == Some(sid.as_str())
+    });
+    if !exists {
+        return Ok(json!({ "success": false, "checked": 0, "failed": 0, "status": "missing", "error": "未找到该剧观看记录" }));
+    }
+    let detail = hg_state.details.fetch(&sid, "", 1).await;
+    let ok = detail.get("success").and_then(Value::as_bool) == Some(true);
+    let _ = app.emit("watch-history-updated", json!({ "seriesId": sid, "checked": if ok { 1 } else { 0 } }));
+    if ok {
+        Ok(json!({
+            "success": true,
+            "checked": 1,
+            "failed": 0,
+            "status": "checked",
+        }))
+    } else {
+        Ok(json!({
+            "success": false,
+            "checked": 0,
+            "failed": 1,
+            "status": "error",
+            "error": detail.get("error").and_then(Value::as_str).unwrap_or("检查更新失败"),
+        }))
+    }
+}
+
+#[tauri::command]
+pub async fn hg_native_refresh_watch_history(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    hg_state: tauri::State<'_, crate::commands::hongguo::HongguoState>,
+    selected: Option<Value>,
+) -> Result<Value, String> {
+    let scope = selected
+        .as_ref()
+        .and_then(|s| s.get("scope"))
+        .and_then(Value::as_str)
+        .unwrap_or("all")
+        .to_string();
+    let series_list = load_array_from_file(&state.paths.user_data.join("data.series.json"), "series");
+    let total = series_list.len() as u64;
+    let mut checked: u64 = 0;
+    let mut failed: u64 = 0;
+    let mut skipped: u64 = 0;
+    let max_batch = 12usize;
+    let mut processed = 0usize;
+    for entry in &series_list {
+        let sid = entry
+            .get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default();
+        if sid.is_empty() || !sid.bytes().all(|b| b.is_ascii_digit()) {
+            skipped += 1;
+            continue;
+        }
+        if processed >= max_batch {
+            break;
+        }
+        processed += 1;
+        let res = hg_state.details.fetch(&sid, "", 1).await;
+        if res.get("success").and_then(Value::as_bool) == Some(true) {
+            checked += 1;
+        } else {
+            failed += 1;
+        }
+        let _ = app.emit(
+            "watch-history-progress",
+            json!({
+                "checked": checked,
+                "failed": failed,
+                "total": total,
+                "scope": scope,
+            }),
+        );
+    }
+    let remaining = total.saturating_sub(checked + failed + skipped);
+    let _ = app.emit("watch-history-updated", json!({ "checked": checked, "failed": failed }));
+    Ok(json!({
+        "success": true,
+        "checked": checked,
+        "failed": failed,
+        "skipped": skipped,
+        "remaining": remaining,
+        "total": total,
+        "scope": scope,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

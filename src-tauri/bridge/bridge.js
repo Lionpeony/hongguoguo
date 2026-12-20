@@ -128,7 +128,9 @@
     'cancel-merge': { cmd: 'hg_native_cancel_merge', params: ['id'] },
     'discover-cast-devices': { cmd: 'hg_native_discover_cast_devices', params: [] },
     'start-casting': { cmd: 'hg_native_start_casting', params: ['payload'] },
-    'control-casting': { cmd: 'hg_native_control_casting', params: ['action'] }
+    'control-casting': { cmd: 'hg_native_control_casting', params: ['action'] },
+    'check-watch-history-item': { cmd: 'hg_native_check_watch_history_item', params: ['series_id'] },
+    'refresh-watch-history': { cmd: 'hg_native_refresh_watch_history', params: ['selected'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
