@@ -387,6 +387,176 @@ pub fn hg_native_set_interface_language(
     }
 }
 
+fn normalize_boss_key(value: Option<&Value>) -> Result<(bool, String), String> {
+    let obj = value
+        .and_then(Value::as_object)
+        .ok_or_else(|| "老板键设置无效".to_string())?;
+    let enabled = obj
+        .get("enabled")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| "老板键设置无效".to_string())?;
+    let acc = obj
+        .get("accelerator")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "老板键设置无效".to_string())?;
+    if acc.len() > 80 {
+        return Err("老板键设置无效".to_string());
+    }
+    let mut parts: Vec<String> = acc.split('+').map(|p| p.trim().to_string()).collect();
+    let raw_key = parts.pop().unwrap_or_default().to_ascii_uppercase();
+    let is_single_alnum = raw_key.len() == 1
+        && raw_key
+            .bytes()
+            .next()
+            .map_or(false, |b| b.is_ascii_uppercase() || b.is_ascii_digit());
+    let is_fn_key = raw_key
+        .strip_prefix('F')
+        .and_then(|s| s.parse::<u32>().ok())
+        .map_or(false, |n| (1..=12).contains(&n) && raw_key == format!("F{}", n));
+    let is_space = raw_key == "SPACE";
+    if !(is_single_alnum || is_fn_key || is_space) {
+        return Err("请使用 Ctrl、Cmd 或 Alt 组合键，或 F1–F12；不能使用普通单键".to_string());
+    }
+    let mut modifiers: Vec<&'static str> = Vec::new();
+    for part in parts {
+        let mapped = match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => "Control",
+            "cmd" | "command" | "meta" => "Command",
+            "commandorcontrol" | "cmdorctrl" => {
+                if cfg!(target_os = "macos") {
+                    "Command"
+                } else {
+                    "Control"
+                }
+            }
+            "alt" | "option" => "Alt",
+            "shift" => "Shift",
+            _ => {
+                return Err(
+                    "请使用 Ctrl、Cmd 或 Alt 组合键，或 F1–F12；不能使用普通单键".to_string(),
+                )
+            }
+        };
+        if modifiers.contains(&mapped) {
+            return Err("请使用 Ctrl、Cmd 或 Alt 组合键，或 F1–F12；不能使用普通单键".to_string());
+        }
+        modifiers.push(mapped);
+    }
+    let has_non_shift = modifiers.iter().any(|m| *m != "Shift");
+    if !is_fn_key && !has_non_shift {
+        return Err("请使用 Ctrl、Cmd 或 Alt 组合键，或 F1–F12；不能使用普通单键".to_string());
+    }
+    let rank = |m: &str| match m {
+        "Control" => 0,
+        "Command" => 1,
+        "Alt" => 2,
+        "Shift" => 3,
+        _ => 9,
+    };
+    modifiers.sort_by_key(|m| rank(m));
+    let final_key = if is_space {
+        "Space".to_string()
+    } else {
+        raw_key
+    };
+    let mut joined: Vec<String> = modifiers.into_iter().map(str::to_string).collect();
+    joined.push(final_key);
+    Ok((enabled, joined.join("+")))
+}
+
+#[tauri::command]
+pub fn hg_native_set_boss_key(
+    state: tauri::State<'_, NativeState>,
+    value: Option<Value>,
+) -> Value {
+    let (enabled, accelerator) = match normalize_boss_key(value.as_ref()) {
+        Ok(v) => v,
+        Err(err) => return json!({ "success": false, "error": err }),
+    };
+    let mut settings = current_settings_obj(&state);
+    if enabled {
+        let pt_key = settings
+            .get("mouse_passthrough_key")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if !pt_key.is_empty() {
+            let draft = json!({ "enabled": true, "accelerator": pt_key });
+            if let Ok((_, norm_pt)) = normalize_boss_key(Some(&draft)) {
+                if norm_pt == accelerator {
+                    return json!({
+                        "success": false,
+                        "error": "该快捷键与鼠标穿透快捷键冲突，请换一组按键",
+                    });
+                }
+            }
+        }
+    }
+    if let Some(obj) = settings.as_object_mut() {
+        obj.insert(
+            "boss_key".to_string(),
+            json!({ "enabled": enabled, "accelerator": accelerator }),
+        );
+    }
+    match state.store.set_section("settings", settings) {
+        Ok(()) => json!({
+            "success": true,
+            "enabled": enabled,
+            "accelerator": accelerator,
+            "registered": false,
+            "error": "",
+            "hidden": false,
+        }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
+fn get_window_scale(value: Option<&Value>) -> f64 {
+    match value.and_then(Value::as_f64) {
+        Some(v) if v.is_finite() => v.clamp(0.5, 2.0),
+        _ => 1.0,
+    }
+}
+
+fn next_window_zoom(current: f64, direction: &str) -> Result<f64, String> {
+    match direction {
+        "reset" => Ok(1.0),
+        "in" => Ok((((current + 0.1) * 10.0).round() / 10.0).clamp(0.5, 2.0)),
+        "out" => Ok((((current - 0.1) * 10.0).round() / 10.0).clamp(0.5, 2.0)),
+        _ => Err("Invalid zoom direction".to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_change_window_zoom(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    direction: String,
+) -> Value {
+    let mut settings = current_settings_obj(&state);
+    let current = get_window_scale(settings.get("ui_zoom"));
+    let next = match next_window_zoom(current, direction.trim()) {
+        Ok(v) => v,
+        Err(err) => return json!({ "success": false, "error": err }),
+    };
+    if let Some(obj) = settings.as_object_mut() {
+        obj.insert("ui_zoom".to_string(), json!(next));
+    }
+    match state.store.set_section("settings", settings) {
+        Ok(()) => {
+            use tauri::Emitter;
+            let _ = app.emit("interface-zoom-changed", json!(next));
+            json!({ "success": true, "zoom": next })
+        }
+        Err(_) => {
+            let error = "界面大小保存失败，请检查磁盘空间或目录权限后重试。";
+            use tauri::Emitter;
+            let _ = app.emit("storage-error", json!({ "error": error }));
+            json!({ "success": false, "error": error })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -412,5 +582,30 @@ mod tests {
             normalize_taste_tag_list(Some(&input)),
             vec!["甜宠", "逆袭", "战神"]
         );
+    }
+
+    #[test]
+    fn normalizes_boss_key_and_rejects_invalid() {
+        let ok = json!({ "enabled": true, "accelerator": "shift+ctrl+h" });
+        assert_eq!(
+            normalize_boss_key(Some(&ok)).unwrap(),
+            (true, "Control+Shift+H".to_string())
+        );
+        let fn_key = json!({ "enabled": false, "accelerator": "f9" });
+        assert_eq!(
+            normalize_boss_key(Some(&fn_key)).unwrap(),
+            (false, "F9".to_string())
+        );
+        let bad = json!({ "enabled": true, "accelerator": "Shift+H" });
+        assert!(normalize_boss_key(Some(&bad)).is_err());
+    }
+
+    #[test]
+    fn computes_window_zoom_steps() {
+        assert_eq!(next_window_zoom(1.0, "in").unwrap(), 1.1);
+        assert_eq!(next_window_zoom(1.0, "out").unwrap(), 0.9);
+        assert_eq!(next_window_zoom(1.8, "reset").unwrap(), 1.0);
+        assert_eq!(next_window_zoom(2.0, "in").unwrap(), 2.0);
+        assert!(next_window_zoom(1.0, "huge").is_err());
     }
 }
