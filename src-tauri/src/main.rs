@@ -973,6 +973,8 @@ fn main() {
             commands::status::hg_native_download_single_episode,
             commands::status::hg_native_download_following_episodes,
             commands::status::hg_native_hongguo_download_batch,
+            commands::status::hg_native_download_series_to_nas,
+            commands::status::hg_native_transcode_for_playback,
             commands::core::hg_native_fit_portrait_window,
             commands::core::hg_native_set_stealth_mode,
             commands::core::hg_native_floating_player_aspect_ratio,

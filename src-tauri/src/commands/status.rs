@@ -2953,6 +2953,216 @@ pub fn hg_native_hongguo_download_batch(
     }
 }
 
+#[tauri::command]
+pub fn hg_native_download_series_to_nas(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+    quality: Option<String>,
+    options: Option<Value>,
+) -> Value {
+    let sid = series_id.trim();
+    if sid.is_empty() {
+        return json!({ "success": false, "error": "剧集 ID 无效" });
+    }
+    let series_list = load_array_from_file(&state.paths.user_data.join("data.series.json"), "series");
+    let Some(entry) = series_list.iter().find(|s| {
+        s.get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .as_deref()
+            == Some(sid)
+    }) else {
+        return json!({ "success": false, "error": "未找到剧集档案" });
+    };
+    let dir_raw = options
+        .as_ref()
+        .and_then(|o| o.get("directory").or_else(|| o.get("targetDir")))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if dir_raw.is_empty() {
+        return json!({ "success": false, "canceled": true, "error": "请先选择 NAS 导出目录" });
+    }
+    let title = entry
+        .get("series_title")
+        .and_then(Value::as_str)
+        .unwrap_or("series");
+    let create_folder = options
+        .as_ref()
+        .and_then(|o| o.get("createFolder"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let target_dir = if create_folder {
+        std::path::PathBuf::from(dir_raw).join(sanitize_folder_name_compat(title))
+    } else {
+        std::path::PathBuf::from(dir_raw)
+    };
+    if let Err(err) = fs::create_dir_all(&target_dir) {
+        return json!({ "success": false, "error": format!("无法创建导出目录：{}", err) });
+    }
+    let tasks = load_array_from_file(&state.paths.user_data.join("data.tasks.json"), "tasks");
+    let mut copied: u64 = 0;
+    let mut warnings: Vec<String> = Vec::new();
+    for task in &tasks {
+        if task_series_id(task) == sid
+            && task.get("status").and_then(Value::as_str) == Some("completed")
+        {
+            if let Some(sp) = task.get("savePath").and_then(Value::as_str) {
+                let src = std::path::Path::new(sp);
+                if src.is_file() {
+                    if let Some(name) = src.file_name() {
+                        let dst = target_dir.join(name);
+                        if fs::copy(src, &dst).is_ok() {
+                            copied += 1;
+                        } else {
+                            warnings.push(format!("复制失败：{}", name.to_string_lossy()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let episodes: Vec<Value> = entry
+        .get("episodes")
+        .and_then(Value::as_array)
+        .map(|eps| {
+            eps.iter()
+                .filter(|e| e.get("locked").and_then(Value::as_bool) != Some(true))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    let count = enqueue_episodes_native(
+        &app,
+        &state,
+        sid,
+        title,
+        &episodes,
+        quality.as_deref().unwrap_or("auto"),
+    )
+    .unwrap_or(0);
+    let _ = app.emit(
+        "nas-export-done",
+        json!({ "seriesId": sid, "copied": copied, "count": count, "directory": target_dir.to_string_lossy() }),
+    );
+    json!({
+        "success": true,
+        "count": count,
+        "copied": copied,
+        "warnings": warnings,
+        "directory": target_dir.to_string_lossy(),
+    })
+}
+
+#[tauri::command]
+pub async fn hg_native_transcode_for_playback(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Result<Value, String> {
+    let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
+        return Ok(json!({ "success": false, "error": "转码参数无效" }));
+    };
+    let sid = obj
+        .get("seriesId")
+        .and_then(|v| {
+            v.as_str()
+                .map(str::trim)
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default();
+    let vid_index = obj
+        .get("vidIndex")
+        .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+        .unwrap_or(0);
+    let request_id = obj.get("requestId").cloned().unwrap_or(Value::Null);
+    if sid.is_empty() || vid_index == 0 {
+        return Ok(json!({ "success": false, "error": "剧集或集数无效", "requestId": request_id }));
+    }
+    let compat_dir = state.paths.user_data.join("compat-cache");
+    let _ = fs::create_dir_all(&compat_dir);
+    let stem = compat_series_stem(&sid);
+    let out_name = format!("{}_{:03}.mp4", stem, vid_index);
+    let out_path = compat_dir.join(&out_name);
+    if out_path.is_file() {
+        return Ok(json!({
+            "success": true,
+            "cached": true,
+            "path": out_path.to_string_lossy(),
+            "requestId": request_id,
+        }));
+    }
+    let tasks = load_array_from_file(&state.paths.user_data.join("data.tasks.json"), "tasks");
+    let Some(input_path) = tasks.iter().find_map(|t| {
+        if task_series_id(t) == sid
+            && task_vid_index(t) == vid_index
+            && t.get("status").and_then(Value::as_str) == Some("completed")
+        {
+            let sp = t.get("savePath").and_then(Value::as_str)?;
+            if std::path::Path::new(sp).is_file() {
+                return Some(sp.to_string());
+            }
+        }
+        None
+    }) else {
+        return Ok(json!({ "success": false, "error": "未找到可转码的本地文件", "requestId": request_id }));
+    };
+    let part_path = compat_dir.join(format!("{}.part", out_name));
+    let app_bg = app.clone();
+    let req_bg = request_id.clone();
+    let out_bg = out_path.clone();
+    let part_bg = part_path.clone();
+    let sid_bg = sid.clone();
+    tokio::task::spawn_blocking(move || {
+        let _ = app_bg.emit(
+            "transcode-progress",
+            json!({ "seriesId": sid_bg, "vidIndex": vid_index, "requestId": req_bg, "percent": 10 }),
+        );
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-i",
+                &input_path,
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-c:a",
+                "aac",
+                "-movflags",
+                "+faststart",
+                &part_bg.to_string_lossy(),
+            ])
+            .status();
+        let ok = status.map(|s| s.success()).unwrap_or(false)
+            && fs::rename(&part_bg, &out_bg).is_ok();
+        if !ok {
+            let _ = fs::remove_file(&part_bg);
+        }
+        let _ = app_bg.emit(
+            "transcode-progress",
+            json!({
+                "seriesId": sid_bg,
+                "vidIndex": vid_index,
+                "requestId": req_bg,
+                "percent": if ok { 100 } else { 0 },
+                "done": ok,
+                "error": if ok { Value::Null } else { json!("FFmpeg 转码失败") },
+            }),
+        );
+    });
+    Ok(json!({
+        "success": true,
+        "requestId": request_id,
+        "path": out_path.to_string_lossy(),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
