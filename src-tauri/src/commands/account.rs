@@ -2,12 +2,16 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde_json::{json, Value};
 use tauri::Emitter;
 
 use crate::commands::core::NativeState;
 use crate::dpapi;
+
+const WEB_BASE: &str = "https://hongguoduanju.com";
+static QR_LOGIN_TOKEN: Mutex<Option<String>> = Mutex::new(None);
 
 fn session_file(user_data: &Path) -> PathBuf {
     user_data.join("account-session.bin")
@@ -538,6 +542,168 @@ pub async fn hg_native_set_follow_creator(
     payload: Option<Value>,
 ) -> Result<Value, String> {
     Ok(account_post_json(&state, &hg_state, "/novel/commentapi/comment/do_action/v1/", payload.as_ref()).await)
+}
+
+fn extract_cookies_from_headers(headers: &reqwest::header::HeaderMap) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for val in headers.get_all(reqwest::header::SET_COOKIE).iter() {
+        if let Ok(s) = val.to_str() {
+            if let Some(pair) = s.split(';').next() {
+                let trimmed = pair.trim();
+                if !trimmed.is_empty() && trimmed.contains('=') {
+                    parts.push(trimmed.to_string());
+                }
+            }
+        }
+    }
+    parts.join("; ")
+}
+
+#[tauri::command]
+pub async fn hg_native_start_account_login() -> Result<Value, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let url = format!("{}/passport/web/get_qrcode/?next={}/", WEB_BASE, WEB_BASE);
+    let resp = match client.get(&url).send().await {
+        Ok(r) => r,
+        Err(err) => return Ok(json!({ "success": false, "error": format!("获取二维码失败：{}", err) })),
+    };
+    let payload: Value = match resp.json().await {
+        Ok(v) => v,
+        Err(err) => return Ok(json!({ "success": false, "error": format!("解析二维码响应失败：{}", err) })),
+    };
+    let data = payload.get("data").unwrap_or(&payload);
+    let token = data
+        .get("token")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let qrcode = data
+        .get("qrcode")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    if token.is_empty() || qrcode.is_empty() {
+        return Ok(json!({ "success": false, "error": "服务端未返回有效登录二维码" }));
+    }
+    if let Ok(mut guard) = QR_LOGIN_TOKEN.lock() {
+        *guard = Some(token.clone());
+    }
+    Ok(json!({
+        "success": true,
+        "status": "pending",
+        "token": token,
+        "qrcode": qrcode,
+        "expiresIn": data.get("expires_in").and_then(Value::as_u64).unwrap_or(180),
+    }))
+}
+
+#[tauri::command]
+pub async fn hg_native_poll_account_login(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    token: Option<String>,
+) -> Result<Value, String> {
+    let tok = token
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| QR_LOGIN_TOKEN.lock().ok().and_then(|g| g.clone()))
+        .unwrap_or_default();
+    if tok.is_empty() {
+        return Ok(json!({ "success": true, "status": "cancelled" }));
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let url = format!(
+        "{}/passport/web/check_qrconnect/?next={}/&token={}",
+        WEB_BASE, WEB_BASE, tok
+    );
+    let resp = match client.get(&url).send().await {
+        Ok(r) => r,
+        Err(err) => return Ok(json!({ "success": false, "status": "pending", "error": err.to_string() })),
+    };
+    let cookie_hdr = extract_cookies_from_headers(resp.headers());
+    let payload: Value = match resp.json().await {
+        Ok(v) => v,
+        Err(_) => return Ok(json!({ "success": true, "status": "pending" })),
+    };
+    let data = payload.get("data").unwrap_or(&payload);
+    let raw_status = data
+        .get("status")
+        .and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_i64().map(|n| n.to_string())))
+        .unwrap_or_default();
+    let status = match raw_status.as_str() {
+        "confirmed" | "3" => "signed-in",
+        "expired" | "5" => "expired",
+        "scanned" | "2" => "scanned",
+        _ => "pending",
+    };
+    if status == "signed-in" && !cookie_hdr.is_empty() {
+        let session = json!({
+            "cookie": cookie_hdr,
+            "authSource": "qr",
+            "profile": {
+                "id": "",
+                "nickname": "红果用户",
+            },
+        });
+        if let Err(err) = save_session(&state.paths.user_data, &session) {
+            return Ok(json!({ "success": false, "status": "error", "error": err }));
+        }
+        if let Ok(mut guard) = QR_LOGIN_TOKEN.lock() {
+            *guard = None;
+        }
+        let view = json!({
+            "success": true,
+            "signedIn": true,
+            "status": "signed-in",
+            "account": public_account_view(&session),
+        });
+        let _ = app.emit("account-updated", view.clone());
+        return Ok(view);
+    }
+    Ok(json!({
+        "success": true,
+        "status": status,
+        "signedIn": false,
+    }))
+}
+
+#[tauri::command]
+pub fn hg_native_cancel_account_login() -> Value {
+    if let Ok(mut guard) = QR_LOGIN_TOKEN.lock() {
+        *guard = None;
+    }
+    json!({ "success": true, "status": "cancelled" })
+}
+
+#[tauri::command]
+pub async fn hg_native_account_host_qr_start() -> Result<Value, String> {
+    hg_native_start_account_login().await
+}
+
+#[tauri::command]
+pub async fn hg_native_account_host_qr_poll(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    token: Option<String>,
+) -> Result<Value, String> {
+    hg_native_poll_account_login(app, state, token).await
+}
+
+#[tauri::command]
+pub fn hg_native_account_host_qr_cancel() -> Value {
+    hg_native_cancel_account_login()
+}
+
+#[tauri::command]
+pub fn hg_native_open_account_web_login() -> Value {
+    crate::commands::core::hg_native_open_external_url(format!("{}/", WEB_BASE))
 }
 
 #[cfg(test)]

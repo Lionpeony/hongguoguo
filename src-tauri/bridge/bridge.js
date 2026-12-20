@@ -170,7 +170,14 @@
     'upload-account-progress': { cmd: 'hg_native_upload_account_progress', params: ['payload'] },
     'set-series-reservation': { cmd: 'hg_native_set_series_reservation', params: ['payload'] },
     'delete-account-reservations': { cmd: 'hg_native_delete_account_reservations', params: ['payload'] },
-    'set-follow-creator': { cmd: 'hg_native_set_follow_creator', params: ['payload'] }
+    'set-follow-creator': { cmd: 'hg_native_set_follow_creator', params: ['payload'] },
+    'start-account-login': { cmd: 'hg_native_start_account_login', params: [] },
+    'poll-account-login': { cmd: 'hg_native_poll_account_login', params: ['token'] },
+    'cancel-account-login': { cmd: 'hg_native_cancel_account_login', params: [] },
+    'account-host-qr-start': { cmd: 'hg_native_account_host_qr_start', params: [] },
+    'account-host-qr-poll': { cmd: 'hg_native_account_host_qr_poll', params: ['token'] },
+    'account-host-qr-cancel': { cmd: 'hg_native_account_host_qr_cancel', params: [] },
+    'open-account-web-login': { cmd: 'hg_native_open_account_web_login', params: [] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
