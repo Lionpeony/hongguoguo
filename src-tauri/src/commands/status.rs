@@ -2710,6 +2710,249 @@ pub async fn hg_native_merge_series(
     Ok(json!({ "success": true, "id": task_id, "outputPath": out_path.to_string_lossy() }))
 }
 
+fn enqueue_episodes_native(
+    app: &tauri::AppHandle,
+    state: &NativeState,
+    series_id: &str,
+    series_title: &str,
+    episodes: &[Value],
+    quality: &str,
+) -> Result<u64, String> {
+    let tasks_path = state.paths.user_data.join("data.tasks.json");
+    let (is_obj, mut root) = load_tasks_doc(&tasks_path);
+    let arr_opt = if is_obj {
+        root.get_mut("tasks").and_then(Value::as_array_mut)
+    } else {
+        root.as_array_mut()
+    };
+    let Some(arr) = arr_opt else {
+        return Err("任务列表无效".to_string());
+    };
+    let mut existing_keys: HashSet<(String, u64)> = arr
+        .iter()
+        .filter(|t| {
+            let st = t.get("status").and_then(Value::as_str).unwrap_or("");
+            matches!(st, "pending" | "queued" | "downloading" | "preparing" | "completed")
+        })
+        .map(|t| (task_series_id(t), task_vid_index(t)))
+        .collect();
+    let q = if quality.trim().is_empty() { "auto" } else { quality.trim() };
+    let mut added: u64 = 0;
+    for ep in episodes {
+        let vid_index = ep
+            .get("vid_index")
+            .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+            .unwrap_or(0);
+        let vid = ep
+            .get("vid")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .unwrap_or_default();
+        if vid_index == 0 || !existing_keys.insert((series_id.to_string(), vid_index)) {
+            continue;
+        }
+        let task_id = format!("dl-{}-{}-{}", series_id, vid_index, now_ms() + added);
+        let task = json!({
+            "id": task_id,
+            "status": "pending",
+            "progress": 0,
+            "downloaded": 0,
+            "total": 0,
+            "quality": q,
+            "createdAt": now_ms(),
+            "hongguoInfo": {
+                "series_id": series_id,
+                "series_title": series_title,
+                "vid_index": vid_index,
+                "vid": vid,
+            },
+        });
+        let _ = app.emit("download-task-added", task.clone());
+        arr.push(task);
+        added += 1;
+    }
+    if added > 0 {
+        save_tasks_doc(&tasks_path, &root)?;
+        let _ = app.emit("download-queue-changed", json!({ "action": "enqueue", "count": added }));
+    }
+    Ok(added)
+}
+
+#[tauri::command]
+pub fn hg_native_download_single_episode(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+    vid_index: u64,
+    quality: Option<String>,
+) -> Value {
+    let sid = series_id.trim();
+    if sid.is_empty() || vid_index == 0 {
+        return json!({ "success": false, "error": "剧集或集数无效" });
+    }
+    let series_list = load_array_from_file(&state.paths.user_data.join("data.series.json"), "series");
+    let Some(entry) = series_list.iter().find(|s| {
+        s.get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .as_deref()
+            == Some(sid)
+    }) else {
+        return json!({ "success": false, "error": "未找到剧集档案" });
+    };
+    let title = entry
+        .get("series_title")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let Some(ep) = entry
+        .get("episodes")
+        .and_then(Value::as_array)
+        .and_then(|eps| {
+            eps.iter().find(|e| {
+                e.get("vid_index")
+                    .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+                    == Some(vid_index)
+            })
+        })
+    else {
+        return json!({ "success": false, "error": "未找到对应分集" });
+    };
+    match enqueue_episodes_native(
+        &app,
+        &state,
+        sid,
+        &title,
+        &[ep.clone()],
+        quality.as_deref().unwrap_or("auto"),
+    ) {
+        Ok(count) => json!({ "success": true, "count": count }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_download_following_episodes(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    series_id: String,
+    vid_index: u64,
+    quality: Option<String>,
+) -> Value {
+    let sid = series_id.trim();
+    if sid.is_empty() {
+        return json!({ "success": false, "error": "剧集 ID 无效" });
+    }
+    let series_list = load_array_from_file(&state.paths.user_data.join("data.series.json"), "series");
+    let Some(entry) = series_list.iter().find(|s| {
+        s.get("series_id")
+            .and_then(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .or_else(|| v.as_u64().map(|n| n.to_string()))
+            })
+            .as_deref()
+            == Some(sid)
+    }) else {
+        return json!({ "success": false, "error": "未找到剧集档案" });
+    };
+    let title = entry
+        .get("series_title")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let following: Vec<Value> = entry
+        .get("episodes")
+        .and_then(Value::as_array)
+        .map(|eps| {
+            eps.iter()
+                .filter(|e| {
+                    let idx = e
+                        .get("vid_index")
+                        .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+                        .unwrap_or(0);
+                    idx > vid_index && e.get("locked").and_then(Value::as_bool) != Some(true)
+                })
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    if following.is_empty() {
+        return json!({ "success": true, "count": 0 });
+    }
+    match enqueue_episodes_native(
+        &app,
+        &state,
+        sid,
+        &title,
+        &following,
+        quality.as_deref().unwrap_or("auto"),
+    ) {
+        Ok(count) => json!({ "success": true, "count": count }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
+#[tauri::command]
+pub fn hg_native_hongguo_download_batch(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, NativeState>,
+    payload: Option<Value>,
+) -> Value {
+    let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
+        return json!({ "success": false, "error": "下载请求参数无效" });
+    };
+    let sid = obj
+        .get("seriesId")
+        .or_else(|| obj.get("series_id"))
+        .and_then(|v| {
+            v.as_str()
+                .map(str::trim)
+                .map(str::to_string)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default();
+    let title = obj
+        .get("seriesTitle")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let quality = obj
+        .get("quality")
+        .and_then(Value::as_str)
+        .unwrap_or("auto");
+    let request_id = obj.get("requestId").cloned().unwrap_or(Value::Null);
+    let export_requested = obj
+        .get("export")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let episodes = obj
+        .get("episodes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if sid.is_empty() || episodes.is_empty() {
+        return json!({ "success": false, "error": "未选择要下载的分集" });
+    }
+    let requested = episodes.len() as u64;
+    match enqueue_episodes_native(&app, &state, &sid, &title, &episodes, quality) {
+        Ok(count) => json!({
+            "success": true,
+            "count": count,
+            "requested": requested,
+            "exportRequested": export_requested,
+            "requestId": request_id,
+        }),
+        Err(err) => json!({ "success": false, "error": err }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

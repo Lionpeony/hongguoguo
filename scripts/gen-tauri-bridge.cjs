@@ -145,7 +145,10 @@ function generateBridge() {
     'check-watch-history-item': { cmd: 'hg_native_check_watch_history_item', params: ['series_id'] },
     'refresh-watch-history': { cmd: 'hg_native_refresh_watch_history', params: ['selected'] },
     'check-source-pack': { cmd: 'hg_native_check_source_pack', params: [] },
-    'merge-series': { cmd: 'hg_native_merge_series', params: ['series_id', 'output_name', 'options'] }
+    'merge-series': { cmd: 'hg_native_merge_series', params: ['series_id', 'output_name', 'options'] },
+    'download-single-episode': { cmd: 'hg_native_download_single_episode', params: ['series_id', 'vid_index', 'quality'] },
+    'download-following-episodes': { cmd: 'hg_native_download_following_episodes', params: ['series_id', 'vid_index', 'quality'] },
+    'hongguo-download-batch': { cmd: 'hg_native_hongguo_download_batch', params: ['payload'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。
