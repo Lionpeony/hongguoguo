@@ -2,6 +2,7 @@
 
 use serde_json::{json, Value};
 
+use crate::hongguo::app_search::AppSearchService;
 use crate::hongguo::catalog::{browse_categories, CatalogService};
 use crate::hongguo::comments::AppCommentsService;
 use crate::hongguo::danmaku::DanmakuService;
@@ -10,6 +11,7 @@ use crate::hongguo::http::build_web_client;
 use crate::hongguo::search::WebSearchService;
 
 pub struct HongguoState {
+    pub app_search: AppSearchService,
     pub catalog: CatalogService,
     pub search: WebSearchService,
     pub details: PublicDetailsService,
@@ -21,6 +23,7 @@ impl HongguoState {
     pub fn start() -> Result<Self, String> {
         let client = build_web_client()?;
         Ok(Self {
+            app_search: AppSearchService::new(client.clone()),
             catalog: CatalogService::new(client.clone()),
             search: WebSearchService::new(client.clone()),
             details: PublicDetailsService::new(client.clone()),
@@ -71,6 +74,35 @@ pub async fn hg_native_search_web(
     page: Option<u32>,
 ) -> Result<Value, String> {
     state.search.search(&keyword, page.unwrap_or(1)).await
+}
+
+#[tauri::command]
+pub async fn hg_native_search_series(
+    state: tauri::State<'_, HongguoState>,
+    keyword: String,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let page = options
+        .as_ref()
+        .and_then(|o| o.get("page"))
+        .and_then(Value::as_u64)
+        .map(|n| n as u32)
+        .unwrap_or(1)
+        .clamp(1, 50);
+    let source = options
+        .as_ref()
+        .and_then(|o| o.get("source"))
+        .and_then(Value::as_str)
+        .unwrap_or("hongguo");
+    if source == "hongguo" {
+        if let Ok(app_res) = state.app_search.search(&keyword, page).await {
+            return Ok(app_res);
+        }
+    }
+    match state.search.search(&keyword, page).await {
+        Ok(res) => Ok(res),
+        Err(err) => Ok(json!({ "success": false, "error": err })),
+    }
 }
 
 #[tauri::command]

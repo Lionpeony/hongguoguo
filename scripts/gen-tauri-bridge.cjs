@@ -106,7 +106,8 @@ function generateBridge() {
     'get-download-tasks': { cmd: 'hg_native_get_download_tasks', params: ['options'] },
     'save-playback-position': { cmd: 'hg_native_save_playback_position', params: ['series_id', 'vid_index', 'current_time', 'metadata'] },
     'save-settings': { cmd: 'hg_native_save_settings', params: ['settings'] },
-    'test-custom-source': { cmd: 'hg_native_test_custom_source', params: ['draft'] }
+    'test-custom-source': { cmd: 'hg_native_test_custom_source', params: ['draft'] },
+    'search-series': { cmd: 'hg_native_search_series', params: ['keyword', 'options'] }
   };
   var api = {};
   // 每次调用时再取 __TAURI__：注入时机早于宿主注入该对象。

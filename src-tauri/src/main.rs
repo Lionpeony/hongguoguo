@@ -870,6 +870,7 @@ fn main() {
             commands::hongguo::hg_native_browse_categories,
             commands::hongguo::hg_native_browse_list,
             commands::hongguo::hg_native_search_web,
+            commands::hongguo::hg_native_search_series,
             commands::hongguo::hg_native_public_details,
             commands::hongguo::hg_native_app_comments,
             commands::hongguo::hg_native_app_danmaku,
