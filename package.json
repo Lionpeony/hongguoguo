@@ -1,73 +1,39 @@
 {
   "name": "hongguo-downloader",
-  "version": "8.5.0",
+  "version": "1.0.0",
   "description": "红果短剧播放与下载",
-  "main": "main.js",
   "license": "GPL-3.0",
   "scripts": {
-    "start": "electron .",
-    "dev": "node scripts/dev.js",
     "dev:react": "vite",
     "build:react": "vite build",
-    "build": "npm run build:react && electron-builder --win --x64 --publish never",
-    "build:zip": "npm run build:react && electron-builder --win --x64 --publish never --dir && node scripts/make-zip.js",
-    "build:dir": "npm run build:react && electron-builder --win --x64 --publish never --dir",
-    "build:portable": "npm run build:react && electron-builder --win portable --x64 --publish never",
-    "build:installer": "npm run build:react && electron-builder --win nsis --x64 --publish never",
-    "pack": "electron-builder --dir",
-    "zip": "node scripts/make-zip.js",
-    "setup:ffmpeg:mac": "node scripts/setup-ffmpeg-mac.js",
-    "build:mac": "node scripts/setup-ffmpeg-mac.js arm64 x64 && npm run build:react && electron-builder --mac dmg zip --arm64 --x64 --publish never",
-    "build:mac:dir": "node scripts/setup-ffmpeg-mac.js arm64 x64 && npm run build:react && electron-builder --mac --arm64 --x64 --dir --publish never",
     "test": "node scripts/test.cjs",
     "lint": "node scripts/check-code-hygiene.cjs && node scripts/check-ipc-contract.cjs",
     "check:i18n": "node scripts/check-i18n.cjs",
-    "gen:preload": "node scripts/generate-preload.cjs",
     "gen:tauri-bridge": "node scripts/gen-tauri-bridge.cjs",
     "tauri:check": "cargo check --manifest-path src-tauri/Cargo.toml",
     "tauri:dev": "npx @tauri-apps/cli dev",
     "tauri:build": "npx @tauri-apps/cli build",
     "check:ipc": "node scripts/check-ipc-contract.cjs",
-    "bench:perf": "node scripts/bench-local-perf.cjs",
-    "smoke:electron": "node scripts/check-electron-boot.cjs",
     "test:source-pack": "node scripts/source-pack-check.cjs",
     "setup:software": "node scripts/setup-software-player.cjs",
-    "setup:sdk:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-sdk-playback-win.ps1",
-    "predev": "npm run check:ipc && npm run setup:software",
-    "prebuild:react": "npm run check:ipc && npm run setup:software",
-    "build:linux": "npm run build:react && node scripts/check-linux-media.cjs && electron-builder --linux AppImage --x64 --publish never"
-  },
-  "dependencies": {
-    "axios": "1.20.0",
-    "electron-updater": "6.8.9",
-    "openhongguo": "0.4.1"
+    "prebuild:react": "npm run check:ipc && npm run setup:software"
   },
   "devDependencies": {
-    "@formkit/auto-animate": "^0.11.0",
-    "@headlessui/react": "^2.2.10",
     "@libmedia/avplayer": "1.3.1",
     "@radix-ui/colors": "^3.0.0",
     "@radix-ui/react-dropdown-menu": "^2.2.4",
     "@radix-ui/react-popover": "^1.3.4",
-    "@radix-ui/react-slider": "^1.6.4",
-    "@radix-ui/react-switch": "^1.4.4",
     "@radix-ui/react-tooltip": "^1.4.4",
     "@videojs/media": "10.8.0",
     "@videojs/react": "10.8.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "anime4k-webgpu": "1.0.0",
     "autoprefixer": "^10.7.1",
-    "electron": "44.11.5",
-    "electron-builder": "26.15.3",
     "esbuild": "0.21.5",
-    "framer-motion": "^11.18.2",
-    "js-yaml": "4.3.2",
     "lucide-react": "^1.88.0",
     "open-props": "^1.7.23",
     "postcss": "^8.5.34",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "semver": "7.7.4",
     "tailwindcss": "^3.4.19",
     "vite": "^5.4.11"
   },
@@ -76,222 +42,8 @@
     "joi": "17.13.9",
     "source-map-js": "1.2.2"
   },
-  "build": {
-    "appId": "io.github.jackotom.hongguo-drama-mac",
-    "productName": "红果短剧",
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "main.js",
-      "preload.js",
-      "dist-react/**/*",
-      "build/sdk-playback/README.txt",
-      "source-packs/**/*",
-      "src/main/**/*",
-      "!src/main/**/*.test.cjs",
-      "src/native/**/*",
-      "!src/native/**/*.test.cjs",
-      "!src/native/fixtures/**",
-      "!src/native/*fixture*.cjs",
-      "src/store.js"
-    ],
-    "asar": true,
-    "asarUnpack": [
-      "build/sdk-playback/**/*"
-    ],
-    "artifactName": "hongguo-downloader-8.5-${os}-${arch}.${ext}",
-    "win": {
-      "files": [
-        "build/sdk-playback/win32-${arch}/hongguo-sdk-playback.exe",
-        "build/sdk-playback/win32-${arch}/SHA256SUMS"
-      ],
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "build/icon.png",
-      "requestedExecutionLevel": "asInvoker",
-      "extraResources": [
-        {
-          "from": "build/ffmpeg",
-          "to": "bin",
-          "filter": [
-            "ffmpeg.exe",
-            "ffprobe.exe",
-            "librempeg.exe",
-            "LIBREMPEG-*",
-            "WINDOWS-*.txt",
-            "COPYING.*",
-            "LICENSE.md",
-            "NV-*"
-          ]
-        }
-      ],
-      "extraFiles": [
-        {
-          "from": "LICENSE",
-          "to": "LICENSE.txt"
-        },
-        {
-          "from": "NOTICE",
-          "to": "NOTICE.txt"
-        },
-        {
-          "from": "THIRD-PARTY-NOTICES.md",
-          "to": "THIRD-PARTY-NOTICES.md"
-        }
-      ]
-    },
-    "portable": {
-      "artifactName": "${productName}-8.5-便携版.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "红果短剧",
-      "artifactName": "hongguo-downloader-8.5-win-x64-setup.${ext}"
-    },
-    "mac": {
-      "files": [
-        "build/sdk-playback/darwin-${arch}/hongguo-sdk-playback",
-        "build/sdk-playback/darwin-${arch}/SHA256SUMS"
-      ],
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
-      "category": "public.app-category.video",
-      "icon": "build/icon.png",
-      "identity": "-",
-      "hardenedRuntime": false,
-      "gatekeeperAssess": false,
-      "notarize": false,
-      "minimumSystemVersion": "13.0",
-      "extraResources": [
-        {
-          "from": "build/ffmpeg/darwin-${arch}",
-          "to": "bin",
-          "filter": [
-            "ffmpeg",
-            "ffprobe",
-            "librempeg"
-          ]
-        },
-        {
-          "from": "build/ffmpeg",
-          "to": "bin",
-          "filter": [
-            "COPYING.*",
-            "LICENSE.md",
-            "MACOS-*.txt",
-            "LIBREMPEG-*"
-          ]
-        },
-        {
-          "from": "LICENSE",
-          "to": "LICENSE.txt"
-        },
-        {
-          "from": "NOTICE",
-          "to": "NOTICE.txt"
-        },
-        {
-          "from": "THIRD-PARTY-NOTICES.md",
-          "to": "THIRD-PARTY-NOTICES.md"
-        },
-        {
-          "from": "build/app-update.yml",
-          "to": "app-update.yml"
-        }
-      ],
-      "binaries": [
-        "Contents/Resources/bin/ffmpeg",
-        "Contents/Resources/bin/ffprobe",
-        "Contents/Resources/bin/librempeg"
-      ]
-    },
-    "publish": {
-      "provider": "github",
-      "owner": "Lionpeony",
-      "repo": "hongguoguo"
-    },
-    "linux": {
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "category": "AudioVideo",
-      "icon": "build/icon.png",
-      "executableName": "hongguo-drama",
-      "extraResources": [
-        {
-          "from": "build/ffmpeg/linux-${arch}",
-          "to": "bin",
-          "filter": [
-            "ffmpeg",
-            "ffprobe",
-            "librempeg",
-            "COPYING.*",
-            "LICENSE.md",
-            "*-LICENSE.txt",
-            "LIBREMPEG-*",
-            "LINUX-*"
-          ]
-        },
-        {
-          "from": "LICENSE",
-          "to": "LICENSE.txt"
-        },
-        {
-          "from": "NOTICE",
-          "to": "NOTICE.txt"
-        },
-        {
-          "from": "THIRD-PARTY-NOTICES.md",
-          "to": "THIRD-PARTY-NOTICES.md"
-        }
-      ],
-      "syncDesktopName": true,
-      "artifactName": "hongguo-downloader-8.5-linux-x64.${ext}",
-      "extraFiles": [
-        {
-          "from": "build/linux-AppRun.sh",
-          "to": "AppRun"
-        }
-      ]
-    },
-    "appImage": {
-      "executableArgs": []
-    },
-    "buildVersion": "8.5.1"
-  },
   "engines": {
     "node": ">=22.12"
   },
-  "desktopName": "hongguo-drama.desktop",
-  "homepage": "https://github.com/Lionpeony/hongguoguo",
-  "bugs": "https://github.com/Lionpeony/hongguoguo/issues"
+  "desktopName": "hongguo-drama.desktop"
 }

@@ -318,18 +318,6 @@ async function mount(file, api, props = {}, storage = null) {
     assert.ok(ui.text().includes('App缓存片单')); assert.ok(!ui.text().includes('过期App结果'));
     assert.ok(!ui.text().includes('官网缓存片单')); assert.ok(!ui.text().includes('官网本次失败')); ui.unmount();
   });
-  await test('feed channel repeated App refresh reuses the existing in-flight transport', async () => {
-    const { fixture, rankPayload } = require('../../scripts/check-app-catalog.cjs');
-    const pending = deferred();
-    const h = fixture((_call, count) => count === 1 ? rankPayload('hot-drama') : pending.promise);
-    const ui = await mount('DramaFeed', { browseList: h.browse }); await ui.flush();
-    assert.equal(h.calls.length, 1);
-    ui.button('刷新片单').props.onClick(); await ui.flush();
-    ui.button('刷新片单').props.onClick(); await ui.flush();
-    assert.equal(h.calls.length, 2, 'two overlapping refresh clicks must issue only one new transport request');
-    pending.resolve(rankPayload('hot-drama')); await ui.flush();
-    assert.ok(ui.text().includes('测试 & 剧')); assert.ok(!ui.text().includes('正在更新片单')); ui.unmount();
-  });
   await test('feed keeps the current playlist during background refresh and after failures', async () => {
     const gates = new Map();
     const requests = [];

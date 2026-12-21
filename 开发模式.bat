@@ -18,7 +18,7 @@ if errorlevel 1 (
 
 echo ============================================
 echo  Hongguo Drama - Dev Mode
-echo  React dev server + Electron window
+echo  React dev server + Tauri window
 echo ============================================
 echo.
 
@@ -32,5 +32,5 @@ if not exist node_modules (
   )
 )
 
-call npm run dev
+call npm run tauri:dev
 if errorlevel 1 pause

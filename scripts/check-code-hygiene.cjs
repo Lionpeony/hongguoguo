@@ -90,8 +90,6 @@ function stripCommentsAndStrings(code) {
 }
 
 const codeFiles = [
-  path.join(root, 'main.js'),
-  path.join(root, 'preload.js'),
   path.join(root, 'vite.config.js'),
   ...walk(path.join(root, 'src'), ['.js', '.jsx', '.cjs', '.mjs']),
   ...walk(path.join(root, 'server'), ['.js', '.cjs', '.mjs']),

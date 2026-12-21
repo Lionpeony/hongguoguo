@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const downloadRetryPolicy = require('../../main/modules/download-queue.js');
+const downloadRetryPolicy = require('../../lib/download-queue.cjs');
 const feedSource = fs.readFileSync(new URL('../RecommendFeed.jsx', import.meta.url), 'utf8');
 const feedStorageSource = fs.readFileSync(new URL('../feed/feedStorage.mjs', import.meta.url), 'utf8');
 const episodeDockSource = fs.readFileSync(new URL('../feed/FeedEpisodeDock.jsx', import.meta.url), 'utf8');

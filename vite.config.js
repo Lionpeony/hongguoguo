@@ -25,9 +25,6 @@ export default defineConfig({
             return 'vendor-react';
           }
           if (id.includes('node_modules/lucide-react/')) return 'vendor-icons';
-          // DesignLab 开发页（lab.html）使用的动效/无头组件；正式入口不会引入，分块自然不产生。
-          if (id.includes('node_modules/framer-motion')) return 'vendor-motion';
-          if (id.includes('node_modules/@headlessui/')) return 'vendor-headlessui';
           if (id.includes('node_modules/@radix-ui/') && !id.endsWith('.css')) return 'vendor-radix';
           if (id.includes('/src/i18n/')) {
             // 英文/繁体词典按需加载：不要和运行时代码并进首屏 i18n chunk。

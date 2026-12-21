@@ -34,6 +34,5 @@ jobs:
 
       - name: Run unit & UI state tests
         run: |
-          node --test src/components/touchHoldSpeed.test.mjs src/components/__tests__/*.mjs src/native/*.test.cjs src/main/modules/*.test.cjs
+          node --test src/components/touchHoldSpeed.test.mjs src/components/__tests__/*.mjs
           node src/components/check-ui-state.cjs
-          node scripts/check-calendar-playback.cjs
