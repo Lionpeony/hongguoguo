@@ -13,7 +13,7 @@ export function track(event, payload = {}) {
     window.localStorage.setItem(KEY, JSON.stringify(list));
   } catch { /* 存储不可用时只打日志 */ }
   // [BootR] 前缀会被主进程转发到终端，开发期可直接观察
-  try { console.log('[BootR] track', event, JSON.stringify(payload)); } catch { /* noop */ }
+  try { if (import.meta.env?.DEV) console.log('[BootR] track', event, JSON.stringify(payload)); } catch { /* noop */ }
 }
 
 export function readMetrics() {

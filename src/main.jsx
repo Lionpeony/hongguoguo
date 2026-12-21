@@ -1,4 +1,4 @@
-// 红果短剧 8.5 正式版：界面入口；发行记录与验证范围见 docs/release-8.5.md。
+// 红果短剧：界面入口。
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -23,5 +23,5 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <App />
   </ErrorBoundary>
 );
-try { console.log('[BootR] react mounted', Math.round(performance.now())); } catch (_) {}
+try { if (import.meta.env?.DEV) console.log('[BootR] react mounted', Math.round(performance.now())); } catch (_) {}
 initializeLanguage();

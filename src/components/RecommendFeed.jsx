@@ -753,7 +753,7 @@ function readWatchedVids() {
   }, [softwareSrc, scheduleHoldReveal, revealHoldFrame]);
   // 诊断：打印首屏数据/片源就绪时间（[BootR] 会被主进程转发到终端）。
   useEffect(() => {
-    try { console.log('[BootR] feed items', items.length, 'status', activeState.status, Math.round(performance.now()), 'index', index, 'id', currentId); } catch (_) {}
+    try { if (import.meta.env?.DEV) console.log('[BootR] feed items', items.length, 'status', activeState.status, Math.round(performance.now()), 'index', index, 'id', currentId); } catch (_) {}
   }, [items.length, activeState.status]);
   // 离开推荐流时暂停播放（不清空片源/进度），返回时恢复原播放状态，避免重建刷新。
   useEffect(() => {
@@ -1103,7 +1103,7 @@ function readWatchedVids() {
         '推荐加载超时',
       );
       const tabs = Array.isArray(result?.tabs) ? result.tabs : [];
-      try { if (tabs.length) console.log('[BootR] official tabs', tabs.length, tabs.map(t => t.title).join('/')); } catch {}
+      try { if (import.meta.env?.DEV && tabs.length) console.log('[BootR] official tabs', tabs.length, tabs.map(t => t.title).join('/')); } catch {}
       // 频道元数据与条目独立：即使本批暂无条目，也先把官方真实频道交给顶部 tab。
       if (tabs.length >= 2) setOfficialTabs(tabs);
       if (!result?.success || !Array.isArray(result.items) || !result.items.length) return null;
@@ -1116,7 +1116,7 @@ function readWatchedVids() {
   }, []);
 
   const loadTab = useCallback(async (nextTab, options = {}) => {
-    try { console.log('[BootR] loadTab', nextTab, 'force', Boolean(options.force), 'items', itemsRef.current.length, 'index', indexRef.current); } catch (_) {}
+    try { if (import.meta.env?.DEV) console.log('[BootR] loadTab', nextTab, 'force', Boolean(options.force), 'items', itemsRef.current.length, 'index', indexRef.current); } catch (_) {}
     const officialTabType = nextTab.startsWith('official:') ? nextTab.slice('official:'.length) : '';
     // 旧列表只有在属于同一个频道时才能参与合并或继续展示，否则会串频道。
     let switching = itemsTabRef.current !== nextTab;
@@ -2771,7 +2771,7 @@ function readWatchedVids() {
     completionHandledRef.current = key;
     // 无论切下一集还是原地重播，都属于内部播放衔接，不把结束时的 pause 当成用户暂停。
     internalSwitchRef.current = true;
-    try { console.log('[BootR] ended', key, 'theater', theaterMode, 'lock', episodeLock, 'autoNext', autoNext, 'nextEp', nextEpisode?.vid_index || 0); } catch {}
+    try { if (import.meta.env?.DEV) console.log('[BootR] ended', key, 'theater', theaterMode, 'lock', episodeLock, 'autoNext', autoNext, 'nextEp', nextEpisode?.vid_index || 0); } catch {}
     if (theaterMode || episodeLock) {
       if (autoNext && nextEpisode) {
         resumeRef.current = { time: 0, playing: true };
@@ -3024,12 +3024,12 @@ function readWatchedVids() {
       }}
       onPointerEnter={event => {
         showChrome();
-        if (event.pointerType !== 'touch' && !event.target.closest?.('.feed-cinema-top, .feed-cinema-footer, .feed-actions, [role="dialog"], .feed-pop')) hideChromeSoon();
+        if (event.pointerType !== 'touch' && !event.target.closest?.('.feed-cinema-top, .feed-cinema-footer, .feed-actions, .feed-cinema-nav, [role="dialog"], .feed-pop')) hideChromeSoon();
       }}
       onPointerMove={event => {
         if (event.pointerType === 'touch') return;
         showChrome();
-        if (!event.target.closest?.('.feed-cinema-top, .feed-cinema-footer, .feed-actions, [role="dialog"], .feed-pop')) hideChromeSoon();
+        if (!event.target.closest?.('.feed-cinema-top, .feed-cinema-footer, .feed-actions, .feed-cinema-nav, [role="dialog"], .feed-pop')) hideChromeSoon();
       }}
       onPointerLeave={() => hideChromeSoon(600)}
     >
@@ -3203,8 +3203,12 @@ function readWatchedVids() {
           </div>
         </header>
 
-        {!immersiveView && (
-          <aside aria-label={t('主导航')} className="feed-cinema-nav studio-no-drag">
+        {/* 左栏：推荐流与窗口全集态共用同一套 .feed-cinema-nav（与工作站 .studio-rail 同宽同位）；仅真全屏隐藏 */}
+        {!fullscreen && (
+          <aside
+            aria-label={t('主导航')}
+            onPointerEnter={showChrome}
+            className={`feed-cinema-nav studio-no-drag transition-[opacity,transform] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${chromeHidden ? 'opacity-0 -translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
             <div className="feed-cinema-nav-group">
               <span className="feed-cinema-nav-label">{t('发现')}</span>
               <button type="button" className="feed-cinema-nav-item is-active" aria-current="page" aria-label={t('推荐')} title={t('推荐')}>

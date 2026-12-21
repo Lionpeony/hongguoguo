@@ -41,6 +41,23 @@ export default function useAudioLoudness(videoRef, active = true) {
     });
   }, []);
 
+  const releaseGraph = useCallback((video) => {
+    const graph = video && elementGraphs.get(video);
+    if (!graph) return;
+    elementGraphs.delete(video);
+    try { graph.source.disconnect(); } catch {}
+    try { graph.compressor.disconnect(); } catch {}
+    try { graph.makeup.disconnect(); } catch {}
+    if (graph.ctx.state !== 'closed') graph.ctx.close().catch(() => {});
+  }, []);
+
+  // 记录当前绑定 AudioContext 的 <video>：切软解会换元素，不释放会累积触及浏览器硬件上下文上限。
+  const boundVideoRef = useRef(null);
+  useEffect(() => () => {
+    releaseGraph(boundVideoRef.current);
+    boundVideoRef.current = null;
+  }, [releaseGraph]);
+
   const syncGraph = useCallback((video, isEnabled) => {
     if (!video || typeof video.tagName !== 'string' || video.tagName.toUpperCase() !== 'VIDEO') return null;
     let graph = elementGraphs.get(video);
@@ -101,6 +118,10 @@ export default function useAudioLoudness(videoRef, active = true) {
     if (!active) return undefined;
     const video = videoRef.current;
     if (!video) return undefined;
+    if (boundVideoRef.current !== video) {
+      releaseGraph(boundVideoRef.current);
+      boundVideoRef.current = video;
+    }
 
     const apply = () => syncGraph(video, enabledRef.current);
     apply();
@@ -127,7 +148,7 @@ export default function useAudioLoudness(videoRef, active = true) {
       video.removeEventListener?.('playing', onPlay);
       if (timer) clearInterval(timer);
     };
-  }, [active, enabled, syncGraph, videoRef]);
+  }, [active, enabled, releaseGraph, syncGraph, videoRef]);
 
   return {
     enabled,

@@ -2309,8 +2309,9 @@
   padding: 0 4px;
 }
 
-/* 左侧导航：取消 zoom: .8 的亚像素缩放改用整数像素，避免设置齿轮等精细 SVG 模糊；同时抬高 bottom 避开进度线。 */
-.layout-landscape.recommend-focused .feed-cinema-nav { top: 64px; bottom: 36px; width: 84px; padding: 10px 8px; }
+/* 左侧导航：取消 zoom: .8 的亚像素缩放改用整数像素，避免设置齿轮等精细 SVG 模糊；同时抬高 bottom 避开进度线。
+   纵向 padding 归零：组盒顶=top 64、底距窗口 36，与其它页 .studio-rail（workbench.css padding: 64px x 36px）完全一致。 */
+.layout-landscape.recommend-focused .feed-cinema-nav { top: 64px; bottom: 36px; width: 84px; padding: 0 8px; }
 .layout-landscape.recommend-focused .feed-cinema-nav-label {
   align-self: flex-start;
   padding-left: 8px;
@@ -2604,14 +2605,13 @@
 
 /* 断点：隐藏导航文字 / 收起导航 / 缩小标题 */
 @media (max-width: 1599px) {
-  .layout-landscape.recommend-focused .feed-cinema-nav { width: 52px; padding: 10px 6px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav { width: 52px; padding: 0 6px; }
   .layout-landscape.recommend-focused .feed-cinema-nav-text,
   .layout-landscape.recommend-focused .feed-cinema-nav-label { display: none; }
   .layout-landscape.recommend-focused .feed-cinema-nav-item { width: 36px; justify-content: center; padding: 0; }
   .layout-landscape.recommend-focused .feed-copy { max-width: min(380px, 40vw); }
 }
 @media (max-width: 1279px) {
-  .layout-landscape.recommend-focused .feed-cinema-nav { display: none; }
   .layout-landscape.recommend-focused .feed-copy-title { font-size: 24px; }
   .layout-landscape.recommend-focused .feed-cinema-step-label { display: none; }
 }
@@ -3326,8 +3326,9 @@
   word-break: break-word;
 }
 
-/* Windows 窗口控制键贴右上角：顶栏 zoom .8，CSS 尺寸按 1/.8 补回 46×32 视觉热区 */
-.platform-win.layout-landscape.recommend-focused .feed-cinema-top { padding-right: 196px; }
+/* Windows 窗口控制键贴右上角：顶栏 zoom .8，CSS 尺寸按 1/.8 补回 46×32 视觉热区。
+   让位改挂操作区 margin-right 而非顶栏 padding-right，三列网格的居中列（剧名/分类页签）才真正居中。 */
+.platform-win.layout-landscape.recommend-focused .feed-cinema-actions { margin-right: 172px; }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] {
   position: absolute;
   top: 4px;
@@ -3386,3 +3387,25 @@
 @media (prefers-reduced-motion: reduce) {
   .feed-cinema-hud { transition: none; }
 }
+
+/* ============================================================
+   V7 · 播放器（窗口全集态）与全站左栏统一
+   播放页渲染同一套 .feed-cinema-nav（宽 84 / 窄 52，top 64 / bottom 36，
+   与推荐流、工作站 .studio-rail 同宽同位）；这里只补让位、同轴与按压反馈。
+   ============================================================ */
+/* 底栏控制行让开左栏（底栏 zoom .8：宽栏 84+12=96 → 92，窄栏 52+12=64 → 52） */
+.layout-landscape.recommend-focused .recommend-feed.is-immersive:not(.is-fullscreen) .feed-cinema-row.is-immersive { padding-left: 92px; }
+@media (max-width: 1599px) {
+  .layout-landscape.recommend-focused .recommend-feed.is-immersive:not(.is-fullscreen) .feed-cinema-row.is-immersive { padding-left: 52px; }
+}
+/* 返回键与左栏同轴：34×.8=27.2 宽，窄栏心 26 / 宽栏心 42 */
+.layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-left { margin-left: -8px; }
+@media (min-width: 1600px) {
+  .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-left { margin-left: 12px; }
+}
+/* 返回键按压反馈：补上 transform 过渡，:active(.97) 才可被打断、有回弹 */
+.layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-back {
+  transition: color .16s ease, border-color .16s ease, background-color .16s ease, transform .1s cubic-bezier(.23, 1, .32, 1);
+}
+/* mac 工作站壳有 18px 顶距，播放页左栏同量下移，跨页保持同一 y */
+.platform-mac.layout-landscape.recommend-focused .feed-cinema-nav { top: 82px; }

@@ -139,3 +139,11 @@
 
 - 本次只改 CSS、设计令牌与一处纯视觉的选中文字 class；未改任何 IPC、数据、路由或交互回调。
 - 2026-12-13 用户确认：产品只提供深色主题；设置里的浅色/跟随系统入口已移除，`theme.js` 固定 `data-theme="dark"`。旧版浅色令牌不再暴露。
+
+## 7. 2026-12-21 补记：播放器（窗口全集态）左栏与全站统一
+
+- 文件：`src/components/RecommendFeed.jsx`、`src/components/feed-cinema.css`。
+- 播放器（`theaterMode`）改为渲染与推荐流、工作站相同的 `.feed-cinema-nav` 左栏（`!fullscreen` 时渲染，随 chrome 渐隐；指针悬停 `.feed-cinema-nav` 不触发自动隐藏）；`≤1279px` 不再隐藏推荐流左栏（`≤1024px` 仍保留给 Android 竖屏）。
+- 播放器底栏控制行 `.feed-cinema-row.is-immersive` `padding-left: 92px`（`≤1599px` 52px）让开左栏，进度线与胶片带保持全宽；返回键 `.feed-cinema-left` 与左栏同轴并补 `transform` 过渡（`:active` 缩放可中断）；mac `.feed-cinema-nav { top: 82px }` 对齐工作站 18px 顶距。
+- Windows 窗口控制键让位由 `.feed-cinema-top { padding-right: 196px }` 改为 `.feed-cinema-actions { margin-right: 172px }`，居中列（剧名／页签）真正居中。
+- 验证（Vite 预览，真机画布 1280 宽）：1280×720 下推荐首页／片库（`.studio-rail`）／播放器左栏均为 `[0,64,52,620]`，菜单项 `[8,70,36,36]`，底部组 bottom 684，标题中心 X=640；1920×1080 下均为 `[0,64,84,980]`、底部组 bottom 1044，中心 X=960。`npm run lint`、`npm test`、`npm run build:react` 通过。
