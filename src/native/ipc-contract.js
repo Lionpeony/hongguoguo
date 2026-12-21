@@ -1,7 +1,7 @@
 'use strict';
 // IPC 单一契约：方法名、通道名、参数上限与少量类型约束。
-// main 注册、preload 生成、契约检查都以此为准。
-// 修改后运行：npm run gen:preload && npm run check:ipc
+// Tauri 注入桥（src-tauri/bridge/bridge.js）由本契约生成，契约检查也以此为准。
+// 修改后运行：npm run gen:tauri-bridge && npm run check:ipc
 const METHODS = [
   { method: 'getPublicDetails', channel: 'get-public-details', kind: 'invoke', arity: 2 },
   { method: 'getSeriesProducer', channel: 'get-series-producer', kind: 'invoke', arity: 1 },

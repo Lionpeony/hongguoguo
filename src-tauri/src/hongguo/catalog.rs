@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use reqwest::Client;
 use serde_json::{json, Value};
@@ -208,6 +208,162 @@ fn read_router_data(html: &str) -> Result<Value, String> {
         .map_err(|_| "来源目录暂不可用，请重试或打开来源页面".to_string())
 }
 
+fn episode_label(item: &Value) -> String {
+    item.get("episode_right_text")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().chars().take(80).collect())
+        .unwrap_or_default()
+}
+
+fn is_completed_label(label: &str) -> bool {
+    let s = label.trim();
+    if s == "已完结" || s == "完结" {
+        return true;
+    }
+    let Some(inner) = s.strip_prefix('全').and_then(|r| r.strip_suffix('集')) else {
+        return false;
+    };
+    let t = inner.trim();
+    !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_ongoing_label(label: &str) -> bool {
+    if label.contains("连载") {
+        return true;
+    }
+    let mut rest = label;
+    while let Some(pos) = rest.find("更新至") {
+        let after = rest[pos + "更新至".len()..].trim_start();
+        let digits = after.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digits > 0 && after[digits..].trim_start().starts_with('集') {
+            return true;
+        }
+        rest = &rest[pos + "更新至".len()..];
+    }
+    false
+}
+
+fn completion_status(label: &str) -> &'static str {
+    if is_completed_label(label) {
+        "completed"
+    } else if is_ongoing_label(label) {
+        "ongoing"
+    } else {
+        "unknown"
+    }
+}
+
+fn published_at(item: &Value) -> Option<u64> {
+    let raw = match item.get("first_visible_time")? {
+        Value::Number(n) => n.as_f64()?,
+        Value::String(s) => s.trim().parse::<f64>().ok()?,
+        _ => return None,
+    };
+    if !raw.is_finite() {
+        return None;
+    }
+    let ts = if raw < 1e12 { raw * 1000.0 } else { raw };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis() as f64;
+    if ts > 0.0 && ts <= now {
+        Some(ts as u64)
+    } else {
+        None
+    }
+}
+
+fn metadata_tags(item: &Value) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for tag in item.get("tags").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(s) = tag.as_str() {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+                out.push(trimmed.to_string());
+                if out.len() >= 8 {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn scalar_string(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(s)) => s.trim().to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn metadata_cast(item: &Value) -> Vec<Value> {
+    let mut out = Vec::new();
+    for person in item
+        .get("celebrities")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if person.get("is_label").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        let name_raw = person
+            .get("nickname")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| person.get("name").and_then(Value::as_str));
+        let Some(name_raw) = name_raw else {
+            continue;
+        };
+        let name: String = name_raw.trim().chars().take(80).collect();
+        if name.is_empty() {
+            continue;
+        }
+        let id_raw = scalar_string(person.get("celebrity_id"))
+            .chars()
+            .take(30)
+            .collect::<String>();
+        let id = if id_raw.is_empty() {
+            scalar_string(person.get("actor_id"))
+                .chars()
+                .take(30)
+                .collect::<String>()
+        } else {
+            id_raw
+        };
+        let role_raw = scalar_string(person.get("sub_title"));
+        let role: String = if role_raw.is_empty() {
+            let alt = scalar_string(person.get("role_name"));
+            let alt = if alt.is_empty() {
+                scalar_string(person.get("role"))
+            } else {
+                alt
+            };
+            alt.chars().take(120).collect()
+        } else {
+            role_raw.chars().take(120).collect()
+        };
+        let avatar_raw = person
+            .get("avatar")
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let lower = avatar_raw.to_ascii_lowercase();
+        let avatar = if avatar_raw.len() <= 4096
+            && (lower.starts_with("http://") || lower.starts_with("https://"))
+        {
+            avatar_raw
+        } else {
+            String::new()
+        };
+        out.push(json!({ "id": id, "name": name, "role": role, "avatar": avatar }));
+        if out.len() >= 12 {
+            break;
+        }
+    }
+    out
+}
+
 pub fn parse_catalog(html: &str, category: &str, page: u32, source_url: &str) -> Result<Value, String> {
     let router = read_router_data(html)?;
     let loader = router
@@ -273,22 +429,17 @@ pub fn parse_catalog(html: &str, category: &str, page: u32, source_url: &str) ->
         {
             continue;
         }
-        let tags: Vec<String> = item
-            .get("tags")
-            .and_then(Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|t| t.as_str().map(str::to_string))
-                    .take(4)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let label = episode_label(item);
         results.push(json!({
             "series_id": sid,
             "series_title": name,
             "cover": normalize_cover_url(item.get("series_cover").and_then(Value::as_str).unwrap_or("")),
             "episode_count": item.get("episode_cnt").and_then(Value::as_u64).unwrap_or(0),
-            "tags": tags,
+            "tags": metadata_tags(item),
+            "episode_label": label,
+            "completion_status": completion_status(&label),
+            "published_at": published_at(item),
+            "cast": metadata_cast(item),
             "url": format!("{}/detail?series_id={}", SITE_ORIGIN, sid),
         }));
     }
@@ -317,12 +468,21 @@ pub fn parse_catalog(html: &str, category: &str, page: u32, source_url: &str) ->
     }
 
     let pagination = data.get("pagination");
+    let page_num = pagination
+        .and_then(|p| p.get("pageNum"))
+        .and_then(Value::as_u64)
+        .unwrap_or(page as u64);
+    let total_pages = pagination
+        .and_then(|p| p.get("totalPages"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
     Ok(json!({
         "success": true,
         "results": results,
-        "page": pagination.and_then(|p| p.get("pageNum")).and_then(Value::as_u64).unwrap_or(page as u64),
+        "page": page_num,
         "total": pagination.and_then(|p| p.get("total")).and_then(Value::as_u64).unwrap_or(0),
-        "totalPages": pagination.and_then(|p| p.get("totalPages")).and_then(Value::as_u64).unwrap_or(0),
+        "totalPages": total_pages,
+        "hasMore": page_num < total_pages,
         "genres": genres,
         "pageTitle": page_title,
         "sourceUrl": source_url,
@@ -365,8 +525,24 @@ fn decode_html_entities(input: &str) -> String {
     out
 }
 
-pub fn parse_ranking(html: &str, category: &str, page: u32, source_url: &str) -> Result<Value, String> {
+fn extract_ranking_data(html: &str, category: &str) -> Option<Value> {
     let target_key = format!("rank_{}/page", category);
+    // 现行页面直接把榜单放在 _ROUTER_DATA.loaderData 的内联 JSON 里。
+    if let Ok(router) = read_router_data(html) {
+        if let Some(loader) = router.get("loaderData").and_then(Value::as_object) {
+            let preferred = loader.get(&target_key).and_then(|v| v.get("content"));
+            let picked = preferred.or_else(|| {
+                loader
+                    .values()
+                    .filter_map(|v| v.get("content"))
+                    .find(|c| c.get("rankList").map_or(false, Value::is_array))
+            });
+            if let Some(content) = picked.filter(|c| c.is_object()) {
+                return Some(content.clone());
+            }
+        }
+    }
+    // 旧版流式 SSR：mergeLoaderData 的 HTML 编码 JSON 参数。
     let mut data: Option<Value> = None;
     let mut search_from = 0usize;
     while let Some(rel) = html[search_from..].find("data-fn-name=\"mergeLoaderData\"") {
@@ -410,8 +586,11 @@ pub fn parse_ranking(html: &str, category: &str, page: u32, source_url: &str) ->
             }
         }
     }
+    data
+}
 
-    let Some(data_val) = data else {
+pub fn parse_ranking(html: &str, category: &str, page: u32, source_url: &str) -> Result<Value, String> {
+    let Some(data_val) = extract_ranking_data(html, category) else {
         return Err("来源榜单暂不可用，请重试或打开来源页面".to_string());
     };
     if data_val.get("isSuccess").and_then(Value::as_bool) == Some(false) {
@@ -457,31 +636,26 @@ pub fn parse_ranking(html: &str, category: &str, page: u32, source_url: &str) ->
             .and_then(Value::as_u64)
             .or_else(|| item.get("episodeVids").and_then(Value::as_array).map(|a| a.len() as u64))
             .unwrap_or(0);
-        let tags: Vec<String> = item
-            .get("tags")
-            .and_then(Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|t| t.as_str().map(str::to_string))
-                    .take(4)
-                    .collect()
-            })
-            .unwrap_or_default();
         let cover = normalize_cover_url(item.get("cover").and_then(Value::as_str).unwrap_or(""));
         let heat = item
             .get("heatText")
             .and_then(Value::as_str)
             .map(str::trim)
             .unwrap_or("");
+        let label = episode_label(item);
         results.push(json!({
             "series_id": sid,
             "series_title": title,
             "cover": cover,
             "episode_count": ep_count,
             "description": desc,
-            "tags": tags,
+            "tags": metadata_tags(item),
             "rank": rank,
             "heat": heat,
+            "episode_label": label,
+            "completion_status": completion_status(&label),
+            "published_at": published_at(item),
+            "cast": metadata_cast(item),
             "url": format!("{}/detail?series_id={}", SITE_ORIGIN, sid),
         }));
     }
@@ -504,6 +678,7 @@ pub fn parse_ranking(html: &str, category: &str, page: u32, source_url: &str) ->
         "page": current,
         "total": 0,
         "totalPages": total_pages,
+        "hasMore": current < total_pages,
         "genres": [],
         "pageTitle": "",
         "sourceUrl": source_url,
@@ -517,5 +692,64 @@ mod tests {
     #[test]
     fn decodes_html_entities_properly() {
         assert_eq!(decode_html_entities("&quot;hi&quot; &amp; &#x4E2D;&#22269;"), "\"hi\" & 中国");
+    }
+
+    #[test]
+    fn maps_public_metadata_fields() {
+        let item = serde_json::json!({
+            "episode_right_text": "全84集",
+            "first_visible_time": 1700000000,
+            "tags": [" 甜宠 ", "甜宠", "", "都市", 1],
+            "celebrities": [
+                { "is_label": true, "nickname": "标签" },
+                { "celebrity_id": 123, "nickname": "张三", "sub_title": "饰 顾总", "avatar": "https://img/a.jpg" },
+                { "name": "李四", "role_name": "编剧", "avatar": "javascript:alert(1)" }
+            ]
+        });
+        let label = episode_label(&item);
+        assert_eq!(label, "全84集");
+        assert_eq!(completion_status(&label), "completed");
+        assert_eq!(completion_status("更新至 12 集"), "ongoing");
+        assert_eq!(completion_status("连载中"), "ongoing");
+        assert_eq!(completion_status(""), "unknown");
+        assert_eq!(published_at(&item), Some(1700000000000));
+        assert_eq!(metadata_tags(&item), vec!["甜宠".to_string(), "都市".to_string()]);
+        let cast = metadata_cast(&item);
+        assert_eq!(cast.len(), 2);
+        assert_eq!(cast[0]["id"], "123");
+        assert_eq!(cast[0]["name"], "张三");
+        assert_eq!(cast[0]["avatar"], "https://img/a.jpg");
+        assert_eq!(cast[1]["avatar"], "");
+    }
+
+    #[test]
+    fn parses_inline_router_data_ranking() {
+        let payload = serde_json::json!({
+            "loaderData": {
+                "rank_layout": { "some": 1 },
+                "rank_hot-drama/page": {
+                    "content": {
+                        "isSuccess": true,
+                        "pagination": { "pageNum": 1, "totalPages": 5 },
+                        "rankList": [
+                            { "seriesId": "7000001", "title": "榜首", "rank": 1, "cover": "https://img/c.jpg",
+                              "heatText": "1234万热度", "episodeCnt": 80, "episode_right_text": "全80集",
+                              "tags": ["逆袭"] }
+                        ]
+                    }
+                }
+            }
+        });
+        let html = format!("<script>window._ROUTER_DATA = {};</script>", payload);
+        let data = parse_ranking(&html, "hot-drama", 1, "https://hongguoduanju.com/rank/hot-drama").unwrap();
+        assert_eq!(data["success"], true);
+        assert_eq!(data["hasMore"], true);
+        assert_eq!(data["page"], 1);
+        assert_eq!(data["totalPages"], 5);
+        let item = &data["results"][0];
+        assert_eq!(item["series_id"], "7000001");
+        assert_eq!(item["series_title"], "榜首");
+        assert_eq!(item["completion_status"], "completed");
+        assert_eq!(item["heat"], "1234万热度");
     }
 }

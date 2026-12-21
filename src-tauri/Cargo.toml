@@ -1,6 +1,6 @@
 [package]
 name = "hongguo-drama"
-version = "8.5.0"
+version = "1.0.0"
 description = "红果短剧播放与下载"
 edition = "2021"
 
@@ -26,6 +26,10 @@ ring = "0.17"
 # 嵌入 dist-react 走 tauri.localhost；没有此特性时使用 devUrl（localhost:5173）
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+
+[profile.dev.package."*"]
+# 第三方依赖不保留调试信息：debug 编译缓存可瘦身，自家代码仍带行号
+debug = false
 
 [profile.release]
 codegen-units = 1

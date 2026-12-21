@@ -414,6 +414,54 @@ fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     app.get_webview_window("main")
 }
 
+/// 设计稿画布宽度：整个界面按 `窗口逻辑宽度 / 1280` 等比缩放，版式不随窗口尺寸重排（对齐 Electron 版）。
+const DESIGN_CANVAS_WIDTH: f64 = 1280.0;
+const SCALE_SYNC_DELAY_MS: u64 = 100;
+static SCALE_SYNC_SCHEDULED: AtomicBool = AtomicBool::new(false);
+
+fn get_design_scale(width: f64) -> f64 {
+    if !width.is_finite() || width <= 0.0 {
+        return 1.0;
+    }
+    (width / DESIGN_CANVAS_WIDTH).clamp(0.5, 3.0)
+}
+
+/// 计算并应用 webview 缩放：非隐身时 CSS 视口恒为 1280 设计画布宽，隐身小窗为 1.0，再乘以用户 ui_zoom。
+pub fn sync_main_window_scale(app: &AppHandle) {
+    let Some(win) = main_window(app) else {
+        return;
+    };
+    let state = app.state::<NativeState>();
+    let stealth_enabled = state.stealth.lock().unwrap_or_else(|e| e.into_inner()).enabled;
+    let width = win
+        .inner_size()
+        .ok()
+        .map(|sz| sz.width as f64 / win.scale_factor().unwrap_or(1.0))
+        .unwrap_or(0.0);
+    let design_scale = if stealth_enabled {
+        1.0
+    } else {
+        get_design_scale(width)
+    };
+    let settings = state.store.get_section("settings");
+    let ui_zoom = crate::commands::prefs::get_window_scale(settings.get("ui_zoom"));
+    let scale = (design_scale * ui_zoom).clamp(0.25, 5.0);
+    let _ = win.set_zoom(scale);
+}
+
+/// 窗口尺寸变化期间 100ms 节流后再同步，避免拖拽时每帧 set_zoom；同步时读取的是最新宽度。
+pub fn schedule_main_window_scale(app: &AppHandle) {
+    if SCALE_SYNC_SCHEDULED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(SCALE_SYNC_DELAY_MS));
+        SCALE_SYNC_SCHEDULED.store(false, Ordering::SeqCst);
+        sync_main_window_scale(&app);
+    });
+}
+
 fn tray_available() -> bool {
     tray_slot()
         .lock()
@@ -845,6 +893,7 @@ pub fn set_stealth_mode(app: &AppHandle, enabled: bool) -> Value {
         emit_stealth_state(app, &state);
         refresh_tray_menu(app);
         spawn_stealth_poll(app.clone(), generation);
+        sync_main_window_scale(app);
     } else {
         let mut st = state.stealth.lock().unwrap_or_else(|e| e.into_inner());
         st.generation = st.generation.wrapping_add(1);
@@ -872,6 +921,7 @@ pub fn set_stealth_mode(app: &AppHandle, enabled: bool) -> Value {
         }
         emit_stealth_state(app, &state);
         refresh_tray_menu(app);
+        sync_main_window_scale(app);
     }
     json!({ "success": true })
 }
@@ -1085,6 +1135,7 @@ pub fn init(app: &AppHandle) {
     sync_tray_for_settings(app, tray_enabled);
 
     start_background_tasks(app);
+    sync_main_window_scale(app);
 }
 
 fn start_background_tasks(app: &AppHandle) {
@@ -1150,4 +1201,19 @@ fn _keep_control_rule_referenced() -> &'static str {
 #[allow(dead_code)]
 fn _runtime_uses_bool() -> AtomicBool {
     AtomicBool::new(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::get_design_scale;
+
+    #[test]
+    fn design_scale_clamps_to_canvas_ratio() {
+        assert_eq!(get_design_scale(1280.0), 1.0);
+        assert_eq!(get_design_scale(1600.0), 1.25);
+        assert_eq!(get_design_scale(100.0), 0.5);
+        assert_eq!(get_design_scale(10000.0), 3.0);
+        assert_eq!(get_design_scale(0.0), 1.0);
+        assert_eq!(get_design_scale(f64::NAN), 1.0);
+    }
 }

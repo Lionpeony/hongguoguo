@@ -1,4 +1,5 @@
 pub mod account_client;
+pub mod app_catalog;
 pub mod app_feed;
 pub mod app_hash;
 pub mod app_medusa;
@@ -16,6 +17,8 @@ pub mod feed_parse;
 pub mod http;
 pub mod mp4_decrypt;
 pub mod playback;
+pub mod playback_signature;
+pub mod playback_v5;
 pub mod search;
 pub mod sign;
 pub mod spade;

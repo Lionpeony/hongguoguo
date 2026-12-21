@@ -75,6 +75,15 @@ fn quality_min_pixels(quality: &str) -> u64 {
     }
 }
 
+/// 对应 JS `meetsDownloadQuality`：auto 恒达标，其余要求短边 >= 标称清晰度。
+pub fn meets_quality(width: u64, height: u64, quality: &str) -> bool {
+    if quality == "auto" {
+        return true;
+    }
+    let min = quality_min_pixels(quality);
+    min == 0 || (width > 0 && height > 0 && width.min(height) >= min)
+}
+
 fn codec_rank_of(codec: &str) -> u8 {
     match codec {
         "h264" | "avc" | "avc1" => 0,
@@ -146,8 +155,23 @@ pub fn parse_app_play_model(
     vid: &str,
     options: &PlayModelOptions,
 ) -> Result<Value, String> {
-    let Some(video_list) = info.get("video_list").and_then(Value::as_object) else {
-        return Err("MISSING_MODEL".to_string());
+    parse_app_play_model_with(info, vid, options, false, 0)
+}
+
+/// 对应 JS `parseAppPlayModel(info, vid, options, inline, requireEncryptionMetadata, minimumPixels)`。
+/// 加密元数据缺失时返回 `INCOMPLETE_ENCRYPTION_METADATA:<minimumPixels>` 供调用方回退。
+pub fn parse_app_play_model_with(
+    info: &Value,
+    vid: &str,
+    options: &PlayModelOptions,
+    require_encryption_metadata: bool,
+    minimum_pixels: u64,
+) -> Result<Value, String> {
+    // 线上 video_list 可能是对象也可能是数组（JS 用 Object.values 两者都吃）。
+    let video_list: Vec<&Value> = match info.get("video_list") {
+        Some(Value::Object(map)) => map.values().collect(),
+        Some(Value::Array(list)) => list.iter().collect(),
+        _ => return Err("MISSING_MODEL".to_string()),
     };
     let requested_quality = normalize_quality(options.quality.as_deref());
     let req_min = quality_min_pixels(&requested_quality);
@@ -176,7 +200,7 @@ pub fn parse_app_play_model(
 
     let mut compatible: Vec<CandidateRow<'_>> = Vec::new();
     let mut saw_bytevc2 = false;
-    for item in video_list.values() {
+    for item in video_list {
         let has_url = item.get("main_url").and_then(Value::as_str).map_or(false, |s| !s.is_empty())
             || item.get("backup_url").and_then(Value::as_str).map_or(false, |s| !s.is_empty())
             || item.get("backup_url_list").and_then(Value::as_array).map_or(false, |a| !a.is_empty());
@@ -198,6 +222,9 @@ pub fn parse_app_play_model(
             continue;
         }
         let (width, height) = dimensions_of(item);
+        if minimum_pixels > 0 && width.min(height) < minimum_pixels {
+            continue;
+        }
         if codec_rank == 2 {
             // ByteVC2 仅在画面尺寸、video_id 与时长元数据完整时才可作为候选。
             if width == 0
@@ -316,6 +343,7 @@ pub fn parse_app_play_model(
     let mut variants: Vec<PlayVariant> = Vec::new();
     let mut seen = HashSet::new();
     let mut last_err = String::from("INVALID_RESPONSE");
+    let mut incomplete_encryption_metadata = false;
 
     for row in selected_rows {
         let spade_a = row
@@ -328,7 +356,38 @@ pub fn parse_app_play_model(
             })
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty());
-        let content_key = spade_a.and_then(|s| derive_content_key(s).ok());
+        if require_encryption_metadata && spade_a.is_none() {
+            let encrypt = row
+                .item
+                .get("encrypt_info")
+                .and_then(|e| e.get("encrypt"))
+                .filter(|v| !v.is_null())
+                .or_else(|| row.item.get("encrypt").filter(|v| !v.is_null()));
+            let plain = match encrypt {
+                None => {
+                    incomplete_encryption_metadata = true;
+                    false
+                }
+                Some(Value::Bool(false)) => true,
+                Some(Value::Number(n)) => n.as_f64() == Some(0.0),
+                Some(Value::String(s)) => s == "0" || s == "false",
+                Some(_) => false,
+            };
+            if !plain {
+                last_err = "INVALID_RESPONSE".to_string();
+                continue;
+            }
+        }
+        let content_key = match spade_a {
+            Some(secret) => match derive_content_key(secret) {
+                Ok(key) => Some(key),
+                Err(_) => {
+                    last_err = "INVALID_RESPONSE".to_string();
+                    continue;
+                }
+            },
+            None => None,
+        };
         let encrypted = spade_a.is_some();
 
         let mut candidates: Vec<String> = Vec::new();
@@ -415,11 +474,17 @@ pub fn parse_app_play_model(
     }
 
     if variants.is_empty() {
-        return Err(if last_err == "SECURITY_BLOCKED" {
-            last_err
-        } else {
-            "INVALID_RESPONSE".to_string()
-        });
+        if last_err == "SECURITY_BLOCKED" {
+            return Err(last_err);
+        }
+        if incomplete_encryption_metadata {
+            let min_pixels = rows
+                .first()
+                .map(|r| r.width.min(r.height))
+                .unwrap_or(0);
+            return Err(format!("INCOMPLETE_ENCRYPTION_METADATA:{}", min_pixels));
+        }
+        return Err("INVALID_RESPONSE".to_string());
     }
 
     let first = &variants[0];
@@ -478,6 +543,27 @@ mod tests {
     }
 
     #[test]
+    fn parses_array_video_list() {
+        let model = json!({
+            "video_id": "7716029213534325784",
+            "video_duration": 123.4,
+            "video_list": [
+                {
+                    "video_meta": { "codec_type": "hevc", "definition": "1080p", "vwidth": 1080, "vheight": 1920 },
+                    "main_url": "https://v5-ex-reading-video-a.qznovelvod.com/1080.mp4"
+                },
+                {
+                    "video_meta": { "codec_type": "h264", "definition": "720p", "vwidth": 720, "vheight": 1280 },
+                    "main_url": "https://v5-ex-reading-video-a.qznovelvod.com/720.mp4"
+                }
+            ]
+        });
+        let parsed = parse_app_play_model(&model, "7716029213534325784", &PlayModelOptions::default()).unwrap();
+        assert_eq!(parsed["quality"], "1080p");
+        assert_eq!(parsed["codec"], "hevc");
+    }
+
+    #[test]
     fn prefer_h264_wins_over_higher_res_hevc() {
         let model = json!({
             "video_list": {
@@ -504,5 +590,50 @@ mod tests {
         let parsed = parse_app_play_model(&model, "654321", &opts).unwrap();
         assert_eq!(parsed["codec"], "h264");
         assert_eq!(parsed["quality"], "720p");
+    }
+
+    #[test]
+    fn meets_quality_requires_positive_min_side() {
+        assert!(meets_quality(0, 0, "auto"));
+        assert!(meets_quality(1080, 1920, "1080p"));
+        assert!(meets_quality(720, 1280, "720p"));
+        assert!(!meets_quality(720, 1280, "1080p"));
+        assert!(!meets_quality(0, 0, "720p"));
+    }
+
+    #[test]
+    fn encryption_metadata_requirement_and_minimum_pixels() {
+        let unmarked = json!({
+            "video_list": {
+                "v1": {
+                    "codec_type": "h264",
+                    "vwidth": 720,
+                    "vheight": 1280,
+                    "main_url": "https://v3.fqnovelvod.com/a.mp4"
+                }
+            }
+        });
+        let opts = PlayModelOptions::default();
+        assert!(parse_app_play_model(&unmarked, "1", &opts).is_ok());
+        assert_eq!(
+            parse_app_play_model_with(&unmarked, "1", &opts, true, 0).unwrap_err(),
+            "INCOMPLETE_ENCRYPTION_METADATA:720"
+        );
+        let plain = json!({
+            "video_list": {
+                "v1": {
+                    "codec_type": "h264",
+                    "vwidth": 720,
+                    "vheight": 1280,
+                    "encrypt_info": { "encrypt": false },
+                    "main_url": "https://v3.fqnovelvod.com/a.mp4"
+                }
+            }
+        });
+        assert!(parse_app_play_model_with(&plain, "1", &opts, true, 0).is_ok());
+        assert_eq!(
+            parse_app_play_model_with(&plain, "1", &opts, false, 1080).unwrap_err(),
+            "NO_COMPATIBLE_SOURCE"
+        );
     }
 }

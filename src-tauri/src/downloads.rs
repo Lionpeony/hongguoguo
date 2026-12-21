@@ -17,7 +17,6 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::commands::core::NativeState;
 use crate::commands::hongguo::HongguoState;
 use crate::hongguo::app_playback::extract_video_model;
-use crate::hongguo::playback::{parse_app_play_model, PlayModelOptions};
 use crate::runtime::random_uuid_v4;
 
 const DOWNLOAD_UA: &str =
@@ -598,34 +597,35 @@ async fn resolve_stream(app: &AppHandle, task: &Value) -> Result<ResolvedStream,
         let message = match last_err.as_str() {
             "BUSINESS_REJECTED" => "红果接口拒绝了本次取源请求".to_string(),
             "MISSING_MODEL" | "INVALID_RESPONSE" | "EMPTY_RESPONSE" => "未获取到本集片源模型".to_string(),
+            other if other.ends_with("：BUSINESS_REJECTED") => "红果接口拒绝了本次取源请求".to_string(),
+            other if other.ends_with("：MISSING_MODEL") || other.ends_with("：INVALID_RESPONSE") => {
+                "未获取到本集片源模型".to_string()
+            }
             other => format!("获取片源失败：{}", other),
         };
         return Err(("SOURCE_UNAVAILABLE".to_string(), message, false));
     };
-    let opts = PlayModelOptions {
-        quality: Some(quality.to_string()),
-        allow_lower_quality: quality != "auto",
-        prefer_h264: true,
-        hevc_supported: Some(true),
-        source_provider: Some("hongguo_app".to_string()),
-    };
-    let parsed = parse_app_play_model(&model, &vid, &opts).map_err(|err| {
-        let message = match err.as_str() {
-            "NO_COMPATIBLE_SOURCE" => "本集暂未提供兼容的 H.264/HEVC 片源".to_string(),
-            "NO_COMPATIBLE_SOURCE: ByteVC2 only" => {
-                "本集仅提供播放器不支持的 ByteVC2 编码，当前无法下载，请在官方 App 观看".to_string()
-            }
-            other if other.starts_with("NO_COMPATIBLE_SOURCE") => {
-                "本集暂未提供兼容的 H.264/HEVC 片源".to_string()
-            }
-            other if other.starts_with("QUALITY_UNAVAILABLE") => {
-                format!("本集暂无满足 {} 的片源", quality.to_uppercase())
-            }
-            "SECURITY_BLOCKED" => "片源地址校验未通过（非受支持的红果 CDN 域名）".to_string(),
-            _ => "本集片源地址或密钥无法解析".to_string(),
-        };
-        ("SOURCE_UNAVAILABLE".to_string(), message, true)
-    })?;
+    let parsed = hg
+        .app_playback
+        .resolve_model_streams(&model, &vid, true, Some(quality), quality != "auto")
+        .await
+        .map_err(|err| {
+            let message = match err.as_str() {
+                "NO_COMPATIBLE_SOURCE" => "本集暂未提供兼容的 H.264/HEVC 片源".to_string(),
+                "NO_COMPATIBLE_SOURCE: ByteVC2 only" => {
+                    "本集仅提供播放器不支持的 ByteVC2 编码，当前无法下载，请在官方 App 观看".to_string()
+                }
+                other if other.starts_with("NO_COMPATIBLE_SOURCE") => {
+                    "本集暂未提供兼容的 H.264/HEVC 片源".to_string()
+                }
+                other if other.starts_with("QUALITY_UNAVAILABLE") => {
+                    format!("本集暂无满足 {} 的片源", quality.to_uppercase())
+                }
+                "SECURITY_BLOCKED" => "片源地址校验未通过（非受支持的红果 CDN 域名）".to_string(),
+                _ => "本集片源地址或密钥无法解析".to_string(),
+            };
+            ("SOURCE_UNAVAILABLE".to_string(), message, true)
+        })?;
     let variants = parsed
         .get("variants")
         .and_then(Value::as_array)

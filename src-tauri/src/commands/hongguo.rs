@@ -2,8 +2,9 @@
 
 use serde_json::{json, Value};
 
+use crate::hongguo::app_catalog::AppCatalogService;
 use crate::hongguo::app_feed::AppFeedService;
-use crate::hongguo::app_playback::{extract_video_model, resolve_playable_streams, AppPlaybackService};
+use crate::hongguo::app_playback::AppPlaybackService;
 use crate::hongguo::app_search::AppSearchService;
 use crate::hongguo::catalog::{browse_categories, CatalogService};
 use crate::hongguo::comments::AppCommentsService;
@@ -13,6 +14,7 @@ use crate::hongguo::http::build_web_client;
 use crate::hongguo::search::WebSearchService;
 
 pub struct HongguoState {
+    pub app_catalog: AppCatalogService,
     pub app_feed: AppFeedService,
     pub app_playback: AppPlaybackService,
     pub app_search: AppSearchService,
@@ -27,6 +29,7 @@ impl HongguoState {
     pub fn start() -> Result<Self, String> {
         let client = build_web_client()?;
         Ok(Self {
+            app_catalog: AppCatalogService::new(),
             app_feed: AppFeedService::new(client.clone()),
             app_playback: AppPlaybackService::new(client.clone()),
             app_search: AppSearchService::new(client.clone()),
@@ -67,9 +70,26 @@ pub async fn hg_native_browse_list(
         .and_then(|m| m.get("forceRefresh"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let channel = obj
+        .and_then(|m| m.get("catalogChannel"))
+        .and_then(Value::as_str)
+        .unwrap_or("app");
+    let scope = obj
+        .and_then(|m| m.get("catalogScope"))
+        .and_then(Value::as_str)
+        .unwrap_or("default");
+    if channel == "web" {
+        return Ok(state
+            .catalog
+            .browse_list(category, genre, page, force_refresh)
+            .await);
+    }
+    if channel != "app" {
+        return Ok(json!({ "success": false, "error": "不支持的红果目录线路" }));
+    }
     Ok(state
-        .catalog
-        .browse_list(category, genre, page, force_refresh)
+        .app_catalog
+        .browse_list(&state.app_feed, category, genre, page, force_refresh, scope)
         .await)
 }
 
@@ -692,12 +712,78 @@ pub async fn hg_native_search_resolve(
     if sid.is_empty() {
         return Ok(json!({ "success": false, "error": "剧集 ID 无效" }));
     }
-    let detail = state.details.fetch(&sid, "", 20).await;
+    let mut detail = state.details.fetch(&sid, "", 20).await;
     if detail.get("success").and_then(Value::as_bool) != Some(true) {
         return Ok(json!({
             "success": false,
             "error": detail.get("error").and_then(Value::as_str).unwrap_or("获取剧集详情失败"),
         }));
+    }
+    // App 详情分集（数字 vid）优先；失败或超时回退公开详情的 build_episode_list
+    let app_list = tokio::time::timeout(
+        std::time::Duration::from_millis(9000),
+        state.app_playback.fetch_app_episode_list(&sid, None),
+    )
+    .await
+    .ok()
+    .and_then(|result| result.ok());
+    let list = match app_list {
+        Some(list) => Some(list),
+        None => {
+            let need_list = detail
+                .get("episodes")
+                .and_then(Value::as_array)
+                .map_or(true, |a| a.is_empty());
+            if need_list {
+                Some(crate::commands::account::build_episode_list(&detail))
+            } else {
+                None
+            }
+        }
+    };
+    if let Some(list) = list {
+        if let Some(obj) = detail.as_object_mut() {
+            let from_app = list.get("source").and_then(Value::as_str) == Some("app");
+            if let Some(eps) = list.get("episodes") {
+                obj.insert("episodes".to_string(), eps.clone());
+            }
+            if from_app {
+                if let Some(total) = list.get("total") {
+                    obj.insert("total".to_string(), total.clone());
+                }
+                if let Some(ct) = list
+                    .get("content_type")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    obj.insert("content_type".to_string(), json!(ct));
+                }
+                for key in ["series_title", "cover", "description"] {
+                    let empty = obj
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .map_or(true, |s| s.trim().is_empty());
+                    if empty {
+                        if let Some(value) = list
+                            .get(key)
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.trim().is_empty())
+                        {
+                            obj.insert(key.to_string(), json!(value));
+                        }
+                    }
+                }
+                for key in ["like_count", "favorite_count"] {
+                    let empty = obj.get(key).map_or(true, |v| v.as_f64().unwrap_or(0.0) <= 0.0);
+                    if empty && list.get(key).and_then(Value::as_f64).unwrap_or(0.0) > 0.0 {
+                        if let Some(value) = list.get(key) {
+                            obj.insert(key.to_string(), value.clone());
+                        }
+                    }
+                }
+                obj.insert("episode_source".to_string(), json!("app"));
+            }
+        }
     }
     upsert_series_registry(&native_state.paths.user_data, &detail);
     Ok(json!({ "success": true, "data": detail }))
@@ -1093,6 +1179,26 @@ pub async fn hg_native_prepare_online_play(
     let prefer_h264 = quality == "compat";
     let request_id = obj.get("requestId").cloned().unwrap_or(Value::Null);
 
+    // 前端分集来自公开详情时 vid 是 Web 的 v1_...，App 取源只认数字分集 vid
+    let vid = if crate::text_export::is_hongguo_id(&vid) || series_id.is_empty() || vid_index == 0 {
+        vid
+    } else {
+        match state
+            .app_playback
+            .resolve_app_vid_by_index(&series_id, vid_index)
+            .await
+        {
+            Ok(resolved) => resolved,
+            Err(err) => {
+                return Ok(json!({
+                    "success": false,
+                    "error": format!("分集编号解析失败：{}", err),
+                    "requestId": request_id,
+                }))
+            }
+        }
+    };
+
     // 1. 优先命中本地 compat-cache 或已完成下载任务（非强制刷新时）
     if !force && !series_id.is_empty() && vid_index > 0 {
         let stem = crate::commands::status::compat_series_stem(&series_id);
@@ -1213,29 +1319,17 @@ pub async fn hg_native_prepare_online_play(
                 "percent": 20,
             }),
         );
-        let raw = match state
+        let resolved = match state
             .app_playback
-            .fetch_multi_video_model(&vid, content_type)
+            .resolve_play_streams(
+                &vid,
+                content_type,
+                prefer_h264,
+                Some(quality),
+                allow_lower_quality,
+            )
             .await
         {
-            Ok(v) => v,
-            Err(err) => {
-                return Ok(json!({ "success": false, "error": err, "requestId": request_id.clone() }))
-            }
-        };
-        let model = match extract_video_model(&raw, content_type, &vid) {
-            Ok(m) => m,
-            Err(err) => {
-                return Ok(json!({ "success": false, "error": err, "requestId": request_id.clone() }))
-            }
-        };
-        let resolved = match resolve_playable_streams(
-            &model,
-            &vid,
-            prefer_h264,
-            Some(quality),
-            allow_lower_quality,
-        ) {
             Ok(r) => r,
             Err(err) => {
                 return Ok(json!({ "success": false, "error": err, "requestId": request_id.clone() }))

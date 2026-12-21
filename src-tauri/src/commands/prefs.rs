@@ -889,7 +889,7 @@ pub fn hg_native_set_boss_key(app: tauri::AppHandle, value: Option<Value>) -> Va
     crate::runtime::set_boss_key(&app, value)
 }
 
-fn get_window_scale(value: Option<&Value>) -> f64 {
+pub(crate) fn get_window_scale(value: Option<&Value>) -> f64 {
     match value.and_then(Value::as_f64) {
         Some(v) if v.is_finite() => v.clamp(0.5, 2.0),
         _ => 1.0,
@@ -922,6 +922,7 @@ pub fn hg_native_change_window_zoom(
     }
     match state.store.set_section("settings", settings) {
         Ok(()) => {
+            crate::runtime::sync_main_window_scale(&app);
             use tauri::Emitter;
             let _ = app.emit("interface-zoom-changed", json!(next));
             json!({ "success": true, "zoom": next })

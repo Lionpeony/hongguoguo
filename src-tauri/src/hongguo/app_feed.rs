@@ -17,7 +17,7 @@ use super::app_sign::branch_of;
 use super::device::generate_device_id;
 use super::http::{clean_text, SITE_ORIGIN};
 
-const METADATA_HOSTS: [&str; 4] = [
+pub(crate) const METADATA_HOSTS: [&str; 4] = [
     "api5-normal-sinfonlinea.fqnovel.com",
     "api5-normal-sinfonlineb.fqnovel.com",
     "api5-normal-hl.fqnovel.com",
@@ -351,7 +351,7 @@ impl AppFeedService {
         }
     }
 
-    async fn signed_json_request(
+    pub(crate) async fn signed_json_request(
         &self,
         host: &str,
         api_path: &str,

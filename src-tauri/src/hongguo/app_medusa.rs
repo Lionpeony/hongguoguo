@@ -13,7 +13,7 @@ fn sbox_slice(word_size: usize) -> Vec<u8> {
     raw[word_size * 256..(word_size + 1) * 256].to_vec()
 }
 
-fn aes_mix(rows: &mut [[u8; 4]; 4]) {
+pub(crate) fn aes_mix(rows: &mut [[u8; 4]; 4]) {
     let xt = |x: u8| -> u8 { (x << 1) ^ if (x & 128) != 0 { 0x1b } else { 0 } };
     for i in 0..4 {
         let t = rows[0][i] ^ rows[1][i] ^ rows[2][i] ^ rows[3][i];

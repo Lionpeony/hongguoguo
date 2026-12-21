@@ -367,8 +367,8 @@ fn main() {
             let window = builder.build()?;
 
             let close_handle = app.handle().clone();
-            window.on_window_event(move |event| {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            window.on_window_event(move |event| match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
                     let state = close_handle.state::<commands::core::NativeState>();
                     if state.quitting.load(std::sync::atomic::Ordering::SeqCst) {
                         return;
@@ -378,6 +378,10 @@ fn main() {
                         runtime::quit_app(&close_handle);
                     }
                 }
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                    runtime::schedule_main_window_scale(&close_handle);
+                }
+                _ => {}
             });
 
             runtime::init(app.handle());

@@ -1785,7 +1785,9 @@ impl AccountService {
             return Ok(json!({ "success": true, "status": "cancelled" }));
         }
         self.sms_next_send_at = now_ms() + 60_000;
-        let mut session = self.sms_session.take().expect("sms session");
+        let Some(mut session) = self.sms_session.take() else {
+            return Err(AccountError::new("短信会话已失效，请重新获取验证码"));
+        };
         let form: Vec<(String, String)> = vec![
             ("auto_read".into(), "0".into()),
             ("account_sdk_source".into(), "app".into()),
@@ -1866,7 +1868,9 @@ impl AccountService {
             session.code = clean_code.clone();
             session.challenge = None;
         }
-        let session = self.sms_session.take().expect("sms session");
+        let Some(session) = self.sms_session.take() else {
+            return Err(AccountError::new("短信会话已失效，请重新获取验证码"));
+        };
         self.complete_sms_login(session, &normalized.formatted, &clean_code, false).await
     }
 
@@ -3970,7 +3974,7 @@ fn clear_dismiss_flags(user_data: &Path, sid: &str) {
     }
 }
 
-fn build_episode_list(detail: &Value) -> Value {
+pub(crate) fn build_episode_list(detail: &Value) -> Value {
     let sid = text_of(detail.get("series_id"));
     let title = text_of(detail.get("series_title"));
     let cover = text_of(detail.get("cover"));

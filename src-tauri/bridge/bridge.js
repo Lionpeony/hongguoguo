@@ -214,7 +214,8 @@
       }
       var rustArgs = {};
       nativeSpec.params.forEach(function (name, idx) {
-        rustArgs[name] = args[idx];
+        // Tauri 2 默认按 camelCase 匹配 invoke 参数键：series_id → seriesId
+        rustArgs[name.replace(/_([a-z])/g, function (_, c) { return c.toUpperCase(); })] = args[idx];
       });
       return t.core.invoke(nativeSpec.cmd, rustArgs);
     };

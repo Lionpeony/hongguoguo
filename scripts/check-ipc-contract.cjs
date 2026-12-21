@@ -1,76 +1,62 @@
 'use strict';
-// IPC 契约检查：preload 是否由契约生成、主进程 handler 是否与契约一致。
+// IPC 契约检查：契约自洽、Tauri 注入桥与契约同步、桥中通道命令已在 Rust 侧注册。
 const fs = require('fs');
 const path = require('path');
-const { METHODS, INVOKE_BY_CHANNEL } = require('../src/native/ipc-contract');
-const { generatePreload } = require('./generate-preload.cjs');
+const { METHODS } = require('../src/native/ipc-contract');
+const { generateBridge } = require('./gen-tauri-bridge.cjs');
 
 const root = path.join(__dirname, '..');
 const failures = [];
 const fail = message => failures.push(message);
 const normalize = text => String(text).replace(/\r\n/g, '\n');
 
-const contractMethods = new Set(METHODS.map(entry => entry.method));
-if (contractMethods.size !== METHODS.length) fail('契约存在重复的 method 名称');
-
-const contractChannels = new Set(INVOKE_BY_CHANNEL.keys());
+const contractMethods = new Set();
 for (const entry of METHODS) {
-  if (!['invoke', 'event', 'send'].includes(entry.kind)) fail(`契约条目 kind 无效：${entry.method}`);
+  if (contractMethods.has(entry.method)) fail(`契约存在重复的 method 名称：${entry.method}`);
+  contractMethods.add(entry.method);
+  if (!['invoke', 'send', 'event'].includes(entry.kind)) fail(`契约条目 kind 无效：${entry.method}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(entry.channel)) fail(`契约通道名不合法：${entry.channel}`);
-  if (entry.kind === 'invoke' && (!Number.isInteger(entry.arity) || entry.arity < 0)) {
-    fail(`契约 invoke 缺少合法 arity：${entry.method}`);
+  if (entry.kind !== 'event' && (!Number.isInteger(entry.arity) || entry.arity < 0)) {
+    fail(`契约 ${entry.kind} 缺少合法 arity：${entry.method}`);
   }
 }
 
-// 1. preload 必须与契约生成结果逐字一致（忽略换行差异）。
-const preloadPath = path.join(root, 'preload.js');
-const preloadText = normalize(fs.readFileSync(preloadPath, 'utf8'));
-const generated = normalize(generatePreload());
-if (preloadText !== generated) {
-  fail('preload.js 与契约不同步，请运行 npm run gen:preload');
+// 1. bridge.js 必须与契约生成结果逐字一致（忽略换行差异）。
+const bridgePath = path.join(root, 'src-tauri', 'bridge', 'bridge.js');
+const bridgeText = normalize(fs.readFileSync(bridgePath, 'utf8'));
+if (bridgeText !== normalize(generateBridge())) {
+  fail('src-tauri/bridge/bridge.js 与契约不同步，请运行 npm run gen:tauri-bridge');
 }
 
-// 2. 从 preload 实际代码反查方法/通道，避免生成器自身错误。
-const preloadMethods = new Set();
-for (const match of preloadText.matchAll(/\bapi\.([A-Za-z_$][\w$]*)\s*=/g)) preloadMethods.add(match[1]);
-for (const method of contractMethods) {
-  if (!preloadMethods.has(method)) fail(`preload 缺少契约方法：${method}`);
-}
-for (const method of preloadMethods) {
-  if (!contractMethods.has(method)) fail(`preload 存在契约外方法：${method}`);
-}
-
-const preloadChannels = new Set();
-for (const match of preloadText.matchAll(/ipcRenderer\.(?:invoke|on|send)\(\s*'([^']+)'/g)) preloadChannels.add(match[1]);
-for (const match of preloadText.matchAll(/\bsubscribe\(\s*'([^']+)'/g)) preloadChannels.add(match[1]);
-const declaredChannels = new Set(METHODS.map(entry => entry.channel));
-for (const channel of declaredChannels) {
-  if (!preloadChannels.has(channel)) fail(`preload 未引用契约通道：${channel}`);
-}
-
-// 3. 主进程注册的 handler 集合必须与契约 invoke 通道一致。
-function walk(dir, out = []) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', 'dist', 'dist-react', '.git', '.claude'].includes(entry.name)) continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else if (/\.(?:js|cjs)$/.test(entry.name) && !/\.test\.cjs$/.test(entry.name) && !/fixture/i.test(entry.name)) out.push(full);
+// 2. RUST_CHANNELS 必须恰好覆盖契约中全部非事件通道。
+const bridgeCommands = new Map();
+const block = bridgeText.match(/var RUST_CHANNELS = \{([\s\S]*?)\n\s*\};/);
+if (!block) {
+  fail('bridge.js 缺少 RUST_CHANNELS 映射');
+} else {
+  for (const match of block[1].matchAll(/'([a-z0-9-]+)':\s*\{\s*cmd:\s*'([a-z0-9_]+)'/g)) {
+    bridgeCommands.set(match[1], match[2]);
   }
-  return out;
+}
+const nonEventChannels = new Set(METHODS.filter(entry => entry.kind !== 'event').map(entry => entry.channel));
+for (const channel of nonEventChannels) {
+  if (!bridgeCommands.has(channel)) fail(`bridge.js 缺少非事件通道映射：${channel}`);
+}
+for (const channel of bridgeCommands.keys()) {
+  if (!nonEventChannels.has(channel)) fail(`bridge.js 存在契约外通道映射：${channel}`);
 }
 
-const sourceFiles = [path.join(root, 'main.js'), ...walk(path.join(root, 'src', 'main')), ...walk(path.join(root, 'src', 'native'))];
-const handlers = new Set();
-for (const file of sourceFiles) {
-  const text = fs.readFileSync(file, 'utf8');
-  for (const match of text.matchAll(/\bipc(?:Main)?\.handle\(\s*'([^']+)'/g)) handlers.add(match[1]);
+// 3. 桥中每个 Rust 命令都必须在 main.rs 的 generate_handler! 中注册。
+const mainRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'main.rs'), 'utf8');
+const handlerBlock = mainRs.match(/generate_handler!\[([\s\S]*?)\]/);
+const registered = new Set();
+if (!handlerBlock) {
+  fail('src-tauri/src/main.rs 缺少 generate_handler! 注册表');
+} else {
+  for (const match of handlerBlock[1].matchAll(/\b(hg_native_[a-z0-9_]+)\b/g)) registered.add(match[1]);
 }
-
-for (const channel of handlers) {
-  if (!contractChannels.has(channel)) fail(`handler 未登记到契约：${channel}`);
-}
-for (const channel of contractChannels) {
-  if (!handlers.has(channel)) fail(`契约通道没有 handler：${channel}`);
+for (const [channel, cmd] of bridgeCommands) {
+  if (!registered.has(cmd)) fail(`Rust 未注册命令 ${cmd}（通道 ${channel}）`);
 }
 
 if (failures.length) {
@@ -79,4 +65,4 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log(`IPC 契约通过：${METHODS.length} 个方法 / ${contractChannels.size} 个 invoke 通道 / ${handlers.size} 个 handler`);
+console.log(`IPC 契约通过：${METHODS.length} 个方法 / ${bridgeCommands.size} 个非事件通道 / ${registered.size} 个 Rust 命令`);

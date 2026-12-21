@@ -2429,9 +2429,10 @@ pub fn merge_favorites(shelf_rows: Vec<Value>, folder_rows: Vec<Value>) -> Vec<V
     let put = |row: Value, merged: &mut Vec<Value>, index_by_id: &mut HashMap<String, usize>| {
         let sid = row.get("series_id").and_then(Value::as_str).unwrap_or("").to_string();
         if let Some(&idx) = index_by_id.get(&sid) {
-            let existing = &mut merged[idx];
-            let existing_obj = existing.as_object_mut().unwrap();
-            let row_obj = row.as_object().unwrap();
+            // 远端行可能不是对象：跳过该行而不是在 panic=abort 下退出进程。
+            let (Some(existing_obj), Some(row_obj)) = (merged[idx].as_object_mut(), row.as_object()) else {
+                return;
+            };
             let is_empty_str = |obj: &Map<String, Value>, key: &str| {
                 obj.get(key).and_then(Value::as_str).map_or(true, |s| s.is_empty())
             };
@@ -4443,6 +4444,18 @@ mod tests {
         let merged = merge_favorites(rows, vec![folder_item]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0]["folderIds"], json!(["9"]));
+    }
+
+    #[test]
+    fn merge_favorites_skips_non_object_rows() {
+        let rows = vec![
+            json!({ "series_id": "123456", "series_title": "测试剧", "collectedAt": 1 }),
+            json!("not-an-object"),
+        ];
+        let folded = vec![json!({ "series_id": "123456", "folderName": "我的夹" }), json!(null)];
+        let merged = merge_favorites(rows, folded);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0]["folderName"], json!("我的夹"));
     }
 
     #[test]
