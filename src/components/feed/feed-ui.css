@@ -216,14 +216,13 @@
   pointer-events: none;
   transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
 }
-.recommend-feed.is-immersive.is-chrome-hidden .feed-copy,
-.recommend-feed.is-immersive.is-chrome-hidden .feed-actions { opacity: .3; }
-/* 全屏是纯沉浸观看：静止后标题/互动栏一并完全退场，不留半透明残影。 */
-.recommend-feed.is-fullscreen.is-chrome-hidden .feed-copy,
-.recommend-feed.is-fullscreen.is-chrome-hidden .feed-actions {
+.recommend-feed.is-immersive.is-chrome-hidden .feed-copy { opacity: .3; }
+/* 播放页沉浸观看（窗口全集与全屏一致）：静止后互动栏完全退场，不留半透明残影。 */
+.recommend-feed.is-immersive.is-chrome-hidden .feed-actions {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear .26s;
 }
 
 .feed-controls { padding: 12px 20px; }

@@ -63,10 +63,16 @@ export default function DiscoverSearchSheet({
   const runSearch = useCallback(async (rawKeyword) => {
     const kw = String(rawKeyword || '').trim();
     if (!kw) {
+      requestVersion.current += 1;
       setResults(null);
       setSearchedKeyword('');
       setError('');
       setMore({});
+      setSeriesCluster(null);
+      setClusterTab('seasons');
+      setPickingId('');
+      setLoading(false);
+      setMoreLoading(false);
       activeSearchKey.current = '';
       return;
     }
@@ -78,6 +84,8 @@ export default function DiscoverSearchSheet({
 
     const cached = searchMemoryCache.get(key);
     if (cached && Date.now() - cached.ts < SEARCH_CACHE_TTL_MS) {
+      // 命中缓存也必须推进版本号，避免上一次仍在途的搜索/“加载更多”晚到后覆盖当前结果。
+      requestVersion.current += 1;
       setSearchedKeyword(kw);
       setResults(cached.results);
       setMore(cached.more || {});
@@ -85,6 +93,7 @@ export default function DiscoverSearchSheet({
       setClusterTab('seasons');
       setError('');
       setLoading(false);
+      setMoreLoading(false);
       return;
     }
 
@@ -240,7 +249,8 @@ export default function DiscoverSearchSheet({
             };
           }
         } else {
-          failures.push(`${mediaSourceLabel(srcId, mediaSources)} 搜索失败`);
+          const reason = entry.reason?.message || '搜索失败';
+          failures.push(`${mediaSourceLabel(srcId, mediaSources)}：${reason}`);
         }
       });
       return { merged, nextMore, failures };
@@ -295,7 +305,8 @@ export default function DiscoverSearchSheet({
     }
     setResults(ranked);
     setMore(nextMore);
-    if (!merged.length && failures.length) setError(failures.join('；'));
+    // 任一来源失败都明确提示（含部分来源失败但已有结果的情况），避免静默降级。
+    if (failures.length) setError(failures.join('；'));
     setLoading(false);
     if (allDone && ranked.length) {
       const existingCache = searchMemoryCache.get(key);
@@ -583,8 +594,8 @@ export default function DiscoverSearchSheet({
         </div>
       )}
 
-      {/* 空结果 */}
-      {!loading && searchedKeyword && visibleResults && visibleResults.length === 0 && (
+      {/* 空结果：请求失败时只保留错误与重试，不与“未找到”空态叠加 */}
+      {!loading && !error && searchedKeyword && visibleResults && visibleResults.length === 0 && (
         <div className="py-16 flex flex-col items-center justify-center gap-2 text-center text-white/45">
           <Search size={26} />
           <p className="text-sm text-white/75 m-0">{t('未找到与 “{0}” 相关的短剧', [searchedKeyword])}</p>

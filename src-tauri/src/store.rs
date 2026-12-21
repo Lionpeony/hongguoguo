@@ -2,7 +2,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::UNIX_EPOCH;
 
 use serde_json::{json, Value};
 
@@ -47,6 +48,61 @@ impl JsonStore {
     pub fn path(&self) -> &Path {
         &self.path
     }
+}
+
+fn parse_series_items(raw: &str) -> Option<Vec<Value>> {
+    let parsed: Value = serde_json::from_str(raw).ok()?;
+    match parsed {
+        Value::Array(arr) => Some(arr),
+        other => other.get("series").and_then(Value::as_array).cloned(),
+    }
+}
+
+struct SeriesFileCache {
+    stamp: (u64, u64),
+    items: Arc<Vec<Value>>,
+}
+
+static SERIES_FILE_CACHE: OnceLock<Mutex<Option<SeriesFileCache>>> = OnceLock::new();
+
+/// 读取并缓存 data.series.json 的剧集数组，按文件 mtime + 长度自动失效。
+/// 该文件在账号同步后可达十几 MB，频繁 IPC（进度、列表、保存进度）不能每次重新解析。
+pub fn load_series_items_cached(path: &Path) -> Arc<Vec<Value>> {
+    let stamp = fs::metadata(path).ok().map(|meta| {
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        (modified, meta.len())
+    });
+    let cache = SERIES_FILE_CACHE.get_or_init(|| Mutex::new(None));
+    if let Some(stamp) = stamp {
+        if let Ok(guard) = cache.lock() {
+            if let Some(entry) = guard.as_ref() {
+                if entry.stamp == stamp {
+                    return Arc::clone(&entry.items);
+                }
+            }
+        }
+    }
+    let Some(items) = fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| parse_series_items(&raw))
+    else {
+        return Arc::new(Vec::new());
+    };
+    let items = Arc::new(items);
+    if let Some(stamp) = stamp {
+        if let Ok(mut guard) = cache.lock() {
+            *guard = Some(SeriesFileCache {
+                stamp,
+                items: Arc::clone(&items),
+            });
+        }
+    }
+    items
 }
 
 fn read_json_or_default(path: &Path) -> Value {

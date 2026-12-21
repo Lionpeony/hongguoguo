@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
+const findActiveVideo = () => {
+  const root = document.querySelector('main.main-content:not([hidden])');
+  if (!root) return null;
+  return root.querySelector('video.feed-video') || root.querySelector('video');
+};
+
 export default function useStealthWindow() {
   const [stealthMode, setStealthMode] = useState(false);
   const [stealthError, setStealthError] = useState('');
@@ -22,7 +28,7 @@ export default function useStealthWindow() {
   useEffect(() => window.electronAPI.onStealthState(state => {
     setStealthMode(state.enabled);
     concealed.current = state.concealed;
-    const video = document.querySelector('main[data-page="player"] video');
+    const video = findActiveVideo();
     if (state.concealed) {
       resume.current = video && !video.paused && !video.ended ? { video, source: video.currentSrc } : null;
       video?.pause();
@@ -37,7 +43,7 @@ export default function useStealthWindow() {
   useEffect(() => {
     const guardPlayback = event => {
       const video = event.target;
-      if (!concealed.current || !video.matches?.('main[data-page="player"] video')) return;
+      if (!concealed.current || !video || !video.closest?.('main.main-content:not([hidden])')) return;
       resume.current = { video, source: video.currentSrc };
       video.pause();
     };

@@ -66,7 +66,7 @@
   height: 2px;
   background: linear-gradient(90deg, transparent, var(--cinema-accent), transparent);
   box-shadow: 0 0 12px color-mix(in srgb, var(--cinema-accent) 80%, transparent);
-  animation: accountScanBeam 2.6s ease-in-out infinite;
+  animation: accountScanBeam 2.6s steps(26) infinite;
   pointer-events: none;
   z-index: 10;
 }
@@ -118,6 +118,7 @@
 .official-favorite-actions label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 12px; }
 .official-favorite-actions .input-field { width: auto; min-width: 118px; }
 .official-favorite-remove { color: var(--danger); }
+.official-favorites-more { display: flex; justify-content: center; padding: 14px 0 4px; }
 .official-favorite-notice { margin: 8px 0 12px; color: var(--success, #2f8f5b); }
 .official-favorite-groups { display: flex; flex-direction: column; gap: 18px; margin-top: 14px; }
 .official-favorite-group > h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0; padding: 0 8px 8px; font-size: 14px; }

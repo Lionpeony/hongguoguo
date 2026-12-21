@@ -1115,7 +1115,7 @@
   height: 8px;
   border-radius: 9999px;
   background: var(--cinema-accent);
-  animation: browse-toast-pulse 1.6s ease-in-out infinite;
+  animation: browse-toast-pulse 1.6s steps(16) infinite;
 }
 .browse-toast.error { border-color: rgba(255, 180, 171, 0.4); color: #ffb4ab; }
 @keyframes browse-toast-in {

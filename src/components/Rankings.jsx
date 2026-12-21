@@ -4,6 +4,7 @@ import './Rankings.css';
 import './studio-pages.css';
 import { ChevronRight, Film, Flame, Play, RefreshCw, X } from './icons';
 import CoverImage from './CoverImage';
+import AmbientBackdrop from './AmbientBackdrop';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import useDialogKeyboard from './useDialogKeyboard';
 
@@ -162,6 +163,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
   const [submitting, setSubmitting] = useState(false);
 
   const requestRef = useRef(0);
+  const moreRequestRef = useRef(0);
   const detailRequestRef = useRef(0);
   const toastTimerRef = useRef(null);
   const pageCache = useRef(new Map()).current;
@@ -290,6 +292,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
 
   const loadRankings = useCallback(async (nextBoard, forceRefresh = false, nextTab = rankTab) => {
     const token = ++requestRef.current;
+    moreRequestRef.current += 1;
+    setLoadingMore(false);
     const cacheKey = JSON.stringify([catalogChannel, nextTab, nextBoard, 1]);
     let cached = pageCache.get(cacheKey);
     if (!cached) {
@@ -561,12 +565,14 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     setFullChartOpen(true);
     const wanted = 30;
     if (allItems.length >= wanted || (!meta.hasMore && items.length > 0)) return;
+    const token = requestRef.current;
     const collected = [...items];
     const seen = new Set(collected.map((it) => String(it.series_id)));
     let nextPage = 2;
     let guard = 0;
     let more = meta.hasMore;
     while (collected.length < wanted && more && guard < 3) {
+      if (token !== requestRef.current) return;
       guard += 1;
       try {
         const res = await window.electronAPI.browseList({
@@ -577,6 +583,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           catalogChannel,
           catalogScope: 'browse',
         });
+        // 榜单已切换/刷新时丢弃旧榜单的翻页结果。
+        if (token !== requestRef.current) return;
         if (!res?.success) break;
         const list = Array.isArray(res.results) ? res.results : [];
         if (!list.length) break;
@@ -591,7 +599,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         nextPage += 1;
       } catch (_) { break; }
     }
-    setAllItems(collected.slice(0, wanted));
+    if (token === requestRef.current) setAllItems(collected.slice(0, wanted));
   };
 
   useEffect(() => {
@@ -617,6 +625,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
 
   const loadMoreRankings = async () => {
     if (rankTab !== 'hot' || loadingMore || !meta.hasMore) return;
+    const listToken = requestRef.current;
+    const moreToken = ++moreRequestRef.current;
     setLoadingMore(true);
     try {
       const nextPage = page + 1;
@@ -628,10 +638,14 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         catalogChannel,
         catalogScope: 'browse',
       });
-      if (res?.success && Array.isArray(res.results) && res.results.length) {
+      // 等待期间切榜单/切页签后，旧分页结果不能追加到新榜单。
+      if (listToken !== requestRef.current || moreToken !== moreRequestRef.current) return;
+      if (!res?.success) throw new Error(res?.error || '加载更多失败，请重试');
+      const list = Array.isArray(res.results) ? res.results : [];
+      if (list.length) {
         setItems(prev => {
           const seen = new Set(prev.map(x => String(x.series_id)));
-          const fresh = res.results.filter(x => !seen.has(String(x.series_id)));
+          const fresh = list.filter(x => !seen.has(String(x.series_id)));
           return [...prev, ...fresh];
         });
         setPage(nextPage);
@@ -643,9 +657,12 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       } else {
         setMeta(prev => ({ ...prev, hasMore: false }));
       }
-    } catch {
+    } catch (err) {
+      if (listToken === requestRef.current && moreToken === moreRequestRef.current) {
+        showToast(err?.message || '加载更多失败，请重试', 'error');
+      }
     } finally {
-      setLoadingMore(false);
+      if (moreToken === moreRequestRef.current) setLoadingMore(false);
     }
   };
 
@@ -728,15 +745,18 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       {/* 全画幅动态海报环境光 */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
         {top1?.cover && (
-          <img
-            src={top1.cover}
-            alt=""
-            className="absolute inset-0 w-full h-full object-cover scale-110 blur-[100px] opacity-[0.22] saturate-150 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-700"
+          <AmbientBackdrop
+            cover={top1.cover}
+            className="absolute inset-0 w-full h-full scale-110"
+            opacity={0.22}
+            width={64}
+            blur={6}
+            saturate={150}
           />
         )}
         <div className="absolute inset-0 bg-gradient-to-b from-[#0b0906]/75 via-[#0b0906]/85 to-[#0b0906]" />
-        <div className="absolute -top-40 left-1/3 w-[640px] h-[640px] rounded-full bg-[var(--cinema-accent)]/[0.07] blur-[160px]" />
-        <div className="absolute top-1/4 right-1/4 w-[480px] h-[480px] rounded-full bg-amber-500/[0.04] blur-[160px]" />
+        <div className="absolute -top-40 left-1/3 w-[640px] h-[640px] rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(201, 167, 77, 0.08), rgba(201, 167, 77, 0.03) 55%, transparent)' }} />
+        <div className="absolute top-1/4 right-1/4 w-[480px] h-[480px] rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(245, 158, 11, 0.045), rgba(245, 158, 11, 0.015) 55%, transparent)' }} />
       </div>
 
       {/* 顶部控制条：5 榜单视角 + 4 体裁分类 + 周期/刷新 */}

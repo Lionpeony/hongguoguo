@@ -99,11 +99,11 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
     }).catch(() => {});
   }, []);
 
-  const loadFavorites = async () => {
+  const loadFavorites = async (refresh = false) => {
     const version = ++favoritesRequest.current;
     setFavoritesLoading(true);
     try {
-      const result = await window.electronAPI.getAccountFavorites?.();
+      const result = await window.electronAPI.getAccountFavorites?.({ refresh });
       if (version !== favoritesRequest.current) return undefined;
       if (!result?.success) throw new Error(result?.error || '官方收藏加载失败');
       setFavorites(result.signedIn ? result.results || [] : []);
@@ -148,14 +148,17 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
       if (result.signedIn) {
         const fresh = accountSyncRef.current;
         if (!force && fresh?.status === 'done' && hasFreshAccountCache(fresh)) {
-          // 启动时已同步过且数据新鲜：直接复用，避免进入账号页再次拉取云端。
+          // 启动时已同步过且数据新鲜：直接复用，避免进入账号页再次拉取云端；
+          // 同时作废可能仍在途的旧分页请求，避免旧结果回来覆盖刚复用的数据。
+          historyRequest.current++;
+          favoritesRequest.current++;
           setRows(fresh.history || []);
           setFavorites(fresh.favorites || []);
           setLastSyncedAt(fresh.lastSyncedAt ? new Date(fresh.lastSyncedAt) : null);
           setHistoryLoading(false);
           setFavoritesLoading(false);
         } else {
-          await Promise.all([loadHistory(), loadFavorites()]);
+          await Promise.all([loadHistory(force), loadFavorites(force)]);
         }
       } else {
         historyRequest.current++;
@@ -535,7 +538,7 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
 
   useEffect(() => {
     if (active) load();
-    return () => { request.current++; historyRequest.current++; };
+    return () => { request.current++; historyRequest.current++; favoritesRequest.current++; };
   }, [active]);
 
   // 启动同步在账号页打开期间完成/失败时，实时刷新数据与「同步中」状态；失败保留已有数据。
@@ -730,10 +733,19 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
               </p>
             )}
             {error && (
-              <p className="inline-flex items-center gap-1.5 m-0 px-3 py-1 rounded-[8px] bg-rose-500/12 border border-rose-500/30 text-rose-300 text-xs" role="alert">
-                <AlertCircle size={14} />
-                {t(error)}
-              </p>
+              <div className="inline-flex items-center gap-2 flex-wrap" role="alert">
+                <p className="inline-flex items-center gap-1.5 m-0 px-3 py-1 rounded-[8px] bg-rose-500/12 border border-rose-500/30 text-rose-300 text-xs">
+                  <AlertCircle size={14} />
+                  {t(error)}
+                </p>
+                <button
+                  type="button"
+                  className="px-2.5 py-1 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-[#2E281F] text-[#F7F3EA] text-xs cursor-pointer"
+                  onClick={() => { setError(''); setStatus(''); load({ force: true }); }}
+                >
+                  {t('重试')}
+                </button>
+              </div>
             )}
           </div>
         )}

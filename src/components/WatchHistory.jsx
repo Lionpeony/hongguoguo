@@ -9,6 +9,7 @@ import { groupHistory } from './historyGroups.mjs';
 import { readLocalLibrary, subscribeLocalLibrary } from '../localLibrary';
 import { normalizeCover } from './coverUrl.mjs';
 import FollowHubHeader from './follow/FollowHubHeader';
+import AmbientBackdrop from './AmbientBackdrop';
 
 const withTimeout = (promise, ms = 12000, msg = '观看记录加载超时，请重试') => {
   let timer;
@@ -513,7 +514,7 @@ export default function WatchHistory({
       <article
         key={row.series_id}
         onClick={go}
-        className={`wh-resume-card drama-card group relative overflow-hidden flex items-center justify-between gap-3.5 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] ${
+        className={`wh-resume-card drama-card group relative overflow-hidden flex items-center justify-between gap-3.5 rounded-2xl bg-white/[0.045] border border-white/[0.06] ${
           isFirst ? 'ring-1 ring-[var(--cinema-accent)]/70' : ''
         } hover:bg-white/[0.07] hover:border-white/20 p-2.5 cursor-pointer ${
           isRemoving ? 'opacity-0 scale-95' : ''
@@ -592,7 +593,7 @@ export default function WatchHistory({
     const go = () => { if (active && !opening && !removing) resume(row); };
     return (
       <div key={row.series_id} className="flex flex-col gap-1">
-        <div className="wh-history-row group flex items-center justify-between gap-4 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] hover:bg-white/[0.07] hover:border-white/15 px-3 py-2.5">
+        <div className="wh-history-row group flex items-center justify-between gap-4 rounded-2xl bg-white/[0.045] border border-white/[0.06] hover:bg-white/[0.07] hover:border-white/15 px-3 py-2.5">
           <div className="flex items-center min-w-0 flex-1 gap-3">
             <div
               role="button"
@@ -684,11 +685,12 @@ export default function WatchHistory({
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="ws-panel lg:col-span-8 relative overflow-hidden flex items-stretch group p-4 min-h-[192px]">
           {heroCover && (
-            <img
-              src={heroCover}
-              alt=""
-              aria-hidden="true"
-              className="wh-hero-backdrop pointer-events-none absolute inset-0 w-full h-full object-cover blur-[64px] opacity-25"
+            <AmbientBackdrop
+              cover={heroCover}
+              className="wh-hero-backdrop absolute inset-0 w-full h-full"
+              opacity={0.25}
+              blur={4}
+              saturate={60}
             />
           )}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0906]/92 via-[#0b0906]/65 to-[#0b0906]/85" />
@@ -709,7 +711,7 @@ export default function WatchHistory({
               <div className="flex items-center gap-2.5 flex-wrap">
                 <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/10 self-start whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--cinema-accent)] animate-pulse" />
-                  <span className="text-label-sm font-label-sm text-white/95">{t(heroRow ? '继续观看' : '开始观看')}</span>
+                  <span className="text-label-sm font-label-sm text-white/95">{t(error && !heroRow ? '加载失败' : (heroRow ? '继续观看' : '开始观看'))}</span>
                 </div>
                 {heroRow && (
                   <span className="text-label-sm font-label-sm text-white/55 tabular-nums">
@@ -757,18 +759,29 @@ export default function WatchHistory({
               ) : (
                 <div className="flex flex-col gap-3">
                   <div>
-                    <h2 className="text-headline-lg font-headline-lg text-white tracking-tight m-0">{t('还没有观看记录')}</h2>
-                    <p className="text-body-md font-body-md text-white/65 mt-1">{t('真正开始播放后，短剧和进度会出现在这里。')}</p>
+                    <h2 className="text-headline-lg font-headline-lg text-white tracking-tight m-0">{t(error ? '观看记录加载失败' : '还没有观看记录')}</h2>
+                    <p className="text-body-md font-body-md text-white/65 mt-1">{error ? t(error) : t('真正开始播放后，短剧和进度会出现在这里。')}</p>
                   </div>
                   <div className="pt-1">
-                    <button
-                      className="px-5 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[#e7c365] hover:text-[#17140f] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 cursor-pointer"
-                      type="button"
-                      onClick={() => onNavigate?.('browse')}
-                    >
-                      <Play size={18} style={{ fill: 'currentColor' }} />
-                      <span>{t('去发现短剧')}</span>
-                    </button>
+                    {error ? (
+                      <button
+                        className="px-5 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[#e7c365] hover:text-[#17140f] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 cursor-pointer"
+                        type="button"
+                        onClick={() => load()}
+                      >
+                        <RefreshCw size={18} />
+                        <span>{t('重新加载')}</span>
+                      </button>
+                    ) : (
+                      <button
+                        className="px-5 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[#e7c365] hover:text-[#17140f] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 cursor-pointer"
+                        type="button"
+                        onClick={() => onNavigate?.('browse')}
+                      >
+                        <Play size={18} style={{ fill: 'currentColor' }} />
+                        <span>{t('去发现短剧')}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -867,7 +880,7 @@ export default function WatchHistory({
       {rows.length > 0 && (
       <div className="min-h-[36px] flex flex-wrap items-center justify-between gap-3">
         {!onFollowTabChange && (
-        <div className="inline-flex items-center p-1 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] self-start" role="tablist" aria-label={t('追剧与历史视图')}>
+        <div className="inline-flex items-center p-1 rounded-full bg-white/[0.04] border border-white/[0.06] self-start" role="tablist" aria-label={t('追剧与历史视图')}>
           <button
             type="button"
             role="tab"
@@ -1013,10 +1026,10 @@ export default function WatchHistory({
       </div>
       )}
 
-      {error && (
+      {error && (viewMode === 'history' || rows.length > 0 || combinedQuery || filter !== 'all' || hideLowSeasons) && (
         <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-error-container/25 border border-error/30 text-error text-body-md font-body-md" role="alert">
           <span>{t(error)}</span>
-          <button type="button" className="px-4 py-1.5 rounded-full bg-white/10 text-white text-label-sm font-label-sm hover:bg-white/15 transition-colors" onClick={load}>{t('重新加载')}</button>
+          <button type="button" className="px-4 py-1.5 rounded-full bg-white/10 text-white text-label-sm font-label-sm hover:bg-white/15 transition-colors" onClick={() => load()}>{t('重新加载')}</button>
         </div>
       )}
       {status && <p className="text-body-md font-body-md text-white/55" role="status">{t(status)}</p>}
@@ -1077,11 +1090,19 @@ export default function WatchHistory({
         <div className="py-12 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] text-white/45" role="status">
           <Clock size={30} className="mx-auto mb-2 opacity-60" />
           <h2 className="text-title-md font-title-md text-white/80">{t(emptyTitle)}</h2>
-          <button
-            className="mt-3 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
-            type="button"
-            onClick={() => { setHistoryQuery(''); onClearLiveQuery?.(); }}
-          >{t('查看全部')}</button>
+          {combinedQuery || filter !== 'all' || hideLowSeasons ? (
+            <button
+              className="mt-3 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
+              type="button"
+              onClick={() => { setHistoryQuery(''); setFilter('all'); onClearLiveQuery?.(); }}
+            >{t('查看全部')}</button>
+          ) : (
+            <button
+              className="mt-3 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
+              type="button"
+              onClick={() => onNavigate?.('browse')}
+            >{t('去发现短剧')}</button>
+          )}
         </div>
       )}
     </section>

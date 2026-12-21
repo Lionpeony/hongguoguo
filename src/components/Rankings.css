@@ -665,7 +665,7 @@
   border-bottom: 1px solid var(--border-muted);
   background: var(--skeleton);
   opacity: 0.55;
-  animation: rankingsPulse 1.4s ease-in-out infinite;
+  animation: rankingsPulse 1.4s steps(14) infinite;
 }
 
 @keyframes rankingsPulse {

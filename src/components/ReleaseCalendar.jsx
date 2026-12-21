@@ -73,12 +73,12 @@ export default function ReleaseCalendar({
 
   useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
-  const loadReservations = async () => {
+  const loadReservations = async (refresh = false) => {
     if (!window.electronAPI?.getAccountReservations) return;
     const version = ++resRequest.current;
     setResState(prev => ({ ...prev, loading: true, error: '' }));
     try {
-      const result = await window.electronAPI.getAccountReservations();
+      const result = await window.electronAPI.getAccountReservations(refresh ? { __refresh: true } : undefined);
       if (version !== resRequest.current) return;
       if (!result?.success) throw new Error(result?.error || '我的预约加载失败');
       setResState({
@@ -161,7 +161,7 @@ export default function ReleaseCalendar({
       lastLoadRef.current.fav = Date.now();
       lastLoadRef.current.res = Date.now();
       loadCloudFavorites(true);
-      if (hasReservationsApi) loadReservations();
+      if (hasReservationsApi) loadReservations(true);
     });
   }, [active, hasReservationsApi, cloudState.loaded, resState.loaded]);
 
@@ -298,10 +298,10 @@ export default function ReleaseCalendar({
     if (viewMode === 'favorites') {
       loadCloudFavorites(true);
       if (hasNewReleasesApi) loadNewReleases(true);
-      if (hasReservationsApi) loadReservations();
+      if (hasReservationsApi) loadReservations(true);
     } else if (hasNewReleasesApi) {
       loadNewReleases(true);
-      if (hasReservationsApi) loadReservations();
+      if (hasReservationsApi) loadReservations(true);
     } else {
       setLibrary(readLocalLibrary());
     }
@@ -759,6 +759,7 @@ export default function ReleaseCalendar({
             {cloudState.loading && !favItems.length ? (
               skeletonGrid(10)
             ) : !filteredFavItems.length ? (
+              cloudState.error && !favItems.length ? null :
               emptyState(
                 t(favItems.length ? '没有找到匹配的短剧' : '暂无追剧收藏'),
                 t(favItems.length ? '尝试更换搜索关键词或切换题材筛选' : '在发现页或播放页点击「+ 追剧」，或登录红果账号同步云端收藏。'),
@@ -823,7 +824,9 @@ export default function ReleaseCalendar({
               )}
             </div>
             {newReleases.error && renderAlert(newReleases.error, () => loadNewReleases(true))}
+            {hasReservationsApi && resState.error && renderAlert(resState.error, () => loadReservations(true))}
             {newReleases.loading && !newItems.length ? skeletonGrid(10, 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6') : !newItems.length ? (
+              newReleases.error ? null :
               emptyState(
                 t(newReleases.items.length ? '没有找到匹配的短剧' : '暂无近 7 天上新数据'),
                 t(newReleases.items.length ? '尝试更换搜索关键词' : '稍后点击「刷新同步」重新拉取红果最新上线片单。'),
@@ -856,7 +859,7 @@ export default function ReleaseCalendar({
                           const ids = filteredResItems.map(item => item.series_id).filter(Boolean);
                           const res = await window.electronAPI.deleteAccountReservations(ids);
                           if (res?.success === false) showToast(res.error || '取消预约失败');
-                          else { showToast('已取消全部预约'); loadReservations(); }
+                          else { showToast('已取消全部预约'); loadReservations(true); }
                         } catch (err) { showToast(err?.message || '取消预约失败'); }
                       }}
                     >

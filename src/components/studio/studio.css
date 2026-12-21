@@ -195,7 +195,7 @@
   box-shadow: 0 24px 48px rgba(0, 0, 0, .85), 0 0 0 1px rgba(255, 255, 255, .08) inset;
 }
 
-.sd-backdrop { animation: sd-drift 26s ease-in-out infinite alternate; }
+.sd-backdrop { animation: sd-drift 26s steps(104) infinite alternate; }
 @keyframes sd-drift {
   from { transform: scale(1.06) translate3d(0, 0, 0); }
   to { transform: scale(1.12) translate3d(-1.4%, -1%, 0); }

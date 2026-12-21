@@ -203,7 +203,7 @@ fn apply_editable_settings(current: &Value, incoming: Option<&Value>) -> Result<
     Ok(Value::Object(merged))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_save_settings(
     app: tauri::AppHandle,
     state: tauri::State<'_, NativeState>,
@@ -230,7 +230,7 @@ pub fn hg_native_save_settings(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_settings(state: tauri::State<'_, NativeState>) -> Value {
     let mut settings = current_settings_obj(&state);
     if let Some(obj) = settings.as_object_mut() {
@@ -253,7 +253,7 @@ pub fn hg_native_get_settings(state: tauri::State<'_, NativeState>) -> Value {
     settings
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_playback_source_order(state: tauri::State<'_, NativeState>) -> Value {
     let settings = current_settings_obj(&state);
     let order = normalize_source_order(settings.get("playback_source_order"));
@@ -264,7 +264,7 @@ pub fn hg_native_get_playback_source_order(state: tauri::State<'_, NativeState>)
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_set_playback_source_order(
     state: tauri::State<'_, NativeState>,
     value: Option<Value>,
@@ -284,7 +284,7 @@ pub fn hg_native_set_playback_source_order(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_dislike_series(
     state: tauri::State<'_, NativeState>,
     series_id: String,
@@ -336,7 +336,7 @@ pub fn hg_native_dislike_series(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_save_taste_preferences(
     state: tauri::State<'_, NativeState>,
     payload: Option<Value>,
@@ -359,7 +359,7 @@ pub fn hg_native_save_taste_preferences(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_custom_sources(state: tauri::State<'_, NativeState>) -> Value {
     let settings = current_settings_obj(&state);
     let sources = settings
@@ -373,12 +373,12 @@ pub fn hg_native_get_custom_sources(state: tauri::State<'_, NativeState>) -> Val
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_boss_key_state(app: tauri::AppHandle) -> Value {
     crate::runtime::get_boss_key_state(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_set_mouse_passthrough_key(
     app: tauri::AppHandle,
     key: Option<String>,
@@ -394,7 +394,7 @@ const BUILTIN_SOURCES: &[(&str, &str)] = &[
     ("dramabox", "DramaBox（海外）"),
 ];
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_media_sources(state: tauri::State<'_, NativeState>) -> Value {
     let settings = current_settings_obj(&state);
     let builtin = settings.get("builtin_sources");
@@ -428,7 +428,7 @@ pub fn hg_native_get_media_sources(state: tauri::State<'_, NativeState>) -> Valu
     json!({ "success": true, "sources": out })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_set_builtin_source_enabled(
     app: tauri::AppHandle,
     state: tauri::State<'_, NativeState>,
@@ -600,7 +600,7 @@ fn validate_custom_source(draft: Option<&Value>) -> Result<Value, String> {
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_save_custom_source(
     state: tauri::State<'_, NativeState>,
     draft: Option<Value>,
@@ -759,7 +759,7 @@ pub async fn hg_native_test_custom_source(draft: Option<Value>) -> Value {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_delete_custom_source(
     state: tauri::State<'_, NativeState>,
     id: String,
@@ -789,7 +789,7 @@ pub fn hg_native_delete_custom_source(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_set_interface_language(
     state: tauri::State<'_, NativeState>,
     language: String,
@@ -884,7 +884,7 @@ pub(crate) fn normalize_boss_key(value: Option<&Value>) -> Result<(bool, String)
     Ok((enabled, joined.join("+")))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_set_boss_key(app: tauri::AppHandle, value: Option<Value>) -> Value {
     crate::runtime::set_boss_key(&app, value)
 }
@@ -905,7 +905,7 @@ fn next_window_zoom(current: f64, direction: &str) -> Result<f64, String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_change_window_zoom(
     app: tauri::AppHandle,
     state: tauri::State<'_, NativeState>,

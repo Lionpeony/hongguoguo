@@ -1415,7 +1415,7 @@
   border-radius: 9999px;
   background: linear-gradient(90deg, rgba(247, 243, 234, .08), rgba(247, 243, 234, .16), rgba(247, 243, 234, .08));
   background-size: 200% 100%;
-  animation: feed-hotcomment-shimmer 1.4s ease-in-out infinite;
+  animation: feed-hotcomment-shimmer 1.4s steps(28) infinite;
 }
 .layout-landscape.recommend-focused .feed-cinema-hotcomment-skeleton span:last-child { width: 62%; height: 8px; }
 @keyframes feed-hotcomment-shimmer {
@@ -2209,7 +2209,7 @@
   border-radius: 50%;
   border: 2px solid rgba(231, 195, 101, .22);
   border-top-color: #e7c365;
-  animation: feed-buffer-spin 1.2s linear infinite;
+  animation: feed-buffer-spin 1.2s steps(30) infinite;
 }
 @keyframes feed-buffer-spin {
   to { transform: rotate(360deg); }
@@ -2225,7 +2225,7 @@
   border-radius: 9999px;
   background: linear-gradient(90deg, rgba(247, 243, 234, .06), rgba(247, 243, 234, .16), rgba(247, 243, 234, .06));
   background-size: 200% 100%;
-  animation: feed-copy-shimmer 1.4s ease-in-out infinite;
+  animation: feed-copy-shimmer 1.4s steps(28) infinite;
 }
 .layout-landscape.recommend-focused .feed-copy-skeleton span:nth-child(1) { width: 42%; height: 10px; }
 .layout-landscape.recommend-focused .feed-copy-skeleton span:nth-child(2) { width: 78%; height: 28px; }
@@ -3025,7 +3025,7 @@
   border-radius: 9999px;
   background: linear-gradient(90deg, rgba(247, 243, 234, .08), rgba(247, 243, 234, .18), rgba(247, 243, 234, .08));
   background-size: 200% 100%;
-  animation: feed-count-shimmer 1.4s ease-in-out infinite;
+  animation: feed-count-shimmer 1.4s steps(28) infinite;
 }
 @keyframes feed-count-shimmer {
   0% { background-position: 0 0; }
@@ -3389,23 +3389,11 @@
 }
 
 /* ============================================================
-   V7 · 播放器（窗口全集态）与全站左栏统一
-   播放页渲染同一套 .feed-cinema-nav（宽 84 / 窄 52，top 64 / bottom 36，
-   与推荐流、工作站 .studio-rail 同宽同位）；这里只补让位、同轴与按压反馈。
+   V7 · 播放页（窗口全集态）
+   播放页不渲染左栏：顶栏返回键与底栏控制行恢复左右对称内缩（顶 24px / 底 96px），
+   底栏三列网格居中列保持真正居中；返回键保留可中断的按压反馈。
    ============================================================ */
-/* 底栏控制行让开左栏（底栏 zoom .8：宽栏 84+12=96 → 92，窄栏 52+12=64 → 52） */
-.layout-landscape.recommend-focused .recommend-feed.is-immersive:not(.is-fullscreen) .feed-cinema-row.is-immersive { padding-left: 92px; }
-@media (max-width: 1599px) {
-  .layout-landscape.recommend-focused .recommend-feed.is-immersive:not(.is-fullscreen) .feed-cinema-row.is-immersive { padding-left: 52px; }
-}
-/* 返回键与左栏同轴：34×.8=27.2 宽，窄栏心 26 / 宽栏心 42 */
-.layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-left { margin-left: -8px; }
-@media (min-width: 1600px) {
-  .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-left { margin-left: 12px; }
-}
 /* 返回键按压反馈：补上 transform 过渡，:active(.97) 才可被打断、有回弹 */
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-back {
   transition: color .16s ease, border-color .16s ease, background-color .16s ease, transform .1s cubic-bezier(.23, 1, .32, 1);
 }
-/* mac 工作站壳有 18px 顶距，播放页左栏同量下移，跨页保持同一 y */
-.platform-mac.layout-landscape.recommend-focused .feed-cinema-nav { top: 82px; }

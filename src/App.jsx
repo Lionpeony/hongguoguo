@@ -108,10 +108,10 @@ export default function App({ platformPages = {} }) {
   const [noticesReady, setNoticesReady] = useState(false);
 
   useEffect(() => {
-    window.electronAPI.getAlwaysOnTop?.().then(setAlwaysOnTop);
-    window.electronAPI.getAppInfo().then((info) => {
+    window.electronAPI?.getAlwaysOnTop?.()?.then(setAlwaysOnTop)?.catch?.(() => {});
+    window.electronAPI?.getAppInfo?.()?.then((info) => {
       setAppInfo(info);
-    });
+    })?.catch?.(() => {});
     const timer = setTimeout(() => setNoticesReady(true), 1200);
     // 推荐流首屏启动稳定后再错峰静默预热「新剧 / 榜单 / 片库」，避免点进这几页时现拉等 1.5~2s 骨架屏。
     let cancelled = false;
@@ -339,6 +339,7 @@ export default function App({ platformPages = {} }) {
             }}
             onNavigate={navigate}
             onOpenSearch={() => openSearchOverlayWith(toolbarQuery)}
+            onStealthMode={mobile ? undefined : () => { setEpisodesOpen(false); void toggleStealth(true); }}
             actionsHidden={actionsHidden}
           />
         );

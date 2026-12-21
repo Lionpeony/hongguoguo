@@ -42,7 +42,7 @@ impl HongguoState {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_browse_categories() -> Value {
     browse_categories()
 }
@@ -1608,7 +1608,7 @@ pub async fn hg_native_prepare_online_play(
     outcome
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_hongguo_status() -> Value {
     json!({
         "phase": 7,

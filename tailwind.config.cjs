@@ -70,6 +70,16 @@ module.exports = {
         'label-lg': ['14px', { lineHeight: '16px', letterSpacing: '0.02em', fontWeight: '600' }],
         'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0em', fontWeight: '600' }],
       },
+      keyframes: {
+        // 步进关键帧：在 240Hz 屏的 WebView 上，连续动画会把合成帧率顶到刷新率并持续占用 GPU 进程；
+        // 改为离散步进后只在步点产生新帧，观感保留、常驻 CPU 明显下降。
+        'hg-pulse-step': { '0%, 100%': { opacity: '1' }, '50%': { opacity: '0.5' } },
+        'hg-spin-step': { to: { transform: 'rotate(360deg)' } },
+      },
+      animation: {
+        pulse: 'hg-pulse-step 2s steps(20) infinite',
+        spin: 'hg-spin-step 1s steps(24) infinite',
+      },
     },
   },
   plugins: [],

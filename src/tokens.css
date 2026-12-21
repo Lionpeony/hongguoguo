@@ -1,5 +1,5 @@
 /* Midnight Marquee 语义 token 层：加法式，仅新增变量，不覆盖既有 cinema/player/tailwind 变量 */
-/* 配套：入口已引入 open-props 尺寸/阴影/缓动 与 radix-colors slate/tomato 色阶。 */
+/* 配套：项目在 index.css / workbench.css / design-system.css / studio-gold.css 中自维护尺寸、阴影、缓动与色阶，不依赖第三方全局 CSS。 */
 :root {
   /* 色彩 */
   --mm-ink-900: #0B0F14;

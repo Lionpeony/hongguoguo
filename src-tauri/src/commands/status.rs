@@ -20,7 +20,7 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_app_update_state() -> Value {
     json!({
         "supported": false,
@@ -32,12 +32,12 @@ pub fn hg_native_get_app_update_state() -> Value {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_cancel_app_update() -> Value {
     json!({ "success": true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_check_app_update() -> Value {
     json!({
         "enabled": false,
@@ -46,17 +46,17 @@ pub fn hg_native_check_app_update() -> Value {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_open_app_update() -> Value {
     json!({ "success": false, "error": "当前版本未配置更新来源。" })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_download_app_update() -> Value {
     json!({ "success": false, "error": "当前 Tauri 版本暂不支持应用内自动下载更新。" })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_install_app_update() -> Value {
     json!({ "success": false, "error": "当前 Tauri 版本暂不支持应用内自动安装更新。" })
 }
@@ -119,17 +119,17 @@ pub async fn hg_native_get_account_login_regions(app: tauri::AppHandle) -> Value
     svc.get_login_regions().await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_queue_status(app: tauri::AppHandle) -> Value {
     crate::downloads::queue_status(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_source_pack_status(app: tauri::AppHandle) -> Value {
     crate::source_pack::status(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_set_source_pack_enabled(app: tauri::AppHandle, enabled: bool) -> Value {
     use tauri::Emitter;
     let res = crate::source_pack::set_enabled(&app, enabled);
@@ -137,7 +137,7 @@ pub fn hg_native_set_source_pack_enabled(app: tauri::AppHandle, enabled: bool) -
     res
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_rollback_source_pack(app: tauri::AppHandle) -> Value {
     use tauri::Emitter;
     let res = crate::source_pack::rollback(&app);
@@ -147,7 +147,7 @@ pub fn hg_native_rollback_source_pack(app: tauri::AppHandle) -> Value {
     res
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_source_health() -> Value {
     json!({
         "success": true,
@@ -163,7 +163,7 @@ pub fn hg_native_get_source_health() -> Value {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_merge_tasks(app: tauri::AppHandle) -> Value {
     let path = merge_tasks_file(&app);
     let items: Vec<Value> = read_merge_tasks_file(&path)
@@ -178,7 +178,7 @@ pub fn hg_native_get_merge_tasks(app: tauri::AppHandle) -> Value {
     json!(items)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_delete_merge_task(app: tauri::AppHandle, id: String) -> Value {
     let path = merge_tasks_file(&app);
     let mut tasks = read_merge_tasks_file(&path);
@@ -218,7 +218,7 @@ fn sanitize_filename_part(raw: &str, fallback: &str) -> String {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_save_video_screenshot(
     state: tauri::State<'_, NativeState>,
     payload: Option<Value>,
@@ -276,26 +276,18 @@ pub fn hg_native_save_video_screenshot(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_series_list(state: tauri::State<'_, NativeState>) -> Value {
     let path = state.paths.user_data.join("data.series.json");
-    let raw = fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    let list = raw
-        .as_ref()
-        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)));
+    let list = crate::store::load_series_items_cached(&path);
     let items: Vec<Value> = list
-        .map(|arr| {
-            arr.iter()
-                .filter(|s| {
-                    s.get("dismissed").and_then(Value::as_bool) != Some(true)
-                        && s.get("forgotten").and_then(Value::as_bool) != Some(true)
-                })
-                .cloned()
-                .collect()
+        .iter()
+        .filter(|s| {
+            s.get("dismissed").and_then(Value::as_bool) != Some(true)
+                && s.get("forgotten").and_then(Value::as_bool) != Some(true)
         })
-        .unwrap_or_default();
+        .cloned()
+        .collect();
     json!(items)
 }
 
@@ -416,33 +408,26 @@ fn build_watch_history_rows(series_list: &[Value], playback_map: &Value) -> Vec<
     rows.into_iter().map(|(_, v)| v).collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_series_progress(state: tauri::State<'_, NativeState>) -> Value {
     let series_path = state.paths.user_data.join("data.series.json");
-    let raw = fs::read_to_string(&series_path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    let list = raw
-        .as_ref()
-        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)));
+    let list = crate::store::load_series_items_cached(&series_path);
     let mut progress = serde_json::Map::new();
     let mut pending: Vec<Value> = Vec::new();
-    if let Some(arr) = list {
-        for item in arr {
-            if item.get("dismissed").and_then(Value::as_bool) == Some(true)
-                || item.get("forgotten").and_then(Value::as_bool) == Some(true)
-            {
-                continue;
-            }
-            let sid = match item.get("series_id") {
-                Some(Value::String(s)) => s.clone(),
-                Some(Value::Number(n)) => n.to_string(),
-                _ => continue,
-            };
-            let total = series_total_episodes(item);
-            progress.insert(sid.clone(), json!({ "completed": 0, "total": total }));
-            pending.push(json!(sid));
+    for item in list.iter() {
+        if item.get("dismissed").and_then(Value::as_bool) == Some(true)
+            || item.get("forgotten").and_then(Value::as_bool) == Some(true)
+        {
+            continue;
         }
+        let sid = match item.get("series_id") {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => continue,
+        };
+        let total = series_total_episodes(item);
+        progress.insert(sid.clone(), json!({ "completed": 0, "total": total }));
+        pending.push(json!(sid));
     }
     json!({
         "success": true,
@@ -451,7 +436,7 @@ pub fn hg_native_get_series_progress(state: tauri::State<'_, NativeState>) -> Va
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_download_tasks(
     app: tauri::AppHandle,
     options: Option<Value>,
@@ -581,46 +566,31 @@ pub fn hg_native_get_download_tasks(
     Value::Array(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_watch_history(state: tauri::State<'_, NativeState>) -> Value {
     let series_path = state.paths.user_data.join("data.series.json");
-    let series_raw = fs::read_to_string(&series_path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    let series_list: Vec<Value> = series_raw
-        .as_ref()
-        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)))
-        .cloned()
-        .unwrap_or_default();
+    let series_list = crate::store::load_series_items_cached(&series_path);
     let playback_raw = fs::read_to_string(&state.paths.playback_file)
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
         .unwrap_or_else(|| json!({}));
-    let results = build_watch_history_rows(&series_list, &playback_raw);
+    let results = build_watch_history_rows(series_list.as_slice(), &playback_raw);
     json!({ "success": true, "results": results })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_dismissed_count(state: tauri::State<'_, NativeState>) -> u64 {
     let series_path = state.paths.user_data.join("data.series.json");
-    let raw = fs::read_to_string(&series_path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    let arr = raw
-        .as_ref()
-        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)));
-    arr.map(|list| {
-        list.iter()
-            .filter(|s| {
-                s.get("dismissed").and_then(Value::as_bool) == Some(true)
-                    && s.get("forgotten").and_then(Value::as_bool) != Some(true)
-            })
-            .count() as u64
-    })
-    .unwrap_or(0)
+    let list = crate::store::load_series_items_cached(&series_path);
+    list.iter()
+        .filter(|s| {
+            s.get("dismissed").and_then(Value::as_bool) == Some(true)
+                && s.get("forgotten").and_then(Value::as_bool) != Some(true)
+        })
+        .count() as u64
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_forget_series(
     state: tauri::State<'_, NativeState>,
     series_id: String,
@@ -697,7 +667,7 @@ pub fn hg_native_forget_series(
     json!({ "success": false, "error": "无法保存剧集列表" })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_remove_series(
     state: tauri::State<'_, NativeState>,
     series_id: String,
@@ -754,7 +724,7 @@ pub fn hg_native_remove_series(
     json!({ "success": false, "error": "无法保存剧集列表" })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_remove_watch_history(
     app: tauri::AppHandle,
     state: tauri::State<'_, NativeState>,
@@ -788,7 +758,7 @@ pub fn hg_native_remove_watch_history(
     json!({ "success": true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_purge_empty_series(state: tauri::State<'_, NativeState>) -> Value {
     let series_path = state.paths.user_data.join("data.series.json");
     let Some(raw) = fs::read_to_string(&series_path)
@@ -877,7 +847,7 @@ pub fn hg_native_purge_empty_series(state: tauri::State<'_, NativeState>) -> Val
     json!({ "success": true, "count": removed })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_restore_dismissed_series(state: tauri::State<'_, NativeState>) -> Value {
     let path = state.paths.user_data.join("data.series.json");
     let Some(raw) = fs::read_to_string(&path)
@@ -923,7 +893,7 @@ pub fn hg_native_restore_dismissed_series(state: tauri::State<'_, NativeState>) 
     json!({ "success": true, "count": count })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_clear_all_local_data(
     state: tauri::State<'_, NativeState>,
     payload: Option<Value>,
@@ -1028,7 +998,7 @@ pub fn is_series_compat_file(name: &str, stem: &str) -> bool {
     index > 0 && digits == format!("{:03}", index)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_clear_series_playback_cache(
     state: tauri::State<'_, NativeState>,
     series_id: String,
@@ -1076,9 +1046,9 @@ fn load_array_from_file(path: &PathBuf, field: &str) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_storage_usage(state: tauri::State<'_, NativeState>) -> Value {
-    let series_list = load_array_from_file(&state.paths.user_data.join("data.series.json"), "series");
+    let series_list = crate::store::load_series_items_cached(&state.paths.user_data.join("data.series.json"));
     let tasks = load_array_from_file(&state.paths.user_data.join("data.tasks.json"), "tasks");
     let merge_tasks = load_array_from_file(&state.paths.user_data.join("data.mergeTasks.json"), "tasks");
 
@@ -1093,7 +1063,7 @@ pub fn hg_native_get_storage_usage(state: tauri::State<'_, NativeState>) -> Valu
     let mut ordered_ids: Vec<String> = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
 
-    for entry in &series_list {
+    for entry in series_list.iter() {
         let Some(sid) = entry
             .get("series_id")
             .and_then(|v| v.as_str().map(str::to_string).or_else(|| v.as_u64().map(|n| n.to_string())))
@@ -1196,7 +1166,7 @@ pub fn hg_native_get_storage_usage(state: tauri::State<'_, NativeState>) -> Valu
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_play_series(
     app: tauri::AppHandle,
     state: tauri::State<'_, NativeState>,
@@ -1305,7 +1275,7 @@ fn parse_delete_files(options: Option<&Value>) -> bool {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_delete_task(
     app: tauri::AppHandle,
     task_id: String,
@@ -1320,7 +1290,7 @@ pub fn hg_native_delete_task(
     crate::downloads::delete_tasks_by_ids(&app, &ids, parse_delete_files(options.as_ref()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_delete_tasks(
     app: tauri::AppHandle,
     task_ids: Option<Vec<String>>,
@@ -1340,18 +1310,18 @@ pub fn hg_native_delete_tasks(
     crate::downloads::delete_tasks_by_ids(&app, &ids, parse_delete_files(options.as_ref()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_stop_download(app: tauri::AppHandle, task_id: String) -> Value {
     crate::downloads::stop_task(&app, task_id.trim())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_pause_all(app: tauri::AppHandle) -> Value {
     let count = crate::downloads::pause_all(&app);
     json!({ "success": true, "count": count })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_resume_all(app: tauri::AppHandle) -> Value {
     let count = crate::downloads::resume_all(&app);
     json!({ "success": true, "count": count })
@@ -1375,7 +1345,7 @@ fn task_vid_index(task: &Value) -> u64 {
         .unwrap_or(0)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_delete_series_files(
     app: tauri::AppHandle,
     series_id: String,
@@ -1385,7 +1355,7 @@ pub fn hg_native_delete_series_files(
     crate::downloads::delete_series_files(&app, &series_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_delete_episode_file(
     app: tauri::AppHandle,
     series_id: String,
@@ -1394,17 +1364,17 @@ pub fn hg_native_delete_episode_file(
     crate::downloads::delete_episode_file(&app, &series_id, vid_index)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_delete_all_downloaded(app: tauri::AppHandle) -> Value {
     crate::downloads::delete_all_downloaded(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_retry_task(app: tauri::AppHandle, task_id: String) -> Value {
     crate::downloads::retry_task(&app, task_id.trim())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_retry_tasks(app: tauri::AppHandle, task_ids: Option<Vec<String>>) -> Value {
     let Some(list) = task_ids.filter(|v| !v.is_empty()) else {
         return json!({ "success": false, "count": 0, "error": "没有要重试的任务" });
@@ -1595,7 +1565,7 @@ pub async fn hg_native_warm_series_progress(app: tauri::AppHandle, series_id: St
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_cleanup_watched_episode(
     app: tauri::AppHandle,
     series_id: String,
@@ -1668,18 +1638,18 @@ pub fn hg_native_cleanup_watched_episode(
     out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_rescan_downloads(app: tauri::AppHandle) -> Value {
     crate::downloads::rescan_downloads(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_promote_online_play(payload: Option<Value>) -> Value {
     let _ = &payload;
     json!({ "success": true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_release_online_play(payload: Option<Value>) -> Value {
     let request_id = payload
         .as_ref()
@@ -1697,7 +1667,7 @@ pub fn hg_native_release_online_play(payload: Option<Value>) -> Value {
     json!({ "success": true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_cancel_transcode_for_playback(payload: Option<Value>) -> Value {
     let sid = payload
         .as_ref()
@@ -1716,7 +1686,7 @@ pub fn hg_native_cancel_transcode_for_playback(payload: Option<Value>) -> Value 
     json!({ "success": true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_cancel_merge(app: tauri::AppHandle, id: String) -> Value {
     let tid = id.trim();
     if tid.is_empty() {
@@ -1811,7 +1781,7 @@ pub async fn hg_native_discover_cast_devices() -> Result<Value, String> {
     }))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_start_casting(payload: Option<Value>) -> Value {
     let device_id = payload
         .as_ref()
@@ -1831,7 +1801,7 @@ pub fn hg_native_start_casting(payload: Option<Value>) -> Value {
     json!({ "success": false, "error": "当前构建尚未接入局域网媒体转发投屏会话，请先下载后使用系统投屏" })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_control_casting(action: Option<String>) -> Value {
     let act = action.unwrap_or_default();
     if act.eq_ignore_ascii_case("Stop") {
@@ -2661,7 +2631,7 @@ pub async fn hg_native_merge_series(
     }))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_download_single_episode(
     app: tauri::AppHandle,
     series_id: String,
@@ -2718,7 +2688,7 @@ pub fn hg_native_download_single_episode(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_download_following_episodes(
     app: tauri::AppHandle,
     series_id: String,
@@ -3002,7 +2972,7 @@ pub async fn hg_native_hongguo_download_batch(app: tauri::AppHandle, payload: Op
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_download_series_to_nas(
     app: tauri::AppHandle,
     series_id: String,

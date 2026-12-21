@@ -23,23 +23,23 @@ fn read_preferences(state: &NativeState) -> Value {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_check_announcements() -> Value {
     // 二创版本默认不连接上游作者公告源。
     json!({ "announcement": Value::Null })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_current_announcement() -> Value {
     json!({ "announcement": Value::Null })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_acknowledge_announcement() -> Value {
     json!({ "success": false, "error": "公告无效或尚未展示。" })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_dismiss_announcement(
     state: tauri::State<'_, NativeState>,
     payload: Option<Value>,
@@ -68,7 +68,7 @@ pub fn hg_native_dismiss_announcement(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_announcement_preferences(
     state: tauri::State<'_, NativeState>,
 ) -> Value {
@@ -76,7 +76,7 @@ pub fn hg_native_get_announcement_preferences(
     read_preferences(&state)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_set_announcement_preferences(
     app: tauri::AppHandle,
     state: tauri::State<'_, NativeState>,

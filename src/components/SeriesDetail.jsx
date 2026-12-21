@@ -7,6 +7,7 @@ import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
 import { StudioWindowControls, StudioToast } from './studio/StudioUi';
 import { normalizeCover } from './coverUrl.mjs';
 import CoverFallback from './CoverFallback';
+import AmbientBackdrop from './AmbientBackdrop';
 import './studio/studio.css';
 
 // 剧集详情：Stitch「影院一致性优化版」外观 + 真实数据（watchHistory / getPublicDetails / searchResolve / browseList / playSeries）。
@@ -408,7 +409,15 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
         <div className="studio-artboard" style={{ maxWidth: 'min(1820px, 177.78vh)' }}>
           {/* 背景：模糊海报 + 红色径向光 */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden">
-            {cover && !coverBroken && <img alt="" className="sd-backdrop w-full h-full object-cover object-center opacity-25 blur-2xl" src={cover} />}
+            {cover && !coverBroken && (
+              <AmbientBackdrop
+                cover={cover}
+                className="sd-backdrop absolute inset-0 w-full h-full"
+                opacity={0.25}
+                blur={4}
+                saturate={60}
+              />
+            )}
             <div className="absolute inset-0 sd-backdrop-overlay" />
             <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse 70% 50% at 25% 15%, var(--cinema-accent-soft), transparent 70%)' }} />
           </div>

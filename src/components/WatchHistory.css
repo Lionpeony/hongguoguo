@@ -43,7 +43,8 @@
 
 /* 继续观看 Hero 的模糊封面缓慢漂移，避免整块画面像一张静止底图。 */
 .wh-hero-backdrop {
-  animation: wh-hero-drift 30s ease-in-out infinite alternate;
+  /* 4fps 步进：保留缓慢漂移观感，避免 240Hz 屏上整页持续合成耗 CPU。 */
+  animation: wh-hero-drift 30s steps(120) infinite alternate;
   transform-origin: center;
 }
 

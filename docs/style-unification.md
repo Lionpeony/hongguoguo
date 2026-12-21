@@ -147,3 +147,10 @@
 - 播放器底栏控制行 `.feed-cinema-row.is-immersive` `padding-left: 92px`（`≤1599px` 52px）让开左栏，进度线与胶片带保持全宽；返回键 `.feed-cinema-left` 与左栏同轴并补 `transform` 过渡（`:active` 缩放可中断）；mac `.feed-cinema-nav { top: 82px }` 对齐工作站 18px 顶距。
 - Windows 窗口控制键让位由 `.feed-cinema-top { padding-right: 196px }` 改为 `.feed-cinema-actions { margin-right: 172px }`，居中列（剧名／页签）真正居中。
 - 验证（Vite 预览，真机画布 1280 宽）：1280×720 下推荐首页／片库（`.studio-rail`）／播放器左栏均为 `[0,64,52,620]`，菜单项 `[8,70,36,36]`，底部组 bottom 684，标题中心 X=640；1920×1080 下均为 `[0,64,84,980]`、底部组 bottom 1044，中心 X=960。`npm run lint`、`npm test`、`npm run build:react` 通过。
+
+## 8. 2026-12-22 补记：播放页去掉左栏，沉浸态去掉右侧互动栏
+
+- 文件：`src/components/RecommendFeed.jsx`、`src/components/feed-cinema.css`、`src/components/feed/feed-ui.css`。
+- 撤销第 7 节中“播放页渲染左栏”的规则：`.feed-cinema-nav` 仅在推荐流首页（`!immersiveView`）渲染，进入窗口全集（`theaterMode`）或全屏后不再渲染；底栏控制行的 `padding-left: 92px / 52px` 让位与返回键 `margin-left` 同轴规则一并移除，恢复顶栏 24px、底栏 96px 的左右对称内缩，底栏三列网格居中列保持真正居中。
+- 播放页沉浸观看（`is-immersive.is-chrome-hidden`，窗口全集与全屏一致）时 `.feed-actions` 完全退场（`opacity: 0; visibility: hidden; pointer-events: none`，`visibility` 延迟 0.26s 与渐隐同步），移除旧版保留 0.3 半透明残影的规则；播控可见时右侧互动轨仍显示。
+- Windows 窗口控制键让位与返回键按压过渡保留。

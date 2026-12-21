@@ -22,6 +22,9 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
   const [favoriteFolder, setFavoriteFolder] = useState('all');
   const [sortMode, setSortMode] = useState('recent');
   const [groupSeasons, setGroupSeasons] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(60);
+  const sentinelRef = useRef(null);
+  const FAVORITES_PAGE = 60;
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyRow, setBusyRow] = useState('');
@@ -54,11 +57,28 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
     return [...byId.values()].sort((a, b) => String(a.folder_name).localeCompare(String(b.folder_name), 'zh-CN'));
   }, [favorites, folders]);
   const hasUnfiledFavorites = favorites.some(row => favoriteFolderNames(row).length === 0);
-  const visibleFavorites = sortOfficialFavorites(
+  const visibleFavorites = useMemo(() => sortOfficialFavorites(
     filterOfficialFavorites(favorites, { folder: favoriteFolder, query: favoriteQuery }),
     sortMode,
-  );
-  const favoriteGroups = groupFavoriteSeasons(visibleFavorites);
+  ), [favorites, favoriteFolder, favoriteQuery, sortMode]);
+  const shownFavorites = visibleFavorites.slice(0, visibleLimit);
+  const favoriteGroups = useMemo(() => groupFavoriteSeasons(shownFavorites), [shownFavorites]);
+  const hasMoreFavorites = visibleFavorites.length > visibleLimit;
+
+  useEffect(() => { setVisibleLimit(FAVORITES_PAGE); }, [favoriteQuery, favoriteFolder, sortMode, groupSeasons]);
+  // 601 部云端收藏一次性挂载会生成 1.1 万节点、引发整页长任务；分批渲染并在滚动到底部时自动续载。
+  useEffect(() => {
+    if (!hasMoreFavorites) return undefined;
+    const sentinel = sentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver !== 'function') return undefined;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisibleLimit(limit => Math.min(limit + FAVORITES_PAGE, visibleFavorites.length));
+      }
+    }, { rootMargin: '200px 0px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreFavorites, visibleLimit, visibleFavorites.length]);
 
   const applyResult = result => {
     if (!result?.success) throw new Error(result?.error || '官方收藏操作失败');
@@ -66,10 +86,10 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
     if (Array.isArray(result.folders)) setFolders(result.folders);
   };
 
-  const loadFavorites = useCallback(async () => {
+  const loadFavorites = useCallback(async (refresh = false) => {
     const version = ++favoritesRequest.current;
     try {
-      const result = await window.electronAPI.getAccountFavorites?.();
+      const result = await window.electronAPI.getAccountFavorites?.({ refresh });
       if (version !== favoritesRequest.current) return;
       if (!result?.success) throw new Error(result?.error || '官方收藏加载失败');
       setFavorites(result.signedIn ? result.results || [] : []);
@@ -103,7 +123,7 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
 
   useEffect(() => {
     if (active) load();
-    return () => { request.current++; };
+    return () => { request.current++; favoritesRequest.current++; };
   }, [active, load]);
   useEffect(() => {
     if (!active) return undefined;
@@ -172,7 +192,7 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
 
   const refresh = async () => {
     setBusy(true); setError('');
-    try { await loadFavorites(); } finally { setBusy(false); }
+    try { await loadFavorites(true); } finally { setBusy(false); }
   };
 
   const selectedFolderObj = useMemo(() => {
@@ -314,7 +334,15 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
           <h4>{group.title}<span>{t(`${group.items.length} 部`)}</span></h4>
           <ul className="account-history-list">{group.items.map(renderRow)}</ul>
         </section>)}</div>
-        : <ul className="account-history-list">{visibleFavorites.map(renderRow)}</ul>}
+        : <ul className="account-history-list">{shownFavorites.map(renderRow)}</ul>}
+    {hasMoreFavorites && (
+      <div ref={sentinelRef} className="official-favorites-more">
+        <button type="button" className="btn btn-outline btn-sm"
+          onClick={() => setVisibleLimit(limit => Math.min(limit + FAVORITES_PAGE, visibleFavorites.length))}>
+          {t('显示更多（已显示 {0} / {1} 部）', [shownFavorites.length, visibleFavorites.length])}
+        </button>
+      </div>
+    )}
     {error && <div className="history-error" role="alert"><span>{t(error)}</span></div>}
     {notice && <p className="official-favorite-notice" role="status">{t(notice)}</p>}
   </section>;

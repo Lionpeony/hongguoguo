@@ -467,7 +467,7 @@
   border-radius: 50%;
   background: radial-gradient(circle, color-mix(in srgb, var(--cinema-accent) 32%, transparent), color-mix(in srgb, var(--cinema-accent) 0%, transparent) 68%);
   filter: blur(7px);
-  animation: player-loader-breathe 2.8s ease-in-out infinite;
+  animation: player-loader-breathe 2.8s steps(24) infinite;
 }
 
 .player-loader-ring {
@@ -477,7 +477,7 @@
   background: conic-gradient(from 0deg, color-mix(in srgb, var(--cinema-accent) 0%, transparent) 0deg, color-mix(in srgb, var(--cinema-accent) 15%, transparent) 110deg, var(--accent) 300deg, rgba(255, 255, 255, .95) 352deg, color-mix(in srgb, var(--cinema-accent) 0%, transparent) 360deg);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
-  animation: player-loader-spin 1.4s linear infinite;
+  animation: player-loader-spin 1.4s steps(30) infinite;
   will-change: transform;
 }
 
@@ -523,7 +523,7 @@
   inset: 0;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
   transform: translateX(-100%);
-  animation: player-loader-sheen 1.5s linear infinite;
+  animation: player-loader-sheen 1.5s steps(30) infinite;
 }
 
 .player-loader-meta {

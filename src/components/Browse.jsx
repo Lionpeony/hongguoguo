@@ -10,6 +10,7 @@ import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { Film, RefreshCw, ExternalLink, Play, Check, X, Search } from './icons';
 import CoverImage from './CoverImage';
 import CoverFallback from './CoverFallback';
+import AmbientBackdrop from './AmbientBackdrop';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
 import { rememberCatalogTitles } from '../searchHistory';
 import RandomDrama from './RandomDrama';
@@ -224,6 +225,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   const detailRequest = useRef(0);
   const listRequest = useRef(0);
   const loadingRequest = useRef(0);
+  const moreRequest = useRef(0);
   const pageCache = useRef(new Map()).current;
   const discoveryPages = useRef(new Map()).current;
   const refreshFirstPage = useRef(false);
@@ -238,8 +240,10 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   const invalidateList = useCallback(() => {
     if (mobile) { detailRequest.current++; setOpeningId(''); }
     listRequest.current++;
+    moreRequest.current++;
     loadingRequest.current = 0;
     clearTimeout(listTimer.current);
+    setMoreLoading(false);
     // A cleanup can invalidate a request without starting a replacement. Clear the
     // skeleton here; a subsequent loadList immediately claims the token and shows it again.
     setLoading(false);
@@ -588,11 +592,15 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   // 追加下一批片单，保留当前已展示的海报（Stitch「加载更多」交互）。
   const loadMore = async () => {
     if (moreLoading || loading || !hasNextBatch) return;
+    const listToken = listRequest.current;
+    const moreToken = ++moreRequest.current;
     const nextPage = displayedPage + 1;
     setMoreLoading(true);
     try {
       const res = await window.electronAPI.browseList({ source, category, genre, page: nextPage,
         ...(source === 'hongguo' ? { catalogChannel } : {}), ...(appCatalog ? { catalogScope: 'browse' } : {}) });
+      // 切分类/题材/刷新后返回的旧分页结果直接丢弃，不能追加到新视图。
+      if (listToken !== listRequest.current || moreToken !== moreRequest.current) return;
       if (res?.code === 'APP_CURSOR') throw new Error('分页记录已失效，请刷新片单后重试。');
       if (!res?.success) throw new Error(res?.error || '加载更多失败，请重试。');
       const fresh = Array.isArray(res.results) ? res.results : [];
@@ -608,9 +616,11 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
         hasMore: res.hasMore === true,
       });
     } catch (error) {
-      showToast(error.message || '加载更多失败，请重试', 'error');
+      if (listToken === listRequest.current && moreToken === moreRequest.current) {
+        showToast(error.message || '加载更多失败，请重试', 'error');
+      }
     } finally {
-      setMoreLoading(false);
+      if (moreToken === moreRequest.current) setMoreLoading(false);
     }
   };
 
@@ -670,14 +680,8 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     }
   }, [inspectorCache]);
 
-  // 自动检视当前列表首部剧集
-  useEffect(() => {
-    if (mobile || !active || results.length === 0) return;
-    if (!inspectedItem || !results.some((r) => String(r.series_id) === String(inspectedItem.series_id))) {
-      inspectSeries(results[0]);
-    }
-  }, [mobile, active, results, inspectedItem, inspectSeries]);
-
+  // 隐藏检视栏常驻 display:none，不再为它自动调用 searchResolve / getSeriesEpisodes / 季集检索；
+  // 主推台简介直接使用片单里的 description，避免每次加载片单额外产生 3+ 次 IPC 请求。
   const toggleInspectorIdx = (idx) => {
     if (!inspectorData?.episodes.some((ep) => ep.vid_index === idx && !ep.locked)) return;
     setInspectorSelected((prev) => {
@@ -939,7 +943,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
 
   const inspectedId = inspectedItem?.series_id ? String(inspectedItem.series_id) : '';
   const inspectorEpisodes = inspectorData?.episodes || [];
-  const spotlightDrama = inspectedItem || visibleResults[0] || results[0] || null;
+  const spotlightDrama = visibleResults[0] || results[0] || null;
   const spotlightInLibrary = Boolean(
     spotlightDrama && (localLibrary?.items || []).some((entry) => entry.id === String(spotlightDrama.series_id) && entry.favorite)
   );
@@ -994,9 +998,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     const heroEpisode = spotlightDrama ? detailText(spotlightDrama) : '';
     const heroRating = Number(spotlightDrama?.rating) > 0 ? `${spotlightDrama.rating} 分` : '';
     const heroBadge = ['本期主推', heroRating, heroEpisode].filter(Boolean).join(' · ');
-    const heroDescription = (inspectorData && String(inspectorData.series_id) === String(spotlightDrama?.series_id) ? inspectorData.description : '')
-      || spotlightDrama?.description
-      || '';
+    const heroDescription = spotlightDrama?.description || '';
     const genrePills = (meta.genres || []).filter((item) => item && item.slug);
     const genrePillsVisible = genresExpanded ? genrePills : genrePills.slice(0, 6);
     const modalGenrePillsVisible = modalGenresExpanded ? genrePills : genrePills.slice(0, 6);
@@ -1039,12 +1041,12 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
           <section className="hg-bento" aria-label={t('本期主推')}>
             <section className="hg-hero" aria-label={t('本期主推')}>
               {spotlightDrama?.cover && (
-                <CoverImage
-                  src={spotlightDrama.cover}
-                  alt=""
+                <AmbientBackdrop
+                  cover={spotlightDrama.cover}
                   className="hg-hero-backdrop"
-                  loading="eager"
-                  aria-hidden="true"
+                  opacity={0.28}
+                  blur={4}
+                  saturate={120}
                 />
               )}
               <div className="hg-hero-bottom-shade" aria-hidden="true" />

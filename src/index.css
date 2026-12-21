@@ -102,7 +102,7 @@ input::placeholder { color: var(--text-tertiary); }
   50% { opacity: 0.55; transform: scale(0.9); }
 }
 .atelier-brand { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; -webkit-app-region: drag; }
-.studio-brand-dot { width: 9px; height: 9px; border-radius: 999px; background: #e50914; box-shadow: 0 0 12px #e50914; animation: studio-dot-pulse 2.2s ease-in-out infinite; flex-shrink: 0; }
+.studio-brand-dot { width: 9px; height: 9px; border-radius: 999px; background: #e50914; box-shadow: 0 0 12px #e50914; animation: studio-dot-pulse 2.2s steps(22) infinite; flex-shrink: 0; }
 .atelier-brand-name { font-size: 16px; font-weight: 600; letter-spacing: -.015em; color: #e5e2e1; white-space: nowrap; text-transform: uppercase; }
 .studio-brand-sep { color: #e50914; font-weight: 700; margin: 0 1px; }
 .studio-version-badge { padding: 2px 6px; border-radius: 3px; background: #2a2a2a; color: #ffb4aa; border: 1px solid rgba(94, 63, 59, 0.55); font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.4; white-space: nowrap; }
@@ -216,7 +216,7 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
 .alert-error { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
 .alert-success { background: var(--success-bg); color: var(--success); border: 1px solid var(--success-border); }
 .mt8 { margin-top: 8px; } .mt16 { margin-top: 16px; }
-.spin { animation: spin 1s linear infinite; }
+.spin { animation: spin 1s steps(24) infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .cover-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-tertiary); background: var(--bg-inset); }
 /* Empty states are quiet, useful destinations rather than decorative cards. */
@@ -335,7 +335,7 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
   padding: 2px 7px;
   border-radius: 2px;
   border: 1px solid var(--border);
-  background: var(--bg-panel);
+  background: var(--bg-subtle);
 }
 
 .studio-live-pill {
@@ -345,7 +345,7 @@ h2, .browse-title h2, .hero-text h2, .settings-header h2, .dm-title h2, .player-
   padding: 3px 9px;
   border-radius: 2px;
   border: 1px solid var(--border);
-  background: var(--bg-panel);
+  background: var(--bg-subtle);
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
   color: var(--text-secondary);

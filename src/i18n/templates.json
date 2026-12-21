@@ -227,5 +227,6 @@
   "已重命名收藏夹“{0}”": "Renamed collection \"{0}\"",
   "已新建收藏夹“{0}”": "Created collection \"{0}\"",
   "确定删除收藏夹“{0}”吗？删除后其中的短剧会移出该收藏夹。": "Delete collection \"{0}\"? Dramas inside will be removed from this collection.",
-  "已删除收藏夹“{0}”": "Deleted collection \"{0}\""
+  "已删除收藏夹“{0}”": "Deleted collection \"{0}\"",
+  "显示更多（已显示 {0} / {1} 部）": "Show more (showing {0} / {1})"
 }

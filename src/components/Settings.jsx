@@ -64,42 +64,51 @@ function CacheSettingsSection({ active = true }) {
   const [clearing, setClearing] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const usageRequest = useRef(0);
 
   const loadUsage = async () => {
     if (typeof window.electronAPI?.getCacheUsage !== 'function') return;
+    const version = ++usageRequest.current;
     setLoading(true);
     try {
       const result = await window.electronAPI.getCacheUsage();
+      if (version !== usageRequest.current) return;
       if (!result?.success) throw new Error(result?.error || '读取缓存占用失败');
       setUsage(result);
       setError('');
     } catch (failure) {
-      setError(failure?.message || '读取缓存占用失败');
+      if (version === usageRequest.current) setError(failure?.message || '读取缓存占用失败');
     } finally {
-      setLoading(false);
+      if (version === usageRequest.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) return undefined;
     setNotice('');
     setError('');
     loadUsage();
+    return () => { usageRequest.current += 1; };
   }, [active]);
 
   const clear = async (category, label) => {
     if (clearing) return;
+    const version = ++usageRequest.current;
     setClearing(category);
     setNotice('');
     setError('');
     try {
       const result = await window.electronAPI.clearCache?.(category);
+      if (version !== usageRequest.current) return;
       if (!result?.success) throw new Error(result?.error || '清理缓存失败');
+      setLoading(false);
       setUsage(result);
       setNotice(`已清理${label}（释放 ${formatCacheSize(result.freed || 0)}）`);
     } catch (failure) {
-      setError(failure?.message || '清理缓存失败，请稍后重试');
-      loadUsage();
+      if (version === usageRequest.current) {
+        setError(failure?.message || '清理缓存失败，请稍后重试');
+        void loadUsage();
+      }
     } finally {
       setClearing('');
     }
@@ -276,7 +285,13 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
       if (!res?.success) throw new Error(res?.error || '设置未保存，请重试');
       refreshVersion.current++;
       if (isProxy) closeProxy();
-      const saved = withSettingsDefaults(await window.electronAPI.getSettings());
+      let saved;
+      try {
+        saved = withSettingsDefaults(await window.electronAPI.getSettings());
+      } catch {
+        // 保存已经成功；回读失败时用本地值回填，避免误报“保存失败”并丢失成功状态。
+        saved = withSettingsDefaults({ ...(settings || {}), ...submitted });
+      }
       if (isProxy) {
         for (const key of [...editedKeys.current]) if (key.startsWith('proxy_')) editedKeys.current.delete(key);
         setSettings(prev => {

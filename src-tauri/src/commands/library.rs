@@ -78,12 +78,12 @@ fn cache_usage_json(user_data: &Path) -> Value {
 
 const COMPAT_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_cache_usage(state: tauri::State<'_, NativeState>) -> Value {
     cache_usage_json(&state.paths.user_data)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_compat_cache_status(state: tauri::State<'_, NativeState>) -> Value {
     let (bytes, files) = dir_stats(&state.paths.user_data.join("compat-cache"));
     json!({
@@ -94,7 +94,7 @@ pub fn hg_native_compat_cache_status(state: tauri::State<'_, NativeState>) -> Va
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_online_cache_status(state: tauri::State<'_, NativeState>) -> Value {
     let (bytes, count) = dir_stats(&state.paths.user_data.join("online-cache"));
     json!({
@@ -105,7 +105,7 @@ pub fn hg_native_online_cache_status(state: tauri::State<'_, NativeState>) -> Va
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_clear_compat_cache(state: tauri::State<'_, NativeState>) -> Value {
     match clear_dir_contents(&state.paths.user_data.join("compat-cache")) {
         Ok(()) => json!({ "success": true }),
@@ -113,7 +113,7 @@ pub fn hg_native_clear_compat_cache(state: tauri::State<'_, NativeState>) -> Val
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_clear_online_cache(state: tauri::State<'_, NativeState>) -> Value {
     match clear_dir_contents(&state.paths.user_data.join("online-cache")) {
         Ok(()) => json!({ "success": true }),
@@ -121,7 +121,7 @@ pub fn hg_native_clear_online_cache(state: tauri::State<'_, NativeState>) -> Val
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_clear_cache(
     state: tauri::State<'_, NativeState>,
     category: Option<String>,
@@ -160,7 +160,7 @@ pub fn hg_native_clear_cache(
     after
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_decode_capability(state: tauri::State<'_, NativeState>) -> Value {
     json!({
         "ffmpegEncoder": Value::Null,
@@ -168,7 +168,7 @@ pub fn hg_native_decode_capability(state: tauri::State<'_, NativeState>) -> Valu
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_proxy_status(state: tauri::State<'_, NativeState>) -> Value {
     state.store.reload();
     let settings = state.store.get_section("settings");
@@ -212,7 +212,7 @@ pub fn hg_native_get_proxy_status(state: tauri::State<'_, NativeState>) -> Value
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_get_playback_position(
     app: tauri::AppHandle,
     state: tauri::State<'_, PlaybackState>,
@@ -295,7 +295,7 @@ fn record_playback_entry(
     Ok(Value::Object(obj))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_save_playback_position(
     app: tauri::AppHandle,
     native_state: tauri::State<'_, NativeState>,
@@ -318,25 +318,23 @@ pub fn hg_native_save_playback_position(
         .or_else(|| vid_index.as_f64().map(|f| f as i64))
         .unwrap_or(0);
 
-    // 尝试从 data.series.json 读取剧集档案总集数
+    // 从缓存的剧集档案读取总集数（data.series.json 可达十几 MB，避免每次保存进度都重新解析）
     let series_path = native_state.paths.user_data.join("data.series.json");
-    let series_raw = fs::read_to_string(&series_path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    let series_entry = series_raw
-        .as_ref()
-        .and_then(|v| v.as_array().or_else(|| v.get("series").and_then(Value::as_array)))
-        .and_then(|arr| {
-            arr.iter().find(|item| {
+    let series_entry = {
+        let series_list = crate::store::load_series_items_cached(&series_path);
+        series_list
+            .iter()
+            .find(|item| {
                 item.get("series_id").map(|id| match id {
                     Value::String(s) => s == &sid,
                     Value::Number(n) => n.to_string() == sid,
                     _ => false,
                 }) == Some(true)
             })
-        });
+            .cloned()
+    };
     let meta_series = metadata.as_ref().and_then(|m| m.get("series"));
-    let target_series = series_entry.or(meta_series);
+    let target_series = series_entry.as_ref().or(meta_series);
     if target_series.is_none() {
         return json!({ "success": false, "error": "未找到短剧档案" });
     }
@@ -452,7 +450,7 @@ pub fn hg_native_save_playback_position(
     json!({ "success": true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_acknowledge_watch_updates(
     app: tauri::AppHandle,
     state: tauri::State<'_, PlaybackState>,
@@ -544,7 +542,7 @@ fn acknowledge_watch_record(record: &Value, snapshot: Option<&Value>) -> Value {
     Value::Object(obj)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn hg_native_cache_disk_stats(state: tauri::State<'_, NativeState>) -> Value {
     let user_data = &state.paths.user_data;
     let online_cache = dir_size(&user_data.join("online-cache"));

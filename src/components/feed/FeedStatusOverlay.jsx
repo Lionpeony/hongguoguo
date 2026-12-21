@@ -34,6 +34,7 @@ export default function FeedStatusOverlay({
         <div className="feed-preparing" role="status">
           <div className="feed-preparing-orb" aria-hidden="true">
             <span className="track" />
+            <span className="glow" />
             <span className="arc" />
             <span className="core" />
           </div>

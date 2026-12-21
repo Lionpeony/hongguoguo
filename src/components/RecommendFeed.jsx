@@ -112,6 +112,62 @@ function useFitTitle(ref, { maxLines = 3, sizes = FEED_TITLE_SIZES, fitKey = '' 
   }, [ref, maxLines, sizes, fitKey]);
 }
 
+// 片源准备状态：模糊封面由低分辨率画布一次性栅格化，再用 CSS 放大成柔和底图。
+// 直接对全屏层使用 filter: blur() 会在视频逐帧刷新或加载动画运行时反复重栅格化整层，
+// 导致 GPU 进程与渲染进程持续占用近一个 CPU 核心、点击延迟明显。
+function FeedAmbientBackdrop({ cover }) {
+  const canvasRef = useRef(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !cover) return undefined;
+    let cancelled = false;
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => {
+      if (cancelled) return;
+      const width = 96;
+      const height = 54;
+      const sw = image.naturalWidth;
+      const sh = image.naturalHeight;
+      if (!sw || !sh) return;
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      // 居中 cover 裁切，取与原 bg-cover 一致的构图。
+      let cropW = sw;
+      let cropH = sh;
+      let sx = 0;
+      let sy = 0;
+      if (sw / sh > width / height) {
+        cropW = (sh * width) / height;
+        sx = (sw - cropW) / 2;
+      } else {
+        cropH = (sw * height) / width;
+        sy = (sh - cropH) / 2;
+      }
+      context.save();
+      try { context.filter = 'blur(2px) saturate(50%)'; } catch { /* 旧内核无 ctx.filter 时降级为纯缩放柔化 */ }
+      // 略微外扩绘制，避免滤镜模糊把四边拉出透明暗边。
+      context.drawImage(image, sx, sy, cropW, cropH, -3, -3, width + 6, height + 6);
+      context.restore();
+      requestAnimationFrame(() => {
+        if (!cancelled) canvas.style.opacity = '0.12';
+      });
+    };
+    image.src = cover;
+    return () => { cancelled = true; };
+  }, [cover]);
+  return (
+    <canvas
+      ref={canvasRef}
+      className="pointer-events-none absolute inset-0 h-full w-full scale-105"
+      style={{ opacity: 0, transition: 'opacity 500ms cubic-bezier(0.23, 1, 0.32, 1)' }}
+      aria-hidden="true"
+    />
+  );
+}
+
 // 切集持帧：把上一集当前画面冻结到画布，新集首帧就绪后再淡出画布露出新画面，
 // 避免清空 src 到下一帧之间整屏回到黑底、亮度和画面突兀跳变。
 function captureHoldFrame(canvas, video, fitMode) {
@@ -140,7 +196,7 @@ function captureHoldFrame(canvas, video, fitMode) {
   }
 }
 
-export default function RecommendFeed({ active = true, theaterMode = false, theaterTarget = null, onTheaterModeChange, onNavigate, onOpenSearch, actionsHidden = false, inactiveReleaseMs = FEED_INACTIVE_RELEASE_MS }) {
+export default function RecommendFeed({ active = true, theaterMode = false, theaterTarget = null, onTheaterModeChange, onNavigate, onOpenSearch, onStealthMode, actionsHidden = false, inactiveReleaseMs = FEED_INACTIVE_RELEASE_MS }) {
   const language = useLanguage();
   const { sources, revision, loading: sourcesLoading } = useMediaSources();
   const [library, setLibrary] = useState(() => {
@@ -1121,7 +1177,9 @@ function readWatchedVids() {
     // 旧列表只有在属于同一个频道时才能参与合并或继续展示，否则会串频道。
     let switching = itemsTabRef.current !== nextTab;
     const cached = tabCache.current.get(nextTab);
-    if (!cached && !options.force && !options.advance) {
+    // 空列表不参与“秒回缓存”：否则一次失败/空结果会永久占住该频道标签，点进去只剩空白且没有重试入口。
+    const cachedReady = Array.isArray(cached?.items) && cached.items.length > 0;
+    if (!cachedReady && !options.force && !options.advance) {
       const channelBad = readBadFeedIds();
       const channelCached = (readChannelCache(nextTab) || []).filter(item => !channelBad.has(String(item?.series_id)));
       if (channelCached && channelCached.length) {
@@ -1138,7 +1196,7 @@ function readWatchedVids() {
         switching = false;
       }
     }
-    if (!options.force && !options.advance && cached && cached.revision === revision) {
+    if (!options.force && !options.advance && cachedReady && cached.revision === revision) {
       if (!switching && indexRef.current === 0 && itemsRef.current.length
         && itemKey(itemsRef.current[0]) === itemKey(cached.items[0])) {
         return cached.items;
@@ -1335,7 +1393,8 @@ function readWatchedVids() {
         done: (nextTab === 'recommended' || officialTabType) ? false : finalItems.length === 0 || nextTab === 'following' || nextTab === 'guess',
         tab: nextTab,
       };
-      tabCache.current.set(nextTab, state);
+      if (finalItems.length) tabCache.current.set(nextTab, state);
+      else tabCache.current.delete(nextTab);
       itemsTabRef.current = nextTab;
       itemsRef.current = finalItems;
       setItems(finalItems);
@@ -1384,7 +1443,8 @@ function readWatchedVids() {
   useEffect(() => {
     if (prevActiveForPrefetch.current && !active) {
       prevActiveForPrefetch.current = active;
-      const timer = setTimeout(() => { loadTab('recommended', { advance: true }).catch(() => {}); }, 800);
+      // 延后到切页动画与目标页自身首屏请求之后再预热，避免刚切页时同时压入推荐流刷新造成卡顿。
+      const timer = setTimeout(() => { loadTab('recommended', { advance: true }).catch(() => {}); }, 5000);
       return () => clearTimeout(timer);
     }
     prevActiveForPrefetch.current = active;
@@ -1628,7 +1688,7 @@ function readWatchedVids() {
           element.scrollTo({ top: (index + 1) * element.clientHeight, behavior: 'smooth' });
           setIndex(index + 1);
           indexRef.current = index + 1;
-        }, 3000)
+        }, 5000)
       : null;
     let wantedVid = sameItem
       ? selectedVidRef.current
@@ -3194,6 +3254,14 @@ function readWatchedVids() {
                         </span>
                         <span className="feed-cinema-menu-state">{t(statsOpen ? '已开启' : '关闭')}</span>
                       </DropdownMenu.CheckboxItem>
+                      {onStealthMode && (
+                        <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => onStealthMode()}>
+                          <span className="feed-cinema-menu-left">
+                            <Msi className="material-symbols-outlined" aria-hidden="true">picture_in_picture_alt</Msi>
+                            <span>{t('小窗模式')}</span>
+                          </span>
+                        </DropdownMenu.Item>
+                      )}
                     </div>
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
@@ -3203,12 +3271,9 @@ function readWatchedVids() {
           </div>
         </header>
 
-        {/* 左栏：推荐流与窗口全集态共用同一套 .feed-cinema-nav（与工作站 .studio-rail 同宽同位）；仅真全屏隐藏 */}
-        {!fullscreen && (
-          <aside
-            aria-label={t('主导航')}
-            onPointerEnter={showChrome}
-            className={`feed-cinema-nav studio-no-drag transition-[opacity,transform] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${chromeHidden ? 'opacity-0 -translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
+        {/* 左栏仅在推荐流首页展示；进入播放页（窗口全集 / 全屏）后不再渲染 */}
+        {!immersiveView && (
+          <aside aria-label={t('主导航')} className="feed-cinema-nav studio-no-drag">
             <div className="feed-cinema-nav-group">
               <span className="feed-cinema-nav-label">{t('发现')}</span>
               <button type="button" className="feed-cinema-nav-item is-active" aria-current="page" aria-label={t('推荐')} title={t('推荐')}>
@@ -3251,13 +3316,7 @@ function readWatchedVids() {
 
         {/* 满屏无边框视频舞台 */}
         <div className="feed-media bg-[#09090b]">
-          {showAmbientBackdrop && (
-            <div
-              className="pointer-events-none absolute inset-0 opacity-[0.12] blur-2xl scale-105 saturate-50 bg-center bg-cover transition-opacity duration-500"
-              style={{ backgroundImage: `url("${currentCover}")` }}
-              aria-hidden="true"
-            />
-          )}
+          {showAmbientBackdrop && <FeedAmbientBackdrop cover={currentCover} />}
           {activeState.status === 'error' && currentCover && (
             <div className="feed-poster" style={{ backgroundImage: `url("${currentCover}")` }} aria-hidden="true" />
           )}

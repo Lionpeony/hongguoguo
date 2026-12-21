@@ -163,14 +163,25 @@ export default function useSeriesSeasons(seriesId, { autoRemote = true, seriesTi
         setSameIpWorks(cachedSameIp);
         return cachedSeasons;
       }
-      const local = await window.electronAPI.findSeriesSequels(sid, { localOnly: true });
-      const localList = collectSeasonList(local, seriesTitle);
-      if (localList.length > 0) {
-        const entry = { seasons: localList, sameIpWorks: cachedSameIp };
-        seasonsCache.set(sid, entry);
-        setSeasons(localList);
+      const token = ++reqRef.current;
+      setLoading(true);
+      try {
+        const local = await window.electronAPI.findSeriesSequels(sid, { localOnly: true });
+        if (token !== reqRef.current) return [];
+        const localList = collectSeasonList(local, seriesTitle);
+        if (localList.length > 0) {
+          const entry = { seasons: localList, sameIpWorks: cachedSameIp };
+          seasonsCache.set(sid, entry);
+          setSeasons(localList);
+          setSameIpWorks(cachedSameIp);
+        }
+        return localList;
+      } catch (err) {
+        if (token === reqRef.current) setError(err?.message || '获取系列季集失败');
+        return [];
+      } finally {
+        if (token === reqRef.current) setLoading(false);
       }
-      return localList;
     }
 
     const token = ++reqRef.current;
