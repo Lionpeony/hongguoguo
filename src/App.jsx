@@ -402,7 +402,7 @@ export default function App({ platformPages = {} }) {
   };
   const showDesktopRail = !mobile && page !== 'player' && page !== 'detail' && page !== 'recommend';
   const glassDiscover = !mobile && page !== 'player' && page !== 'recommend' && page !== 'detail';
-  const versionBadge = appInfo?.version ? `v${String(appInfo.version).replace(/^(\d+\.\d+).*/, '$1')} PRO` : 'v8.5 PRO';
+  const versionBadge = appInfo?.version ? `v${String(appInfo.version).replace(/^(\d+\.\d+).*/, '$1')} PRO` : 'v1.0 PRO';
 
   const searchDebounceRef = useRef(null);
   const closeSearchOverlay = useCallback(() => {

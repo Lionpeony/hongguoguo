@@ -1602,7 +1602,7 @@
   "不知道看什么？摇一摇随机抽一部": "Not sure what to watch? Shake to pick one",
   "不透明度 ": "Opacity ",
   "主导航栏": "Main navigation bar",
-  "二创版本不连接上游作者的发行源，不会提示上游新版；接入自己的发布仓库后按 6 小时间隔检查。": "This derivative build does not connect to the upstream author's release source, so it won't notify you of upstream updates; once you connect your own release repository, it checks every 6 hours.",
+  "当前版本不连接上游发行源，不会提示上游新版；接入自己的发布仓库后按 6 小时间隔检查。": "This build does not connect to the upstream release source, so it won't notify you of upstream updates; once you connect your own release repository, it checks every 6 hours.",
   "二维码已失效": "QR code expired",
   "云端同步概览": "Cloud sync overview",
   "云端总剧目": "Cloud total titles",

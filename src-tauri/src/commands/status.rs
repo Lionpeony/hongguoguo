@@ -42,13 +42,13 @@ pub fn hg_native_check_app_update() -> Value {
     json!({
         "enabled": false,
         "release": Value::Null,
-        "error": "当前为二创版本，未配置更新来源。",
+        "error": "当前版本未配置更新来源。",
     })
 }
 
 #[tauri::command]
 pub fn hg_native_open_app_update() -> Value {
-    json!({ "success": false, "error": "当前为二创版本，未配置更新来源。" })
+    json!({ "success": false, "error": "当前版本未配置更新来源。" })
 }
 
 #[tauri::command]

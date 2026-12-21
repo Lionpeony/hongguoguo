@@ -109,5 +109,5 @@ pub fn hg_native_set_announcement_preferences(
     }
 }
 
-/// 启动时公告检查：二创版本不连接上游公告源，无需执行任何操作。
+/// 启动时公告检查：不连接上游公告源，无需执行任何操作。
 pub fn on_startup(_app: &tauri::AppHandle) {}

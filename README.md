@@ -1,56 +1,97 @@
 <p align="center">
-  <img src="build/icon.png" alt="红果短剧桌面版图标" width="112" height="112">
+  <img src="build/icon.png" alt="红果短剧图标" width="112" height="112">
 </p>
 
-<h1 align="center">红果短剧 · STUDIO（桌面端二创版）</h1>
+<h1 align="center">红果短剧</h1>
 
-<p align="center">基于 <strong>Electron + React + Vite + Tailwind CSS</strong> 的短剧推荐流、发现片库、剧场播放、批量下载与合并导出桌面应用。</p>
+<p align="center"><strong>暖黑 × 金色的桌面短剧放映厅</strong><br>
+基于 <strong>Tauri 2（纯 Rust 宿主）+ React 18 + Vite 5 + Tailwind CSS 3</strong> 打造的桌面短剧播放器，发现、追剧、连播、下载与投屏一站完成。</p>
 
 <p align="center">
-  <img alt="Electron + React" src="https://img.shields.io/badge/Electron-44-E50914?style=flat-square">
+  <img alt="版本 v1.0.0" src="https://img.shields.io/badge/version-1.0.0-E7C365?style=flat-square">
+  <img alt="Tauri 2 + Rust" src="https://img.shields.io/badge/Tauri_2-Rust-1A1814?style=flat-square">
+  <img alt="React 18 + Vite 5" src="https://img.shields.io/badge/React_18-Vite_5-149ECA?style=flat-square">
   <img alt="Node.js >= 22.12" src="https://img.shields.io/badge/Node.js-%3E%3D22.12-555555?style=flat-square">
-  <img alt="支持平台 Windows / macOS / Linux" src="https://img.shields.io/badge/platforms-Windows_x64_%C2%B7_macOS_arm64%2Fx64_%C2%B7_Linux_x64-55746b?style=flat-square">
+  <img alt="平台 Windows x64" src="https://img.shields.io/badge/platform-Windows_x64-55746b?style=flat-square">
   <a href="LICENSE"><img alt="GPL-3.0 许可证" src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <a href="#二创特性"><strong>二创特性</strong></a> ·
-  <a href="#功能概览">功能概览</a> ·
+  <a href="#为什么是它"><strong>定位</strong></a> ·
+  <a href="#核心特性">核心特性</a> ·
+  <a href="#架构">架构</a> ·
   <a href="#界面预览">界面预览</a> ·
-  <a href="#快速开始与开发">快速开始</a> ·
-  <a href="#打包构建与测试">打包构建</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#构建与测试">构建与测试</a> ·
   <a href="#项目结构">项目结构</a> ·
-  <a href="#上游致谢与许可">上游与许可</a>
+  <a href="#许可与致谢">许可与致谢</a>
 </p>
-
-> [!NOTE]
-> 本项目（[Lionpeony/hongguoguo](https://github.com/Lionpeony/hongguoguo)）为独立演进与持续重构的二创版本，采用独立版本号体系，遵循 **GPL-3.0** 协议开源。
->
-> **项目定位**：本项目为开源桌面短剧播放器，**不包含任何会员、付费解锁、订阅或广告变现逻辑**。对于第三方来源中标注未开放的集数，仅作状态展示并提示前往对应官方平台观看。
 
 ---
 
-## 二创特性
+## 为什么是它
 
-在四路取源链路（`openhongguo → 签名 App → 官网 → 旧 preload`）、多来源搜索与本地下载合并能力的基础上，本项目完成了以下架构与界面重构：
+- **一个窗口看完一整部剧**：官方推荐流刷剧、发现片库找剧、四类热播榜、追剧与观看历史、账号同步，全部收在一个桌面窗口里，不用在网页和 App 之间来回切。
+- **放映厅级的界面语言**：全站统一的「暖黑 × 金色」影院色板（画布 `#0B0906`、纸白 `#F7F3EA`、主金 `#E7C365`），页名衬线体、发丝边面板、金色只留给主操作与当前项；左栏导航在推荐流、播放器与所有工作站页保持同一几何与入口顺序。
+- **1280 设计画布等比缩放**：宿主按「窗口逻辑宽 ÷ 1280 × 用户缩放」设置 WebView zoom，版式不随窗口重排；界面比例在所有分辨率下稳定一致。
+- **纯 Rust 桌面宿主**：没有 Node sidecar、没有 Python 宿主。取源、签名、CENC 流式解密、下载队列、合并转码、投屏与账号客户端全部是 Rust 命令，安装包轻、内存占用低、启动快。
+- **干净的产品边界**：不包含任何会员、付费解锁、订阅或广告逻辑；不连接上游发行源；凭据仅保存在本机并经 Windows DPAPI 加密。
 
-- **「红果 · STUDIO」视觉与桌面壳层**：
-  - 全界面支持深炭黑与暖黑「放映厅」影院色板演进（设计规范见 [.stitch/DESIGN.md](.stitch/DESIGN.md)、[DESIGN.md](DESIGN.md) 与 [docs/desktop-product-interaction.md](docs/desktop-product-interaction.md)），内置 Tailwind CSS 与 Material Symbols 图标体系。
-  - 集成无边框顶栏（`DiscoverTopBar`）与全局搜索浮层（`DiscoverSearchSheet`），支持搜索历史、三来源筛选、多季与同 IP 聚合切换；停用上游自动更新弹窗打扰。
-- **悬浮胶囊导航与悬停预热**：
-  - **发现**：`推荐流`（默认首页）、`剧集详情`、`发现片库`、`热播刻度`
-  - **我的**：`追剧与历史`、`收藏与上新`、`剧场播放`、`账号中心`
-  - **设置**：应用偏好、下载、网络代理与快捷键配置
-  - 鼠标悬停导航项时自动预热目标页主数据，切换页面即点即开。
-- **官方推荐流（`RecommendFeed`）**：接入官方推荐接口（`hongguo-recommend.js`）并支持多来源切换，提供「关注 / 漫剧 / 真人剧 / 推荐 / 猜你喜欢」分栏、滚轮/方向键切集、真实点赞/评论/收藏计数、Canvas 弹幕与评论抽屉，全屏静止自动隐藏且鼠标离开窗口自动收起控件。
-- **独立剧集详情页（`SeriesDetail`）**：50 集分页网格/列表与快速跳集、多季关联（`useSeriesSeasons`）、关联推荐（`hongguo-related.js`）、追剧关注与本机收藏，一键直达剧场播放。
-- **发现片库与热播刻度（`Browse` & `Rankings`）**：1:1 还原发现片库壳层与「全部」分类弹窗；热播刻度整合综合、AI、漫剧、真人四类实时热播榜，支持列表卡片直达播放。
-- **剧场播放页（`Player`）增强**：
-  - **当前集预加载与悬停分集准备**，配合重做的片源加载动画与无边框渐变沉浸舞台。
-  - **媒体诊断悬浮层（`PlayerStatsOverlay`）**：实时查看分辨率、编码格式、硬解/Wasm 软解模式、当前片源通道、超前缓冲时长、帧率与响度衰减。
-  - **Web Audio 响度均衡（`useAudioLoudness`）**：基于 AGC + 软拐点限幅统一不同短剧音量基准，压制突发爆音、提升低声对白。
-  - **Canvas 弹幕引擎（`danmakuCanvas.js`）**：统一推荐流与剧场播放页的弹幕开关、密度与设置弹层，自动避让标题栏、右侧栏与底部进度条。
-- **主进程模块化（`src/main/`）**：将原单文件主进程按 `context.js`、`ipc.js` 与 `modules/` 拆分，提升可维护性。
+---
+
+## 核心特性
+
+### 发现与刷剧
+- **官方推荐流**：关注 / 漫剧 / 真人剧 / 推荐 / 猜你喜欢分栏，滚轮与方向键切集、真实点赞 / 评论 / 收藏计数、Canvas 弹幕、热门评论入口、全屏静止自动隐藏控件。
+- **发现片库与榜单**：分类目录、题材筛选与分页；综合、AI、漫剧、真人四类实时热播榜。
+- **新剧日历**：近期上新与来源线路切换，随机 / 刷新直达。
+- **多来源搜索**：红果、西饭、河马三来源聚合浮层，支持搜索历史、来源筛选与多季同 IP 聚合。
+- **独立剧集详情**：50 集分页网格 / 列表与快速跳集、多季关联、相关推荐、追剧关注与本机收藏。
+
+### 剧场播放
+- **本地优先、在线流式**：DASH 直连、CENC-AES-CTR 加密流式解密（Rust 回环媒体代理，无需整段下载），以及整段下载解密缓存回退。
+- **连播与预缓存**：当前集预加载、后续集预缓存、断点续播、自动连播、自动跳片尾。
+- **完整播控**：0.25×–4× 倍速（16 档）、画面比例、清晰度切换、外部字幕（SRT / WebVTT）、画中画、小窗与隐身小窗。
+- **画质与音频**：兼容转码（H.264 / 可选 GPU 快速编码）、`@libmedia/avplayer` Wasm 软解兜底、Anime4K / 锐化画质增强、Web Audio 响度均衡（AGC + 软拐点限幅）。
+- **媒体诊断浮层**：实时查看分辨率、编码、硬解 / 软解模式、片源通道、缓冲时长、帧率与响度衰减。
+- **弹幕与评论**：Canvas 弹幕引擎自动避让标题栏、右侧栏与进度条；右侧挤压栏集成选集与评论。
+
+### 下载、导出与投屏
+- **批量下载**：1–10 并发队列、自动 / 1080P / 720P 清晰度、范围选集（如 `1-30,35`）、断点续传与自动重试、任务持久化。
+- **合并与导出**：智能快速合并或兼容 H.264 合并导出 MP4；弹幕 / 评论 / 剧评后台文字导出（同目录原子写入）。
+- **投屏与整理**：DLNA 局域网电视投屏；NAS 目录整理导出；看完自动删除。
+
+### 账号与同步
+- 红果账号扫码 / 验证码登录，云端收藏与观看历史同步，多设备管理与同步范围偏好；账号客户端为纯 Rust 实现，凭据以 Windows DPAPI 加密落盘。
+
+### 桌面体验
+- 无边框窗口、横竖屏布局、窗口置顶、系统画中画、老板键 / 隐身模式与鼠标穿透、托盘常驻。
+- 全部快捷键与调速步长可在「设置」中自定义并检查冲突。
+- 中文（简体 / 繁體）与 English 三语界面（994 条文案，缺失 0）。
+
+### 技术与安全
+- **纯 Rust Tauri 2 宿主**：213 个桥接方法（182 invoke / 30 event / 1 send）由 IPC 契约单源生成 `bridge.js`，映射到 189 个 `#[tauri::command]`；CSP 收紧、capabilities 仅授予主窗口 `core:default`。
+- **动态取源策略包**：只接受 Ed25519 签名 JSON，不执行远程脚本；支持主备密钥、镜像回退、用户排序、手动检查与回滚。
+- **隐私**：日志脱敏、凭据不硬编码、不连接上游更新与公告源；应用更新源接入自有发布仓库后按 6 小时间隔检查。
+
+---
+
+## 架构
+
+```mermaid
+flowchart LR
+  UI["React 18 渲染层<br/>dist-react"] -->|"window.electronAPI.*"| Bridge["bridge.js<br/>IPC 契约单源生成 · 213 方法"]
+  Bridge -->|"invoke('hg_native_*') / event.listen"| Host["Tauri 2 纯 Rust 宿主<br/>src-tauri/src/main.rs"]
+  Host --> Core["commands/core · runtime · hotkeys<br/>窗口 · 托盘 · 全局快捷键"]
+  Host --> Media["commands/media · media_proxy · mp4_decrypt<br/>回环代理 · CENC 流式解密"]
+  Host --> Hongguo["hongguo/*<br/>目录 · 搜索 · 推荐流 · 详情 · 弹幕 · 播放解析 · 账号"]
+  Host --> Downloads["downloads · text_export · commands/status<br/>下载队列 · 合并转码 · NAS · 文字导出"]
+  Host --> Prefs["commands/prefs · store · source_pack · announcements · dpapi<br/>偏好 · 签名策略包 · DPAPI"]
+```
+
+**取源优先级**：`openhongguo → SDK → App 动态策略 → 官网公开`，任一路不可用时自动回退。
+
+**媒体链路**：`commands/hongguo.rs` 解析播放模型后按片源优先级尝试直连、CENC 加密流式解密（`MediaTarget::EncryptedRemote`）或整段下载解密缓存（`online-cache`）；本地与远端媒体统一经由 `media_proxy.rs`（`127.0.0.1:0` + 会话 token）提供给 `<video>`。
 
 ---
 
@@ -58,13 +99,13 @@
 
 | 模块 | 主要能力 |
 |---|---|
-| **推荐流与榜单** | 官方推荐流分栏刷剧（点赞/收藏/评论/弹幕/清晰度/倍速/画面比例/不感兴趣）；四类实时热播排行榜 |
-| **发现与详情** | 红果、西饭、河马三来源搜索与聚合浮层；分类目录、题材筛选、分享链接与剧集 ID 解析；独立剧集详情与多季关联 |
-| **剧场播放** | 本地优先与在线流式播放、断点续播、自动连播、后续 2 集预缓存、0.25×–4× 倍速（16 档）、媒体诊断悬浮层 |
-| **画质与音频** | 兼容转码（H.264 / 可选 GPU 快速编码）、`@libmedia/avplayer` Wasm 软解兜底、Anime4K / 锐化画质增强、Web Audio 响度均衡 |
-| **窗口与交互** | 横竖屏布局、窗口置顶、系统画中画、小窗模式、无边框渐变舞台、自定义快捷键 |
-| **下载与导出** | 1–10 并发批量下载、自动/1080P/720P 清晰度选择、范围选集（如 `1-30,35`）、智能快速合并与兼容 H.264 合并导出 MP4 |
-| **剧库、投屏与账号** | 追剧与历史、收藏与上新、看完自动删、DLNA 局域网电视投屏、NAS 整理导出；红果账号扫码/验证码登录与云端收藏/历史同步 |
+| **推荐流与榜单** | 官方推荐流分栏刷剧（点赞 / 收藏 / 评论 / 弹幕 / 清晰度 / 倍速 / 画面比例 / 不感兴趣）；四类实时热播榜 |
+| **发现与详情** | 三来源搜索与聚合浮层；分类目录、题材筛选、分享链接与剧集 ID 解析；独立剧集详情与多季关联 |
+| **剧场播放** | 本地优先与在线流式播放、断点续播、自动连播、后续集预缓存、16 档倍速、媒体诊断浮层 |
+| **画质与音频** | 兼容转码、Wasm 软解兜底、Anime4K / 锐化增强、Web Audio 响度均衡 |
+| **窗口与交互** | 横竖屏布局、窗口置顶、系统画中画、小窗 / 隐身小窗、自定义快捷键 |
+| **下载与导出** | 1–10 并发批量下载、范围选集、快速合并 / 兼容 H.264 合并导出 MP4、文字导出 |
+| **剧库与账号** | 追剧与历史、收藏与上新、看完自动删、DLNA 投屏、NAS 整理导出、扫码 / 验证码登录与云端同步 |
 
 ### 播放快捷键（默认）
 
@@ -78,8 +119,6 @@
 | `F` | 切换全屏 |
 | `Esc` | 退出全屏 / 关闭当前浮层或弹窗 |
 
-所有快捷键及调速步长均可在「设置」中自定义并检查冲突。
-
 ---
 
 ## 界面预览
@@ -90,59 +129,56 @@
 
 ---
 
-## 快速开始与开发
+## 快速开始
 
 ### 环境要求
 
-- **Node.js**：`22.12` 或更新版本
-- **npm**：随 Node.js 安装
-- **可选（SDK 播放/账号宿主与本地媒体工具）**：Windows 可按需构建或准备 `build/sdk-playback/` 与 `build/ffmpeg/`；macOS 构建需 Apple Command Line Tools、`pkg-config`、`make`、`git`、`curl`
+| 依赖 | 版本 / 说明 |
+|---|---|
+| **Node.js** | `22.12` 或更新版本（含 npm） |
+| **Rust** | 稳定版工具链（`cargo`） |
+| **WebView2** | Windows 10 / 11 自带或可单独安装 |
+| **ffmpeg / ffprobe** | 可选；合并转码与状态探测时从系统 `PATH` 读取 |
 
 ### 启动开发模式
 
 ```sh
-git clone https://github.com/Lionpeony/hongguoguo.git
-cd hongguoguo
+cd hongguo-drama-二创
 npm install
-npm run dev
+npm run tauri:dev
 ```
 
-Windows 用户也可直接双击根目录的 [开发模式.bat](开发模式.bat)（会自动检测 Node.js、安装依赖并启动 Vite + Electron 开发窗口）。
+Windows 用户也可直接双击根目录的 [开发模式.bat](开发模式.bat)，自动检测 Node.js、安装依赖并启动 Vite + Tauri 开发窗口。
 
 > [!TIP]
-> `npm run dev` 会先执行 `predev`（即 `check:ipc` 与 `setup:software`）从 `raw.githubusercontent.com` 拉取并校验 `@libmedia/avplayer` Wasm 软件解码资源，随后并行启动 Vite 前端开发服务与 Electron 主进程。若本地已有 `public/software` 缓存且处于离线环境，可设置环境变量 `SKIP_SOFTWARE_SETUP=1`。
-
-> [!IMPORTANT]
-> 干净源码仓库默认不包含 `build/ffmpeg/`（约 167 MB）与 `build/sdk-playback/` 预编译二进制。纯源码开发模式可直接运行；若需执行 `npm run build` / `build:mac` / `build:linux` 打出完整安装包，请先按下方指引准备对应平台的 FFmpeg 与 SDK 宿主产物。
+> 仅调试界面时可运行 `npm run dev:react` 启动 Vite 开发服务（浏览器预览，无 Rust 宿主能力）。`npm run build:react` 会先执行 `prebuild:react`（`check:ipc` + `setup:software`），从 `raw.githubusercontent.com` 拉取并校验 `@libmedia/avplayer` Wasm 软解资源到 `public/software`。离线环境本地已有缓存时可设置 `SKIP_SOFTWARE_SETUP=1`。
 
 ---
 
-## 打包构建与测试
+## 构建与测试
 
-### 常用测试与代码检查
+### 常用检查
 
 ```sh
-# 运行测试套件
-npm test
-
-# 运行代码规范与静态检查
-npm run lint
-
-# 检查源码包与许可清单
-npm run test:source-pack
+npm test                    # 单元测试 + 前端行为检查 + 全部脚本检查
+npm run lint                # 代码规范检查 + IPC 契约检查
+npm run check:i18n          # 三语文案完整性检查
+npm run test:source-pack    # 动态取源策略包签名与结构检查
+npm run tauri:check         # cargo check 检查 Rust 宿主
 ```
 
 ### 桌面端构建命令
 
-| 平台 | 命令 | 说明 |
+| 用途 | 命令 | 说明 |
 |---|---|---|
-| **Windows x64** | `npm run build` | 构建 React 前端并生成 NSIS 安装包（`dist/`） |
-| **Windows 便携版** | `npm run build:portable` / `npm run build:zip` | 生成单文件便携 EXE 或免安装 ZIP |
-| **macOS** | `npm run build:mac` | 准备 macOS FFmpeg（arm64 + x64）并生成 DMG 与 ZIP |
-| **Linux x64** | `npm run build:linux` | 检查 Linux 媒体依赖并生成 AppImage |
+| **开发宿主** | `npm run tauri:dev` | 启动 Vite 开发服务与 Tauri 窗口 |
+| **前端构建** | `npm run build:react` | 仅构建 React 前端到 `dist-react/`（自动先跑 `prebuild:react`） |
+| **发行构建** | `npm run tauri:build` | 构建前端与 Rust 宿主，Windows 生成 NSIS 安装包（`src-tauri/target/release/`） |
+| **宿主检查** | `npm run tauri:check` | `cargo check` 检查 Rust 宿主 |
+| **重新生成桥接** | `npm run gen:tauri-bridge` | 修改 `src/native/ipc-contract.js` 后重新生成 `src-tauri/bridge/bridge.js` |
 
 > [!NOTE]
-> 如需构建配套的 SDK 播放宿主：Windows 可运行 `npm run setup:sdk:win`，macOS 可参考 `scripts/build-sdk-playback-mac.sh`。完整多平台发行与 FFmpeg 对应源码说明见 [docs/RELEASING.md](docs/RELEASING.md)。
+> Tauri 2 配置位于 [src-tauri/tauri.conf.json](src-tauri/tauri.conf.json)（`productName`「红果短剧」、NSIS `currentUser` 安装、CSP 收紧）。当前发行目标为 **Windows x64**；macOS 与 Linux 的原生宿主适配仍在推进中。
 
 ---
 
@@ -150,42 +186,49 @@ npm run test:source-pack
 
 ```text
 hongguo-drama-二创/
-├── main.js                 # Electron 主进程入口
-├── preload.js              # Electron Preload 安全桥接
-├── index.html              # 渲染进程入口 HTML
-├── DESIGN.md               # 设计系统参考文档
+├── index.html                  # 渲染层入口
+├── DESIGN.md / AGENTS.md       # 设计系统与工程规范
+├── src-tauri/                  # Tauri 2 纯 Rust 宿主
+│   ├── src/
+│   │   ├── main.rs             # 入口：注册 189 个命令、托管状态、创建主窗口
+│   │   ├── runtime.rs          # 托盘、隐身模式、关闭/退出、开机任务、窗口缩放
+│   │   ├── media_proxy.rs      # 回环媒体代理与 CENC 流式区间解密
+│   │   ├── downloads.rs        # 下载引擎：持久化、并发、续传、解密
+│   │   ├── source_pack.rs      # Ed25519 签名策略包
+│   │   ├── commands/           # core · media · hongguo · library · prefs · status · account · ffmpeg · announcements
+│   │   └── hongguo/            # 取源、签名、目录、搜索、推荐流、详情、弹幕、解密、播放解析、账号客户端
+│   ├── bridge/bridge.js        # 由 IPC 契约生成的 window.electronAPI 注入脚本
+│   └── tauri.conf.json         # 窗口、资源与 NSIS 打包配置
 ├── src/
-│   ├── App.jsx             # 应用壳层、页面懒加载路由与悬停预热
-│   ├── main/               # 主进程拆分模块（context.js / ipc.js / modules/）
-│   ├── components/         # React 页面与组件
-│   │   ├── discover/       # STUDIO 悬浮胶囊侧栏、集成顶栏与筛选浮层
-│   │   ├── studio/         # STUDIO 通用 UI 组件与样式
-│   │   ├── feed/           # 推荐流账号、评论与数据模型
-│   │   └── __tests__/      # 前端行为与模型单元测试
-│   ├── native/             # 原生取源、官方推荐流、关联推荐、PC 评论与账号宿主桥接
-│   ├── i18n/               # 多语言支持
-│   └── ...                 # 主题、快捷键、本地剧库、画质增强等模块
-├── server/                 # 本地/NAS 服务与相关测试
-├── scripts/                # 开发启动、构建、FFmpeg/SDK 准备与自动化检查脚本
-├── build/                  # 图标、FFmpeg 配置、SDK 产物与构建资源
-└── docs/                   # 发行记录与架构说明
+│   ├── App.jsx                 # 应用壳层、页面懒加载与悬停预热
+│   ├── components/             # 页面与组件（推荐流、片库、榜单、播放、下载、账号、设置、对话层…）
+│   ├── lib/                    # 日志脱敏、偏好、遥测、下载重试策略
+│   ├── native/                 # IPC 契约、source-pack 校验、许可文本
+│   ├── i18n/                   # zh-CN / zh-TW / en 三语文案
+│   └── ...                     # 主题、快捷键、本地剧库、播放策略、画质增强
+├── source-packs/               # 动态取源策略包（签名 JSON）
+├── announcements/              # 公告配置
+├── scripts/                    # 桥接生成、契约/规范检查、软解资源准备
+├── build/                      # 图标、界面截图与许可文本
+└── docs/                       # 架构、设计统一、Tauri 2 迁移与历史发行记录
 ```
 
 ---
 
-## 上游致谢与许可
+## 许可与致谢
 
-本项目遵循 **[GNU General Public License v3.0](LICENSE)** 开源，并保留上游修改与来源声明（详见 [NOTICE](NOTICE)、[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 与 [src/native/licenses/NOTICE.txt](src/native/licenses/NOTICE.txt)）。
+本软件以 **[GNU General Public License v3.0](LICENSE)** 开源，保留上游修改与来源声明（详见 [NOTICE](NOTICE)、[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 与 [src/native/licenses/NOTICE.txt](src/native/licenses/NOTICE.txt)）。
 
-感谢以下上游项目与贡献者提供的坚实基础：
+感谢以下开源项目与贡献者提供的早期基础与参考：
 
 - **[jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama)**：早期核心架构与功能灵感来源，历史贡献者记录见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
-- **[zhenyong97/hongguo-downloader](https://github.com/zhenyong97/hongguo-downloader)** 与 **[327044572/hongguo-downloader](https://github.com/327044572/hongguo-downloader)**：早期桌面端上游项目。
+- **[zhenyong97/hongguo-downloader](https://github.com/zhenyong97/hongguo-downloader)** 与 **[327044572/hongguo-downloader](https://github.com/327044572/hongguo-downloader)**：早期桌面端项目。
 - **[woshishiq1/drpys](https://github.com/woshishiq1/drpys)**、**[N3urda/hongguoTV](https://github.com/N3urda/hongguoTV)** 与 **[Hululu007/drpy-node](https://github.com/Hululu007/drpy-node)**：片源算法与接口参考。
-- **Android 手机 APK / Android TV 版**：如需移动或电视端，可前往独立维护的 [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV)。
 
 ### 使用边界
 
 开源许可仅适用于软件代码本身，不授予任何剧集内容的再分发权。本软件不包含任何剧集媒体文件，作品版权归原平台及创作者所有。请仅处理你有权访问、下载或备份的内容，遵守平台服务条款及相关法律法规；平台接口可能随时调整，不保证所有片源长期可用。
 
-如遇到问题或有改进建议，欢迎前往 [Issues](https://github.com/Lionpeony/hongguoguo/issues) 反馈（提交截图与日志前请移除个人账号、Cookie、代理凭据与本地路径信息）。
+### 问题反馈
+
+请通过本项目的 Issue 区反馈问题。提交截图与日志前，请先移除个人账号、Cookie、代理凭据与本地路径信息。
