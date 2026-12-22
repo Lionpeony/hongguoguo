@@ -633,8 +633,8 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
     <div className="account-page stitch-page relative h-full overflow-y-auto px-4 md:px-6 lg:px-7 pb-6 pt-2 w-full">
       <div className="max-w-7xl mx-auto flex flex-col gap-4 min-h-full">
 
-        {/* 1. 观影身份横幅：暖黑实体面 + 衬线昵称 + 克制动作区 */}
-        <section className="rounded-[14px] bg-[#17140F] border border-[#2E281F] px-6 py-4 flex flex-wrap lg:flex-nowrap items-center justify-between gap-4 shrink-0">
+        {/* 1. 观影身份横幅：暖黑哑光实体面 + 微金光晕 + 衬线昵称 */}
+        <section className="account-hero-panel px-6 py-4 flex flex-wrap lg:flex-nowrap items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-4 min-w-0">
             <div className="relative shrink-0">
               <div className="w-13 h-13 rounded-[12px] bg-[#C9A74D]/[0.14] border border-[#E7C365]/40 flex items-center justify-center font-serif text-xl font-semibold text-[#E7C365]">
@@ -755,7 +755,7 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
           {/* 左栏 7 列：设备与同步范围 */}
           <div className="lg:col-span-7 flex flex-col gap-4 min-h-0">
             {/* 区块 A：已登录设备 */}
-            <div className="rounded-[14px] bg-[#17140F] border border-[#2E281F] overflow-hidden">
+            <div className="account-panel overflow-hidden">
               <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-[#2E281F]">
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-semibold text-[#F7F3EA] m-0">{t('已登录设备')}</h2>
@@ -876,7 +876,7 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
           {/* 右栏 5 列：云端片单资产 + 画质与播放偏好 */}
           <div className="lg:col-span-5 flex flex-col gap-4 min-h-0">
             {/* 区块 C：云端同步概览（衬线大数字 + 真实比例条，摒弃装饰假圆环） */}
-            <div className="rounded-[14px] bg-[#17140F] border border-[#2E281F] overflow-hidden flex flex-col justify-between">
+            <div className="account-panel overflow-hidden flex flex-col justify-between">
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2E281F]">
                 <h2 className="text-sm font-semibold text-[#F7F3EA] m-0">{t('云端同步概览')}</h2>
                 <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${signedIn ? 'text-[#E7C365]' : 'text-[#8C8375]'}`}>
@@ -937,10 +937,10 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
             </div>
 
             {/* 区块 D：画质与播放偏好 */}
-            <div className="rounded-[14px] bg-[#17140F] border border-[#2E281F] overflow-hidden flex flex-col justify-between flex-1">
+            <div className="account-panel overflow-hidden flex flex-col justify-between flex-1">
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2E281F]">
                 <h2 className="text-sm font-semibold text-[#F7F3EA] m-0">{t('画质与播放偏好')}</h2>
-                <span className="text-[11px] text-[#8C8375]">{t('全局生效')}</span>
+                <span className="text-[11px] text-[#8C8375]">{t('更多选项见「设置」')}</span>
               </div>
 
               <div className="px-5 py-3 flex flex-col divide-y divide-[#2E281F] flex-1 justify-center">

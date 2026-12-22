@@ -369,6 +369,7 @@ fn main() {
             commands::account::hg_native_account_host_send_code,
             commands::account::hg_native_account_host_login,
             commands::account::hg_native_account_host_continue,
+            hg_native_set_window_backdrop,
         ])
         .setup(|app| {
             let native_state = commands::core::NativeState::new();
@@ -447,6 +448,46 @@ fn main() {
                 let _ = app_handle.emit("app-exit", json!(true));
             }
         });
+}
+
+/// 动态切换主窗口背景材质（仅 Windows 11 Build >= 22523 生效，支持 "none" | "mica" | "mica-alt"）。
+#[tauri::command]
+fn hg_native_set_window_backdrop(app: tauri::AppHandle, mode: String) -> serde_json::Value {
+    let normalized = match mode.trim() {
+        "mica" => "mica",
+        "none" => "none",
+        _ => "mica-alt",
+    };
+    #[cfg(target_os = "windows")]
+    {
+        if !windows_supports_mica_alt() {
+            return serde_json::json!({ "success": true, "supported": false, "mode": "none" });
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            let res = match normalized {
+                "none" => window.set_effects(None),
+                "mica" => window.set_effects(
+                    tauri::window::EffectsBuilder::new()
+                        .effect(tauri::window::Effect::MicaDark)
+                        .build(),
+                ),
+                _ => window.set_effects(
+                    tauri::window::EffectsBuilder::new()
+                        .effect(tauri::window::Effect::TabbedDark)
+                        .build(),
+                ),
+            };
+            if let Err(err) = res {
+                return serde_json::json!({ "success": false, "supported": true, "mode": normalized, "error": err.to_string() });
+            }
+        }
+        serde_json::json!({ "success": true, "supported": true, "mode": normalized })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (&app, normalized);
+        serde_json::json!({ "success": true, "supported": false, "mode": "none" })
+    }
 }
 
 /// 仅在 Windows 11 Build >= 22523 时启用原生 Mica Alt（TabbedDark）。

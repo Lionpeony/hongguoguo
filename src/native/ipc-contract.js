@@ -24,6 +24,7 @@ const METHODS = [
   { method: 'setFloatingPlayerAspectRatio', channel: 'floating-player-aspect-ratio', kind: 'send', arity: 2, shape: 'aspect-ratio' },
   { method: 'getWindowOpacity', channel: 'get-window-opacity', kind: 'invoke', arity: 0 },
   { method: 'setWindowOpacity', channel: 'set-window-opacity', kind: 'invoke', arity: 1 },
+  { method: 'setWindowBackdrop', channel: 'set-window-backdrop', kind: 'invoke', arity: 1 },
   { method: 'onWindowOpacityChanged', channel: 'window-opacity-changed', kind: 'event' },
   { method: 'getMousePassthrough', channel: 'get-mouse-passthrough', kind: 'invoke', arity: 0 },
   { method: 'setMousePassthrough', channel: 'set-mouse-passthrough', kind: 'invoke', arity: 1 },

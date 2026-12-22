@@ -1,39 +1,59 @@
-/* ===== 红果 · STUDIO 账号中心（深炭黑 × 红果绯红） ===== */
+/* ===== 红果 · 放映厅 v4 账号中心（暖黑 × 金色 × 哑光微噪点） ===== */
 
-/* 自定义方形复选框：深色底 + 红果红选中态，避免原生白块突兀。 */
+/* 统一暖黑哑光实体面板：与新版 Pulse 设置页 100% 同源 */
+.account-panel {
+  background-color: rgba(23, 20, 15, 0.80);
+  background-image: var(--v4-grain);
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  border: 1px solid var(--v4-line, #2e281f);
+  border-radius: 14px;
+  box-shadow: var(--v4-elev-panel, 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(247, 243, 234, 0.055));
+}
+.account-hero-panel {
+  background-color: rgba(23, 20, 15, 0.84);
+  background-image: linear-gradient(125deg, rgba(201, 167, 77, 0.07) 0%, transparent 45%), var(--v4-grain);
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 160px 160px;
+  border: 1px solid rgba(231, 195, 101, 0.18);
+  border-radius: 14px;
+  box-shadow: var(--v4-elev-panel, 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(247, 243, 234, 0.055));
+}
+
+/* 自定义方形复选框：暖黑底 + 放映厅金色选中态 */
 .account-check {
   appearance: none;
   -webkit-appearance: none;
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
-  border-radius: 3px;
-  border: 1px solid rgba(var(--ui-white-rgb), 0.28);
-  background: rgba(var(--ui-white-rgb), 0.06);
+  border-radius: 4px;
+  border: 1px solid rgba(247, 243, 234, 0.24);
+  background: rgba(247, 243, 234, 0.05);
   cursor: pointer;
   transition: background 150ms ease, border-color 150ms ease;
 }
 
 .account-check:hover {
-  border-color: rgba(var(--ui-white-rgb), 0.45);
+  border-color: rgba(231, 195, 101, 0.5);
 }
 
 .account-check:checked {
-  background: var(--cinema-accent);
-  border-color: var(--cinema-accent);
+  background: var(--v4-gold, #e7c365);
+  border-color: var(--v4-gold, #e7c365);
 }
 
 .account-check:checked::after {
   content: '';
   width: 3px;
   height: 7px;
-  border: solid #ffffff;
+  border: solid #17140f;
   border-width: 0 2px 2px 0;
   transform: rotate(45deg) translateY(-1px);
 }
 
 .account-check:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--cinema-accent) 60%, transparent);
+  outline: 2px solid rgba(231, 195, 101, 0.55);
   outline-offset: 2px;
 }
 
@@ -64,8 +84,8 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--cinema-accent), transparent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--cinema-accent) 80%, transparent);
+  background: linear-gradient(90deg, transparent, var(--v4-gold, #e7c365), transparent);
+  box-shadow: 0 0 12px rgba(231, 195, 101, 0.72);
   animation: accountScanBeam 2.6s steps(26) infinite;
   pointer-events: none;
   z-index: 10;

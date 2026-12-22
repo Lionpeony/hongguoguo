@@ -20,6 +20,7 @@ function generateBridge() {
     'set-always-on-top': { cmd: 'hg_native_set_always_on_top', params: ['enabled'] },
     'get-window-opacity': { cmd: 'hg_native_get_window_opacity', params: [] },
     'set-window-opacity': { cmd: 'hg_native_set_window_opacity', params: ['value'] },
+    'set-window-backdrop': { cmd: 'hg_native_set_window_backdrop', params: ['mode'] },
     'open-external-url': { cmd: 'hg_native_open_external_url', params: ['url'] },
     'select-folder': { cmd: 'hg_native_select_folder', params: [] },
     'browse-categories': { cmd: 'hg_native_browse_categories', params: [] },
