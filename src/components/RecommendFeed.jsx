@@ -3605,7 +3605,7 @@ function readWatchedVids() {
                   title={t(extSubtitle.hasSubtitle ? '点击切换字幕显示，右键重新选择文件' : '加载外挂字幕（SRT / VTT）')}
                   aria-label={t('外挂字幕')}
                   aria-pressed={extSubtitle.enabled}
-                  className={`feed-cinema-text${extSubtitle.enabled ? ' is-active' : ''}`}
+                  className={`feed-cinema-text feed-cinema-subtitle${extSubtitle.enabled ? ' is-active' : ''}`}
                   onClick={extSubtitle.toggle}
                   onContextMenu={(e) => { e.preventDefault(); extSubtitle.openPicker(); }}
                 >

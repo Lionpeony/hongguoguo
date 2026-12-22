@@ -1635,16 +1635,15 @@
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid #2e281f;
-  border-radius: 8px;
-  background: rgba(23, 20, 15, .8);
-  color: #f7f3ea;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(247, 243, 234, .88);
   opacity: 1;
 }
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-back .material-symbols-outlined { font-size: 20px; }
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-back:hover {
-  border-color: rgba(231, 195, 101, .45);
-  background: rgba(23, 20, 15, .92);
+  background: rgba(247, 243, 234, .09);
   color: #e7c365;
 }
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-crumb-center {
@@ -2404,6 +2403,7 @@
 .layout-landscape.recommend-focused .feed-copy-title {
   font-size: clamp(22px, 1.8vw, 28px);
   line-height: 1.25;
+  text-wrap: balance;
   font-weight: 600;
   letter-spacing: -.01em;
   margin: 0 0 10px;
@@ -2920,7 +2920,9 @@
   background: rgba(255, 255, 255, .05);
   font-size: 11px;
 }
-/* 右簇顺序补上画中画 */
+/* 右簇顺序补上画中画与字幕，确保全屏永远在最右侧 */
+.layout-landscape.recommend-focused .feed-cinema-tools > *:has(.feed-cinema-subtitle) { order: 3; }
+.layout-landscape.recommend-focused .feed-cinema-tools > .feed-cinema-subtitle { order: 3; }
 .layout-landscape.recommend-focused .feed-cinema-tools > .feed-cinema-pip { order: 7; }
 .layout-landscape.recommend-focused .feed-cinema-tools > .feed-cinema-fullscreen { order: 8; }
 
