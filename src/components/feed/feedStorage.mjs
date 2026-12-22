@@ -135,13 +135,7 @@ export const readFit = () => {
   return FIT_OPTIONS.some(option => option.id === value) ? value : 'contain';
 };
 
-export const withTimeout = (promise, ms, message) => {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); }),
-  ]).finally(() => clearTimeout(timer));
-};
+export { withTimeout } from '../../lib/requestSignal.mjs';
 
 export const itemKey = item => String(item?.series_id || '');
 export const playable = episode => episode && !episode.locked && episode.vid

@@ -14,6 +14,7 @@ pub mod danmaku;
 pub mod details;
 pub mod device;
 pub mod feed_parse;
+pub mod host_picker;
 pub mod http;
 pub mod mp4_decrypt;
 pub mod playback;

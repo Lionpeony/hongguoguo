@@ -120,14 +120,33 @@ pub async fn hg_native_search_series(
         .and_then(|o| o.get("source"))
         .and_then(Value::as_str)
         .unwrap_or("hongguo");
+    let mut app_err: Option<String> = None;
     if source == "hongguo" {
-        if let Ok(app_res) = state.app_search.search(&keyword, page).await {
-            return Ok(app_res);
+        match state.app_search.search(&keyword, page).await {
+            Ok(app_res) => {
+                if app_res
+                    .get("results")
+                    .and_then(Value::as_array)
+                    .map_or(false, |arr| !arr.is_empty())
+                {
+                    return Ok(app_res);
+                }
+                app_err = Some("App 搜索返回为空".to_string());
+            }
+            Err(err) => {
+                app_err = Some(err);
+            }
         }
     }
     match state.search.search(&keyword, page).await {
         Ok(res) => Ok(res),
-        Err(err) => Ok(json!({ "success": false, "error": err })),
+        Err(err) => {
+            let msg = match app_err {
+                Some(ae) if !ae.is_empty() => format!("{}（App 搜索：{}）", err, ae),
+                _ => err,
+            };
+            Ok(json!({ "success": false, "error": msg }))
+        }
     }
 }
 

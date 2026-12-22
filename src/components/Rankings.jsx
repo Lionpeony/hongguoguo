@@ -7,16 +7,9 @@ import CoverImage from './CoverImage';
 import AmbientBackdrop from './AmbientBackdrop';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import useDialogKeyboard from './useDialogKeyboard';
+import { withTimeout as baseWithTimeout } from '../lib/requestSignal.mjs';
 
-const withTimeout = (promise, ms = 12000, msg = '排行榜加载超时，请重试') => {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(msg)), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
-};
+const withTimeout = (promise, ms = 12000, msg = '排行榜加载超时，请重试') => baseWithTimeout(promise, ms, msg);
 
 const DEFAULT_BOARDS = [
   { slug: 'hot-drama', key: 'all', label: '全部' },
@@ -151,6 +144,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
   const [meta, setMeta] = useState({ total: 0, totalPages: 0, hasMore: false });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fallbackNotice, setFallbackNotice] = useState('');
   const [toast, setToast] = useState(null);
   const [fullChartOpen, setFullChartOpen] = useState(false);
 
@@ -318,6 +312,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         hasMore: Boolean(cached.hasMore),
       });
       setError('');
+      setFallbackNotice('');
       setLoading(false);
       if (nextTab === 'hot') enrichWebItems(cached.results, nextBoard, token);
       if (isFresh) return;
@@ -326,8 +321,10 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     }
 
     setError('');
+    setFallbackNotice('');
     try {
       let res;
+      let usedFallback = false;
       const fetchBrowseFallback = () => withTimeout(window.electronAPI.browseList({
         source: 'hongguo',
         category: nextBoard,
@@ -349,7 +346,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             hasMore: false,
           };
         } else {
-          // 近 7 天新剧接口为空或暂不可用时，回退到对应体裁榜单，避免新剧榜整页空白
+          // 近 7 天新剧接口为空或暂不可用时，回退到对应体裁榜单并明确提示，不伪装成正式新剧榜
+          usedFallback = true;
           res = await fetchBrowseFallback();
         }
       } else if (nextTab === 'recommend') {
@@ -367,7 +365,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             hasMore: false,
           };
         } else {
-          // 推荐流对应体裁为空（如 AI 剧无独立推荐 tabType 或池耗尽）时，回退到对应体裁榜单
+          // 推荐流对应体裁为空（如 AI 剧无独立推荐 tabType 或池耗尽）时，回退到对应体裁榜单并明确提示
+          usedFallback = true;
           res = await fetchBrowseFallback();
         }
       } else {
@@ -390,8 +389,13 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         hasMore: Boolean(res.hasMore),
         savedAt: Date.now(),
       };
-      pageCache.set(cacheKey, entry);
-      if (nextItems.length > 0) writePersistedRankingEntry(cacheKey, entry);
+      if (usedFallback) {
+        setFallbackNotice(nextTab === 'new' ? '新剧榜暂无独立数据，当前展示对应体裁热播榜' : '推荐榜暂无独立数据，当前展示对应体裁热播榜');
+      } else {
+        setFallbackNotice('');
+        pageCache.set(cacheKey, entry);
+        if (nextItems.length > 0) writePersistedRankingEntry(cacheKey, entry);
+      }
       setItems(nextItems);
       setAllItems([]);
       setPage(1);
@@ -853,6 +857,11 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
             {t(`共 ${String(liveQuery || '').trim() ? totalShown : (meta.total > totalShown ? meta.total : totalShown)} 部`)}
           </span>
         </div>
+        {fallbackNotice && (
+          <div role="status" className="text-xs px-3 py-1.5 rounded-lg border border-[rgba(231,195,101,0.3)] bg-[rgba(201,167,77,0.1)] text-[#e7c365]">
+            {t(fallbackNotice)}
+          </div>
+        )}
       </section>
 
       {/* 加载与空状态 */}

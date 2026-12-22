@@ -3375,10 +3375,10 @@
    底部字幕区减黑：沉浸观看隐藏全屏底部压暗层，推荐流仅保留轻量渐变
    ============================================================ */
 .layout-landscape.recommend-focused .feed-copy-scrim {
-  inset: 24% 0 0 0;
+  inset: 0;
   background:
-    linear-gradient(90deg, rgba(3, 3, 6, .6) 0%, rgba(3, 3, 6, .36) 22%, rgba(3, 3, 6, .08) 44%, rgba(3, 3, 6, 0) 60%),
-    linear-gradient(0deg, rgba(3, 3, 6, .36) 0%, rgba(3, 3, 6, .14) 12%, rgba(3, 3, 6, 0) 24%);
+    radial-gradient(ellipse 62% 72% at 0% 100%, rgba(3, 3, 6, .72) 0%, rgba(3, 3, 6, .42) 38%, rgba(3, 3, 6, 0) 78%),
+    linear-gradient(0deg, rgba(3, 3, 6, .34) 0%, rgba(3, 3, 6, .12) 14%, rgba(3, 3, 6, 0) 28%);
 }
 .layout-landscape.recommend-focused .recommend-feed.is-immersive .feed-copy-scrim { display: none; }
 

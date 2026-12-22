@@ -52,9 +52,13 @@ impl WebSearchService {
             .client
             .get(SEARCH_ENDPOINT)
             .query(&[("aid", "8662"), ("query", kw), ("page", &page.to_string())])
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
             .header("Accept", "application/json, text/plain, */*")
             .header("Accept-Language", "zh-CN,zh;q=0.9")
             .header("Referer", format!("{}/", SITE_ORIGIN))
+            .header("Sec-Fetch-Dest", "empty")
+            .header("Sec-Fetch-Mode", "cors")
+            .header("Sec-Fetch-Site", "same-origin")
             .send()
             .await
             .map_err(|err| {

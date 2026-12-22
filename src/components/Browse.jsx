@@ -1302,7 +1302,18 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                       type="button"
                       className="hg-poster-main"
                       aria-label={t('查看《{0}》详情', [item.series_title])}
-                      onClick={() => openSeries(item, false)}
+                      onClick={() => {
+                        if (typeof onNavigate === 'function' && item?.series_id) {
+                          onNavigate('detail', {
+                            seriesId: item.series_id,
+                            fromPage: 'browse',
+                            seriesTitle: item.series_title,
+                            cover: item.cover,
+                          });
+                        } else {
+                          openSeries(item, false);
+                        }
+                      }}
                     />
                     <CoverImage
                       src={item.cover}

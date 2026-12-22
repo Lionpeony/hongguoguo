@@ -404,23 +404,36 @@ impl AppFeedService {
         } else {
             self.client.get(&url)
         };
+        let started = Instant::now();
         req = req
             .header("User-Agent", APP_UA)
-            .header("Accept", "application/json; charset=utf-8,application/x-protobuf");
+            .header("Accept", "application/json; charset=utf-8");
         for (k, v) in sec_headers {
             req = req.header(k, v);
         }
-        let resp = req
-            .send()
-            .await
-            .map_err(|e| format!("App 元数据网络异常：{}", e))?;
+        let picker = super::host_picker::global_host_picker();
+        let resp = match req.send().await {
+            Ok(r) => r,
+            Err(e) => {
+                picker.mark_bad(host);
+                return Err(format!("App 元数据网络异常：{}", e));
+            }
+        };
         let status = resp.status().as_u16();
         if status != 200 {
+            picker.mark_bad(host);
             return Err(format!("App 元数据接口异常（HTTP {}）", status));
         }
-        resp.json::<Value>()
-            .await
-            .map_err(|e| format!("App 元数据响应解析失败：{}", e))
+        match super::http::decode_json_response(resp, host).await {
+            Ok(val) => {
+                picker.mark_good(host, started.elapsed().as_millis() as u64);
+                Ok(val)
+            }
+            Err(e) => {
+                picker.mark_bad(host);
+                Err(e)
+            }
+        }
     }
 
     pub async fn list_new_releases(&self, pages: u32, use_cache: bool) -> Value {

@@ -22,6 +22,8 @@ import { FeedFilmstrip } from './feed/FeedFilmstrip';
 import { FeedSeekBar } from './feed/FeedSeekBar';
 import { FeedInfoOverlay } from './feed/FeedInfoOverlay';
 import { FeedActionRail } from './feed/FeedActionRail';
+import { FeedAmbientBackdrop } from './feed/FeedAmbientBackdrop';
+import { captureHoldFrame } from './feed/feedStageUtils';
 import CommentDanmaku, { useCommentDanmaku } from './CommentDanmaku';
 import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
 import { normalizeCover } from './coverUrl.mjs';
@@ -117,90 +119,6 @@ function useFitTitle(ref, { maxLines = 3, sizes = FEED_TITLE_SIZES, fitKey = '' 
     if (observer && el.parentElement) observer.observe(el.parentElement);
     return () => observer?.disconnect();
   }, [ref, maxLines, sizes, fitKey]);
-}
-
-// 片源准备状态：模糊封面由低分辨率画布一次性栅格化，再用 CSS 放大成柔和底图。
-// 直接对全屏层使用 filter: blur() 会在视频逐帧刷新或加载动画运行时反复重栅格化整层，
-// 导致 GPU 进程与渲染进程持续占用近一个 CPU 核心、点击延迟明显。
-function FeedAmbientBackdrop({ cover }) {
-  const canvasRef = useRef(null);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !cover) return undefined;
-    let cancelled = false;
-    const image = new Image();
-    image.decoding = 'async';
-    image.onload = () => {
-      if (cancelled) return;
-      const width = 96;
-      const height = 54;
-      const sw = image.naturalWidth;
-      const sh = image.naturalHeight;
-      if (!sw || !sh) return;
-      canvas.width = width;
-      canvas.height = height;
-      const context = canvas.getContext('2d');
-      if (!context) return;
-      // 居中 cover 裁切，取与原 bg-cover 一致的构图。
-      let cropW = sw;
-      let cropH = sh;
-      let sx = 0;
-      let sy = 0;
-      if (sw / sh > width / height) {
-        cropW = (sh * width) / height;
-        sx = (sw - cropW) / 2;
-      } else {
-        cropH = (sw * height) / width;
-        sy = (sh - cropH) / 2;
-      }
-      context.save();
-      try { context.filter = 'blur(2px) saturate(50%)'; } catch { /* 旧内核无 ctx.filter 时降级为纯缩放柔化 */ }
-      // 略微外扩绘制，避免滤镜模糊把四边拉出透明暗边。
-      context.drawImage(image, sx, sy, cropW, cropH, -3, -3, width + 6, height + 6);
-      context.restore();
-      requestAnimationFrame(() => {
-        if (!cancelled) canvas.style.opacity = '0.12';
-      });
-    };
-    image.src = cover;
-    return () => { cancelled = true; };
-  }, [cover]);
-  return (
-    <canvas
-      ref={canvasRef}
-      className="pointer-events-none absolute inset-0 h-full w-full scale-105"
-      style={{ opacity: 0, transition: 'opacity 500ms cubic-bezier(0.23, 1, 0.32, 1)' }}
-      aria-hidden="true"
-    />
-  );
-}
-
-// 切集持帧：把上一集当前画面冻结到画布，新集首帧就绪后再淡出画布露出新画面，
-// 避免清空 src 到下一帧之间整屏回到黑底、亮度和画面突兀跳变。
-function captureHoldFrame(canvas, video, fitMode) {
-  if (!canvas || !video) return false;
-  const width = Number(video.videoWidth) || 0;
-  const height = Number(video.videoHeight) || 0;
-  if (!width || !height || video.readyState < 2) return false;
-  const maxSide = 1920;
-  const scale = Math.min(1, maxSide / Math.max(width, height));
-  const pixelWidth = Math.max(1, Math.round(width * scale));
-  const pixelHeight = Math.max(1, Math.round(height * scale));
-  try {
-    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-    const context = canvas.getContext('2d');
-    if (!context) return false;
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.clearRect(0, 0, pixelWidth, pixelHeight);
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = 'high';
-    context.drawImage(video, 0, 0, pixelWidth, pixelHeight);
-    canvas.style.objectFit = fitMode || 'contain';
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export default function RecommendFeed({ active = true, theaterMode = false, theaterTarget = null, onTheaterModeChange, onNavigate, onOpenSearch, onStealthMode, actionsHidden = false, inactiveReleaseMs = FEED_INACTIVE_RELEASE_MS }) {

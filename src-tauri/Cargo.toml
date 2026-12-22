@@ -42,8 +42,12 @@ panic = "abort"
 strip = true
 
 [profile.fast-release]
-# 日常本地快速构建：关闭 LTO + 启用增量编译，改代码后重编最快
+# 日常本地快速构建：关闭 LTO + 自家代码轻优化 + 增量编译，改代码后重编最快
 inherits = "release"
 lto = false
-opt-level = 2
+opt-level = 1
 incremental = true
+
+[profile.fast-release.package."*"]
+# 第三方依赖保持高性能优化（平时命中缓存不重编）
+opt-level = 2

@@ -10,16 +10,9 @@ import { readLocalLibrary, subscribeLocalLibrary } from '../localLibrary';
 import { normalizeCover } from './coverUrl.mjs';
 import FollowHubHeader from './follow/FollowHubHeader';
 import AmbientBackdrop from './AmbientBackdrop';
+import { withTimeout as baseWithTimeout } from '../lib/requestSignal.mjs';
 
-const withTimeout = (promise, ms = 12000, msg = '观看记录加载超时，请重试') => {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(msg)), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
-};
+const withTimeout = (promise, ms = 12000, msg = '观看记录加载超时，请重试') => baseWithTimeout(promise, ms, msg);
 
 const PREFERENCES_KEY = 'hongguo:watch-history-preferences';
 const COVER_CACHE_KEY = 'hongguo:history-cover-cache';

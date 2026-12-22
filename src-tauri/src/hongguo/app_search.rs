@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use reqwest::Client;
 use serde_json::Value;
@@ -11,8 +11,10 @@ use super::app_request::build_app_security_headers;
 use super::app_search_parse::parse_search_payload;
 use super::app_sign::branch_of;
 use super::device::generate_device_id;
+use super::host_picker::global_host_picker;
+use super::http::decode_json_response;
 
-const SEARCH_API: &str = "https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v";
+const SEARCH_PATH: &str = "/reading/bookapi/search/tab/v";
 const SEARCH_UA: &str =
     "com.phoenix.read/72232 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)";
 
@@ -154,28 +156,54 @@ impl AppSearchService {
             "7.2.2.32",
             seed,
         );
-        let url = format!("{}?{}", SEARCH_API, chosen_query);
-        let mut req = self
-            .client
-            .get(&url)
-            .header("User-Agent", SEARCH_UA)
-            .header("Accept", "application/json; charset=utf-8,application/x-protobuf");
-        for (k, v) in sec_headers {
-            req = req.header(k, v);
-        }
+        let picker = global_host_picker();
+        let candidates = picker.ordered_hosts(5);
+        let mut last_err = String::new();
+        for host in candidates {
+            let started = Instant::now();
+            let url = format!("https://{}{}?{}", host, SEARCH_PATH, chosen_query);
+            let mut req = self
+                .client
+                .get(&url)
+                .header("User-Agent", SEARCH_UA)
+                .header("Accept", "application/json; charset=utf-8");
+            for (k, v) in &sec_headers {
+                req = req.header(*k, v.as_str());
+            }
 
-        let resp = req
-            .send()
-            .await
-            .map_err(|e| format!("App 搜索网络异常：{}", e))?;
-        let status = resp.status().as_u16();
-        if status != 200 {
-            return Err(format!("App 搜索接口异常（HTTP {}）", status));
+            let resp = match req.send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    picker.mark_bad(host);
+                    last_err = format!("{} 网络异常：{}", host, e);
+                    continue;
+                }
+            };
+            let status = resp.status().as_u16();
+            if status != 200 {
+                picker.mark_bad(host);
+                last_err = format!("{} HTTP {}", host, status);
+                continue;
+            }
+            let payload = match decode_json_response(resp, host).await {
+                Ok(p) => p,
+                Err(e) => {
+                    picker.mark_bad(host);
+                    last_err = e;
+                    continue;
+                }
+            };
+            if let Ok(parsed) = parse_search_payload(&payload, pg) {
+                picker.mark_good(host, started.elapsed().as_millis() as u64);
+                return Ok(parsed);
+            }
+            picker.mark_bad(host);
+            last_err = format!("{} 返回结构异常", host);
         }
-        let payload: Value = resp
-            .json()
-            .await
-            .map_err(|e| format!("App 搜索响应解析失败：{}", e))?;
-        parse_search_payload(&payload, pg)
+        Err(if last_err.is_empty() {
+            "App 搜索不可用".to_string()
+        } else {
+            last_err
+        })
     }
 }
