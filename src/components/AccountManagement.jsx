@@ -588,12 +588,14 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
     };
   }, []);
 
+  const qrExpiresIn = qr?.expiresIn;
+  const qrId = qr?.id;
   useEffect(() => {
-    if (!qrOpen || !qr) return undefined;
-    setCountdown(Number(qr.expiresIn) || 120);
+    if (!qrOpen || !qrId) return undefined;
+    setCountdown(Number(qrExpiresIn) || 120);
     const timer = setInterval(() => setCountdown(value => Math.max(0, value - 1)), 1000);
     return () => clearInterval(timer);
-  }, [qr?.id, qrOpen]);
+  }, [qrId, qrExpiresIn, qrOpen]);
 
   useEffect(() => {
     if (!qrOpen || qrTab !== 'qr' || !qr || countdown > 0) return;
@@ -613,7 +615,7 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [qrOpen, logoutOpen, logoutBusy, qr?.id]);
+  }, [qrOpen, logoutOpen, closeLogoutModal, closeQrModal]);
 
   if (loading) {
     return (

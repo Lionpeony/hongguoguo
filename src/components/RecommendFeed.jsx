@@ -193,17 +193,18 @@ function readWatchedVids() {
   const [detail, setDetail] = useState(null);
   const [episode, setEpisode] = useState(null);
   const episodeRef = useRef(null);
-  episodeRef.current = episode;
+  useEffect(() => { episodeRef.current = episode; }, [episode]);
   const [publicInfo, setPublicInfo] = useState(null);
   const [selectedVid, setSelectedVid] = useState('');
   const [introExpanded, setIntroExpanded] = useState(false);
   const [playing, setPlaying] = useState(false);
   const { buffering, bufferingRef, clearBuffering, scheduleBuffering } = usePlaybackBuffering();
-  const stallTrackerRef = useRef(null);
-  if (!stallTrackerRef.current) stallTrackerRef.current = createStallTracker();
+  const [stallTracker] = useState(() => createStallTracker());
+  const stallTrackerRef = useRef(stallTracker);
   const seekChaseRef = useRef({ target: null, at: 0, timer: null });
-  useEffect(() => () => {
-    clearTimeout(seekChaseRef.current.timer);
+  useEffect(() => {
+    const chase = seekChaseRef.current;
+    return () => { clearTimeout(chase.timer); };
   }, []);
   const [dmText, setDmText] = useState('');
   const [dmSending, setDmSending] = useState(false);

@@ -23,7 +23,7 @@ export function useOfficialDanmaku({ seriesId, vid, active, preferences }) {
   const [requestVersion, retryRequest] = useState(0);
   const feed = useMemo(() => createOfficialFeed(seriesId, vid), [seriesId, vid]);
   const currentFeed = useRef(feed);
-  currentFeed.current = feed;
+  useEffect(() => { currentFeed.current = feed; }, [feed]);
 
   const supported = /^\d{6,30}$/.test(String(seriesId || '')) && /^\d{6,30}$/.test(String(vid || ''));
   const running = enabled && supported && active && visible;
@@ -121,9 +121,11 @@ export default function OfficialDanmaku({ videoRef, source, available, danmaku }
   const { running, enabled, active, supported, settings, feed } = danmaku;
   const list = feed.groupedDanmaku || feed.danmaku;
   const listRef = useRef(list);
-  listRef.current = list;
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  useEffect(() => {
+    listRef.current = list;
+    settingsRef.current = settings;
+  }, [list, settings]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -145,7 +147,7 @@ export default function OfficialDanmaku({ videoRef, source, available, danmaku }
     state.items = state.items.filter(item => !commentIsBlocked(item.content, settings));
     const { width, height } = layoutRef.current || { width: 0, height: 0 };
     renderDanmakuCanvas(canvasRef.current, state.items, { width, height, fontSize: settings.fontSize, opacity: settings.opacity });
-  }, [feed, settings.sensitiveFilter, settings.blockedWords, settings.fontSize, settings.opacity]);
+  }, [feed, settings]);
 
   // 布局改变时重对齐；单层 Canvas 绘制，播放期间零 DOM 重排。
   useEffect(() => {
