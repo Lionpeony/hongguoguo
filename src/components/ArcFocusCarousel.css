@@ -137,7 +137,6 @@
   padding: 2px 7px;
   border-radius: 9999px;
   background: rgba(10, 10, 14, 0.72);
-  backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f4f4f6;
   font-family: "JetBrains Mono", Consolas, monospace;

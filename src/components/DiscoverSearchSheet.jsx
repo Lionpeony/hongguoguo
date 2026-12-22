@@ -574,7 +574,7 @@ export default function DiscoverSearchSheet({
               </div>
             </div>
           )}
-          <div className="py-10 flex flex-col items-center justify-center gap-2 text-center text-white/40">
+          <div className="py-10 flex flex-col items-center justify-center gap-2 text-center text-white/55">
             <Search size={28} />
             <p className="text-sm text-white/70 m-0">{t('好故事，从一个名字开始')}</p>
             <p className="text-xs m-0">{t('在上方搜索框输入剧名，结果将以海报墙形式展示，点击即可直接播放')}</p>
@@ -771,12 +771,12 @@ export default function DiscoverSearchSheet({
                   onClick={(event) => { event.stopPropagation(); openDetail(item); }}
                   aria-label={t('查看《{0}》详情', [item.series_title])}
                   title={t('查看《{0}》详情', [item.series_title])}
-                  className="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-full bg-black/65 backdrop-blur-md text-[10px] text-white/85 border border-white/15 hover:bg-black/80 hover:text-white transition-colors cursor-pointer"
+                  className="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-full bg-black/65 text-[10px] text-white/85 border border-white/15 hover:bg-black/80 hover:text-white transition-colors cursor-pointer"
                 >
                   {t('详情')}
                 </button>
                 {srcName && (
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[10px] text-white/80 border border-white/[0.08]">
+                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/60 text-[10px] text-white/80 border border-white/[0.08]">
                     {srcName}
                   </span>
                 )}

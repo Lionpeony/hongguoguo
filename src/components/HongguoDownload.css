@@ -81,7 +81,7 @@
 /* 文字导出勾选：作为 batch-action-bar 的第二行，按钮行下方，不是独立区块 */
 .batch-export-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .batch-export-title { font-size: 12px; color: var(--text-secondary); margin-right: 2px; }
-.batch-export-check { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; font-size: 12px; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; user-select: none; transition: background-color .15s, border-color .15s, color .15s; }
+.batch-export-check { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; font-size: 12px; border: 1px solid var(--border); border-radius: 9999px; cursor: pointer; user-select: none; transition: background-color .15s, border-color .15s, color .15s; }
 .batch-export-check:hover { border-color: var(--accent-border, var(--accent)); }
 .batch-export-check:has(input:checked) { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-border); font-weight: 600; }
 .batch-export-check:has(input:disabled) { opacity: .55; cursor: default; }

@@ -730,7 +730,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
               src={item.cover}
               alt={item.series_title}
               className="w-full h-full object-cover"
-              fallback={<div className="grid h-full w-full place-items-center text-white/35"><Film size={13} /></div>}
+              fallback={<div className="grid h-full w-full place-items-center text-white/55"><Film size={13} /></div>}
             />
           )}
         </div>
@@ -875,7 +875,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         </section>
       ) : error && !items.length ? (
         <section className="relative z-10 flex-1 flex flex-col items-center justify-center text-center gap-3 glass-panel">
-          <Film size={36} className="text-white/35" />
+          <Film size={36} className="text-white/55" />
           <p className="text-sm text-white/75">{t(error)}</p>
           <button
             type="button"
@@ -887,7 +887,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         </section>
       ) : !displayList.length ? (
         <section className="relative z-10 flex-1 flex flex-col items-center justify-center text-center gap-3 glass-panel">
-          <Film size={36} className="text-white/35" />
+          <Film size={36} className="text-white/55" />
           <p className="text-sm text-white/75">{t('当前筛选或搜索暂无匹配剧集')}</p>
           <button
             type="button"
@@ -925,7 +925,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   01
                 </div>
                 <div className="absolute top-3.5 left-5 flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[rgba(11,9,6,0.72)] border border-[var(--action-soft-border)] backdrop-blur-md text-[var(--action-text)] text-xs font-bold">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[rgba(11,9,6,0.72)] border border-[var(--action-soft-border)] text-[var(--action-text)] text-xs font-bold">
                     <Flame size={13} filled />
                     {t('TOP 01 · 榜首领跑')}
                   </span>
@@ -1016,7 +1016,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                             src={item.cover}
                             alt={item.series_title}
                             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            fallback={<div className="grid h-full w-full place-items-center text-white/35"><Film size={16} /></div>}
+                            fallback={<div className="grid h-full w-full place-items-center text-white/55"><Film size={16} /></div>}
                           />
                         )}
                       </div>
@@ -1117,7 +1117,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
       {/* 完整 TOP 30 弹窗 */}
       {fullChartOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 md:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 md:p-6"
           onClick={() => setFullChartOpen(false)}
         >
           <div

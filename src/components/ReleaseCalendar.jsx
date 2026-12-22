@@ -408,7 +408,7 @@ export default function ReleaseCalendar({
         onClick={activate}
         className="rs-poster-card drama-card group flex flex-col gap-2.5 cursor-pointer"
       >
-        <div className={`rs-poster-frame relative aspect-[3/4] rounded-2xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border ${checked ? 'border-[var(--cinema-accent)]/70 ring-2 ring-[var(--cinema-accent)]/50' : 'border-white/[0.06]'}`}>
+        <div className={`rs-poster-frame relative aspect-[3/4] rounded-2xl overflow-hidden bg-white/[0.04] border ${checked ? 'border-[var(--cinema-accent)]/70 ring-2 ring-[var(--cinema-accent)]/50' : 'border-white/[0.06]'}`}>
           {rawImage ? (
             item?.cover ? (
               <img
@@ -419,14 +419,14 @@ export default function ReleaseCalendar({
                 onError={(event) => { event.currentTarget.style.display = 'none'; }}
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center bg-white/[0.04] text-white/35"><Film size={26} /></div>
+              <div className="w-full h-full flex items-center justify-center bg-white/[0.04] text-white/55"><Film size={26} /></div>
             )
           ) : (
             <CoverImage
               src={item?.cover}
               alt={title}
               className="rs-poster-img w-full h-full object-cover"
-              fallback={<div className="w-full h-full flex items-center justify-center bg-white/[0.04] text-white/35"><Film size={26} /></div>}
+              fallback={<div className="w-full h-full flex items-center justify-center bg-white/[0.04] text-white/55"><Film size={26} /></div>}
             />
           )}
           <div className="rs-poster-scrim absolute inset-0 bg-gradient-to-t from-[#0B0D11]/45 via-transparent to-black/15" aria-hidden="true" />
@@ -446,7 +446,7 @@ export default function ReleaseCalendar({
               type="button"
               disabled={addingId === sid}
               onClick={(event) => toggleShelfFavorite(item, event)}
-              className={`absolute top-3 right-3 px-2.5 py-1 rounded-full backdrop-blur-md border text-[11px] font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] z-10 cursor-pointer ${
+              className={`absolute top-3 right-3 px-2.5 py-1 rounded-full border text-[11px] font-medium transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] z-10 cursor-pointer ${
                 inShelf
                   ? 'bg-[var(--cinema-accent)]/85 border-[var(--cinema-accent)] text-[var(--action-on-primary)]'
                   : 'bg-black/60 border-white/15 text-white/90 hover:bg-[var(--cinema-accent)] hover:border-[var(--cinema-accent)] hover:text-[var(--action-on-primary)] md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100'
@@ -467,7 +467,7 @@ export default function ReleaseCalendar({
             </button>
           )}
           {(badge || ep > 0) && (
-            <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/10 font-label-sm text-label-sm text-white/90 tabular-nums">
+            <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-black/55 border border-white/10 font-label-sm text-label-sm text-white/90 tabular-nums">
               {badge || `EP.${ep}`}
             </div>
           )}
@@ -552,7 +552,7 @@ export default function ReleaseCalendar({
 
   const emptyState = (title, description, action = null) => (
     <div className="flex flex-col items-center justify-center py-12 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] px-4">
-      <Bookmark size={34} className="text-white/35 mb-2" />
+      <Bookmark size={34} className="text-white/55 mb-2" />
       <h3 className="text-title-md font-title-md text-white/85 m-0">{title}</h3>
       <p className="text-label-sm font-label-sm text-white/50 mt-1 max-w-md m-0">{description}</p>
       {action && <div className="mt-4">{action}</div>}
@@ -654,7 +654,7 @@ export default function ReleaseCalendar({
           <p className="text-xs md:text-sm text-white/50 mt-1 m-0">{t('同步红果 App 收藏片单与近 7 天首发短剧')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex p-1 rounded-full bg-white/[0.04] backdrop-blur-xl border border-white/[0.08]" role="group" aria-label={t('视图切换')}>
+          <div className="inline-flex p-1 rounded-full bg-white/[0.04] border border-white/[0.08]" role="group" aria-label={t('视图切换')}>
             <button
               type="button"
               className={`whitespace-nowrap px-5 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 tabular-nums ${viewMode === 'favorites' ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] shadow-sm' : 'bg-transparent text-white/55 hover:text-[var(--text-primary)]'}`}
@@ -910,7 +910,7 @@ export default function ReleaseCalendar({
       )}
 
       {batchManage && viewMode === 'favorites' && (
-        <div id="batch-action-bar" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-5 py-3 rounded-full bg-[var(--surface-panel)] backdrop-blur-xl border border-white/10 shadow-2xl">
+        <div id="batch-action-bar" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-5 py-3 rounded-full bg-[var(--surface-panel)] border border-white/10 shadow-2xl">
           <div className="flex items-center gap-2 pr-2 border-r border-white/10">
             <span className="w-2 h-2 rounded-full bg-[var(--cinema-accent)]" />
             <span className="font-label-md text-label-md text-white whitespace-nowrap tabular-nums">

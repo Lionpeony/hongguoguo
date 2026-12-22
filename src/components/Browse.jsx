@@ -100,7 +100,7 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
         fallback={<div className="w-full h-full flex items-center justify-center bg-surface-container-high text-tertiary"><Film size={24} /></div>}
       />
       <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/20 to-transparent" aria-hidden="true" />
-      <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/10 text-[10px] font-medium text-white/85 tabular-nums">
+      <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/55 border border-white/10 text-[10px] font-medium text-white/85 tabular-nums">
         {item.episode_count > 0 ? t(`全 ${item.episode_count} 集`) : t(item.episode_label || '短剧')}
       </span>
       <button
@@ -111,7 +111,7 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
       >
         <Play size={18} />
       </button>
-      <div className="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/80 via-black/55 to-transparent backdrop-blur-[2px]">
+      <div className="absolute bottom-0 inset-x-0 px-3 py-2.5 bg-gradient-to-t from-black/80 via-black/55 to-transparent">
         <h3 className="text-[13px] font-semibold text-white leading-snug line-clamp-2 min-h-[2.6em] m-0">{item.series_title}</h3>
       </div>
     </article>

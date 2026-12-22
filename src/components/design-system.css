@@ -156,7 +156,7 @@ textarea:focus-visible,
   justify-content: center;
   width: 42px;
   height: 42px;
-  border-radius: 999px;
+  border-radius: 9999px;
   border: 1px solid var(--action-soft-border);
   background: var(--action-soft);
   font-family: var(--font-serif);
@@ -242,7 +242,7 @@ textarea:focus-visible,
   gap: 8px;
   max-width: min(560px, calc(100vw - 32px));
   padding: 10px 14px;
-  border-radius: 999px;
+  border-radius: 9999px;
   border: 1px solid var(--action-soft-border);
   background: var(--surface-raised);
   color: var(--text-secondary);
@@ -255,7 +255,7 @@ textarea:focus-visible,
   width: 7px;
   height: 7px;
   flex: none;
-  border-radius: 999px;
+  border-radius: 9999px;
   background: var(--text-warning);
   box-shadow: 0 0 8px color-mix(in srgb, var(--text-warning) 55%, transparent);
 }

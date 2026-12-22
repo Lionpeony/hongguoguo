@@ -62,7 +62,7 @@
 .release-studio-page .rs-remove-btn {
   width: 30px;
   height: 30px;
-  border-radius: 999px;
+  border-radius: 9999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -133,7 +133,7 @@
 .release-studio-page .release-studio-empty .rs-empty-cta {
   margin-top: 8px;
   padding: 9px 20px;
-  border-radius: 999px;
+  border-radius: 9999px;
   border: 0;
   background: var(--cinema-accent);
   color: var(--ws-on-gold, var(--surface-panel));

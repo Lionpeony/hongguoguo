@@ -54,7 +54,7 @@ export default function PlayerStatsOverlay({
 
   return (
     <div
-      className="studio-no-drag pointer-events-auto absolute top-[72px] left-6 z-50 w-[290px] rounded-2xl bg-[#14110C]/[0.94] backdrop-blur-xl border border-[#F7F3EA]/[0.09] px-4 py-3.5 text-[11px] text-[#F7F3EA]/85 shadow-[0_24px_64px_rgba(0,0,0,0.85)] select-text"
+      className="studio-no-drag pointer-events-auto absolute top-[72px] left-6 z-50 w-[290px] rounded-2xl bg-[#14110C]/[0.94] border border-[#F7F3EA]/[0.09] px-4 py-3.5 text-[11px] text-[#F7F3EA]/85 shadow-[0_24px_64px_rgba(0,0,0,0.85)] select-text"
       role="status"
       aria-label={t('媒体诊断信息')}
       onPointerDown={(e) => e.stopPropagation()}

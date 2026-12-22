@@ -486,7 +486,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
               </div>
             ) : pageError ? (
               <div className="flex flex-col items-center justify-center gap-4 px-8 text-center" style={{ height: 'calc(100% - 70px)' }}>
-                <Msi className="material-symbols-outlined text-[40px] text-white/35">movie</Msi>
+                <Msi className="material-symbols-outlined text-[40px] text-white/55">movie</Msi>
                 <p className="text-sm text-white/70">{pageError}</p>
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   {seriesId && (
@@ -511,7 +511,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                     <div className="sd-poster relative w-full aspect-[2/3] rounded-[16px] overflow-hidden bg-[var(--surface-panel)]">
                       {cover && !coverBroken
                         ? <img alt={title} className="w-full h-full object-cover" src={cover} onError={() => setCoverBroken(true)} />
-                        : <div className="w-full h-full flex items-center justify-center text-white/25"><Msi className="material-symbols-outlined text-[48px]">movie</Msi></div>}
+                        : <div className="w-full h-full flex items-center justify-center text-white/55"><Msi className="material-symbols-outlined text-[48px]">movie</Msi></div>}
                     </div>
                   </div>
 
@@ -684,7 +684,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                         <input value={jump} onChange={(e) => setJump(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') handleJump(); }}
                           disabled={!total}
-                          className="w-24 px-3 py-1.5 rounded-[8px] bg-white/[0.04] border border-white/[0.09] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[var(--cinema-accent)]/60 disabled:opacity-40"
+                          className="w-24 px-3 py-1.5 rounded-[8px] bg-white/[0.04] border border-white/[0.09] text-xs text-white placeholder:text-white/55 focus:outline-none focus:border-[var(--cinema-accent)]/60 disabled:opacity-40"
                           max={total || undefined} min="1" placeholder="跳转集数" type="number" />
                         <button type="button" onClick={handleJump} disabled={!total}
                           className="studio-press px-3.5 py-1.5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/85 cursor-pointer disabled:opacity-40 disabled:cursor-default">定位</button>
@@ -756,7 +756,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                           </div>
                           {isCurrent
                             ? <span className="w-2 h-2 rounded-[9999px] bg-[var(--cinema-accent)]" />
-                            : isWatched ? <Msi className="material-symbols-outlined text-[15px] text-white/40">check</Msi> : null}
+                            : isWatched ? <Msi className="material-symbols-outlined text-[15px] text-white/55">check</Msi> : null}
                         </button>
                       );
                     })}
@@ -797,7 +797,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                       <section className="space-y-4" aria-label={guessOfficial ? '相关推荐' : '热播推荐'}>
                         <div className="flex items-center justify-between gap-3">
                           <h2 className="font-display text-sm font-bold tracking-wide text-white">{guessOfficial ? '相关推荐' : '热播推荐'}</h2>
-                          <span className="text-[11px] text-white/40 tabular-nums">{guess.length} 部</span>
+                          <span className="text-[11px] text-white/55 tabular-nums">{guess.length} 部</span>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                           {guess.map((item) => {

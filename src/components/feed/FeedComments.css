@@ -46,7 +46,7 @@
 .feed-comments-title-wrap { min-width: 0; flex: 1; }
 .feed-comments-head strong { display: block; font-size: 18px; font-weight: 600; letter-spacing: -.01em; color: var(--cinema-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feed-comments-head span { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--cinema-text-secondary); }
-.feed-comments-head .feed-icon-btn { width: 32px; height: 32px; border-radius: 9999px; background: #1c1b1b; color: var(--cinema-text-secondary); flex-shrink: 0; transition: background .14s, color .14s; }
+.feed-comments-head .feed-icon-btn { width: 32px; height: 32px; border-radius: 9999px; background: #17140f; color: var(--cinema-text-secondary); flex-shrink: 0; transition: background .14s, color .14s; }
 .feed-comments-head .feed-icon-btn:hover { background: #2a2a2a; color: var(--cinema-text-primary); }
 .feed-comments-tabs {
   display: grid;
@@ -55,7 +55,7 @@
   margin: 12px 20px;
   padding: 4px;
   border-radius: 12px;
-  background: #1c1b1b;
+  background: #17140f;
   border: 1px solid rgba(255, 255, 255, .05);
 }
 .feed-comments-tabs button {
@@ -279,8 +279,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 2px 8px;
-  border-radius: 999px;
-  background: #1c1b1b !important;
+  border-radius: 9999px;
+  background: #17140f !important;
   color: var(--cinema-text-secondary) !important;
   font-size: 11px !important;
 }
@@ -296,7 +296,7 @@
   padding: 9px 14px;
   border: 1px solid rgba(255, 255, 255, .1);
   border-radius: 12px;
-  background: #1c1b1b;
+  background: #17140f;
   color: var(--cinema-text-primary);
   font: inherit;
   font-size: 13px;

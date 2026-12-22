@@ -834,7 +834,7 @@ export default function WatchHistory({
                         src={activeCover}
                         alt={item.series_title}
                         className="w-full h-full object-cover"
-                        fallback={<span className="w-full h-full flex items-center justify-center text-white/35"><Play size={12} /></span>}
+                        fallback={<span className="w-full h-full flex items-center justify-center text-white/55"><Play size={12} /></span>}
                         onExhausted={onCoverError}
                       />
                     </div>
@@ -930,11 +930,11 @@ export default function WatchHistory({
               <span>{t('管理')}</span>
             </button>
             {toolsOpen && (
-              <div className="wh-tools-panel absolute right-0 top-full mt-2 w-[320px] rounded-2xl bg-[var(--surface-panel)] backdrop-blur-2xl border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.8)] p-4 z-50 flex flex-col gap-4" role="dialog" aria-label={t('管理观看记录')}>
+              <div className="wh-tools-panel absolute right-0 top-full mt-2 w-[320px] rounded-2xl bg-[var(--surface-panel)] border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.8)] p-4 z-50 flex flex-col gap-4" role="dialog" aria-label={t('管理观看记录')}>
                 <div className="flex flex-col gap-2">
                   <span className="text-label-sm font-label-sm text-white/45">{t('在记录中筛选')}</span>
                   <div className="relative flex items-center">
-                    <Search size={15} className="absolute left-3 text-white/40 pointer-events-none" />
+                    <Search size={15} className="absolute left-3 text-white/55 pointer-events-none" />
                     <input
                       ref={searchInputRef}
                       type="text"
@@ -942,7 +942,7 @@ export default function WatchHistory({
                       onChange={e => setHistoryQuery(e.target.value)}
                       placeholder={t('搜索剧名…')}
                       aria-label={t('检索观看记录')}
-                      className="w-full bg-white/[0.05] text-white placeholder:text-white/40 font-body-md text-body-md pl-9 pr-3 py-2 rounded-xl border border-white/[0.08] focus:border-white/25 focus:bg-white/[0.07] focus:outline-none transition-[background-color,border-color,color,opacity,transform,box-shadow,filter]"
+                      className="w-full bg-white/[0.05] text-white placeholder:text-white/55 font-body-md text-body-md pl-9 pr-3 py-2 rounded-xl border border-white/[0.08] focus:border-white/25 focus:bg-white/[0.07] focus:outline-none transition-[background-color,border-color,color,opacity,transform,box-shadow,filter]"
                     />
                   </div>
                 </div>

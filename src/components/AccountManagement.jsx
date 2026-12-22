@@ -1001,13 +1001,13 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
       {/* 扫码登录 / 切换账号弹窗 */}
       {qrOpen && (
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75"
           role="dialog"
           aria-modal="true"
           aria-labelledby="account-qr-title"
           onClick={(event) => { if (event.target === event.currentTarget) closeQrModal(); }}
         >
-          <div className="account-modal relative w-full max-w-sm rounded-[24px] bg-[var(--surface-panel)] backdrop-blur-2xl border border-white/[0.1] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] flex flex-col items-center text-center gap-4 overflow-hidden" tabIndex={-1}>
+          <div className="account-modal relative w-full max-w-sm rounded-[24px] bg-[var(--surface-panel)] border border-white/[0.1] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] flex flex-col items-center text-center gap-4 overflow-hidden" tabIndex={-1}>
             <div className="pointer-events-none absolute -top-16 inset-x-0 h-32 bg-gradient-to-b from-[var(--cinema-accent)]/15 to-transparent" aria-hidden="true" />
             <div className="w-full flex items-center justify-between relative z-10">
               <div className="flex items-center gap-2">
@@ -1226,13 +1226,13 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
       {/* 安全退出登录确认弹窗 */}
       {logoutOpen && (
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75"
           role="dialog"
           aria-modal="true"
           aria-labelledby="account-logout-title"
           onClick={(event) => { if (event.target === event.currentTarget) closeLogoutModal(); }}
         >
-          <div className="account-modal relative w-full max-w-sm rounded-[24px] bg-[var(--surface-panel)] backdrop-blur-2xl border border-white/[0.1] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] flex flex-col gap-4 overflow-hidden" tabIndex={-1}>
+          <div className="account-modal relative w-full max-w-sm rounded-[24px] bg-[var(--surface-panel)] border border-white/[0.1] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] flex flex-col gap-4 overflow-hidden" tabIndex={-1}>
             <div className="pointer-events-none absolute -top-16 inset-x-0 h-28 bg-gradient-to-b from-rose-500/12 to-transparent" aria-hidden="true" />
             <div className="flex items-start gap-3.5 relative z-10">
               <div className="w-10 h-10 rounded-[14px] bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400 shrink-0">

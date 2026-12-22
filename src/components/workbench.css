@@ -375,7 +375,7 @@
   transform: translateY(-50%);
   width: 3px;
   height: 18px;
-  border-radius: 999px;
+  border-radius: 9999px;
   background: #e7c365;
   box-shadow: 0 0 10px rgba(231, 195, 101, .55);
 }

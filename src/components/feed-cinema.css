@@ -2362,7 +2362,7 @@
   transform: translateY(-50%);
   width: 3px;
   height: 18px;
-  border-radius: 999px;
+  border-radius: 9999px;
   background: #e7c365;
   box-shadow: 0 0 10px rgba(231, 195, 101, .55);
 }
@@ -2509,7 +2509,7 @@
 .layout-landscape.recommend-focused .feed-cinema-cluster-volume-slider:focus-visible {
   outline: 1px solid rgba(244, 239, 230, .7);
   outline-offset: 4px;
-  border-radius: 999px;
+  border-radius: 9999px;
 }
 .layout-landscape.recommend-focused .feed-cinema-step-group {
   display: flex;

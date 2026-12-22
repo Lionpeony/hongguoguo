@@ -1,5 +1,5 @@
 /* 推荐视频：全屏竖滑 feed + 非遮挡右侧停靠分屏评论区。 */
-.recommend-feed { display: flex; position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 0; border: 0; background: #131313; color: #fff; }
+.recommend-feed { display: flex; position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 0; border: 0; background: #0b0906; color: #fff; }
 .recommend-stage { position: relative; flex: 1; min-width: 0; height: 100%; overflow: hidden; }
 
 .feed-media {
@@ -588,7 +588,7 @@
   transform: translateX(-50%);
   z-index: 7;
   padding: 5px 14px;
-  border-radius: 999px;
+  border-radius: 9999px;
   background: color-mix(in srgb, var(--cinema-accent) 94%, transparent);
   color: #ffffff;
   font-family: "JetBrains Mono", Consolas, monospace;

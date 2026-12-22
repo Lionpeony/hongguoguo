@@ -16,7 +16,7 @@
 .source-order-copy strong, .source-order-copy small { display: block; overflow-wrap: anywhere; }
 .source-order-copy strong { font-size: 12px; }
 .source-order-copy small { margin-top: 3px; color: var(--text-secondary); font-size: 11px; line-height: 1.55; }
-.source-order-unavailable { flex: 0 0 auto; padding: 2px 6px; border-radius: 999px; background: var(--danger-bg); color: var(--danger); font-size: 10px; white-space: nowrap; }
+.source-order-unavailable { flex: 0 0 auto; padding: 2px 6px; border-radius: 9999px; background: var(--danger-bg); color: var(--danger); font-size: 10px; white-space: nowrap; }
 .source-order-actions { display: flex; gap: 5px; }
 .source-order-arrow { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-secondary); cursor: pointer; }
 .source-order-arrow:hover:not(:disabled) { color: var(--accent-text); border-color: var(--accent); }
