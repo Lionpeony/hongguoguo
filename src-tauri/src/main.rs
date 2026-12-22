@@ -175,7 +175,9 @@ fn main() {
             return;
         }
     };
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build());
     builder
         .invoke_handler(tauri::generate_handler![
             commands::core::hg_native_get_always_on_top,

@@ -33,8 +33,10 @@
   --mm-shadow-2: 0 8px 24px -8px rgba(0, 0, 0, 0.7);
   --mm-shadow-3: 0 24px 60px -12px rgba(0, 0, 0, 0.95);
 
-  /* 缓动 */
+  /* 缓动（emil-design-eng 统一曲线） */
   --mm-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* 放映厅 v4：暖黑 × 金色。新样式优先引用这一组，不再散落裸色值。 */
   --v4-canvas: #0B0906;

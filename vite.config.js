@@ -2,8 +2,24 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
-  plugins: [react()],
+const analyze = process.env.ANALYZE === '1';
+
+export default defineConfig(async () => {
+  const plugins = [react()];
+  if (analyze) {
+    const { visualizer } = await import('rollup-plugin-visualizer');
+    plugins.push(
+      visualizer({
+        filename: 'dist-react/stats.html',
+        template: 'treemap',
+        gzipSize: true,
+        brotliSize: true,
+        open: false,
+      })
+    );
+  }
+  return {
+  plugins,
   base: './',
   server: {
     port: 5173,
@@ -31,4 +47,5 @@ export default defineConfig({
       },
     },
   },
+  };
 });

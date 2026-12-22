@@ -24,6 +24,7 @@ export default function AppUpdateNotice() {
   const closedAt = useRef(0);
 
   useEffect(() => {
+    if (!window.electronAPI?.onAppUpdateState) return undefined;
     let generation = 0, stateRevision = 0, active = true;
     checkPending.current = false;
     const receiveState = next => {
@@ -71,15 +72,15 @@ export default function AppUpdateNotice() {
     checkNow.current = check;
     const manualCheck = () => check(true);
     window.addEventListener('hongguo-check-app-update', manualCheck);
-    const unsubscribeState = window.electronAPI.onAppUpdateState(receiveState);
-    const unsubscribePreference = window.electronAPI.onAppUpdatePreference(value => {
+    const unsubscribeState = window.electronAPI?.onAppUpdateState?.(receiveState) || (() => {});
+    const unsubscribePreference = window.electronAPI?.onAppUpdatePreference?.(value => {
       generation++;
       checkPending.current = false;
       setChecking(false);
       enabled.current = value;
       if (value) check();
       else { actionGeneration.current++; actionPending.current = false; setPending(false); setVisible(false); setError(''); }
-    });
+    }) || (() => {});
     const revision = stateRevision;
     window.electronAPI.getAppUpdateState().then(next => {
       if (revision === stateRevision) receiveState(next);

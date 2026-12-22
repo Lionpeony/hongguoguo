@@ -252,8 +252,9 @@
   background: transparent;
   color: var(--player-paper);
   cursor: pointer;
-  transition: background-color .16s ease, color .16s ease;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms var(--ease-out);
 }
+.layout-landscape.recommend-focused .feed-cinema-play:active:not(:disabled) { transform: scale(0.94); }
 .layout-landscape.recommend-focused .feed-cinema-play:hover { background: rgba(244, 239, 230, .08); color: #fff; }
 .layout-landscape.recommend-focused .feed-cinema-play .material-symbols-outlined { font-size: 26px; }
 .layout-landscape.recommend-focused .feed-cinema-skip {
@@ -435,7 +436,9 @@
   padding: 0;
   color: rgba(244, 239, 230, .74);
   text-shadow: none;
+  transition: color 160ms ease, transform 120ms var(--ease-out);
 }
+.layout-landscape.recommend-focused .feed-action-btn:active:not(:disabled) { transform: scale(0.94); }
 .layout-landscape.recommend-focused .feed-action-btn .material-symbols-outlined { font-size: 19px; text-shadow: none; }
 .layout-landscape.recommend-focused .feed-action-count { font-size: 10px; font-weight: 500; letter-spacing: .03em; color: var(--player-muted); text-shadow: none; }
 .layout-landscape.recommend-focused .feed-action-btn.is-active,
@@ -1092,7 +1095,7 @@
   flex: none;
 }
 .layout-landscape.recommend-focused .feed-cinema-brand-sub {
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--v4-font-ui);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: .24em;
@@ -2594,13 +2597,30 @@
   .layout-landscape.recommend-focused .feed-cinema-min-window {
     display: flex;
     position: fixed;
-    inset: 0;
-    z-index: 100;
+    top: 68px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 90;
+    padding: 6px 14px;
+    border-radius: 9999px;
+    border: 1px solid #2e281f;
+    background: rgba(23, 20, 15, .92);
+    pointer-events: none;
     align-items: center;
     justify-content: center;
-    background: rgba(11, 9, 6, .95);
     text-align: center;
+    white-space: nowrap;
   }
+  .layout-landscape.recommend-focused .feed-cinema-min-window p { font-size: 12px !important; }
+  .layout-landscape.recommend-focused .feed-cinema-min-window span { display: none; }
+}
+@media (max-width: 768px) {
+  .layout-landscape.recommend-focused .feed-cinema-brand { white-space: nowrap; flex-shrink: 0; }
+  .layout-landscape.recommend-focused .feed-cinema-brand-name { white-space: nowrap; font-size: 14px; }
+  .layout-landscape.recommend-focused .feed-cinema-brand-sep,
+  .layout-landscape.recommend-focused .feed-cinema-brand-sub { display: none; }
+  .layout-landscape.recommend-focused .feed-copy { bottom: 168px; max-width: calc(100vw - 32px); }
+  .layout-landscape.recommend-focused .feed-copy-cta { white-space: nowrap; }
 }
 
 /* 断点：隐藏导航文字 / 收起导航 / 缩小标题 */
@@ -2677,7 +2697,7 @@
   border: 1px solid rgba(231, 195, 101, .4);
   background: rgba(201, 167, 77, .15);
   color: #e7c365;
-  font-family: Inter, sans-serif;
+  font-family: var(--v4-font-ui);
   font-size: 11px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;

@@ -5,6 +5,7 @@ import { formatCount, formatTime } from './feedModel.mjs';
 import { sortComments, pickFeatured } from './commentRanking.mjs';
 import { danmakuDisplayText } from '../danmakuModel.mjs';
 import FeedAccount from './FeedAccount';
+import { FeedVirtualList } from './FeedVirtualList';
 import { X, MessageSquare, Danmaku, RefreshCw, ThumbsUp } from '../icons';
 import './FeedComments.css';
 
@@ -561,18 +562,28 @@ export default function FeedComments({
               {danmakuList.loading && <p className="feed-comments-state" role="status"><RefreshCw size={15} className="spin" />{t('正在加载弹幕…')}</p>}
               {danmakuList.error && <p className="feed-comments-state is-error" role="alert">{danmakuList.error}<button type="button" className="feed-account-link" onClick={() => loadDanmaku()}>{t('重试')}</button></p>}
               {!danmakuList.loading && !danmakuList.error && !danmakuList.items.length && <p className="feed-comments-state">{t('本集暂无弹幕')}</p>}
-              {danmakuList.items.length > 0 && <ul className="feed-danmaku-list">
-                {[...danmakuList.items].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0)).map(item => {
-                  const isActive = Math.abs((Number(item.time) || 0) - currentTime) <= 2;
-                  return (
-                  <li key={item.id} className={isActive ? 'is-active' : undefined}>
-                    <button type="button" className="feed-danmaku-time" onClick={() => onSeek?.(Number(item.time) || 0)}>{formatTime(item.time)}</button>
-                    <span>{item.text}</span>
-                    {item.mine && <button type="button" className="feed-comment-delete" onClick={() => askDelete('danmaku', item)}>{t('删除')}</button>}
-                  </li>
-                  );
-                })}
-              </ul>}
+              {danmakuList.items.length > 0 && (() => {
+                const sortedDanmaku = [...danmakuList.items].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+                return (
+                  <FeedVirtualList
+                    items={sortedDanmaku}
+                    estimateSize={40}
+                    className="feed-danmaku-list"
+                    scrollRef={bodyRef}
+                    getItemKey={item => item.id}
+                    renderItem={item => {
+                      const isActive = Math.abs((Number(item.time) || 0) - currentTime) <= 2;
+                      return (
+                        <li key={item.id} className={isActive ? 'is-active' : undefined}>
+                          <button type="button" className="feed-danmaku-time" onClick={() => onSeek?.(Number(item.time) || 0)}>{formatTime(item.time)}</button>
+                          <span>{item.text}</span>
+                          {item.mine && <button type="button" className="feed-comment-delete" onClick={() => askDelete('danmaku', item)}>{t('删除')}</button>}
+                        </li>
+                      );
+                    }}
+                  />
+                );
+              })()}
               {danmakuList.notice && <p className="feed-comments-note">{danmakuList.notice}</p>}
             </>
           ) : (
@@ -586,8 +597,13 @@ export default function FeedComments({
                 const featured = pickFeatured(items);
                 const rows = featured ? [featured, ...ordered.filter(entry => entry.id !== featured.id)] : ordered;
                 return (
-                  <ul className="feed-comment-list">
-                    {rows.map(item => {
+                  <FeedVirtualList
+                    items={rows}
+                    estimateSize={96}
+                    className="feed-comment-list"
+                    scrollRef={bodyRef}
+                    getItemKey={item => item.id}
+                    renderItem={item => {
                       const isFeatured = Boolean(featured) && item.id === featured.id;
                       return (
                         <li className={`feed-comment${isFeatured ? ' is-featured' : ''}`} key={item.id}>
@@ -608,8 +624,8 @@ export default function FeedComments({
                           </div>
                         </li>
                       );
-                    })}
-                  </ul>
+                    }}
+                  />
                 );
               })()}
               {activePage.hasMore && !activePage.sourceLimited && (

@@ -808,8 +808,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="ws-chips" role="group" aria-label={t('体裁筛选')}>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="ws-chips flex-wrap" role="group" aria-label={t('体裁筛选')}>
             <span className="text-xs text-[var(--text-tertiary)] mr-1 shrink-0">{t('体裁')}</span>
             {DEFAULT_BOARDS.map((b) => {
               const on = genreKey === b.key;

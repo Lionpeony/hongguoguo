@@ -12,7 +12,7 @@ export default function useStealthWindow() {
   const resume = useRef(null);
   const concealed = useRef(false);
   const busy = useRef(false);
-  useEffect(() => window.electronAPI.onBossKeyState?.(() => { resume.current = null; }), []);
+  useEffect(() => window.electronAPI?.onBossKeyState?.(() => { resume.current = null; }), []);
   const toggleStealth = async enabled => {
     if (busy.current) return;
     busy.current = true;
@@ -25,7 +25,7 @@ export default function useStealthWindow() {
     } catch (error) { setStealthError(error.message); }
     finally { busy.current = false; }
   };
-  useEffect(() => window.electronAPI.onStealthState(state => {
+  useEffect(() => window.electronAPI?.onStealthState?.(state => {
     setStealthMode(state.enabled);
     concealed.current = state.concealed;
     const video = findActiveVideo();

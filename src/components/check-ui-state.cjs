@@ -74,6 +74,8 @@ async function mount(file, api, props = {}, storage = null) {
     cache.set(resolved, module);
     const localRequire = (spec) => {
       if (spec === 'react' || spec === 'react/jsx-runtime' || spec === 'react/jsx-dev-runtime') return react;
+      if (spec === '@tanstack/react-virtual') return { useVirtualizer: () => ({ getTotalSize: () => 0, getVirtualItems: () => [], measureElement: () => {} }) };
+      if (spec === 'sonner') return { toast: Object.assign(() => {}, { success() {}, error() {}, info() {} }), Toaster: () => null };
       if (spec === '../i18n' || spec === './i18n' || spec === '../../i18n') return { t: require('../i18n/translator.mjs').formatMessage, useLanguage() {}, getLanguage: () => 'zh-CN' };
       if (spec === 'react-dom') return { createPortal: children => children };
       if (spec.endsWith('.css')) return {};

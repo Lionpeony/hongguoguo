@@ -189,7 +189,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
     const version = ++refreshVersion.current;
     setLoadError('');
     try {
-      const fresh = withSettingsDefaults(await window.electronAPI.getSettings());
+      const fresh = withSettingsDefaults(await window.electronAPI?.getSettings?.() ?? Promise.resolve({}));
       if (version === refreshVersion.current) setSettings(fresh);
     } catch (error) {
       if (version === refreshVersion.current) setLoadError(error.message || '设置加载失败，请重试');
@@ -202,7 +202,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
     const version = ++refreshVersion.current;
     const modeVersion = pictureModeRequest.current.version;
     try {
-      const fresh = withSettingsDefaults(await window.electronAPI.getSettings());
+      const fresh = withSettingsDefaults(await window.electronAPI?.getSettings?.() ?? Promise.resolve({}));
       if (version !== refreshVersion.current || savingRef.current) return;
       setSettings(prev => {
         if (!prev) return fresh;
@@ -287,7 +287,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
       if (isProxy) closeProxy();
       let saved;
       try {
-        saved = withSettingsDefaults(await window.electronAPI.getSettings());
+        saved = withSettingsDefaults(await window.electronAPI?.getSettings?.() ?? Promise.resolve({}));
       } catch {
         // 保存已经成功；回读失败时用本地值回填，避免误报“保存失败”并丢失成功状态。
         saved = withSettingsDefaults({ ...(settings || {}), ...submitted });
@@ -423,9 +423,9 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
           {pictureModeError && <p className="appearance-error" role="alert">{t(pictureModeError)}</p>}
         </div>
       </section>
-      {window.electronAPI.platform !== 'android' && <DesktopUxSettings active={active} />}
+      {window.electronAPI?.platform !== 'android' && <DesktopUxSettings active={active} />}
       <TasteAndLibrarySection active={active} />
-      {window.electronAPI.platform !== 'android' && <section className="settings-card" aria-label={t('小窗模式')}>
+      {window.electronAPI?.platform !== 'android' && <section className="settings-card" aria-label={t('小窗模式')}>
         <StealthWakeRegion active={active} focusRequest={wakeRegionFocus} />
       </section>}
       <CacheSettingsSection active={active} />

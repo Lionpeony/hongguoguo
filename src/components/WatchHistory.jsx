@@ -131,10 +131,9 @@ export default function WatchHistory({
   const request = useRef(0);
   const openingRef = useRef(false);
   const openingRequest = useRef(0);
-  const memo = (fn, deps) => (typeof useMemo === 'function' ? useMemo(fn, deps) : fn());
-  const groups = memo(() => groupHistory(rows, decisions), [rows, decisions]);
-  const groupById = memo(() => new Map(groups.flatMap(items => items.map(row => [row.series_id, items]))), [groups]);
-  const listedGroups = memo(
+  const groups = useMemo(() => groupHistory(rows, decisions), [rows, decisions]);
+  const groupById = useMemo(() => new Map(groups.flatMap(items => items.map(row => [row.series_id, items]))), [groups]);
+  const listedGroups = useMemo(
     () => groups.map(items => {
       let filtered = items;
       if (scope === 'latest' && !expanded[items[0].series_id]) {
@@ -151,9 +150,9 @@ export default function WatchHistory({
     }).filter(items => items.length > 0),
     [groups, scope, hideLowSeasons, expanded],
   );
-  const listedRows = memo(() => listedGroups.flat(), [listedGroups]);
-  const watchingRows = memo(() => listedRows.filter(row => row.completed !== true), [listedRows]);
-  const completedCount = memo(() => rows.filter(row => row.completed === true).length, [rows]);
+  const listedRows = useMemo(() => listedGroups.flat(), [listedGroups]);
+  const watchingRows = useMemo(() => listedRows.filter(row => row.completed !== true), [listedRows]);
+  const completedCount = useMemo(() => rows.filter(row => row.completed === true).length, [rows]);
 
   const combinedQuery = (historyQuery || liveQuery || '').trim().toLowerCase();
   // “已完结”筛选必须能看到已完成记录；其余视图只展示未看完的追剧行。
@@ -300,7 +299,7 @@ export default function WatchHistory({
     }
     return () => { cancelled = true; };
   }, [active]);
-  useEffect(() => window.electronAPI.onWatchHistoryUpdated?.(() => {
+  useEffect(() => window.electronAPI?.onWatchHistoryUpdated?.(() => {
     if (active) { dirtyRef.current = false; load(); }
     else { dirtyRef.current = true; }
   }), [active]);
@@ -352,7 +351,7 @@ export default function WatchHistory({
     Promise.all(workers).then(flushUpdates);
     return () => { cancelled = true; };
   }, [active, listedRows, fallbackCovers]);
-  useEffect(() => window.electronAPI.onWatchHistoryProgress?.(data => { if (active) setProgress(data); }), [active]);
+  useEffect(() => window.electronAPI?.onWatchHistoryProgress?.(data => { if (active) setProgress(data); }), [active]);
   useEffect(() => {
     if (!toolsOpen || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined;
     const onPointerDown = event => {

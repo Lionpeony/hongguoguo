@@ -90,7 +90,7 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
   useEffect(() => { qrOpenRef.current = qrOpen; }, [qrOpen]);
 
   useEffect(() => {
-    window.electronAPI.getSettings?.().then((value) => {
+    window.electronAPI?.getSettings?.().then((value) => {
       if (!value) return;
       setPrefs({
         download_quality: QUALITY_OPTIONS.some(q => q.id === value.download_quality) ? value.download_quality : 'auto',
@@ -560,7 +560,7 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
     }
   }, [active, accountSync?.status, accountSync?.lastSyncedAt, accountSync?.error]);
 
-  useEffect(() => window.electronAPI.onAccountUpdated?.(result => {
+  useEffect(() => window.electronAPI?.onAccountUpdated?.(result => {
     if (!active) return;
     if (result?.error) setError(result.error);
     else {
@@ -576,7 +576,7 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
   }), [active, onInvalidateSync]);
 
   useEffect(() => {
-    window.electronAPI.getAccountLoginRegions?.().then(res => {
+    window.electronAPI?.getAccountLoginRegions?.().then(res => {
       if (res?.success && Array.isArray(res.regions) && res.regions.length) setRegions(res.regions);
     }).catch(() => {});
     return () => {

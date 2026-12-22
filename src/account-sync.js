@@ -95,8 +95,8 @@ export function startAccountSync({ force = false } = {}) {
       }
       emit({ status: 'loading', error: '' });
       const [historyResult, favoritesResult] = await Promise.all([
-        window.electronAPI.getAccountHistory?.({ refresh: true }),
-        window.electronAPI.getAccountFavorites?.({ refresh: true }),
+        window.electronAPI?.getAccountHistory?.({ refresh: true }),
+        window.electronAPI?.getAccountFavorites?.({ refresh: true }),
       ]);
       if (!historyResult?.success) throw new Error(historyResult?.error || '观看记录同步失败');
       if (!favoritesResult?.success) throw new Error(favoritesResult?.error || '收藏同步失败');

@@ -21,7 +21,8 @@ export default class ErrorBoundary extends React.Component {
       this.setState({ failed: false });
       this.props.onReset?.();
     };
-    return <main className="error-boundary">
+    const Tag = isRouteLevel ? 'section' : 'main';
+    return <Tag className="error-boundary">
       <div role="alert">
         <h1>{t("界面出现异常")}</h1>
         <p>{t(isRouteLevel ? "当前页面加载出错，可重试本页或返回推荐。" : "请重新加载后继续使用。若仍出现此提示，请关闭并重新打开应用。")}</p>
@@ -36,6 +37,6 @@ export default class ErrorBoundary extends React.Component {
           <button type="button" className="btn btn-outline" onClick={() => { this.setState({ failed: false }); this.props.onHome(); }}>{t("返回推荐")}</button>
         )}
       </div>
-    </main>;
+    </Tag>;
   }
 }

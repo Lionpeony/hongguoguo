@@ -78,14 +78,16 @@
 
 /* 追剧卡片：整卡略抬起，封面在框内推进。 */
 .wh-resume-card {
-  transition: transform 300ms var(--studio-ease), border-color 250ms ease, background-color 250ms ease, box-shadow 300ms var(--studio-ease);
+  transition: transform 240ms var(--ease-out), border-color 200ms ease, background-color 200ms ease, box-shadow 240ms var(--ease-out);
 }
-.wh-resume-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+.wh-cover-img { transition: transform 260ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .wh-resume-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+  }
+  .wh-resume-card:hover .wh-cover-img { transform: scale(1.045); }
 }
-.wh-cover-img { transition: transform 500ms var(--studio-ease); }
-.wh-resume-card:hover .wh-cover-img { transform: scale(1.06); }
 
 /* 进度贴住卡片下沿，像播放器底部的时间轴。 */
 .wh-card-progress {
@@ -112,15 +114,17 @@
 
 /* 海报卡：框抬起、图在框内轻微推进，遮罩随悬停加深。 */
 .rs-poster-frame {
-  transition: transform 320ms var(--studio-ease), border-color 250ms ease, box-shadow 320ms var(--studio-ease);
+  transition: transform 240ms var(--ease-out), border-color 200ms ease, box-shadow 240ms var(--ease-out);
 }
-.rs-poster-card:hover .rs-poster-frame {
-  transform: translateY(-5px);
-  border-color: rgba(var(--ui-white-rgb), 0.18);
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+.rs-poster-img { transition: transform 260ms var(--ease-out), filter 220ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .rs-poster-card:hover .rs-poster-frame {
+    transform: translateY(-4px);
+    border-color: rgba(var(--ui-white-rgb), 0.18);
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  }
+  .rs-poster-card:hover .rs-poster-img { transform: scale(1.04); filter: saturate(1.04) contrast(1.02); }
 }
-.rs-poster-img { transition: transform 550ms var(--studio-ease), filter 400ms ease; }
-.rs-poster-card:hover .rs-poster-img { transform: scale(1.055); filter: saturate(1.04) contrast(1.02); }
 .rs-poster-scrim { opacity: 0.82; transition: opacity 300ms ease; }
 .rs-poster-card:hover .rs-poster-scrim { opacity: 1; }
 

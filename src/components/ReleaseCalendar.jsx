@@ -885,8 +885,7 @@ export default function ReleaseCalendar({
       ) : (
         <section className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <span className="w-1 h-4 rounded-full bg-[var(--cinema-accent)]/80" />
+            <div className="flex items-center gap-2">
               <h2 className="font-headline-sm text-headline-sm text-white m-0">{t('上新日历')}</h2>
             </div>
             <span className="font-label-sm text-label-sm text-white/50">{t(`共 ${fallbackRows.length} 部`)}</span>

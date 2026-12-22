@@ -1,8 +1,11 @@
 // 红果短剧：界面入口。
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'sonner';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
+import { queryClient } from './lib/queryClient';
 import './index.css';
 import './components/workbench.css';
 import './tokens.css';
@@ -18,9 +21,25 @@ initializePosterSize();
 
 // 先渲染首屏，语言信息并行异步初始化：避免首帧前等待一次 getAppInfo IPC。
 ReactDOM.createRoot(document.getElementById('root')).render(
-  <ErrorBoundary>
-    <App />
-  </ErrorBoundary>
+  <QueryClientProvider client={queryClient}>
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+    <Toaster
+      theme="dark"
+      position="bottom-center"
+      closeButton={false}
+      toastOptions={{
+        style: {
+          background: '#17140f',
+          color: '#f7f3ea',
+          border: '1px solid #2e281f',
+          borderRadius: '12px',
+          fontFamily: 'var(--v4-font-ui, "Noto Sans SC", system-ui, sans-serif)',
+        },
+      }}
+    />
+  </QueryClientProvider>
 );
 try { if (import.meta.env?.DEV) console.log('[BootR] react mounted', Math.round(performance.now())); } catch (_) {}
 initializeLanguage();

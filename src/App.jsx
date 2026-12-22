@@ -42,7 +42,7 @@ const MENU = [
 
 export default function App({ platformPages = {} }) {
   useLanguage();
-  const mobile = window.electronAPI.platform === 'android';
+  const mobile = window.electronAPI?.platform === 'android';
   // 启动即同步一次账号数据（本地无数据或超 24h 才真正请求），状态供全局提示与账号页共用。
   const accountSync = useSyncExternalStore(subscribeAccountSync, getAccountSync, getAccountSync);
   useEffect(() => { startAccountSync(); }, []);
@@ -118,11 +118,11 @@ export default function App({ platformPages = {} }) {
     let cancelled = false;
     const warmTimer = setTimeout(async () => {
       if (cancelled) return;
-      try { await window.electronAPI.getNewReleases?.({ pages: 2 }); } catch {}
+      try { await window.electronAPI?.getNewReleases?.({ pages: 2 }); } catch {}
       if (cancelled) return;
-      try { await window.electronAPI.browseList?.({ source: 'hongguo', category: 'hot-drama', page: 1, catalogScope: 'browse' }); } catch {}
+      try { await window.electronAPI?.browseList?.({ source: 'hongguo', category: 'hot-drama', page: 1, catalogScope: 'browse' }); } catch {}
       if (cancelled) return;
-      try { await window.electronAPI.browseList?.({ source: 'hongguo', category: 'real-drama', page: 1, catalogScope: 'browse' }); } catch {}
+      try { await window.electronAPI?.browseList?.({ source: 'hongguo', category: 'real-drama', page: 1, catalogScope: 'browse' }); } catch {}
     }, 3000);
     return () => {
       cancelled = true;
@@ -132,7 +132,7 @@ export default function App({ platformPages = {} }) {
   }, []);
 
   useEffect(() => {
-    window.electronAPI.setWindowChrome?.('dark')?.catch?.(() => {});
+    window.electronAPI?.setWindowChrome?.('dark')?.catch?.(() => {});
   }, []);
 
   // 离线时保留本机缓存内容，并给出明确的恢复路径；恢复后各页面自己的重试逻辑继续工作。
@@ -174,13 +174,13 @@ export default function App({ platformPages = {} }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [inTheater, mobile]);
 
-  useEffect(() => window.electronAPI.onStorageError?.((data) => {
+  useEffect(() => window.electronAPI?.onStorageError?.((data) => {
     setStorageError(data === null ? '' : data?.error || '数据保存失败，请检查磁盘空间和目录权限后重试。');
   }), []);
 
   // 主进程发来的导航指令（例如浏览页点「立即播放」）
   useEffect(() => {
-    if (!window.electronAPI.onNavigate) return undefined;
+    if (!window.electronAPI?.onNavigate) return undefined;
     return window.electronAPI.onNavigate((data) => {
       if (!data || !data.page) return;
       navigate(data.page, data.payload);

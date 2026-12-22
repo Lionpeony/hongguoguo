@@ -1,0 +1,102 @@
+.compliance-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(11, 9, 6, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: compliance-mask-in 0.16s ease-out;
+}
+
+@keyframes compliance-mask-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.compliance-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #17140f;
+  color: #f7f3ea;
+  border: 1px solid #2e281f;
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  font-family: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  animation: compliance-modal-in 0.18s ease-out;
+}
+
+@keyframes compliance-modal-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.compliance-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #2e281f;
+}
+
+.compliance-modal-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #f7f3ea;
+}
+
+.compliance-modal-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #b8afa0;
+}
+
+.compliance-modal-body p {
+  margin: 0 0 10px;
+  color: #f7f3ea;
+}
+
+.compliance-modal-body ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compliance-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 20px;
+  border-top: 1px solid #2e281f;
+}
+
+.compliance-modal-foot .btn-primary {
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: 10px;
+  background: #c9a74d;
+  color: #17140f;
+  border: 1px solid #c9a74d;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.compliance-modal-foot .btn-primary:hover {
+  background: #e7c365;
+  border-color: #e7c365;
+}
+
+@media (max-width: 768px) {
+  .compliance-modal-mask { padding: 16px; }
+  .compliance-modal-foot .btn-primary { min-height: 44px; width: 100%; }
+}

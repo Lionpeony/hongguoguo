@@ -846,8 +846,8 @@ function readWatchedVids() {
     const syncCloud = async (refresh = false) => {
       try {
         const [res, likesRes] = await Promise.all([
-          window.electronAPI.getAccountFavorites({ refresh }),
-          window.electronAPI.getAccountLikes?.({ refresh })?.catch?.(() => null) || Promise.resolve(null),
+          window.electronAPI?.getAccountFavorites?.({ refresh }),
+          window.electronAPI?.getAccountLikes?.({ refresh })?.catch?.(() => null) || Promise.resolve(null),
         ]);
         if (cancelled) return;
         if (res?.success && res.signedIn) {
@@ -876,7 +876,7 @@ function readWatchedVids() {
       } catch {}
     };
     syncCloud(false);
-    const unsub = window.electronAPI.onAccountUpdated?.(() => { void syncCloud(true); });
+    const unsub = window.electronAPI?.onAccountUpdated?.(() => { void syncCloud(true); });
 
     return () => { cancelled = true; unsub?.(); };
   }, [active]);
@@ -1026,7 +1026,7 @@ function readWatchedVids() {
 
   // 准备阶段文案：主进程在真正取源前会先发 resolving，避免首屏一直停在“正在准备片源”。
   useEffect(() => {
-    if (!window.electronAPI.onOnlinePlayProgress) return undefined;
+    if (!window.electronAPI?.onOnlinePlayProgress) return undefined;
     return window.electronAPI.onOnlinePlayProgress(d => {
       if (!d?.requestId || d.requestId !== prepareRequestRef.current) return;
       const phase = typeof d.phase === 'string' ? d.phase : '';
@@ -1148,7 +1148,7 @@ function readWatchedVids() {
   const fetchOfficialFeed = useCallback(async (count, reset = false, tabType = '') => {
     try {
       const result = await withTimeout(
-        window.electronAPI.getRecommendFeed?.({ count, reset: Boolean(reset), ...(tabType ? { tabType } : {}) }),
+        window.electronAPI?.getRecommendFeed?.({ count, reset: Boolean(reset), ...(tabType ? { tabType } : {}) }),
         15000,
         '推荐加载超时',
       );
@@ -1258,7 +1258,7 @@ function readWatchedVids() {
         next = mergeFeedItems(account, localItems);
       } else if (nextTab === 'guess') {
         const [history, favorites, pages] = await Promise.all([
-          window.electronAPI.getWatchHistory?.().catch?.(() => null) || null,
+          window.electronAPI?.getWatchHistory?.().catch?.(() => null) || null,
           window.electronAPI.getAccountFavorites?.().catch?.(() => null) || null,
           Promise.all(list.map(source => fetchBrowse(source, ['real-drama', 'comic-drama'], 1))),
         ]);
@@ -1313,7 +1313,7 @@ function readWatchedVids() {
           } else if (officialStalled) {
             // 官方流已等 4s，不再串行等主源；直接全源并行、每源三类目并行，首屏最坏约 10s。
             const [historyRes, fallbackPages] = await Promise.all([
-              window.electronAPI.getWatchHistory?.().catch?.(() => null) || null,
+              window.electronAPI?.getWatchHistory?.().catch?.(() => null) || null,
               Promise.all(list.map(source => Promise.all(
                 ['hot-drama', 'real-drama', 'comic-drama'].map(category => fetchBrowse(source, [category], 1, options.force, 6000)),
               ))),
@@ -1330,7 +1330,7 @@ function readWatchedVids() {
             const realPage = 1 + Math.floor(Math.random() * 3);
             const comicPage = 1 + Math.floor(Math.random() * 2);
             const [historyRes, ...primaryPages] = await Promise.all([
-              window.electronAPI.getWatchHistory?.().catch?.(() => null) || null,
+              window.electronAPI?.getWatchHistory?.().catch?.(() => null) || null,
               fetchBrowse(primarySource, ['hot-drama'], hotPage, options.force, 6000),
               fetchBrowse(primarySource, ['real-drama'], realPage, options.force, 6000),
               fetchBrowse(primarySource, ['comic-drama'], comicPage, options.force, 6000),

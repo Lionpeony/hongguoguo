@@ -120,7 +120,7 @@ function PosterCard({ item, className = '', onOpen, onOpenDetail }) {
 
 function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', onClearLiveQuery, onResumeEntry }) {
   useLanguage();
-  const mobile = window.electronAPI.platform === 'android';
+  const mobile = window.electronAPI?.platform === 'android';
   const FilterContainer = mobile ? 'details' : 'div';
   const [selectingDownloads, setSelectingDownloads] = useState(false);
   const [source, setSource] = useState('hongguo');
