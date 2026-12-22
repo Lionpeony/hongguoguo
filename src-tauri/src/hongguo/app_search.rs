@@ -100,7 +100,7 @@ impl AppSearchService {
     pub fn new(client: Client) -> Self {
         let did = generate_device_id(101);
         let iid = generate_device_id(202);
-        let cdid = "7a4e1c2b-9d3f-4e8a-b1c2-3d4e5f6a7b8c".to_string();
+        let cdid = crate::runtime::random_uuid_v4();
         Self {
             client,
             device_id: did,
@@ -123,51 +123,57 @@ impl AppSearchService {
         let khronos = now.as_secs() as u32;
         let ticket_base = now.as_millis() as u64;
 
-        let mut chosen_query = String::new();
-        let mut chosen_ticket = ticket_base;
-        for n in 0..128u64 {
-            let ticket = ticket_base + n;
-            let q = build_search_query(
-                kw,
-                offset,
-                &self.device_id,
-                &self.iid,
-                &self.cdid,
-                khronos,
-                ticket,
-            );
-            if branch_of(&q, None, khronos) == 0 {
-                chosen_query = q;
-                chosen_ticket = ticket;
-                break;
-            }
-        }
-        if chosen_query.is_empty() {
-            return Err("无法生成搜索请求签名".to_string());
-        }
-
-        let seed = self.seq.fetch_add(1, Ordering::Relaxed) ^ ticket_base;
-        let sec_headers = build_app_security_headers(
-            &chosen_query,
-            None,
-            khronos,
-            chosen_ticket,
-            &self.device_id,
-            "7.2.2.32",
-            seed,
-        );
         let picker = global_host_picker();
         let candidates = picker.ordered_hosts(5);
+        // 优先向 fqnovel 注册真实匿名设备身份（未注册的随机 ID 会被 search/tab/v 返回 200 空体）
+        let mut registered = super::account_client::registered_playback_device(&self.client).await.ok();
+        let mut did_reset_device = false;
         let mut last_err = String::new();
-        for host in candidates {
+        for (attempt, host) in candidates.into_iter().enumerate() {
             let started = Instant::now();
-            let url = format!("https://{}{}?{}", host, SEARCH_PATH, chosen_query);
+            let (did, iid, cdid) = if let Some(ref reg) = registered {
+                (reg.device_id.clone(), reg.iid.clone(), reg.cdid.clone())
+            } else if attempt == 0 {
+                (self.device_id.clone(), self.iid.clone(), self.cdid.clone())
+            } else {
+                let s = self.seq.fetch_add(1, Ordering::Relaxed).wrapping_add(attempt as u64);
+                (
+                    generate_device_id(101 + s),
+                    generate_device_id(202 + s),
+                    crate::runtime::random_uuid_v4(),
+                )
+            };
+            let mut req_query = String::new();
+            let mut req_ticket = ticket_base;
+            for n in 0..128u64 {
+                let t = ticket_base + (attempt as u64) * 128 + n;
+                let q = build_search_query(kw, offset, &did, &iid, &cdid, khronos, t);
+                if branch_of(&q, None, khronos) == 0 {
+                    req_query = q;
+                    req_ticket = t;
+                    break;
+                }
+            }
+            if req_query.is_empty() {
+                continue;
+            }
+            let req_seed = self.seq.fetch_add(1, Ordering::Relaxed) ^ ticket_base ^ attempt as u64;
+            let req_sec_headers = build_app_security_headers(
+                &req_query,
+                None,
+                khronos,
+                req_ticket,
+                &did,
+                "7.2.2.32",
+                req_seed,
+            );
+            let url = format!("https://{}{}?{}", host, SEARCH_PATH, req_query);
             let mut req = self
                 .client
                 .get(&url)
                 .header("User-Agent", SEARCH_UA)
-                .header("Accept", "application/json; charset=utf-8");
-            for (k, v) in &sec_headers {
+                .header("Accept", "application/json; charset=utf-8,application/x-protobuf");
+            for (k, v) in &req_sec_headers {
                 req = req.header(*k, v.as_str());
             }
 
@@ -189,6 +195,12 @@ impl AppSearchService {
                 Ok(p) => p,
                 Err(e) => {
                     picker.mark_bad(host);
+                    // 遇到 200 空响应体风控时，自动清空并重新注册一次匿名设备身份
+                    if !did_reset_device && e.contains("空响应体") {
+                        did_reset_device = true;
+                        super::account_client::reset_registered_playback_device().await;
+                        registered = super::account_client::registered_playback_device(&self.client).await.ok();
+                    }
                     last_err = e;
                     continue;
                 }
@@ -205,5 +217,19 @@ impl AppSearchService {
         } else {
             last_err
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore = "需要外网实时调用红果 App 搜索接口"]
+    async fn live_search_probe() {
+        let client = super::super::http::build_web_client().unwrap();
+        let svc = AppSearchService::new(client);
+        let res = svc.search("全球死考", 1).await;
+        println!("LIVE_SEARCH_RES={:?}", res);
     }
 }

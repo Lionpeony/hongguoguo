@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use futures_util::future::join_all;
 use serde_json::{json, Value};
 
-use super::app_feed::{AppFeedService, METADATA_HOSTS};
+use super::app_feed::AppFeedService;
 use super::app_search_parse::app_cover;
 use super::http::{clean_text, SITE_ORIGIN};
 
@@ -628,7 +628,7 @@ impl AppCatalogService {
                 ("filter_ids", ""),
                 ("unlimited_selector_change_type", "0"),
             ];
-            for host in METADATA_HOSTS {
+            for host in super::host_picker::global_host_picker().ordered_hosts(4) {
                 match feed.signed_json_request(host, RANK_API, &query, None).await {
                     Ok(v) => {
                         payload_opt = Some(v);
@@ -661,7 +661,7 @@ impl AppCatalogService {
                 "client_req_type": 3,
             });
             let body_bytes = body.to_string().into_bytes();
-            for host in METADATA_HOSTS {
+            for host in super::host_picker::global_host_picker().ordered_hosts(4) {
                 match feed
                     .signed_json_request(host, CATEGORY_API, &[], Some(&body_bytes))
                     .await

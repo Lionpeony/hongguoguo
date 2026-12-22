@@ -364,15 +364,24 @@ impl AppFeedService {
         let khronos = now.as_secs() as u32;
         let ticket_base = now.as_millis() as u64;
 
+        let registered = super::account_client::registered_playback_device(&self.client)
+            .await
+            .ok();
+        let (did, iid, cdid) = if let Some(ref reg) = registered {
+            (reg.device_id.as_str(), reg.iid.as_str(), reg.cdid.as_str())
+        } else {
+            (self.device_id.as_str(), self.iid.as_str(), self.cdid.as_str())
+        };
+
         let mut chosen_query = String::new();
         let mut chosen_ticket = ticket_base;
         for n in 0..128u64 {
             let ticket = ticket_base + n;
             let q = build_base_query(
                 extra_query,
-                &self.device_id,
-                &self.iid,
-                &self.cdid,
+                did,
+                iid,
+                cdid,
                 khronos,
                 ticket,
             );
@@ -391,7 +400,7 @@ impl AppFeedService {
             body_bytes,
             khronos,
             chosen_ticket,
-            &self.device_id,
+            did,
             "7.2.2.32",
             seed,
         );
@@ -484,7 +493,7 @@ impl AppFeedService {
                 });
                 let body_bytes = body.to_string().into_bytes();
                 let mut ok_payload = None;
-                for host in METADATA_HOSTS {
+                for host in super::host_picker::global_host_picker().ordered_hosts(4) {
                     match self
                         .signed_json_request(host, CATEGORY_API, &[], Some(&body_bytes))
                         .await
@@ -557,7 +566,7 @@ impl AppFeedService {
                     "client_req_type": 3,
                 });
                 let body_bytes = body.to_string().into_bytes();
-                for host in METADATA_HOSTS {
+                for host in super::host_picker::global_host_picker().ordered_hosts(4) {
                     if let Ok(payload) = self
                         .signed_json_request(host, CATEGORY_API, &[], Some(&body_bytes))
                         .await
@@ -651,10 +660,11 @@ impl AppFeedService {
 
         let mut payload = None;
         let mut last_err = String::new();
-        for i in 0..METADATA_HOSTS.len() {
-            let idx = (host_start + i) % METADATA_HOSTS.len();
+        let _ = host_start;
+        let hosts = super::host_picker::global_host_picker().ordered_hosts(4);
+        for (idx, host) in hosts.into_iter().enumerate() {
             match self
-                .signed_json_request(METADATA_HOSTS[idx], TAB_API, &extra, None)
+                .signed_json_request(host, TAB_API, &extra, None)
                 .await
             {
                 Ok(p) => {
@@ -788,7 +798,7 @@ impl AppFeedService {
         ];
         let mut payload = None;
         let mut last_err = String::new();
-        for host in METADATA_HOSTS {
+        for host in super::host_picker::global_host_picker().ordered_hosts(4) {
             match self
                 .signed_json_request(host, "/reading/bookapi/plan/v:version/", &extra, None)
                 .await

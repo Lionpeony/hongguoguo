@@ -4122,6 +4122,13 @@ fn device_cache() -> &'static tokio::sync::Mutex<DeviceRegistrationCache> {
     })
 }
 
+/// 清空已缓存的匿名播放/搜索设备身份（遇到 200 空体等风控拦截时触发重新注册）。
+pub async fn reset_registered_playback_device() {
+    let mut cache = device_cache().lock().await;
+    cache.identity = None;
+    cache.retry_after = 0;
+}
+
 pub async fn registered_playback_device(client: &Client) -> AResult<Identity> {
     let mut cache = device_cache().lock().await;
     if let Some(identity) = &cache.identity {
