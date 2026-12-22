@@ -175,6 +175,11 @@ pub fn parse_search_payload(payload: &Value, page: u32) -> Result<Value, String>
                 .and_then(Value::as_u64)
                 .unwrap_or(0);
 
+                // 过滤未上线预约宣传卡（无分集且标题为预约文案）
+                if ep_count == 0 && (content_type == "1001" || title.contains("点击预约")) {
+                    continue;
+                }
+
                 let cover_raw = video
                     .get("cover")
                     .or_else(|| video.get("cover_url"))

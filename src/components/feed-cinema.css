@@ -2290,7 +2290,7 @@
   .layout-landscape.recommend-focused .feed-copy-title { font-size: 24px; }
   .layout-landscape.recommend-focused .feed-cinema-hotcomments { display: none; }
   .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-crumb-center strong { font-size: 17px; }
-  .layout-landscape.recommend-focused .feed-cinema-nav { width: 60px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav { width: 56px; }
 }
 @media (max-width: 1024px) {
   .layout-landscape.recommend-focused .feed-copy-title { font-size: 22px; }

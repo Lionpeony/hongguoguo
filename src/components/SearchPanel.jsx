@@ -71,7 +71,7 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
     }
     setKeyword(q);
     doSearch(q);
-  }, [active, externalQuery?.nonce]);
+  }, [active, externalQuery?.nonce, externalQuery?.mode, externalQuery?.query]);
 
   useEffect(() => {
     if (!active) {

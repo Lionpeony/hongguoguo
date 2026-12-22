@@ -56,10 +56,8 @@
 - **媒体诊断浮层**：实时查看分辨率、编码、硬解 / 软解模式、片源通道、缓冲时长、帧率与响度衰减。
 - **弹幕与评论**：Canvas 弹幕引擎自动避让标题栏、右侧栏与进度条；右侧挤压栏集成选集与评论。
 
-### 下载、导出与投屏
-- **批量下载**：1–10 并发队列、自动 / 1080P / 720P 清晰度、范围选集（如 `1-30,35`）、断点续传与自动重试、任务持久化。
-- **合并与导出**：智能快速合并或兼容 H.264 合并导出 MP4；弹幕 / 评论 / 剧评后台文字导出（同目录原子写入）。
-- **投屏与整理**：DLNA 局域网电视投屏；NAS 目录整理导出；看完自动删除。
+### 投屏与整理（下载模块已下线）
+- **状态说明**：批量下载功能已在 `v1.0.0` 下线；当前聚焦在线流式播放、追剧与投屏体验，保留弹幕 / 评论 / 剧评文字导出与 DLNA 局域网投屏能力。
 
 ### 账号与同步
 - 红果账号扫码 / 验证码登录，云端收藏与观看历史同步，多设备管理与同步范围偏好；账号客户端为纯 Rust 实现，凭据以 Windows DPAPI 加密落盘。
@@ -70,7 +68,7 @@
 - 中文（简体 / 繁體）与 English 三语界面（994 条文案，缺失 0）。
 
 ### 技术与安全
-- **纯 Rust Tauri 2 宿主**：213 个桥接方法（182 invoke / 30 event / 1 send）由 IPC 契约单源生成 `bridge.js`，映射到 189 个 `#[tauri::command]`；CSP 收紧、capabilities 仅授予主窗口 `core:default`。
+- **纯 Rust Tauri 2 宿主**：214 个桥接方法（182 个非事件通道）由 IPC 契约单源生成 `bridge.js`，映射到 190 个 `#[tauri::command]`；CSP 收紧、capabilities 仅授予主窗口 `core:default`。
 - **动态取源策略包**：只接受 Ed25519 签名 JSON，不执行远程脚本；支持主备密钥、镜像回退、用户排序、手动检查与回滚。
 - **隐私**：日志脱敏、凭据不硬编码、不连接上游更新与公告源；应用更新源接入自有发布仓库后按 6 小时间隔检查。
 
@@ -80,7 +78,7 @@
 
 ```mermaid
 flowchart LR
-  UI["React 18 渲染层<br/>dist-react"] -->|"window.electronAPI.*"| Bridge["bridge.js<br/>IPC 契约单源生成 · 213 方法"]
+  UI["React 18 渲染层<br/>dist-react"] -->|"window.electronAPI.*"| Bridge["bridge.js<br/>IPC 契约单源生成 · 214 方法"]
   Bridge -->|"invoke('hg_native_*') / event.listen"| Host["Tauri 2 纯 Rust 宿主<br/>src-tauri/src/main.rs"]
   Host --> Core["commands/core · runtime · hotkeys<br/>窗口 · 托盘 · 全局快捷键"]
   Host --> Media["commands/media · media_proxy · mp4_decrypt<br/>回环代理 · CENC 流式解密"]

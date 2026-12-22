@@ -623,7 +623,7 @@ async function mount(file, api, props = {}, storage = null) {
   await test('proxy test ignores results after the draft changes or closes', async () => {
     const pending = deferred();
     const ui = await mount('Settings', { getSettings: async () => ({ proxy_enabled: true, proxy_mode: 'custom', proxy_host: '127.0.0.1', proxy_port: 7890 }), testProxy: () => pending.promise });
-    await ui.flush(); ui.button('配置代理').props.onClick(); ui.render(); ui.button('测试连接').props.onClick(); ui.render();
+    await ui.flush(); ui.button('网络与代理').props.onClick(); ui.render(); ui.button('配置代理').props.onClick(); ui.render(); ui.button('测试连接').props.onClick(); ui.render();
     ui.find(n => n.props['aria-label'] === '代理端口').props.onChange({ target: { value: '7891' } }); ui.render();
     pending.resolve({ success: true, message: 'OLD_CONFIG_OK' }); await ui.flush();
     assert.ok(!ui.text().includes('OLD_CONFIG_OK'), 'old test result must not describe the edited draft'); ui.unmount();
@@ -643,6 +643,7 @@ async function mount(file, api, props = {}, storage = null) {
       },
     });
     await ui.flush();
+    ui.button('网络与代理').props.onClick(); ui.render();
     ui.button('配置代理').props.onClick(); ui.render();
     const password = () => ui.find(n => n.props['aria-label'] === '代理密码');
     password().props.onChange({ target: { value: 'fixture-password' } }); ui.render();
@@ -654,9 +655,11 @@ async function mount(file, api, props = {}, storage = null) {
     assert.equal(password().props.placeholder, '已保存，留空表示不修改');
     assert.ok(ui.button('清除已保存密码'), 'first password save must immediately enable clearing');
     ui.button('取消').props.onClick(); ui.render();
+    ui.button('搜索与追剧').props.onClick(); ui.render();
     ui.find(n => n.props['aria-label'] === '优先使用红果 App 搜索').props.onChange({ target: { checked: true } }); ui.render();
     await ui.button('保存设置').props.onClick(); await ui.flush();
     assert.equal(Object.hasOwn(submitted.at(-1), 'proxy_password'), false, 'ordinary save must not replay the password');
+    ui.button('网络与代理').props.onClick(); ui.render();
     ui.button('配置代理').props.onClick(); ui.render();
     ui.button('清除已保存密码').props.onClick(); ui.render();
     await ui.button('保存并生效').props.onClick(); await ui.flush();
@@ -665,6 +668,7 @@ async function mount(file, api, props = {}, storage = null) {
     assert.equal(password().props.placeholder, '密码');
     assert.equal(ui.button('清除已保存密码'), undefined, 'cleared password must not appear saved');
     ui.button('取消').props.onClick(); ui.render();
+    ui.button('搜索与追剧').props.onClick(); ui.render();
     ui.find(n => n.props['aria-label'] === '优先使用红果 App 搜索').props.onChange({ target: { checked: false } }); ui.render();
     await ui.button('保存设置').props.onClick(); await ui.flush();
     assert.equal(Object.hasOwn(submitted.at(-1), 'proxy_password'), false);
@@ -674,7 +678,7 @@ async function mount(file, api, props = {}, storage = null) {
   });
   await test('settings failed save reports the reason and retains the draft', async () => {
     const ui = await mount('Settings', { getSettings: async () => ({ root: '/old' }), saveSettings: async () => ({ success: false, error: '磁盘空间不足' }) });
-    await ui.flush(); ui.find(n => n.props['aria-label'] === '优先使用红果 App 搜索').props.onChange({ target: { checked: true } }); ui.render();
+    await ui.flush(); ui.button('搜索与追剧').props.onClick(); ui.render(); ui.find(n => n.props['aria-label'] === '优先使用红果 App 搜索').props.onChange({ target: { checked: true } }); ui.render();
     await ui.button('保存设置').props.onClick(); ui.render();
     assert.ok(ui.text().includes('磁盘空间不足')); assert.equal(ui.find(n => n.props['aria-label'] === '优先使用红果 App 搜索').props.checked, true);
     assert.ok(!ui.text().includes('已保存')); ui.unmount();
@@ -683,16 +687,19 @@ async function mount(file, api, props = {}, storage = null) {
     let stored = { root: '/old', auto_delete_watched: false, cache_next_episode: false, compat_mode: false };
     const ui = await mount('Settings', { getSettings: async () => ({ ...stored }) });
     await ui.flush();
+    ui.button('搜索与追剧').props.onClick(); ui.render();
     ui.find(n => n.props['aria-label'] === '优先使用红果 App 搜索').props.onChange({ target: { checked: true } }); ui.render();
     ui.setProps({ active: false });
     stored = { ...stored, auto_delete_watched: true, cache_next_episode: true, compat_mode: true };
     ui.setProps({ active: true }); await ui.flush();
+    ui.button('播放与弹幕').props.onClick(); ui.render();
     const label = text => ui.find(n => n.type === 'label' && n.children.some(child => child?.props?.className === 'proxy-switch-text' && child.children[0] === text));
     for (const [text, key] of [['看完自动清理', 'auto_delete_watched'], ['缓存后续 2 集', 'cache_next_episode'], ['自动兼容模式', 'compat_mode']]) {
       const control = label(text);
       assert.ok(control, text);
       assert.equal(control.children.find(n => n?.type === 'input').props.checked, stored[key], `${text} must reflect the latest playback setting`);
     }
+    ui.button('搜索与追剧').props.onClick(); ui.render();
     assert.equal(ui.find(n => n.props['aria-label'] === '优先使用红果 App 搜索').props.checked, true, 'refreshing must keep the unsaved draft');
     ui.unmount();
   });
@@ -710,6 +717,7 @@ async function mount(file, api, props = {}, storage = null) {
       },
     });
     await ui.flush();
+    ui.button('搜索与追剧').props.onClick(); ui.render();
     ui.find(n => n.props['aria-label'] === '优先使用红果 App 搜索').props.onChange({ target: { checked: true } }); ui.render();
     ui.setProps({ active: false });
     stored = { ...stored, auto_delete_watched: false, cache_next_episode: false, compat_mode: false };
@@ -721,11 +729,13 @@ async function mount(file, api, props = {}, storage = null) {
     await ui.button('保存设置').props.onClick(); await ui.flush();
     assert.equal(stored.search_app_enabled, true);
     for (const key of ['auto_delete_watched', 'cache_next_episode', 'compat_mode']) assert.equal(stored[key], false, `preserve latest ${key}`);
+    ui.button('播放与弹幕').props.onClick(); ui.render();
     const autoDelete = ui.find(n => n.type === 'label' && n.children.some(child => child?.props?.className === 'proxy-switch-text' && child.children[0] === '看完自动清理'));
     autoDelete.children.find(n => n?.type === 'input').props.onChange({ target: { checked: true } }); ui.render();
     await ui.button('保存设置').props.onClick(); await ui.flush();
     assert.equal(stored.auto_delete_watched, true, 'explicit user edit must still apply');
     stored.auto_delete_watched = false;
+    ui.button('搜索与追剧').props.onClick(); ui.render();
     ui.find(n => n.props['aria-label'] === '优先使用红果 App 搜索').props.onChange({ target: { checked: false } }); ui.render();
     await ui.button('保存设置').props.onClick(); await ui.flush();
     assert.equal(stored.auto_delete_watched, false, 'successful save clears the earlier edit intent');

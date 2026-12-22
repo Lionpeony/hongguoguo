@@ -75,8 +75,11 @@ export default function FeedComments({
   const version = useRef(0);
   const bodyRef = useRef(null);
 
-  useEffect(() => { if (open) setPanel(initialTab); }, [open, initialTab]);
-  useEffect(() => { setTarget(PANEL_TARGET[panel] || 'reviews'); }, [panel]);
+  useEffect(() => {
+    if (!open) return;
+    setPanel(initialTab);
+    setTarget(PANEL_TARGET[initialTab] || 'reviews');
+  }, [open, initialTab]);
 
   useEffect(() => {
     if (!onCounts) return;
