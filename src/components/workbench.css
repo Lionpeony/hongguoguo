@@ -406,6 +406,27 @@
   .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 52px; }
 }
 
+/* Windows 11 原生 Mica Alt（TabbedDark）：仅在宿主检测支持（Build >= 22523）并注入 data-backdrop 时启用 */
+html[data-backdrop="mica-alt"],
+html[data-backdrop="mica-alt"] body,
+html[data-backdrop="mica-alt"] #root {
+  background: transparent !important;
+}
+html[data-backdrop="mica-alt"] .app-layout:not(.player-focused):not(.recommend-focused) {
+  background: rgba(11, 9, 6, 0.68) !important;
+}
+html[data-backdrop="mica-alt"] .app-layout:not(.player-focused):not(.recommend-focused) .main-content {
+  background: transparent !important;
+}
+html[data-backdrop="mica-alt"] .app-layout:not(.player-focused):not(.recommend-focused) .studio-rail-group {
+  background: rgba(23, 20, 15, 0.62);
+}
+/* 播放页与推荐流：保持纯暖黑沉浸，不透出桌面壁纸干扰观影 */
+html[data-backdrop="mica-alt"] .app-layout.player-focused,
+html[data-backdrop="mica-alt"] .app-layout.recommend-focused {
+  background: #0b0906 !important;
+}
+
 /* ---------- 片库 ---------- */
 .layout-landscape .hg-discover { padding: 16px 36px 40px; }
 @media (min-width: 768px) { .layout-landscape .hg-discover { padding-inline: 44px; } }

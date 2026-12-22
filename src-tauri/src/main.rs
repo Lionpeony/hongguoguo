@@ -386,7 +386,7 @@ fn main() {
             let account_state = commands::account::AccountState::open(&user_data, hongguo_data_file);
             app.manage(account_state);
 
-            let builder = tauri::WebviewWindowBuilder::new(
+            let mut builder = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
@@ -396,6 +396,21 @@ fn main() {
             .min_inner_size(960.0, 640.0)
             .decorations(false)
             .initialization_script(include_str!("../bridge/bridge.js"));
+
+            #[cfg(target_os = "windows")]
+            if windows_supports_mica_alt() {
+                builder = builder
+                    .transparent(true)
+                    .effects(
+                        tauri::window::EffectsBuilder::new()
+                            .effect(tauri::window::Effect::TabbedDark)
+                            .build(),
+                    )
+                    .initialization_script(
+                        "try{document.documentElement.dataset.backdrop='mica-alt';}catch(_){}",
+                    );
+            }
+
             let window = builder.build()?;
 
             let close_handle = app.handle().clone();
@@ -429,4 +444,31 @@ fn main() {
                 let _ = app_handle.emit("app-exit", json!(true));
             }
         });
+}
+
+/// 仅在 Windows 11 Build >= 22523 时启用原生 Mica Alt（TabbedDark）。
+#[cfg(target_os = "windows")]
+fn windows_supports_mica_alt() -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let Ok(output) = std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            "/v",
+            "CurrentBuildNumber",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    else {
+        return false;
+    };
+    if !output.status.success() {
+        return false;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.split_whitespace()
+        .last()
+        .and_then(|s| s.parse::<u32>().ok())
+        .is_some_and(|build| build >= 22523)
 }

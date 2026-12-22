@@ -431,8 +431,11 @@ fn signed_client() -> Result<Client, String> {
         return Ok(client.clone());
     }
     let client = Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(12))
+        .tcp_nodelay(true)
+        .pool_max_idle_per_host(8)
+        .pool_idle_timeout(Duration::from_secs(90))
+        .connect_timeout(Duration::from_secs(4))
+        .timeout(Duration::from_secs(6))
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| format!("播放取址客户端初始化失败：{}", e))?;
@@ -484,6 +487,21 @@ async fn execute_route_once(route: &RouteCandidate) -> Result<Value, String> {
         }
     }
     res
+}
+
+async fn execute_route_with_retry(route: &RouteCandidate) -> Result<Value, String> {
+    let mut last_err = String::new();
+    for attempt in 0..2 {
+        match execute_route(route).await {
+            Ok(value) => return Ok(value),
+            Err(err) if err == "EMPTY_RESPONSE" && attempt == 0 => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                last_err = err;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last_err)
 }
 
 async fn execute_route(route: &RouteCandidate) -> Result<Value, String> {
@@ -1273,31 +1291,47 @@ impl AppPlaybackService {
         };
         let ct = if content_type == "1001" { "1001" } else { "1004" };
         let routes = prepare_routes(&identity, vid, ct)?;
-        let mut last_err = String::new();
-        for route in &routes {
-            let mut response = None;
-            for attempt in 0..2 {
-                match execute_route(route).await {
-                    Ok(value) => {
-                        response = Some(value);
-                        break;
-                    }
-                    Err(err) if err == "EMPTY_RESPONSE" && attempt == 0 => {
-                        tokio::time::sleep(Duration::from_millis(250)).await;
-                    }
-                    Err(err) => {
-                        last_err = err;
-                        break;
-                    }
-                }
-            }
-            let Some(response) = response else { continue };
-            let model = model_from_response(&response, ct, vid)?;
+        let wrap_model = |model: Value| {
             let mut by_vid = Map::new();
             by_vid.insert(vid.to_string(), json!({ "video_model": model }));
             let mut by_ct = Map::new();
             by_ct.insert(content_type.to_string(), Value::Object(by_vid));
-            return Ok(json!({ "code": 0, "data": Value::Object(by_ct) }));
+            json!({ "code": 0, "data": Value::Object(by_ct) })
+        };
+        let mut last_err = String::new();
+        let mut remaining_start = 0usize;
+        // 前 2 条高优先级路由并发竞速：谁先返回有效 video_model 立即取消另一条，避免慢节点拖累首帧。
+        if routes.len() >= 2 {
+            let f0 = execute_route_with_retry(&routes[0]);
+            let f1 = execute_route_with_retry(&routes[1]);
+            tokio::pin!(f0);
+            tokio::pin!(f1);
+            let mut f0_done = false;
+            let mut f1_done = false;
+            while !(f0_done && f1_done) {
+                let res = tokio::select! {
+                    r = &mut f0, if !f0_done => { f0_done = true; r }
+                    r = &mut f1, if !f1_done => { f1_done = true; r }
+                };
+                match res {
+                    Ok(response) => {
+                        if let Ok(model) = model_from_response(&response, ct, vid) {
+                            return Ok(wrap_model(model));
+                        }
+                    }
+                    Err(err) => last_err = err,
+                }
+            }
+            remaining_start = 2;
+        }
+        for route in &routes[remaining_start..] {
+            match execute_route_with_retry(route).await {
+                Ok(response) => {
+                    let model = model_from_response(&response, ct, vid)?;
+                    return Ok(wrap_model(model));
+                }
+                Err(err) => last_err = err,
+            }
         }
         Err(format!(
             "播放取址失败：{}",
