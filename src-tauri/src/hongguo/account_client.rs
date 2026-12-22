@@ -4122,11 +4122,66 @@ fn device_cache() -> &'static tokio::sync::Mutex<DeviceRegistrationCache> {
     })
 }
 
+const PLAYBACK_DEVICE_TTL_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+
+fn playback_device_cache_path() -> std::path::PathBuf {
+    crate::paths::AppPaths::resolve()
+        .user_data
+        .join("playback_device.json")
+}
+
+fn load_persisted_playback_device(now: u64) -> Option<Identity> {
+    let path = playback_device_cache_path();
+    let text = std::fs::read_to_string(&path).ok()?;
+    let val: Value = serde_json::from_str(&text).ok()?;
+    let expires_at = val.get("expires_at").and_then(Value::as_u64).unwrap_or(0);
+    if expires_at <= now {
+        return None;
+    }
+    let device_id = val.get("device_id").and_then(Value::as_str)?.trim().to_string();
+    let iid = val.get("iid").and_then(Value::as_str)?.trim().to_string();
+    let cdid = val.get("cdid").and_then(Value::as_str)?.trim().to_string();
+    if !valid_digits_nonzero(&device_id, 1, 30)
+        || !valid_digits_nonzero(&iid, 1, 30)
+        || cdid.is_empty()
+    {
+        return None;
+    }
+    Some(Identity {
+        device_id,
+        iid,
+        cdid,
+    })
+}
+
+fn save_persisted_playback_device(identity: &Identity, now: u64) {
+    let path = playback_device_cache_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let payload = json!({
+        "device_id": identity.device_id,
+        "iid": identity.iid,
+        "cdid": identity.cdid,
+        "saved_at": now,
+        "expires_at": now.saturating_add(PLAYBACK_DEVICE_TTL_MS),
+    });
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, payload.to_string()).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    }
+}
+
+fn remove_persisted_playback_device() {
+    let _ = std::fs::remove_file(playback_device_cache_path());
+}
+
 /// 清空已缓存的匿名播放/搜索设备身份（遇到 200 空体等风控拦截时触发重新注册）。
 pub async fn reset_registered_playback_device() {
     let mut cache = device_cache().lock().await;
     cache.identity = None;
     cache.retry_after = 0;
+    remove_persisted_playback_device();
 }
 
 pub async fn registered_playback_device(client: &Client) -> AResult<Identity> {
@@ -4135,6 +4190,10 @@ pub async fn registered_playback_device(client: &Client) -> AResult<Identity> {
         return Ok(identity.clone());
     }
     let now = now_ms();
+    if let Some(persisted) = load_persisted_playback_device(now) {
+        cache.identity = Some(persisted.clone());
+        return Ok(persisted);
+    }
     if now < cache.retry_after {
         return Err(AccountError::with_code(
             "匿名播放设备注册失败，请检查网络，10 秒后重试",
@@ -4305,6 +4364,7 @@ pub async fn registered_playback_device(client: &Client) -> AResult<Identity> {
         Ok(identity) => {
             cache.identity = Some(identity.clone());
             cache.retry_after = 0;
+            save_persisted_playback_device(&identity, now_ms());
             Ok(identity)
         }
         Err(err) => {

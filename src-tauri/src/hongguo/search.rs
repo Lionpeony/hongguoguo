@@ -86,10 +86,7 @@ impl WebSearchService {
             return Err(format!("搜索接口已变化（HTTP {}）", status));
         }
 
-        let payload: Value = resp
-            .json()
-            .await
-            .map_err(|_| "搜索返回异常数据".to_string())?;
+        let payload: Value = super::http::decode_json_response(resp, "搜索").await?;
         let mut parsed = parse_search_response(&payload)?;
         if let Some(obj) = parsed.as_object_mut() {
             obj.insert("keyword".to_string(), json!(kw));

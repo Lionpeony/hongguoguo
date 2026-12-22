@@ -155,13 +155,13 @@ impl AppCommentsService {
             }
         };
 
-        let payload: Value = match resp.json().await {
+        let payload: Value = match super::http::decode_json_response(resp, "评论").await {
             Ok(v) => v,
             Err(err) => {
                 return json!({
                     "success": false,
                     "code": "APP_COMMENTS_FAILED",
-                    "error": err.to_string()
+                    "error": err
                 });
             }
         };

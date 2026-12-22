@@ -235,10 +235,7 @@ impl DanmakuService {
             .await
             .map_err(|err| format!("弹幕请求失败：{}", err))?;
 
-        let payload: Value = resp
-            .json()
-            .await
-            .map_err(|_| "弹幕接口返回了非 JSON 内容".to_string())?;
+        let payload: Value = super::http::decode_json_response(resp, "弹幕").await?;
         let ok_code = match payload.get("code") {
             Some(Value::Number(n)) => n.as_i64() == Some(0),
             Some(Value::String(s)) => s == "0",

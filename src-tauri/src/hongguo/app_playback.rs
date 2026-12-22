@@ -439,7 +439,30 @@ fn signed_client() -> Result<Client, String> {
     Ok(CLIENT.get_or_init(|| client).clone())
 }
 
-async fn execute_route(route: &RouteCandidate) -> Result<Value, String> {
+fn extract_url_host(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let host = rest[..host_end].split(':').next()?.trim();
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_ascii_lowercase())
+    }
+}
+
+fn replace_url_host(url: &str, new_host: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    Some(format!("https://{}{}", new_host, &rest[host_end..]))
+}
+
+fn should_failover_playback_error(err: &str) -> bool {
+    err == "EMPTY_RESPONSE"
+        || err.contains("网络失败")
+        || matches!(http_status(err), Some(429) | Some(500..=599))
+}
+
+async fn execute_route_once(route: &RouteCandidate) -> Result<Value, String> {
     let built = build_route_request(route)?;
     let client = signed_client()?;
     let mut req = match &built.body {
@@ -449,7 +472,56 @@ async fn execute_route(route: &RouteCandidate) -> Result<Value, String> {
     for (name, value) in &built.headers {
         req = req.header(name.as_str(), value.as_str());
     }
-    read_json_response(req).await
+    let host = extract_url_host(&route.base);
+    let start = std::time::Instant::now();
+    let res = read_json_response(req).await;
+    if let Some(h) = host {
+        let picker = super::host_picker::global_host_picker();
+        match &res {
+            Ok(_) => picker.mark_good(&h, start.elapsed().as_millis() as u64),
+            Err(err) if should_failover_playback_error(err) => picker.mark_bad(&h),
+            _ => {}
+        }
+    }
+    res
+}
+
+async fn execute_route(route: &RouteCandidate) -> Result<Value, String> {
+    match execute_route_once(route).await {
+        Ok(value) => Ok(value),
+        Err(err) if should_failover_playback_error(&err) => {
+            let current_host = extract_url_host(&route.base).unwrap_or_default();
+            if !current_host.ends_with("fqnovel.com") {
+                return Err(err);
+            }
+            let alt_host = super::host_picker::global_host_picker()
+                .ordered_hosts(2)
+                .into_iter()
+                .find(|h| *h != current_host.as_str());
+            let Some(alt_host) = alt_host else {
+                return Err(err);
+            };
+            let Some(alt_base) = replace_url_host(&route.base, &alt_host) else {
+                return Err(err);
+            };
+            let alt_route = RouteCandidate {
+                id: route.id,
+                order: route.order,
+                auth: route.auth.clone(),
+                base: alt_base,
+                values: route.values.clone(),
+                payload: None,
+                body: route.body.clone(),
+                apply_body_overrides: route.apply_body_overrides,
+                user_agent: route.user_agent.clone(),
+                accept: route.accept.clone(),
+                field21: route.field21,
+                connection_close: route.connection_close,
+            };
+            execute_route_once(&alt_route).await
+        }
+        Err(err) => Err(err),
+    }
 }
 
 fn numeric_code(value: &Value) -> f64 {
@@ -843,7 +915,7 @@ pub fn episode_list_from_detail_response(
 }
 
 /// 用 V5 签名 POST 一份 gzip JSON 并解析响应对象。
-async fn v5_signed_post(
+async fn v5_signed_post_once(
     base: &str,
     values: &[(String, String)],
     body: &[u8],
@@ -861,7 +933,47 @@ async fn v5_signed_post(
         .header("Content-Type", "application/json; charset=utf-8")
         .header("Content-Encoding", "gzip")
         .body(body.to_vec());
-    read_json_response_with(req, MAX_DETAIL_BYTES).await
+    let host = extract_url_host(base);
+    let start = std::time::Instant::now();
+    let res = read_json_response_with(req, MAX_DETAIL_BYTES).await;
+    if let Some(h) = host {
+        let picker = super::host_picker::global_host_picker();
+        match &res {
+            Ok(_) => picker.mark_good(&h, start.elapsed().as_millis() as u64),
+            Err(err) if should_failover_playback_error(err) => picker.mark_bad(&h),
+            _ => {}
+        }
+    }
+    res
+}
+
+async fn v5_signed_post(
+    base: &str,
+    values: &[(String, String)],
+    body: &[u8],
+    user_agent: &str,
+) -> Result<Value, String> {
+    match v5_signed_post_once(base, values, body, user_agent).await {
+        Ok(value) => Ok(value),
+        Err(err) if should_failover_playback_error(&err) => {
+            let current_host = extract_url_host(base).unwrap_or_default();
+            if !current_host.ends_with("fqnovel.com") {
+                return Err(err);
+            }
+            let alt_host = super::host_picker::global_host_picker()
+                .ordered_hosts(2)
+                .into_iter()
+                .find(|h| *h != current_host.as_str());
+            let Some(alt_host) = alt_host else {
+                return Err(err);
+            };
+            let Some(alt_base) = replace_url_host(base, &alt_host) else {
+                return Err(err);
+            };
+            v5_signed_post_once(&alt_base, values, body, user_agent).await
+        }
+        Err(err) => Err(err),
+    }
 }
 
 fn parse_fallback(value: Option<&Value>) -> String {

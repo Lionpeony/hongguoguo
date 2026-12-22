@@ -33,6 +33,7 @@ import { writeWatchAnchor } from './watchAnchor.mjs';
 import { track } from '../lib/telemetry.mjs';
 import { readJsonPreference, readStringPreference, writeJsonPreference, writeStringPreference } from '../lib/preferences.mjs';
 import { shouldPersistQualityFallback } from '../playbackQualityPolicy.mjs';
+import { recordDecoderFailure, shouldPreferSoftware } from '../lib/decoderLessons.mjs';
 import useFeedPrepare from './feed/useFeedPrepare';
 import FeedStatusOverlay from './feed/FeedStatusOverlay';
 import { FEED_INACTIVE_RELEASE_MS } from './feed/feedLifecycle.mjs';
@@ -1663,8 +1664,11 @@ function readWatchedVids() {
         lastLoadedEpKeyRef.current = `${currentId}:${prepared.episode.vid}`;
         recordSeenId(current.series_id);
         const seek = Number.isFinite(resume.time) && resume.time > 0 ? resume.time : 0;
-        if (prepared.entry.stream) {
-          // 非 MP4/HLS 自定义源：交给软件播放器按扩展名流式解码，不再先整集下载。
+        if (
+          prepared.entry.stream
+          || shouldPreferSoftware({ codec: prepared.entry.codec, quality: prepared.entry.quality || qualityRef.current })
+        ) {
+          // 非 MP4/HLS 自定义源或已知反复硬解失败的组合：交给软件播放器流式解码，减少黑屏等待。
           resumeRef.current = { time: seek, playing: true };
           setStreamExtension(prepared.entry.extension || 'mp4');
           setSoftwareSrc(prepared.entry.url);
@@ -1912,7 +1916,10 @@ function readWatchedVids() {
         const keepSeek = sameEp || Number(resumeRef.current?.time) > 0
           ? Math.max(0, Number(resumeRef.current?.time) || Number(pendingSeekRef.current) || 0)
           : 0;
-        if (prepared.entry.stream) {
+        if (
+          prepared.entry.stream
+          || shouldPreferSoftware({ codec: prepared.entry.codec, quality: prepared.entry.quality || qualityRef.current })
+        ) {
           resumeRef.current = { time: keepSeek, playing: true };
           pendingSeekRef.current = 0;
           setStreamExtension(prepared.entry.extension || 'mp4');
@@ -2791,12 +2798,13 @@ function readWatchedVids() {
       if (!v || v.paused || v.videoWidth > 0 || v.currentTime <= 0.3) return;
       if (!v.src || softwareFallbackRef.current === epKey) return;
       softwareFallbackRef.current = epKey;
+      recordDecoderFailure({ codec: streamMeta?.codec, quality: preparedQualityRef.current || qualityRef.current });
       resumeRef.current = { time: v.currentTime || 0, playing: true };
       setSoftwareSrc(v.src);
       showNotice('检测到硬解画面异常，已自动切换软解播放');
     }, 2600);
     return () => clearTimeout(timer);
-  }, [active, playing, softwareSrc, activeState.status, currentId, episode?.vid, showNotice]);
+  }, [active, playing, softwareSrc, activeState.status, currentId, episode?.vid, streamMeta?.codec, showNotice]);
 
   // 播放结束只处理一次：end/pause/片尾跳过可能在同一时刻重复触发。
   const handleMediaEnded = useCallback(() => {
@@ -2977,6 +2985,7 @@ function readWatchedVids() {
       const v = videoRef.current;
       if (!softwareSrc && v?.src && softwareFallbackRef.current !== epKey) {
         softwareFallbackRef.current = epKey;
+        recordDecoderFailure({ codec: streamMeta?.codec, quality: preparedQualityRef.current || qualityRef.current });
         resumeRef.current = { time: v.currentTime || 0, playing: true };
         setSoftwareSrc(v.src);
         showNotice('硬件解码失败，已自动切换软解重试');

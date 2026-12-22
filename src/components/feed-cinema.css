@@ -1492,9 +1492,9 @@
   align-items: center;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(8px);
+  transform: translateY(6px);
   pointer-events: none;
-  transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
+  transition: opacity .26s var(--ease-out, cubic-bezier(.22, 1, .36, 1)), transform .26s var(--ease-out, cubic-bezier(.22, 1, .36, 1)), visibility 0s linear .26s;
 }
 .layout-landscape.recommend-focused .recommend-feed:not(.is-chrome-hidden) .feed-cinema-row.is-home,
 .layout-landscape.recommend-focused .feed-cinema-footer:hover .feed-cinema-row.is-home,
@@ -1503,7 +1503,7 @@
   visibility: visible;
   transform: none;
   pointer-events: auto;
-  transition: opacity .18s ease, transform .18s ease, visibility 0s linear 0s;
+  transition: opacity .16s var(--ease-out, cubic-bezier(.22, 1, .36, 1)), transform .16s var(--ease-out, cubic-bezier(.22, 1, .36, 1)), visibility 0s linear 0s;
 }
 /* 悬停播控条占据底部安全带：与播放页底栏对齐高度，信息列与热评紧贴其上方不遮挡 */
 .layout-landscape.recommend-focused .feed-copy,
@@ -3418,4 +3418,88 @@
 /* 返回键按压反馈：补上 transform 过渡，:active(.97) 才可被打断、有回弹 */
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-back {
   transition: color .16s ease, border-color .16s ease, background-color .16s ease, transform .1s cubic-bezier(.23, 1, .32, 1);
+}
+
+/* ============================================================
+   V8 · 播放器质感精工（动效阻尼 / 按压回弹 / 时间气泡 / HUD / 等宽数字）
+   遵守暖黑实体面规范，不使用毛玻璃；仅增强微光发丝边与物理过渡节奏。
+   ============================================================ */
+@keyframes feedSeekTipIn {
+  from { opacity: 0; transform: translate(-50%, 4px) scale(.95); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes feedHudIn {
+  from { opacity: 0; transform: translate(-50%, -4px) scale(.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+.layout-landscape.recommend-focused :is(
+  .feed-cinema-play,
+  .feed-cinema-icon,
+  .feed-cinema-text,
+  .feed-cinema-pill,
+  .feed-action-btn
+) {
+  transition:
+    color .16s var(--ease-out, cubic-bezier(.23, 1, .32, 1)),
+    background-color .16s var(--ease-out, cubic-bezier(.23, 1, .32, 1)),
+    border-color .16s var(--ease-out, cubic-bezier(.23, 1, .32, 1)),
+    filter .16s ease,
+    transform .12s var(--ease-out, cubic-bezier(.23, 1, .32, 1));
+}
+.layout-landscape.recommend-focused :is(
+  .feed-cinema-play,
+  .feed-cinema-icon,
+  .feed-cinema-text,
+  .feed-cinema-pill
+):active:not(:disabled) {
+  transform: scale(.93);
+}
+
+/* 悬停时间气泡：极细暖金发丝边 + 柔和浮现动画 + 等宽数字 */
+.layout-landscape.recommend-focused .feed-cinema-seek-tip {
+  background: rgba(18, 15, 11, .96);
+  border-color: rgba(231, 195, 101, .28);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .48), 0 0 0 1px rgba(247, 243, 234, .03) inset;
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+  animation: feedSeekTipIn .12s var(--ease-out, cubic-bezier(.23, 1, .32, 1));
+}
+
+/* 胶囊与按钮内数值统一等宽，切换倍速/清晰度/时间不产生横向抖动 */
+.layout-landscape.recommend-focused :is(
+  .feed-cinema-text,
+  .feed-cinema-pill,
+  .feed-cinema-hud,
+  .feed-cinema-seek-tip
+) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 中心极简 HUD：暖黑金边 + 金色图标 + 浮现过渡 */
+.feed-cinema-hud {
+  border-color: rgba(231, 195, 101, .24);
+  background: rgba(18, 15, 11, .92);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .5), 0 0 0 1px rgba(247, 243, 234, .04) inset;
+  letter-spacing: .03em;
+  animation: feedHudIn .14s var(--ease-out, cubic-bezier(.23, 1, .32, 1));
+}
+.feed-cinema-hud .material-symbols-outlined {
+  color: #e7c365;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout-landscape.recommend-focused .feed-cinema-seek-tip,
+  .feed-cinema-hud {
+    animation: none;
+  }
+  .layout-landscape.recommend-focused :is(
+    .feed-cinema-play,
+    .feed-cinema-icon,
+    .feed-cinema-text,
+    .feed-cinema-pill,
+    .feed-action-btn
+  ) {
+    transition: none;
+  }
 }
