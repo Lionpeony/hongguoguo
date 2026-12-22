@@ -1980,10 +1980,14 @@ impl AccountService {
         json!({ "success": true })
     }
 
-    async fn get_likes(&mut self, app: &AppHandle, offset: f64) -> AResult<Value> {
-        self.ensure_restored(app).await;
-        let Some((current, _)) = self.signed_in_creds() else {
-            return Ok(json!({ "success": true, "signedIn": false, "items": [], "hasMore": false, "nextOffset": 0 }));
+    async fn get_likes_unlocked(shared: Arc<tokio::sync::Mutex<Self>>, app: &AppHandle, offset: f64) -> AResult<Value> {
+        let (client, current, profile) = {
+            let mut guard = shared.lock().await;
+            guard.ensure_restored(app).await;
+            let Some((creds, prof)) = guard.signed_in_creds() else {
+                return Ok(json!({ "success": true, "signedIn": false, "items": [], "hasMore": false, "nextOffset": 0 }));
+            };
+            (guard.client.clone(), creds, prof)
         };
         let safe_offset = if offset.is_finite() { offset.max(0.0).min(2000.0).floor() as i64 } else { 0 };
         let params = kv(&[
@@ -1996,15 +2000,14 @@ impl AccountService {
             host: Some(LQ_HOST),
             ..Default::default()
         };
-        let raw = self
-            .request_account_json(&current, "/reading/ugc/action/mget/v", &params, &opts)
-            .await?;
+        let identity = resolve_identity_for(&client, &current, "账号设备初始化超时，请重试").await?;
+        let raw = account_json(&client, &current, &identity, "/reading/ugc/action/mget/v", &params, &opts).await?;
         let mut page = parse_likes_page(&raw)?;
         if let Some(obj) = page.as_object_mut() {
             let mut out = Map::new();
             out.insert("success".into(), json!(true));
             out.insert("signedIn".into(), json!(true));
-            out.insert("account".into(), json!({"id": self.profile.as_ref().map(|p| p.id.clone()).unwrap_or_default(), "nickname": self.profile.as_ref().map(|p| p.nickname.clone()).unwrap_or_default()}));
+            out.insert("account".into(), json!({"id": profile.id, "nickname": profile.nickname}));
             for (k, v) in obj.iter() {
                 out.insert(k.clone(), v.clone());
             }
@@ -2041,10 +2044,14 @@ impl AccountService {
         Ok(json!({ "success": true, "liked": liked }))
     }
 
-    async fn get_reservations(&mut self, app: &AppHandle, options: &Value) -> AResult<Value> {
-        self.ensure_restored(app).await;
-        let Some((current, _)) = self.signed_in_creds() else {
-            return Ok(json!({ "success": true, "signedIn": false, "items": [], "hasMore": false, "nextOffset": 0 }));
+    async fn get_reservations_unlocked(shared: Arc<tokio::sync::Mutex<Self>>, app: &AppHandle, options: &Value) -> AResult<Value> {
+        let (client, current, profile) = {
+            let mut guard = shared.lock().await;
+            guard.ensure_restored(app).await;
+            let Some((creds, prof)) = guard.signed_in_creds() else {
+                return Ok(json!({ "success": true, "signedIn": false, "items": [], "hasMore": false, "nextOffset": 0 }));
+            };
+            (guard.client.clone(), creds, prof)
         };
         let obj = obj_of(Some(options));
         let online = obj.get("online").map(|v| crate::hongguo::account_client::value_truthy(Some(v))).unwrap_or(false);
@@ -2067,9 +2074,8 @@ impl AccountService {
             host: Some(LQ_HOST),
             ..Default::default()
         };
-        let raw = self
-            .request_account_json(&current, "/reading/user/subscribe/list/v1/", &params, &opts)
-            .await?;
+        let identity = resolve_identity_for(&client, &current, "账号设备初始化超时，请重试").await?;
+        let raw = account_json(&client, &current, &identity, "/reading/user/subscribe/list/v1/", &params, &opts).await?;
         let page = parse_reservations_page(&raw, online)?;
         let mut out = Map::new();
         out.insert("success".into(), json!(true));
@@ -2077,8 +2083,8 @@ impl AccountService {
         out.insert(
             "account".into(),
             json!({
-                "id": self.profile.as_ref().map(|p| p.id.clone()).unwrap_or_default(),
-                "nickname": self.profile.as_ref().map(|p| p.nickname.clone()).unwrap_or_default(),
+                "id": profile.id,
+                "nickname": profile.nickname,
             }),
         );
         if let Value::Object(map) = page {
@@ -3406,8 +3412,7 @@ pub async fn hg_native_get_account_likes(
         .map(|v| crate::hongguo::account_client::js_number(Some(v)))
         .unwrap_or(0.0);
     let shared = state.service.clone();
-    let mut svc = shared.lock().await;
-    match svc.get_likes(&app, offset).await {
+    match AccountService::get_likes_unlocked(shared, &app, offset).await {
         Ok(v) => v,
         Err(e) => err_failure(e),
     }
@@ -3424,14 +3429,14 @@ pub async fn hg_native_get_account_reservations(
         .and_then(Value::as_object)
         .map_or(false, |o| !o.is_empty());
     let shared = state.service.clone();
-    let mut svc = shared.lock().await;
     if has_keys {
         let opts = options.unwrap_or_else(|| json!({}));
-        match svc.get_reservations(&app, &opts).await {
+        match AccountService::get_reservations_unlocked(shared, &app, &opts).await {
             Ok(v) => v,
             Err(e) => err_failure(e),
         }
     } else {
+        let mut svc = shared.lock().await;
         svc.reservations(&app).await
     }
 }

@@ -17,6 +17,8 @@ import { FeedDanmakuPanel } from './feed/FeedDanmakuPanel';
 import { FeedEpisodeDock } from './feed/FeedEpisodeDock';
 import { FeedFilmstrip } from './feed/FeedFilmstrip';
 import { FeedSeekBar } from './feed/FeedSeekBar';
+import { FeedInfoOverlay } from './feed/FeedInfoOverlay';
+import { FeedActionRail } from './feed/FeedActionRail';
 import CommentDanmaku, { useCommentDanmaku } from './CommentDanmaku';
 import { useDanmakuSource, writeDanmakuSource } from './danmakuSource.mjs';
 import { normalizeCover } from './coverUrl.mjs';
@@ -3421,108 +3423,49 @@ function readWatchedVids() {
 
         {/* 左下剧集信息：推荐流刷剧态不提供选集，点击「观看完整剧情」进入窗口全集沉浸观看 */}
         {!immersiveView && (
-        <section aria-label={t('剧集信息')} className="feed-copy absolute left-9 bottom-32 z-20 max-w-md">
-          {!copyTitleText && loading ? (
-            <div className="feed-copy-skeleton" aria-hidden="true"><span /><span /><span /></div>
-          ) : (
-          <>
-          <div className="feed-cinema-kicker">
-            <span>{t('短剧')}</span>
-            <span className="feed-cinema-kicker-dot" aria-hidden="true" />
-            <span>{t('第 {0} 集', [String(episode?.vid_index || 1)])}</span>
-          </div>
-          <h1 title={current?.series_title || ''} className="feed-copy-title">
-            <button
-              type="button"
-              ref={copyTitleRef}
-              className="feed-copy-title-btn"
-              onClick={() => onNavigate?.('detail', { seriesId: currentId, title: current?.series_title || '', cover: current?.cover || '' })}
-            >
-              {current?.series_title || '—'}
-            </button>
-          </h1>
-          <div className="feed-copy-meta">
-            {tags.slice(0, 4).map(tag => String(tag).replace(/^#/, '')).join(' · ')}
-          </div>
-          {introText && (
-            <div className="feed-copy-intro">
-              <p className={introExpanded ? 'line-clamp-3' : 'line-clamp-1'}>{introText}</p>
-              <button
-                type="button"
-                className="feed-copy-more"
-                onClick={() => setIntroExpanded(v => !v)}
-              >
-                {t(introExpanded ? '收起' : '展开')}
-              </button>
-            </div>
-          )}
-          {!immersiveView && (
-          <button type="button"
-            className="feed-cta-link feed-copy-cta"
-            onMouseEnter={() => { if (currentId) window.electronAPI?.getSeriesEpisodes?.(currentId)?.catch?.(() => {}); }}
-            onClick={() => { setCommentsOpen(false); setEpisodesOpen(false); enterTheaterMode(); }}>
-            <span>{t(total > 0 ? `观看完整剧情　全 ${total} 集` : '观看完整剧情')}</span>
-            <Msi className="material-symbols-outlined" aria-hidden="true">arrow_forward</Msi>
-          </button>
-          )}
-          </>
-          )}
-        </section>
+          <FeedInfoOverlay
+            copyTitleText={copyTitleText}
+            loading={loading}
+            episodeVidIndex={episode?.vid_index}
+            seriesTitle={current?.series_title}
+            currentId={currentId}
+            cover={current?.cover}
+            tags={tags}
+            introText={introText}
+            introExpanded={introExpanded}
+            total={total}
+            copyTitleRef={copyTitleRef}
+            onToggleIntro={() => setIntroExpanded(v => !v)}
+            onOpenDetail={payload => onNavigate?.('detail', payload)}
+            onEnterTheater={() => { setCommentsOpen(false); setEpisodesOpen(false); enterTheaterMode(); }}
+          />
         )}
 
         {/* 右侧互动栏：推荐流与全集播放态统一保留在右侧（仅在展开右侧抽屉或空闲渐隐时收起） */}
         {!episodesOpen && !commentsOpen && (
-        <aside aria-label={t('推荐操作')} className={`feed-actions feed-cinema-rail absolute right-9 bottom-24 z-20 flex flex-col items-center gap-0.5 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${chromeHidden ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
-          <div className="feed-cinema-rail-actions">
-          <button type="button" className={`feed-action-btn group ${likedNow ? 'is-active' : ''}`} aria-pressed={likedNow}
-            aria-label={t('点赞')} title={t('点赞')} onClick={toggleLike}>
-            <span className="feed-like-glyph">
-              {likeBurst > 0 && (
-                <>
-                  <span key={`ring-${likeBurst}`} className="feed-like-ring" aria-hidden="true" />
-                  <span key={`sparks-${likeBurst}`} className="feed-like-sparks" aria-hidden="true">
-                    {Array.from({ length: 6 }, (_, i) => {
-                      const angle = (i / 6) * Math.PI * 2 + 0.3;
-                      const distance = i % 2 ? 24 : 30;
-                      return <i key={i} style={{ '--dx': `${Math.cos(angle) * distance}px`, '--dy': `${Math.sin(angle) * distance}px` }} />;
-                    })}
-                  </span>
-                </>
-              )}
-              <Msi key={likeBurst} className={`material-symbols-outlined ${likeBurst > 0 ? 'is-bursting' : 'studio-etch'}`} style={{ fontVariationSettings: likedNow ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }}>favorite</Msi>
-            </span>
-            {publicInfo
-              ? <span key={likeCount} className={`feed-action-count${likeBurst > 0 ? ' feed-count-roll' : ''}`}>{likeCount > 0 ? formatCount(likeCount) : t(likedNow ? '已赞' : '点赞')}</span>
-              : <span className="feed-action-count is-skeleton" aria-hidden="true" />}
-          </button>
-
-          <button type="button" className={`feed-action-btn group ${commentsOpen ? 'is-open' : ''}`} aria-pressed={commentsOpen}
-            aria-label={t('评论')} title={t('评论')} onClick={() => openComments('episode')}>
-            <Msi className="material-symbols-outlined studio-etch">comment</Msi>
-            {railCommentCount > 0 && <span className="feed-action-count">{formatCount(railCommentCount)}</span>}
-          </button>
-
-          <button type="button" className={`feed-action-btn group ${favorite ? 'is-saved' : ''}`} aria-pressed={favorite}
-            aria-label={t('收藏')} title={t('收藏')} onClick={toggleFavorite} disabled={cloudFav.busy}>
-            <Msi className="material-symbols-outlined studio-etch" style={{ fontVariationSettings: favorite ? "'FILL' 1, 'wght' 400, 'GRAD' 0" : undefined }}>bookmark</Msi>
-            {publicInfo
-              ? <span className="feed-action-count">{favoriteCount > 0 ? formatCount(favoriteCount) : t(favorite ? '已收藏' : '收藏')}</span>
-              : <span className="feed-action-count is-skeleton" aria-hidden="true" />}
-          </button>
-          <button type="button" className="feed-action-btn group" aria-label={t('分享')} title={t('复制分享链接')}
-            onClick={copyShareLink} disabled={!currentId}>
-            <Msi className="material-symbols-outlined studio-etch">share</Msi>
-          </button>
-          </div>
-
-          {/* 设计稿右轨只保留赞/评/藏；上下滑与不感兴趣移到右下角控制簇 */}
-        </aside>
+          <FeedActionRail
+            chromeHidden={chromeHidden}
+            likedNow={likedNow}
+            likeBurst={likeBurst}
+            likeCount={likeCount}
+            commentsOpen={commentsOpen}
+            railCommentCount={railCommentCount}
+            favorite={favorite}
+            favoriteCount={favoriteCount}
+            favoriteBusy={cloudFav.busy}
+            publicInfoReady={Boolean(publicInfo)}
+            currentId={currentId}
+            onToggleLike={toggleLike}
+            onOpenComments={openComments}
+            onToggleFavorite={toggleFavorite}
+            onCopyShareLink={copyShareLink}
+          />
         )}
 
         {/* 沉浸态隐藏底栏时的极细底部进度提示 */}
         {chromeHidden && duration > 0 && (
-          <div className="feed-cinema-hidden-progress pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px] bg-white/10">
-            <div className="h-full bg-white/70 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-150" style={{ width: `${seekPercent}%` }} />
+          <div className="feed-cinema-hidden-progress pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px]" style={{ background: 'rgba(247, 243, 234, 0.16)' }}>
+            <div className="h-full transition-[width] duration-150" style={{ width: `${seekPercent}%`, background: 'linear-gradient(90deg, #C9A74D, #E7C365, #FFDF93)' }} />
           </div>
         )}
 
