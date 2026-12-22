@@ -1332,7 +1332,7 @@ function readWatchedVids() {
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
-  }, [dismissed, fetchBrowse, fetchOfficialFeed, hideHoldFrame, library.items, releaseAll, revision, sources]);
+  }, [dismissed, fetchBrowse, fetchOfficialFeed, hideHoldFrame, library.items, revision, sources]);
 
   // 本地指标：曝光 / 起播耗时 / 失败 / 切换 / 收藏（只落 localStorage，不上报）
   const impressionAtRef = useRef(0);
@@ -1546,6 +1546,7 @@ function readWatchedVids() {
     const sameItem = preparedFromRef.current === currentId;
     const sameEp = !selectedVidRef.current || lastLoadedEpKeyRef.current === `${currentId}:${selectedVidRef.current}`;
     const existingVideo = videoRef.current;
+    const epSnap = episodeRef.current;
     // 从其他页切回推荐流且同一剧集已在播放载体上就绪时，保留进度不重新拉源归零，并恢复非用户主动暂停的播放
     if (sameItem && sameEp && existingVideo?.src && !softwareSrc && !resumeRef.current?.time && !retryTick
       && preparedQualityRef.current === quality) {
@@ -1553,8 +1554,8 @@ function readWatchedVids() {
         existingVideo.play().catch(() => {});
       }
       return () => {
-        if (videoRef.current && episodeRef.current) reportProgress(videoRef.current, episodeRef.current, true);
-        videoRef.current?.pause();
+        if (existingVideo && epSnap) reportProgress(existingVideo, epSnap, true);
+        existingVideo?.pause();
       };
     }
     pausedByUserRef.current = false;
@@ -1816,10 +1817,10 @@ function readWatchedVids() {
       if (prefetchTimer) clearTimeout(prefetchTimer);
       abortController.abort();
       cleanupListeners?.();
-      if (videoRef.current && episodeRef.current) {
-        reportProgress(videoRef.current, episodeRef.current, true);
+      if (existingVideo && epSnap) {
+        reportProgress(existingVideo, epSnap, true);
       }
-      videoRef.current?.pause();
+      existingVideo?.pause();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, currentId, index, retryTick, quality]);
@@ -2120,9 +2121,9 @@ function readWatchedVids() {
 
   // 分季：复用详情页/搜索同源的 useSeriesSeasons（含缓存与网络兜底）
 
-  // 分季 tab：切到其他季时按详情页同一路径拉分集（searchResolve 不依赖本地剧档）
-  useEffect(() => { setSeasonTab(''); }, [currentId]);
+  // 分季 tab 与片头片尾跳过设置：切剧时一次性重置，避免多次级联 effect
   useEffect(() => {
+    setSeasonTab('');
     const next = readSeriesSkipSettings(currentId);
     seriesSkipRef.current = { seriesId: String(currentId), value: next };
     setSeriesSkip(next);
@@ -2167,7 +2168,7 @@ function readWatchedVids() {
       const batchVids = nextPos >= 0 ? episodesList.slice(nextPos + 1).filter(playable).slice(0, 3).map(item => String(item.vid)) : [];
       prepare(current, { vid: nextEpisode.vid, quality: qualityRef.current, prefetch: true, batchVids }).catch(() => {});
     }
-  }, [onTheaterModeChange, nextEpisode, current, prepare, detail]);
+  }, [onTheaterModeChange, nextEpisode, current, prepare, episodesList]);
 
   const exitTheaterMode = useCallback(() => {
     if (videoRef.current && episodeRef.current) reportProgress(videoRef.current, episodeRef.current, true);
@@ -2475,7 +2476,7 @@ function readWatchedVids() {
     active, commentsOpen, episodesOpen, playing, anyOverlayOpen, theaterMode, episodeLock,
     qualityOpen, rateOpen, moreOpen, danmakuSettingsOpen, shortcuts, goTo, togglePlay,
     toggleMuted, toggleFullscreen, toggleAutoNext, changeRate, exitTheaterMode,
-    playNextEpisode, playPrevEpisode, showChrome, hideChromeSoon, clearHideTimer,
+    playNextEpisode, playPrevEpisode, showChrome, hideChromeSoon, clearHideTimer, seekByDelta,
   ]);
 
   // 标准基础快捷键收口到 usePlayerHotkeys（自动忽略输入框焦点态）。
