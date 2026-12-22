@@ -18,7 +18,6 @@ const PAGES = [
   ['/src/components/Rankings.jsx', { active: true }],
   ['/src/components/SeriesDetail.jsx', { seriesId: '1', active: true }],
   ['/src/components/WatchHistory.jsx', { active: true }],
-  ['/src/components/DownloadManager.jsx', { active: true }],
   ['/src/components/AccountManagement.jsx', { active: true }],
 ];
 

@@ -114,12 +114,33 @@ fn read_json_or_default(path: &Path) -> Value {
 }
 
 fn write_json_atomic(path: &Path, value: &Value) -> Result<(), String> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("CREATE_DIR_FAILED: {}", e))?;
     }
-    let tmp = path.with_extension("json.tmp");
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("json.{}.{}.tmp", std::process::id(), seq));
     let content = serde_json::to_string_pretty(value)
         .map_err(|e| format!("JSON_SERIALIZE_FAILED: {}", e))?;
-    fs::write(&tmp, content.as_bytes()).map_err(|e| format!("WRITE_TMP_FAILED: {}", e))?;
-    fs::rename(&tmp, path).map_err(|e| format!("RENAME_FAILED: {}", e))
+    let write_res = (|| -> std::io::Result<()> {
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&tmp)?;
+        f.write_all(content.as_bytes())?;
+        let _ = f.sync_all();
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("WRITE_TMP_FAILED: {}", e));
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("RENAME_FAILED: {}", e));
+    }
+    Ok(())
 }

@@ -1085,42 +1085,47 @@ async fn download_and_decrypt_online(
     emit_online_progress(ctx, received, total.max(received), "decrypting", None);
     let key_copy = *key;
     let part_for_task = part_path.clone();
-    let dec_result = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
-        let enc = std::fs::read(&part_for_task).map_err(|e| format!("读取临时文件失败：{}", e))?;
-        crate::hongguo::mp4_decrypt::decrypt_mp4_buffer(enc, &key_copy)
+    let dec_part = cache_path.with_extension("mp4.dec.part");
+    let _ = tokio::fs::remove_file(&dec_part).await;
+    let dec_for_task = dec_part.clone();
+    let dec_result = tokio::task::spawn_blocking(move || -> Result<u64, String> {
+        crate::hongguo::mp4_decrypt::decrypt_mp4_file(&part_for_task, &dec_for_task, &key_copy)
     })
     .await;
     let _ = tokio::fs::remove_file(&part_path).await;
-    let decrypted = match dec_result {
-        Ok(Ok(buf)) => buf,
-        Ok(Err(e)) => return Err(format!("视频解密失败：{}", e)),
-        Err(e) => return Err(format!("视频解密任务异常：{}", e)),
+    let decrypted_len = match dec_result {
+        Ok(Ok(len)) => len,
+        Ok(Err(e)) => {
+            let _ = tokio::fs::remove_file(&dec_part).await;
+            return Err(format!("视频解密失败：{}", e));
+        }
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&dec_part).await;
+            return Err(format!("视频解密任务异常：{}", e));
+        }
     };
-    if decrypted.len() as u64 > ONLINE_MAX_BYTES {
+    if decrypted_len > ONLINE_MAX_BYTES {
+        let _ = tokio::fs::remove_file(&dec_part).await;
         return Err("本集过大，请下载后播放".to_string());
     }
     if cancel.load(Ordering::SeqCst) {
+        let _ = tokio::fs::remove_file(&dec_part).await;
         return Err("已取消播放".to_string());
-    }
-    let dec_part = cache_path.with_extension("mp4.dec.part");
-    let _ = tokio::fs::remove_file(&dec_part).await;
-    tokio::fs::write(&dec_part, &decrypted)
-        .await
-        .map_err(|e| format!("写入缓存文件失败：{}", e))?;
-    if cache_path.exists() {
-        let _ = tokio::fs::remove_file(cache_path).await;
     }
     tokio::fs::rename(&dec_part, cache_path)
         .await
-        .map_err(|e| format!("保存缓存文件失败：{}", e))?;
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&dec_part);
+            format!("保存缓存文件失败：{}", e)
+        })?;
     emit_online_progress(
         ctx,
-        decrypted.len() as u64,
-        decrypted.len() as u64,
+        decrypted_len,
+        decrypted_len,
         "ready",
         None,
     );
-    Ok(decrypted.len() as u64)
+    Ok(decrypted_len)
 }
 
 #[tauri::command]

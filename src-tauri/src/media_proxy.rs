@@ -96,6 +96,7 @@ impl NativeMediaProxy {
         &self.token
     }
 
+    #[allow(dead_code)]
     pub fn client(&self) -> &reqwest::Client {
         &self.client
     }
@@ -121,12 +122,24 @@ impl NativeMediaProxy {
 }
 
 fn generate_token() -> String {
+    use ring::rand::{SecureRandom, SystemRandom};
+    let mut bytes = [0u8; 32];
+    if SystemRandom::new().fill(&mut bytes).is_ok() {
+        return bytes.iter().map(|b| format!("{:02x}", b)).collect();
+    }
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let pid = std::process::id() as u128;
     format!("{:032x}{:016x}", nanos ^ (pid << 64), nanos.wrapping_mul(0x9e3779b97f4a7c15))
+}
+
+fn sanitize_header_value(val: &str) -> String {
+    val.chars()
+        .filter(|&c| c != '\r' && c != '\n' && c != '\0')
+        .take(512)
+        .collect()
 }
 
 async fn write_simple(
@@ -181,9 +194,16 @@ fn parse_range_header(raw: &str, total: u64) -> Option<(u64, u64)> {
 }
 
 async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> std::io::Result<()> {
+    const MAX_HEADER_LINE_BYTES: usize = 8192;
+    const MAX_HEADERS: usize = 64;
+    let read_timeout = Duration::from_secs(10);
+
     let mut reader = BufReader::new(stream);
     let mut request_line = String::new();
-    if reader.read_line(&mut request_line).await? == 0 {
+    let first_n = tokio::time::timeout(read_timeout, reader.read_line(&mut request_line))
+        .await
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "request line timeout"))??;
+    if first_n == 0 || first_n > MAX_HEADER_LINE_BYTES {
         return Ok(());
     }
     let mut parts = request_line.split_whitespace();
@@ -192,11 +212,19 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
 
     let mut range_header: Option<String> = None;
     let mut token_header: Option<String> = None;
+    let mut header_count = 0usize;
     loop {
         let mut line = String::new();
-        let n = reader.read_line(&mut line).await?;
+        let n = tokio::time::timeout(read_timeout, reader.read_line(&mut line))
+            .await
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "header timeout"))??;
         if n == 0 || line == "\r\n" || line == "\n" {
             break;
+        }
+        header_count += 1;
+        if n > MAX_HEADER_LINE_BYTES || header_count > MAX_HEADERS {
+            let mut socket = reader.into_inner();
+            return write_simple(&mut socket, 431, "Request Header Fields Too Large", "headers too large").await;
         }
         if let Some((k, v)) = line.split_once(':') {
             let key = k.trim();
@@ -485,30 +513,33 @@ async fn serve_remote_stream(
     }
     let resp = match req.send().await {
         Ok(r) => r,
-        Err(err) => {
-            return write_simple(socket, 502, "Bad Gateway", &err.to_string()).await;
+        Err(_err) => {
+            return write_simple(socket, 502, "Bad Gateway", "upstream request failed").await;
         }
     };
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("video/mp4");
+    let content_type = sanitize_header_value(
+        resp.headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("video/mp4"),
+    );
     let content_len = resp
         .headers()
         .get(reqwest::header::CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok());
+        .and_then(|v| v.to_str().ok())
+        .map(sanitize_header_value);
     let content_range = resp
         .headers()
         .get(reqwest::header::CONTENT_RANGE)
-        .and_then(|v| v.to_str().ok());
+        .and_then(|v| v.to_str().ok())
+        .map(sanitize_header_value);
 
     let mut head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n",
         status.as_u16(),
-        status.canonical_reason().unwrap_or("OK"),
+        sanitize_header_value(status.canonical_reason().unwrap_or("OK")),
         content_type
     );
     if let Some(cl) = content_len {

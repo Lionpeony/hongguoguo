@@ -73,5 +73,4 @@ const detailWire = `
     document.querySelectorAll('#btn-hero-play, button').forEach(el => { const t=(el.textContent||''); if (t.includes('继续播放') || t.includes('观看正片全集')) el.addEventListener('click', () => go('player')); });
 `;
 
-port(BASE + '/_3/code.html', 'feed', 'DesignFeed', feedWire);
 port(BASE + '/_2/code.html', 'detail', 'SeriesDetail', detailWire);

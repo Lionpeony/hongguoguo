@@ -303,6 +303,15 @@ fn rebuild_moov(
         .iter()
         .find(|b| typ_eq(&b.typ, b"moov"))
         .ok_or_else(|| "no moov box".to_string())?;
+    rebuild_moov_with_threshold(data, (moov_off + moov_size) as u64, moov_size, moov_box)
+}
+
+fn rebuild_moov_with_threshold(
+    data: &mut [u8],
+    threshold: u64,
+    moov_size: usize,
+    moov_box: &Mp4Box,
+) -> Result<Vec<u8>, String> {
     let mut tree = moov_box.clone();
     prune_box(&mut tree);
 
@@ -334,7 +343,6 @@ fn rebuild_moov(
                 }
             }
         }
-        let threshold = (moov_off + moov_size) as u64;
         for stco_off in stcos {
             let nc = read_u32(data, stco_off + 12).ok_or_else(invalid_mp4)? as usize;
             for i in 0..nc {
@@ -500,6 +508,172 @@ pub fn decrypt_mp4_buffer(mut data: Vec<u8>, key: &[u8; 16]) -> Result<Vec<u8>, 
         }
     }
     Ok(out)
+}
+
+/// 流式解密本地加密 MP4 文件到目标路径：仅把 `moov` 读入内存，其余 box 按 1MB 分块复制，
+/// 再原地按 sample 解密写回，避免整文件 2× 内存峰值。
+pub fn decrypt_mp4_file(
+    src_path: &std::path::Path,
+    dst_path: &std::path::Path,
+    key: &[u8; 16],
+) -> Result<u64, String> {
+    use std::fs::{File, OpenOptions};
+    use std::io::{Read, Seek, SeekFrom, Write};
+
+    const MAX_MOOV_BYTES: u64 = 64 * 1024 * 1024;
+    const COPY_BUF_BYTES: usize = 1024 * 1024;
+
+    let mut src = File::open(src_path).map_err(|e| format!("open src mp4 failed: {}", e))?;
+    let total = src
+        .metadata()
+        .map_err(|e| format!("stat src mp4 failed: {}", e))?
+        .len();
+
+    // 1. 仅扫描顶层 box 头部
+    let mut top_meta: Vec<([u8; 4], u64, u64)> = Vec::new();
+    let mut pos: u64 = 0;
+    while pos + 8 <= total {
+        src.seek(SeekFrom::Start(pos))
+            .map_err(|e| format!("seek box failed: {}", e))?;
+        let mut hdr = [0u8; 8];
+        if src.read_exact(&mut hdr).is_err() {
+            break;
+        }
+        let sz32 = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as u64;
+        let typ = [hdr[4], hdr[5], hdr[6], hdr[7]];
+        let size = if sz32 == 1 {
+            if pos + 16 > total {
+                break;
+            }
+            let mut ext = [0u8; 8];
+            if src.read_exact(&mut ext).is_err() {
+                break;
+            }
+            u64::from_be_bytes(ext)
+        } else if sz32 == 0 {
+            total - pos
+        } else {
+            sz32
+        };
+        if size < 8 || pos.saturating_add(size) > total {
+            break;
+        }
+        top_meta.push((typ, pos, size));
+        pos += size;
+    }
+
+    let Some((_, moov_off, moov_size)) = top_meta.iter().find(|(t, _, _)| typ_eq(t, b"moov")).copied() else {
+        return Err("no moov box found in MP4".to_string());
+    };
+    if moov_size > MAX_MOOV_BYTES {
+        return Err("moov box exceeds maximum supported size".to_string());
+    }
+
+    // 2. 仅将 moov 读入内存，解析 tracks 并重建 moov
+    let mut moov_buf = vec![0u8; moov_size as usize];
+    src.seek(SeekFrom::Start(moov_off))
+        .map_err(|e| format!("seek moov failed: {}", e))?;
+    src.read_exact(&mut moov_buf)
+        .map_err(|e| format!("read moov failed: {}", e))?;
+
+    let moov_top = parse_boxes(&moov_buf, 0, moov_buf.len());
+    let Some(moov_box) = moov_top.iter().find(|b| typ_eq(&b.typ, b"moov")) else {
+        return Err("failed to parse moov box".to_string());
+    };
+    let mut all: Vec<&Mp4Box> = Vec::new();
+    collect_all(&moov_top, &mut all);
+    let mut tracks: Vec<TrackInfo> = Vec::new();
+    for b in all {
+        if typ_eq(&b.typ, b"stbl") {
+            if let Some(info) = read_track_samples(&moov_buf, b, false) {
+                tracks.push(info);
+            }
+        }
+    }
+
+    let moov_end = moov_off + moov_size;
+    let new_moov = rebuild_moov_with_threshold(&mut moov_buf, moov_end, moov_size as usize, moov_box)?;
+    let delta = moov_size as i64 - new_moov.len() as i64;
+
+    // 3. 分块复制所有顶层 box（moov 替换为 new_moov）
+    let mut dst = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(true)
+        .open(dst_path)
+        .map_err(|e| format!("open dst mp4 failed: {}", e))?;
+
+    let mut copy_buf = vec![0u8; COPY_BUF_BYTES];
+    let mut out_size: u64 = 0;
+    for (typ, orig_off, orig_size) in &top_meta {
+        if typ_eq(typ, b"moov") {
+            dst.write_all(&new_moov)
+                .map_err(|e| format!("write moov failed: {}", e))?;
+            out_size += new_moov.len() as u64;
+        } else {
+            src.seek(SeekFrom::Start(*orig_off))
+                .map_err(|e| format!("seek src box failed: {}", e))?;
+            let mut rem = *orig_size;
+            while rem > 0 {
+                let want = (rem.min(COPY_BUF_BYTES as u64)) as usize;
+                src.read_exact(&mut copy_buf[..want])
+                    .map_err(|e| format!("read src box failed: {}", e))?;
+                dst.write_all(&copy_buf[..want])
+                    .map_err(|e| format!("write dst box failed: {}", e))?;
+                rem -= want as u64;
+            }
+            out_size += *orig_size;
+        }
+    }
+    drop(copy_buf);
+    drop(src);
+
+    // 4. 按映射后的新偏移原地逐 sample 解密写回
+    let mut sample_buf: Vec<u8> = Vec::new();
+    for ti in &tracks {
+        for i in 0..ti.offs.len() {
+            let Some(&size_u32) = ti.sizes.get(i) else {
+                break;
+            };
+            let orig_off = ti.offs[i];
+            let sz = size_u32 as u64;
+            if sz == 0 {
+                continue;
+            }
+            let Some(orig_end) = orig_off.checked_add(sz) else {
+                continue;
+            };
+            if orig_end > total || i >= ti.ivs.len() {
+                continue;
+            }
+            let dst_off = if orig_off >= moov_end {
+                let nv = orig_off as i64 - delta;
+                if nv < 0 {
+                    continue;
+                }
+                nv as u64
+            } else {
+                orig_off
+            };
+            if dst_off.saturating_add(sz) > out_size {
+                continue;
+            }
+            let sz_usize = sz as usize;
+            sample_buf.resize(sz_usize, 0);
+            dst.seek(SeekFrom::Start(dst_off))
+                .map_err(|e| format!("seek dst sample failed: {}", e))?;
+            dst.read_exact(&mut sample_buf[..sz_usize])
+                .map_err(|e| format!("read dst sample failed: {}", e))?;
+            decrypt_sample(key, &ti.ivs[i], &mut sample_buf[..sz_usize]);
+            dst.seek(SeekFrom::Start(dst_off))
+                .map_err(|e| format!("seek dst sample write failed: {}", e))?;
+            dst.write_all(&sample_buf[..sz_usize])
+                .map_err(|e| format!("write dst sample failed: {}", e))?;
+        }
+    }
+    dst.flush().map_err(|e| format!("flush dst mp4 failed: {}", e))?;
+    Ok(out_size)
 }
 
 struct StreamSample {
@@ -866,6 +1040,22 @@ mod tests {
         let new_offset = (mdat.off + mdat.hdr) as u32;
         assert_eq!(new_offset, offset - (orig_moov_len - moov.size) as u32);
         assert_eq!(&out[new_offset as usize..new_offset as usize + plain.len()], &plain[..]);
+    }
+
+    #[test]
+    fn decrypts_file_matches_buffer_byte_for_byte() {
+        let (file, _plain, key, _offset) = make_fixture();
+        let expected = decrypt_mp4_buffer(file.clone(), &key).expect("buffer decrypt ok");
+        let dir = std::env::temp_dir().join(format!("hg_mp4_dec_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let src_path = dir.join("enc.mp4");
+        let dst_path = dir.join("dec.mp4");
+        std::fs::write(&src_path, &file).expect("write enc");
+        let out_size = decrypt_mp4_file(&src_path, &dst_path, &key).expect("file decrypt ok");
+        let actual = std::fs::read(&dst_path).expect("read dec");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(out_size as usize, expected.len());
+        assert_eq!(actual, expected);
     }
 
     #[test]

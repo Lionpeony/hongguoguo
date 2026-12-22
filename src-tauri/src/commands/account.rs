@@ -325,7 +325,14 @@ pub struct AccountState {
 
 impl AccountState {
     pub fn open(user_data: &Path, data_file: PathBuf) -> Self {
-        let client = build_web_client().unwrap_or_else(|_| reqwest::Client::new());
+        let client = build_web_client().unwrap_or_else(|err| {
+            eprintln!("[Account] build_web_client failed, using timeout fallback: {}", err);
+            reqwest::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(8))
+                .timeout(std::time::Duration::from_secs(15))
+                .build()
+                .expect("fallback reqwest client build failed")
+        });
         let service = AccountService {
             client,
             file_path: session_file(user_data),

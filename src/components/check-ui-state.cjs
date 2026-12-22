@@ -53,6 +53,7 @@ async function mount(file, api, props = {}, storage = null) {
       if (!cleanups[i]) effects.push(() => { cleanups[i] = subscribe(() => requestRender()); });
       return getSnapshot();
     },
+    Component: class Component {},
   };
   const localStorage = storage || memoryStorage();
   const fallback = () => Promise.resolve({});
@@ -151,7 +152,7 @@ async function mount(file, api, props = {}, storage = null) {
     ui.unmount();
   });
   await test('builtin source changes invalidate global search and catalogs including late responses', async () => {
-    for (const component of ['SearchPanel', 'Browse', 'DramaFeed', 'RandomDrama']) {
+    for (const component of ['SearchPanel', 'Browse', 'RandomDrama']) {
       let enabled = true;
       const calls = [], late = deferred();
       const ui = await mount(component, {
@@ -182,251 +183,6 @@ async function mount(file, api, props = {}, storage = null) {
       } else assert.equal(calls.at(-1), 'hongguo', component);
       ui.unmount();
     }
-  });
-  await test('feed source switching recovers from failure and cancels stale lists and playback', async () => {
-    const custom = 'custom:550e8400-e29b-41d4-a716-446655440000';
-    const registry = deferred(), lateList = deferred(), latePlay = deferred(), requests = [], resolved = [], played = [];
-    let delayHongguo = false;
-    const ui = await mount('DramaFeed', {
-      getMediaSources: () => registry.promise,
-      browseList: request => {
-        requests.push(request);
-        if (request.source === 'hongguo') return delayHongguo
-          ? lateList.promise : Promise.resolve({ success: false, error: '红果连接失败' });
-        return Promise.resolve({ success: true, results: [
-          { series_id: request.source === 'xifan' ? 'xifan:drama:7' : `${custom}:8`, series_title: request.source === 'xifan' ? '西饭真实短剧' : '自定义真实短剧', rank: 1 },
-          { series_id: '123456', series_title: '混入的红果剧集' },
-        ] });
-      },
-      searchResolve: id => {
-        resolved.push(id);
-        if (id === 'xifan:drama:7') return latePlay.promise;
-        const data = detail(id); data.episodes[0].locked = true;
-        return Promise.resolve(ok(data));
-      },
-      playSeries: async request => { played.push(request); return { success: true }; },
-    });
-    await ui.flush();
-    assert.equal(ui.button('取消加载'), undefined, 'source registry loading must not expose an ineffective list cancellation');
-    registry.resolve({ success: true, sources: [
-      { id: 'hongguo', label: '红果短剧' }, { id: 'xifan', label: '西饭短剧' },
-      { id: 'hema', label: '河马短剧', enabled: false }, { id: custom, label: '测试片库' },
-    ] });
-    await ui.flush();
-    assert.ok(ui.text().includes('红果连接失败'));
-    const source = () => ui.find(n => n.props['aria-label'] === '推荐来源');
-    assert.ok(source(), 'failed feed must still expose source switching');
-    assert.equal(ui.find(n => n.type === 'option' && n.props.value === 'hema'), undefined, 'disabled sources stay hidden');
-    delayHongguo = true;
-    ui.button('重新加载').props.onClick(); await ui.flush();
-    source().props.onChange({ target: { value: 'xifan' } }); await ui.flush();
-    assert.ok(ui.text().includes('西饭真实短剧'));
-    assert.ok(ui.text().includes('西饭短剧'));
-    assert.ok(!ui.text().includes('榜单第 1 名'), 'directory order must not be presented as rankings');
-    assert.ok(!ui.text().includes('混入的红果剧集'));
-    assert.equal(requests.at(-1).source, 'xifan'); assert.equal(requests.at(-1).category, 'real-drama');
-    lateList.resolve({ success: true, results: [{ series_id: '654321', series_title: '过期的红果榜单', rank: 2 }] }); await ui.flush();
-    assert.ok(!ui.text().includes('过期的红果榜单'));
-    ui.button('在剧库播放').props.onClick(); await ui.flush();
-    source().props.onChange({ target: { value: custom } }); await ui.flush();
-    latePlay.resolve(ok(detail('xifan:drama:7'))); await ui.flush();
-    assert.equal(played.length, 0, 'switching sources must prevent a pending resolve opening the old player');
-    assert.ok(ui.text().includes('自定义真实短剧'));
-    assert.equal(ui.button('在剧库播放').props.disabled, false, 'switching source resets playback loading');
-    assert.equal(requests.at(-1).source, custom);
-    await ui.button('在剧库播放').props.onClick(); await ui.flush();
-    assert.equal(resolved.at(-1), `${custom}:8`, 'the new source ID must reach episode resolution');
-    assert.equal(played.length, 1);
-    assert.equal(played[0].seriesId, `${custom}:8`);
-    assert.equal(played[0].vidIndex, 2, 'the new source must open its first unlocked episode');
-    assert.equal(ui.button('在剧库播放').props.disabled, false);
-    assert.equal(ui.find(n => n.props.role === 'alert'), undefined, 'successful playback must not leave an error');
-    source().props.onChange({ target: { value: 'hongguo' } }); await ui.flush();
-    assert.ok(ui.text().includes('榜单第 2 名'), 'returning to Hongguo preserves real ranking metadata');
-    ui.button('漫剧').props.onClick(); await ui.flush();
-    assert.equal(requests.at(-1).category, 'hot-comic-drama');
-    ui.button('摇一摇').props.onClick(); await ui.flush();
-    assert.ok(ui.find(n => n.type?.name === 'RandomDrama'), 'random discovery remains available');
-    ui.unmount();
-  });
-  await test('feed channel defaults to App and remembers its own route without changing discovery', async () => {
-    const calls = [], storage = memoryStorage({ 'hongguo.catalog.channel.v1': 'web' });
-    const api = { browseList: async request => {
-      calls.push(request);
-      return { success: true, results: [{ series_id: request.source === 'xifan' ? 'xifan:drama:7' : '7000001', series_title: '测试片单' }] };
-    } };
-    const ui = await mount('DramaFeed', api, {}, storage); await ui.flush();
-    const route = () => ui.find(n => n.props['aria-label'] === '推荐目录线路');
-    assert.ok(route(), 'Hongguo feed must expose a route selector'); assert.equal(route().props.value, 'app');
-    assert.ok(calls.every(request => request.catalogChannel === 'app'));
-    assert.ok(ui.text().includes('红果 App 热播榜')); assert.ok(!ui.text().includes('榜单来自红果公开页面'));
-    route().props.onChange({ target: { value: 'web' } }); await ui.flush();
-    assert.equal(calls.at(-1).catalogChannel, 'web'); assert.ok(ui.text().includes('红果官网热播榜'));
-    assert.equal(storage.getItem('hongguo.feed.catalog.channel.v1'), 'web');
-    assert.equal(storage.getItem('hongguo.catalog.channel.v1'), 'web');
-    ui.button('真人短剧').props.onClick(); await ui.flush(); assert.equal(calls.at(-1).catalogChannel, 'web');
-    ui.find(n => n.props['aria-label'] === '推荐来源').props.onChange({ target: { value: 'xifan' } }); await ui.flush();
-    assert.equal(route(), undefined); assert.equal(calls.at(-1).catalogChannel, undefined);
-    ui.find(n => n.props['aria-label'] === '推荐来源').props.onChange({ target: { value: 'hongguo' } }); await ui.flush();
-    assert.equal(route().props.value, 'web');
-    ui.button('摇一摇').props.onClick(); await ui.flush(); assert.equal(route(), undefined); ui.unmount();
-    calls.length = 0;
-    const next = await mount('DramaFeed', api, {}, storage); await next.flush();
-    assert.equal(next.find(n => n.props['aria-label'] === '推荐目录线路').props.value, 'web');
-    assert.ok(calls.length && calls.every(request => request.catalogChannel === 'web'));
-    next.find(n => n.props['aria-label'] === '推荐目录线路').props.onChange({ target: { value: 'app' } }); await next.flush();
-    assert.equal(storage.getItem('hongguo.catalog.channel.v1'), 'web', 'feed preference must not change discovery preference'); next.unmount();
-  });
-  await test('feed channel stays switchable after App timeout without automatic fallback', async () => {
-    const calls = [];
-    const ui = await mount('DramaFeed', { browseList: async request => {
-      calls.push(request);
-      return request.catalogChannel === 'web' ? { success: true, results: [{ series_id: '7000001', series_title: '官网可用片单' }] }
-        : { success: false, error: 'App 目录加载超时，可重试或切换官网', code: 'APP_TIMEOUT' };
-    } }); await ui.flush();
-    assert.ok(ui.text().includes('App 目录加载超时'));
-    const route = ui.find(n => n.props['aria-label'] === '推荐目录线路'); assert.ok(route); assert.ok(!route.props.disabled);
-    assert.ok(calls.every(request => request.catalogChannel === 'app'), 'failure must not silently fetch the website');
-    const before = calls.length; route.props.onChange({ target: { value: 'web' } }); await ui.flush();
-    assert.equal(calls.length, before + 1); assert.equal(calls.at(-1).catalogChannel, 'web');
-    assert.ok(ui.text().includes('官网可用片单')); assert.ok(!ui.text().includes('App 目录加载超时')); ui.unmount();
-  });
-  await test('feed channel isolates cached playlists and cancels stale list and playback callbacks', async () => {
-    const list = (id, title) => ({ success: true, results: [{ series_id: id, series_title: title }] });
-    const webFirst = deferred(), appRefresh = deferred(), webRefresh = deferred(), oldPlay = deferred(), played = [];
-    const responses = { app: Promise.resolve(list('7000001', 'App缓存片单')), web: webFirst.promise };
-    const ui = await mount('DramaFeed', {
-      browseList: request => responses[request.catalogChannel], searchResolve: () => oldPlay.promise,
-      playSeries: async request => { played.push(request); return { success: true }; },
-    }); await ui.flush();
-    const route = () => ui.find(n => n.props['aria-label'] === '推荐目录线路'); assert.ok(route());
-    assert.ok(ui.text().includes('App缓存片单'));
-    route().props.onChange({ target: { value: 'web' } }); await ui.flush();
-    assert.ok(!ui.text().includes('App缓存片单'), 'a route without cache must clear the previous route immediately');
-    webFirst.resolve(list('7000002', '官网缓存片单')); await ui.flush(); assert.ok(ui.text().includes('官网缓存片单'));
-    responses.app = appRefresh.promise; route().props.onChange({ target: { value: 'app' } }); await ui.flush();
-    assert.ok(ui.text().includes('App缓存片单')); assert.ok(!ui.text().includes('官网缓存片单'));
-    const opening = ui.button('在剧库播放').props.onClick(); await ui.flush();
-    responses.web = webRefresh.promise; route().props.onChange({ target: { value: 'web' } }); await ui.flush();
-    assert.ok(ui.text().includes('官网缓存片单')); assert.ok(!ui.text().includes('App缓存片单'));
-    appRefresh.resolve(list('7000003', '过期App结果')); oldPlay.resolve(ok(detail('7000001'))); await opening; await ui.flush();
-    assert.equal(played.length, 0); assert.ok(!ui.text().includes('过期App结果'));
-    webRefresh.resolve({ success: false, error: '官网本次失败' }); await ui.flush();
-    assert.ok(ui.text().includes('官网缓存片单')); assert.ok(ui.text().includes('官网本次失败'));
-    responses.app = Promise.resolve({ success: false, error: 'App本次失败' });
-    route().props.onChange({ target: { value: 'app' } }); await ui.flush();
-    assert.ok(ui.text().includes('App缓存片单')); assert.ok(!ui.text().includes('过期App结果'));
-    assert.ok(!ui.text().includes('官网缓存片单')); assert.ok(!ui.text().includes('官网本次失败')); ui.unmount();
-  });
-  await test('feed keeps the current playlist during background refresh and after failures', async () => {
-    const gates = new Map();
-    const requests = [];
-    const lists = {
-      'hot-drama': [
-        { series_id: '1000001', series_title: '热播旧片单', rank: 1 },
-        { series_id: '1000002', series_title: '热播第二部', rank: 2 },
-      ],
-      'hot-real-drama': [{ series_id: '2000001', series_title: '真人新片单', rank: 1 }],
-    };
-    const ui = await mount('DramaFeed', {
-      getMediaSources: async () => ({ success: true, sources: [{ id: 'hongguo', label: '红果短剧' }] }),
-      browseList: request => {
-        requests.push(request);
-        const gate = gates.get(request.category);
-        return gate ? gate.promise : Promise.resolve({ success: true, results: lists[request.category] || [] });
-      },
-    });
-    await ui.flush();
-    assert.ok(ui.text().includes('热播旧片单'), 'first load must render the ranking');
-    ui.button('下一部').props.onClick(); await ui.flush();
-    assert.ok(ui.text().includes('第 2 / 2 部'));
-
-    const failed = deferred(); gates.set('hot-drama', failed);
-    ui.button('刷新片单').props.onClick(); await ui.flush();
-    assert.ok(ui.text().includes('热播第二部'), 'manual refresh must keep the current playlist while it loads');
-    assert.ok(ui.text().includes('正在更新片单'), 'background refresh needs a visible status');
-    assert.equal(requests.at(-1).forceRefresh, true, 'manual refresh must bypass caches');
-    failed.resolve({ success: false, error: '目录加载超时，请重试' }); await ui.flush();
-    assert.ok(ui.text().includes('热播第二部'), 'failed refresh must keep the old playlist');
-    assert.ok(ui.text().includes('目录加载超时'));
-    assert.ok(ui.text().includes('第 2 / 2 部'), 'failed refresh must keep the current selection');
-
-    const reordered = deferred(); gates.set('hot-drama', reordered);
-    ui.button('刷新片单').props.onClick(); await ui.flush();
-    reordered.resolve({ success: true, results: [
-      { series_id: '1000002', series_title: '热播第二部', rank: 1 },
-      { series_id: '1000001', series_title: '热播旧片单', rank: 2 },
-    ] }); await ui.flush();
-    assert.ok(ui.text().includes('第 1 / 2 部'), 'successful refresh must keep the selected drama instead of jumping to the first entry');
-    assert.ok(ui.find(n => n.type === 'h3')?.children?.includes('热播第二部'), 'selected drama must follow its series id');
-
-    const real = deferred(); gates.set('hot-real-drama', real);
-    ui.button('真人短剧').props.onClick(); await ui.flush();
-    assert.ok(ui.text().includes('正在加载真实片单'), 'a category without cache still shows its first-load state');
-    assert.ok(!ui.text().includes('热播第二部'), 'another category must not show the previous list');
-    real.resolve({ success: true, results: lists['hot-real-drama'] }); await ui.flush();
-    assert.ok(ui.text().includes('真人新片单'));
-
-    const back = deferred(); gates.set('hot-drama', back);
-    ui.button('热播总榜').props.onClick(); await ui.flush();
-    assert.ok(ui.text().includes('热播第二部'), 'returning to a category must paint its cached list first');
-    assert.ok(ui.text().includes('正在更新片单'));
-    assert.ok(!requests.at(-1).forceRefresh, 'background revalidation must not force a bypass');
-    back.resolve({ success: true, results: [] }); await ui.flush();
-    assert.ok(ui.text().includes('热播第二部'), 'an empty response must not wipe the last good playlist');
-    assert.ok(ui.text().includes('没有返回片单'));
-
-    const cancelled = deferred(); gates.set('hot-drama', cancelled);
-    ui.button('刷新片单').props.onClick(); await ui.flush();
-    ui.button('取消加载').props.onClick(); await ui.flush();
-    assert.ok(ui.text().includes('已取消更新'), 'cancelling a background refresh needs feedback');
-    assert.ok(ui.text().includes('热播第二部'));
-    cancelled.resolve({ success: true, results: [] }); await ui.flush();
-    assert.ok(ui.text().includes('热播第二部'), 'a cancelled request must not replace the visible list');
-    ui.unmount();
-  });
-  await test('feed preserves selection made while a cached category revalidates', async () => {
-    let pending;
-    const results = [
-      { series_id: '1000001', series_title: '第一部', rank: 1 },
-      { series_id: '1000002', series_title: '第二部', rank: 2 },
-    ];
-    const ui = await mount('DramaFeed', {
-      getMediaSources: async () => ({ success: true, sources: [{ id: 'hongguo', label: '红果' }] }),
-      browseList: request => request.category === 'hot-drama' && pending ? pending.promise : Promise.resolve({ success: true, results }),
-    });
-    try {
-      await ui.flush();
-      ui.button('真人短剧').props.onClick(); await ui.flush();
-      pending = deferred();
-      ui.button('热播总榜').props.onClick(); await ui.flush();
-      ui.button('下一部').props.onClick(); await ui.flush();
-      assert.ok(ui.find(n => n.type === 'h3').children.includes('第二部'));
-      pending.resolve({ success: true, results }); await ui.flush();
-      assert.ok(ui.find(n => n.type === 'h3').children.includes('第二部'), 'background completion must retain the selection made while browsing cached items');
-    } finally { ui.unmount(); }
-  });
-  await test('feed cancels pending playback when source configuration changes', async () => {
-    const pending = deferred(), played = [];
-    let slow = true, registryLoads = 0;
-    const ui = await mount('DramaFeed', {
-      getMediaSources: async () => { registryLoads++; return { success: true, sources: [{ id: 'hongguo', label: '红果' }] }; },
-      browseList: async () => ({ success: true, results: [{ series_id: '1000001', series_title: '第一部', rank: 1 }] }),
-      searchResolve: id => slow ? pending.promise : Promise.resolve(ok(detail(id))),
-      playSeries: async request => { played.push(request); return { success: true }; },
-    });
-    try {
-      await ui.flush();
-      const opening = ui.button('在剧库播放').props.onClick(); await ui.flush();
-      ui.dispatchEvent(new Event('custom-sources-changed')); await ui.flush();
-      assert.equal(registryLoads, 2, 'source event must reach the real registry store');
-      pending.resolve(ok(detail('1000001'))); await opening; await ui.flush();
-      assert.equal(played.length, 0, 'a resolve from before the source revision must not open the player');
-      slow = false;
-      assert.equal(ui.button('在剧库播放').props.disabled, false);
-      await ui.button('在剧库播放').props.onClick(); await ui.flush();
-      assert.equal(played.length, 1, 'playback must work again with the new source revision');
-    } finally { ui.unmount(); }
   });
   await test('download latest parse wins over a late earlier parse', async () => {
     const first = deferred(), second = deferred(); let count = 0;
@@ -802,11 +558,6 @@ async function mount(file, api, props = {}, storage = null) {
     ui.find(n => n.props['aria-label'] === '短剧来源').props.onChange({ target: { value: 'hongguo' } }); ui.render();
     pick.resolve(ok(detail('X'))); await ui.flush(); assert.equal(picked.length, 0); assert.equal(calls[0].source, 'hongguo'); ui.unmount();
   });
-  await test('xifan merge progress retains completed episode count', async () => {
-    let update;
-    const ui = await mount('DownloadManager', { getDownloadTasks: async () => [], getSeriesList: async () => [], getMergeTasks: async () => [{ id: 'm', seriesTitle: '合并', total: 72, done: 0, progress: 0, status: 'running' }], onMergeProgress: fn => { update = fn; return () => {}; } });
-    await ui.flush(); update({ id: 'm', progress: 35, done: 24 }); ui.render(); assert.ok(ui.text().includes('24/72 集')); ui.unmount();
-  });
   await test('app navigation keeps visited pages and marks background pages inactive', async () => {
     let navigate;
     const ui = await mount('../App', { getAppInfo: async () => ({ platform: 'darwin' }), onNavigate: fn => { navigate = fn; return () => {}; } });
@@ -818,7 +569,7 @@ async function mount(file, api, props = {}, storage = null) {
     navigate({ page: 'player' }); ui.render(); navigate({ page: 'browse' }); ui.render();
     const player = ui.find(n => n.props['data-page'] === 'recommend');
     assert.ok(player?.props.hidden, 'visited recommend/player must be retained');
-    assert.equal(player.children[0]?.children[0]?.props.active, false, 'hidden player must receive inactive state');
+    assert.equal(player.children[0]?.children[0]?.children[0]?.props.active ?? player.children[0]?.children[0]?.props.active, false, 'hidden player must receive inactive state');
     assert.equal(ui.nodes().filter(n => n.props['data-page'] === 'browse').length, 1);
     ui.unmount();
   });
@@ -826,7 +577,7 @@ async function mount(file, api, props = {}, storage = null) {
     let navigate;
     const ui = await mount('../App', { getAppInfo: async () => ({ platform: 'darwin' }), onNavigate: fn => { navigate = fn; return () => {}; } });
     await ui.flush(); navigate({ page: 'player', payload: { seriesId: 'A', vidIndex: 2 } }); ui.render();
-    const player = () => ui.find(n => n.props['data-page'] === 'recommend').children[0].children[0];
+    const player = () => { const inner = ui.find(n => n.props['data-page'] === 'recommend').children[0].children[0]; return inner?.props && 'theaterTarget' in inner.props ? inner : inner.children[0]; };
     const target = player().props.theaterTarget;
     assert.equal(target.seriesId, 'A'); assert.equal(target.vidIndex, 2);
     assert.equal(player().props.theaterMode, true);

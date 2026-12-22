@@ -1042,7 +1042,6 @@ pub fn quit_app(app: &AppHandle) {
 
 pub fn shutdown_runtime(app: &AppHandle) {
     crate::hotkeys::unregister_all_hotkeys();
-    let _ = crate::downloads::shutdown(app);
     if let Some(tray) = tray_slot()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -1139,9 +1138,7 @@ pub fn init(app: &AppHandle) {
 }
 
 fn start_background_tasks(app: &AppHandle) {
-    let _ = app;
-    // 后台任务（片源策略、观看记录检查、下载恢复）由各自模块在初始化时启动。
-    crate::downloads::on_startup(app);
+    // 后台任务（片源策略）由各自模块在初始化时启动。
     crate::source_pack::start_scheduler(app);
 }
 
@@ -1152,45 +1149,32 @@ pub fn current_timestamp_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// 生成 UUID v4（用于扫码登录会话、设备 cdid 等）。
+/// 生成密码学安全 UUID v4（用于扫码登录会话、设备 cdid、自定义源 id 等）。
 pub fn random_uuid_v4() -> String {
-    use sha2::{Digest, Sha256};
-    static COUNTER: AtomicU64 = AtomicU64::new(1);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let pid = std::process::id();
-    let mut hasher = Sha256::new();
-    hasher.update(nanos.to_le_bytes());
-    hasher.update(seq.to_le_bytes());
-    hasher.update(pid.to_le_bytes());
-    let hash = hasher.finalize();
+    use ring::rand::{SecureRandom, SystemRandom};
     let mut b = [0u8; 16];
-    b.copy_from_slice(&hash[..16]);
+    if SystemRandom::new().fill(&mut b).is_err() {
+        use sha2::{Digest, Sha256};
+        static COUNTER: AtomicU64 = AtomicU64::new(1);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let pid = std::process::id();
+        let mut hasher = Sha256::new();
+        hasher.update(nanos.to_le_bytes());
+        hasher.update(seq.to_le_bytes());
+        hasher.update(pid.to_le_bytes());
+        let hash = hasher.finalize();
+        b.copy_from_slice(&hash[..16]);
+    }
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     format!(
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
         b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
     )
-}
-
-/// 读取设置里的最大并发下载数（1..=10，默认 3）。
-pub fn max_concurrent_downloads(state: &NativeState) -> usize {
-    let settings = state.store.get_section("settings");
-    settings
-        .get("max_concurrent")
-        .and_then(|v| {
-            v.as_u64()
-                .map(|n| n as i64)
-                .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
-                .or_else(|| v.as_f64().map(|f| f as i64))
-        })
-        .filter(|n| (1..=10).contains(n))
-        .map(|n| n as usize)
-        .unwrap_or(3)
 }
 
 #[allow(dead_code)]

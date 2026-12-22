@@ -407,9 +407,21 @@ pub async fn hg_native_test_proxy(draft: Option<Value>) -> Result<Value, String>
         let pass = obj
             .and_then(|m| m.get("proxy_password"))
             .and_then(Value::as_str)
-            .unwrap_or("");
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                use base64::Engine as _;
+                let b64 = obj.and_then(|m| m.get("proxy_password_ciphertext")).and_then(Value::as_str)?;
+                if b64.is_empty() || !crate::dpapi::is_available() {
+                    return None;
+                }
+                let raw = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
+                let plain = crate::dpapi::unprotect(&raw).ok()?;
+                String::from_utf8(plain).ok()
+            })
+            .unwrap_or_default();
         if !user.is_empty() {
-            proxy = proxy.basic_auth(user, pass);
+            proxy = proxy.basic_auth(user, &pass);
         }
         builder = builder.proxy(proxy);
     } else if !enabled || mode == "direct" {

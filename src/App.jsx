@@ -11,6 +11,7 @@ const ComplianceModal = lazy(() => import('./components/ComplianceModal'));
 import DiscoverRail from './components/discover/DiscoverRail';
 import DiscoverTopBar from './components/discover/DiscoverTopBar';
 import FollowHubHeader from './components/follow/FollowHubHeader';
+import ErrorBoundary from './components/ErrorBoundary';
 import useDialogKeyboard from './components/useDialogKeyboard';
 import { pauseHiddenMedia, updateVisitedPages } from './pageLifecycle.mjs';
 import { startAccountSync, subscribeAccountSync, getAccountSync, invalidateAccountSync } from './account-sync';
@@ -311,6 +312,7 @@ export default function App({ platformPages = {} }) {
   const renderPage = (id) => {
     switch (id) {
       case 'browse':
+        // 片库检索统一走顶栏 DiscoverSearchSheet 弹层，不再绑定 liveQuery。
         return <Browse active={page === id} liveQuery="" onClearLiveQuery={() => setToolbarQuery('')} onNavigate={navigate} onSearchKeyword={(keyword) => {
           const q = String(keyword || '').trim();
           if (!q) return;
@@ -685,19 +687,25 @@ export default function App({ platformPages = {} }) {
         )}
         {visited.map((id) => (
           <main className={`main-content ${pageEntering === id ? 'page-enter' : ''}`} data-page={id} hidden={page !== id} key={id}>
-            <Suspense fallback={
-              <div className="h-full w-full p-6 space-y-4" role="status" aria-label={t('正在加载页面…')}>
-                <div className="h-8 w-48 rounded-lg hg-skeleton" />
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <div className="aspect-[3/4] rounded-xl hg-skeleton" />
-                  <div className="aspect-[3/4] rounded-xl hg-skeleton" />
-                  <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
-                  <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
+            <ErrorBoundary
+              key={`eb-${id}`}
+              resetLabel="重试本页"
+              onHome={id !== 'recommend' ? () => navigate('recommend') : undefined}
+            >
+              <Suspense fallback={
+                <div className="h-full w-full p-6 space-y-4" role="status" aria-label={t('正在加载页面…')}>
+                  <div className="h-8 w-48 rounded-lg hg-skeleton" />
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div className="aspect-[3/4] rounded-xl hg-skeleton" />
+                    <div className="aspect-[3/4] rounded-xl hg-skeleton" />
+                    <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
+                    <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
+                  </div>
                 </div>
-              </div>
-            }>
-              {renderPage(id)}
-            </Suspense>
+              }>
+                {renderPage(id)}
+              </Suspense>
+            </ErrorBoundary>
           </main>
         ))}
         {mobile && <nav className="mobile-navigation" aria-label={t("手机主导航")}>

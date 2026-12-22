@@ -36,3 +36,34 @@ jobs:
         run: |
           node --test src/components/touchHoldSpeed.test.mjs src/components/__tests__/*.mjs
           node src/components/check-ui-state.cjs
+
+  rust-check:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build renderer dist
+        run: npm run build:react
+
+      - name: Cargo check & test
+        run: |
+          cargo check --manifest-path src-tauri/Cargo.toml
+          cargo test --manifest-path src-tauri/Cargo.toml --bin hongguo-drama

@@ -78,86 +78,107 @@ fn cache_usage_json(user_data: &Path) -> Value {
 
 const COMPAT_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-#[tauri::command(async)]
-pub fn hg_native_get_cache_usage(state: tauri::State<'_, NativeState>) -> Value {
-    cache_usage_json(&state.paths.user_data)
+#[tauri::command]
+pub async fn hg_native_get_cache_usage(state: tauri::State<'_, NativeState>) -> Result<Value, String> {
+    let user_data = state.paths.user_data.clone();
+    tauri::async_runtime::spawn_blocking(move || cache_usage_json(&user_data))
+        .await
+        .map_err(|e| e.to_string())
 }
 
-#[tauri::command(async)]
-pub fn hg_native_compat_cache_status(state: tauri::State<'_, NativeState>) -> Value {
-    let (bytes, files) = dir_stats(&state.paths.user_data.join("compat-cache"));
-    json!({
+#[tauri::command]
+pub async fn hg_native_compat_cache_status(state: tauri::State<'_, NativeState>) -> Result<Value, String> {
+    let dir = state.paths.user_data.join("compat-cache");
+    let (bytes, files) = tauri::async_runtime::spawn_blocking(move || dir_stats(&dir))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
         "success": true,
         "bytes": bytes,
         "files": files,
         "maxBytes": COMPAT_MAX_BYTES,
-    })
+    }))
 }
 
-#[tauri::command(async)]
-pub fn hg_native_online_cache_status(state: tauri::State<'_, NativeState>) -> Value {
-    let (bytes, count) = dir_stats(&state.paths.user_data.join("online-cache"));
-    json!({
+#[tauri::command]
+pub async fn hg_native_online_cache_status(state: tauri::State<'_, NativeState>) -> Result<Value, String> {
+    let dir = state.paths.user_data.join("online-cache");
+    let (bytes, count) = tauri::async_runtime::spawn_blocking(move || dir_stats(&dir))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
         "success": true,
         "count": count,
         "bytes": bytes,
         "items": [],
+    }))
+}
+
+#[tauri::command]
+pub async fn hg_native_clear_compat_cache(state: tauri::State<'_, NativeState>) -> Result<Value, String> {
+    let dir = state.paths.user_data.join("compat-cache");
+    let res = tauri::async_runtime::spawn_blocking(move || clear_dir_contents(&dir))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(match res {
+        Ok(()) => json!({ "success": true }),
+        Err(err) => json!({ "success": false, "error": err }),
     })
 }
 
-#[tauri::command(async)]
-pub fn hg_native_clear_compat_cache(state: tauri::State<'_, NativeState>) -> Value {
-    match clear_dir_contents(&state.paths.user_data.join("compat-cache")) {
+#[tauri::command]
+pub async fn hg_native_clear_online_cache(state: tauri::State<'_, NativeState>) -> Result<Value, String> {
+    let dir = state.paths.user_data.join("online-cache");
+    let res = tauri::async_runtime::spawn_blocking(move || clear_dir_contents(&dir))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(match res {
         Ok(()) => json!({ "success": true }),
         Err(err) => json!({ "success": false, "error": err }),
-    }
+    })
 }
 
-#[tauri::command(async)]
-pub fn hg_native_clear_online_cache(state: tauri::State<'_, NativeState>) -> Value {
-    match clear_dir_contents(&state.paths.user_data.join("online-cache")) {
-        Ok(()) => json!({ "success": true }),
-        Err(err) => json!({ "success": false, "error": err }),
-    }
-}
-
-#[tauri::command(async)]
-pub fn hg_native_clear_cache(
+#[tauri::command]
+pub async fn hg_native_clear_cache(
     state: tauri::State<'_, NativeState>,
     category: Option<String>,
-) -> Value {
+) -> Result<Value, String> {
     let which = category.unwrap_or_default();
     if !matches!(which.as_str(), "media" | "compat" | "http" | "all") {
-        return json!({ "success": false, "error": "不支持的缓存类型" });
+        return Ok(json!({ "success": false, "error": "不支持的缓存类型" }));
     }
-    let user_data = &state.paths.user_data;
-    let before = cache_usage_json(user_data)["total"].as_u64().unwrap_or(0);
-    let mut warning = String::new();
-    if which == "media" || which == "all" {
-        if let Err(err) = clear_dir_contents(&user_data.join("online-cache")) {
-            warning = err;
+    let user_data = state.paths.user_data.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let before = cache_usage_json(&user_data)["total"].as_u64().unwrap_or(0);
+        let mut warning = String::new();
+        if which == "media" || which == "all" {
+            if let Err(err) = clear_dir_contents(&user_data.join("online-cache")) {
+                warning = err;
+            }
         }
-    }
-    if which == "compat" || which == "all" {
-        if let Err(err) = clear_dir_contents(&user_data.join("compat-cache")) {
-            warning = err;
+        if which == "compat" || which == "all" {
+            if let Err(err) = clear_dir_contents(&user_data.join("compat-cache")) {
+                warning = err;
+            }
         }
-    }
-    if which == "http" || which == "all" {
-        if let Err(err) = clear_dir_contents(&user_data.join("Cache")) {
-            warning = err;
+        if which == "http" || which == "all" {
+            if let Err(err) = clear_dir_contents(&user_data.join("Cache")) {
+                warning = err;
+            }
         }
-    }
-    let mut after = cache_usage_json(user_data);
-    let after_total = after["total"].as_u64().unwrap_or(0);
-    if let Some(obj) = after.as_object_mut() {
-        obj.insert("freed".to_string(), json!(before.saturating_sub(after_total)));
-        obj.insert("success".to_string(), json!(warning.is_empty()));
-        if !warning.is_empty() {
-            obj.insert("error".to_string(), json!(warning));
+        let mut after = cache_usage_json(&user_data);
+        let after_total = after["total"].as_u64().unwrap_or(0);
+        if let Some(obj) = after.as_object_mut() {
+            obj.insert("freed".to_string(), json!(before.saturating_sub(after_total)));
+            obj.insert("success".to_string(), json!(warning.is_empty()));
+            if !warning.is_empty() {
+                obj.insert("error".to_string(), json!(warning));
+            }
         }
-    }
-    after
+        after
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]

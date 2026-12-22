@@ -327,7 +327,7 @@ export default function ReleaseCalendar({
     try {
       for (const seriesId of [...batchSelected]) {
         try {
-          const result = await window.electronAPI.setAccountFavorite({ seriesId, add: false });
+          const result = await window.electronAPI.setAccountFavorite(seriesId, false);
           if (!result?.success) failed += 1;
         } catch {
           failed += 1;
@@ -356,7 +356,7 @@ export default function ReleaseCalendar({
     const exists = favIdSet.has(sid);
     setAddingId(sid);
     try {
-      const result = await window.electronAPI.setAccountFavorite({ seriesId: sid, add: !exists });
+      const result = await window.electronAPI.setAccountFavorite(sid, !exists);
       if (!result?.success) throw new Error(result?.error || '操作失败');
       await loadCloudFavorites(true);
       showToast(exists ? `已移出片单：《${item.series_title || item.title}》` : `已加入我的片单：《${item.series_title || item.title}》`);

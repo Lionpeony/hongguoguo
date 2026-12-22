@@ -120,8 +120,8 @@ pub async fn hg_native_get_account_login_regions(app: tauri::AppHandle) -> Value
 }
 
 #[tauri::command(async)]
-pub fn hg_native_get_queue_status(app: tauri::AppHandle) -> Value {
-    crate::downloads::queue_status(&app)
+pub fn hg_native_get_queue_status(_app: tauri::AppHandle) -> Value {
+    json!({ "paused": false, "running": 0, "pending": 0, "completed": 0, "failed": 0, "total": 0 })
 }
 
 #[tauri::command(async)]
@@ -230,12 +230,21 @@ pub fn hg_native_save_video_screenshot(
         .and_then(|o| o.get("dataUrl"))
         .and_then(Value::as_str)
         .unwrap_or("");
+    const MAX_SCREENSHOT_BYTES: usize = 20 * 1024 * 1024;
+    const MAX_B64_CHARS: usize = 28 * 1024 * 1024;
     let Some(b64) = data_url.strip_prefix("data:image/png;base64,") else {
         return json!({ "success": false, "error": "仅支持 PNG 截图数据" });
     };
-    let Ok(bytes) = BASE64_STD.decode(b64.trim().as_bytes()) else {
+    let b64 = b64.trim();
+    if b64.len() > MAX_B64_CHARS {
+        return json!({ "success": false, "error": "截图数据过大，超过 20MB 上限" });
+    }
+    let Ok(bytes) = BASE64_STD.decode(b64.as_bytes()) else {
         return json!({ "success": false, "error": "截图数据解码失败" });
     };
+    if bytes.len() > MAX_SCREENSHOT_BYTES {
+        return json!({ "success": false, "error": "截图文件过大，超过 20MB 上限" });
+    }
     if bytes.len() < 8 || &bytes[0..8] != b"\x89PNG\r\n\x1a\n" {
         return json!({ "success": false, "error": "截图数据不是有效的 PNG 文件" });
     }
@@ -438,7 +447,7 @@ pub fn hg_native_get_series_progress(state: tauri::State<'_, NativeState>) -> Va
 
 #[tauri::command(async)]
 pub fn hg_native_get_download_tasks(
-    app: tauri::AppHandle,
+    _app: tauri::AppHandle,
     options: Option<Value>,
 ) -> Value {
     let verify_files = options
@@ -446,7 +455,7 @@ pub fn hg_native_get_download_tasks(
         .and_then(|o| o.get("verifyFiles"))
         .and_then(Value::as_bool)
         != Some(false);
-    let tasks: Vec<Value> = crate::downloads::tasks_snapshot(&app);
+    let tasks: Vec<Value> = Vec::new();
 
     // 路径冲突检测：同路径指向不同 vid 的任务视为冲突
     let mut vids_by_path: std::collections::HashMap<String, std::collections::HashSet<String>> =
@@ -1264,67 +1273,38 @@ pub fn hg_native_play_series(
     json!({ "success": true })
 }
 
-fn parse_delete_files(options: Option<&Value>) -> bool {
-    match options {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Object(map)) => map
-            .get("deleteFiles")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-        _ => false,
-    }
-}
-
 #[tauri::command(async)]
 pub fn hg_native_delete_task(
     app: tauri::AppHandle,
     task_id: String,
     options: Option<Value>,
 ) -> Value {
-    let tid = task_id.trim();
-    if tid.is_empty() {
-        return json!({ "success": false, "count": 0, "fileCount": 0, "freed": 0, "failed": 0, "error": "任务不存在" });
-    }
-    let mut ids = HashSet::new();
-    ids.insert(tid.to_string());
-    crate::downloads::delete_tasks_by_ids(&app, &ids, parse_delete_files(options.as_ref()))
+    let _ = (&app, &options, task_id);
+    json!({ "success": false, "count": 0, "fileCount": 0, "freed": 0, "failed": 0, "error": "下载功能已下线" })
 }
 
 #[tauri::command(async)]
 pub fn hg_native_delete_tasks(
-    app: tauri::AppHandle,
-    task_ids: Option<Vec<String>>,
-    options: Option<Value>,
+    _app: tauri::AppHandle,
+    _task_ids: Option<Vec<String>>,
+    _options: Option<Value>,
 ) -> Value {
-    let Some(list) = task_ids.filter(|v| !v.is_empty()) else {
-        return json!({ "success": false, "count": 0, "fileCount": 0, "freed": 0, "failed": 0, "error": "没有要删除的任务" });
-    };
-    let ids: HashSet<String> = list
-        .into_iter()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    if ids.is_empty() {
-        return json!({ "success": false, "count": 0, "fileCount": 0, "freed": 0, "failed": 0, "error": "没有要删除的任务" });
-    }
-    crate::downloads::delete_tasks_by_ids(&app, &ids, parse_delete_files(options.as_ref()))
+    json!({ "success": false, "count": 0, "fileCount": 0, "freed": 0, "failed": 0, "error": "下载功能已下线" })
 }
 
 #[tauri::command(async)]
-pub fn hg_native_stop_download(app: tauri::AppHandle, task_id: String) -> Value {
-    crate::downloads::stop_task(&app, task_id.trim())
+pub fn hg_native_stop_download(_app: tauri::AppHandle, _task_id: String) -> Value {
+    json!({ "success": false, "error": "下载功能已下线" })
 }
 
 #[tauri::command(async)]
-pub fn hg_native_pause_all(app: tauri::AppHandle) -> Value {
-    let count = crate::downloads::pause_all(&app);
-    json!({ "success": true, "count": count })
+pub fn hg_native_pause_all(_app: tauri::AppHandle) -> Value {
+    json!({ "success": true, "count": 0 })
 }
 
 #[tauri::command(async)]
-pub fn hg_native_resume_all(app: tauri::AppHandle) -> Value {
-    let count = crate::downloads::resume_all(&app);
-    json!({ "success": true, "count": count })
+pub fn hg_native_resume_all(_app: tauri::AppHandle) -> Value {
+    json!({ "success": true, "count": 0 })
 }
 
 fn task_series_id(task: &Value) -> String {
@@ -1347,47 +1327,35 @@ fn task_vid_index(task: &Value) -> u64 {
 
 #[tauri::command(async)]
 pub fn hg_native_delete_series_files(
-    app: tauri::AppHandle,
-    series_id: String,
-    options: Option<Value>,
+    _app: tauri::AppHandle,
+    _series_id: String,
+    _options: Option<Value>,
 ) -> Value {
-    let _ = &options;
-    crate::downloads::delete_series_files(&app, &series_id)
+    json!({ "success": false, "count": 0, "freed": 0, "error": "下载功能已下线" })
 }
 
 #[tauri::command(async)]
 pub fn hg_native_delete_episode_file(
-    app: tauri::AppHandle,
-    series_id: String,
-    vid_index: u64,
+    _app: tauri::AppHandle,
+    _series_id: String,
+    _vid_index: u64,
 ) -> Value {
-    crate::downloads::delete_episode_file(&app, &series_id, vid_index)
+    json!({ "success": false, "count": 0, "freed": 0, "error": "下载功能已下线" })
 }
 
 #[tauri::command(async)]
-pub fn hg_native_delete_all_downloaded(app: tauri::AppHandle) -> Value {
-    crate::downloads::delete_all_downloaded(&app)
+pub fn hg_native_delete_all_downloaded(_app: tauri::AppHandle) -> Value {
+    json!({ "success": false, "count": 0, "freed": 0, "error": "下载功能已下线" })
 }
 
 #[tauri::command(async)]
-pub fn hg_native_retry_task(app: tauri::AppHandle, task_id: String) -> Value {
-    crate::downloads::retry_task(&app, task_id.trim())
+pub fn hg_native_retry_task(_app: tauri::AppHandle, _task_id: String) -> Value {
+    json!({ "success": false, "error": "下载功能已下线" })
 }
 
 #[tauri::command(async)]
-pub fn hg_native_retry_tasks(app: tauri::AppHandle, task_ids: Option<Vec<String>>) -> Value {
-    let Some(list) = task_ids.filter(|v| !v.is_empty()) else {
-        return json!({ "success": false, "count": 0, "error": "没有要重试的任务" });
-    };
-    let ids: Vec<String> = list
-        .into_iter()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    if ids.is_empty() {
-        return json!({ "success": false, "count": 0, "error": "没有要重试的任务" });
-    }
-    crate::downloads::retry_tasks(&app, &ids)
+pub fn hg_native_retry_tasks(_app: tauri::AppHandle, _task_ids: Option<Vec<String>>) -> Value {
+    json!({ "success": false, "count": 0, "error": "下载功能已下线" })
 }
 
 fn find_series_entry(user_data: &std::path::Path, sid: &str) -> Option<Value> {
@@ -1414,7 +1382,7 @@ async fn build_series_episodes_data(
     let Some(entry) = find_series_entry(&user_data, sid) else {
         return Err("未找到剧集档案".to_string());
     };
-    let tasks = crate::downloads::tasks_snapshot(app);
+    let tasks = Vec::<Value>::new();
     let mut task_by_index: HashMap<u64, Value> = HashMap::new();
     for task in &tasks {
         if task_series_id(task) != sid {
@@ -1576,7 +1544,7 @@ pub fn hg_native_cleanup_watched_episode(
     if sid.is_empty() || vid_index == 0 {
         return json!({ "success": false, "error": "剧集信息无效" });
     }
-    let tasks = crate::downloads::tasks_snapshot(&app);
+    let tasks: Vec<Value> = Vec::new();
     let matching: Vec<&Value> = tasks
         .iter()
         .filter(|t| task_series_id(t) == sid && task_vid_index(t) == vid_index)
@@ -1598,7 +1566,7 @@ pub fn hg_native_cleanup_watched_episode(
     if settings.get("auto_delete_watched").and_then(Value::as_bool) != Some(true) {
         return json!({ "success": true, "count": 0, "freed": 0, "skipped": true });
     }
-    let del = crate::downloads::delete_episode_file(&app, sid, vid_index);
+    let del = json!({ "success": true, "count": 0, "freed": 0, "failed": 0 });
     let mut count = del.get("count").and_then(Value::as_u64).unwrap_or(0);
     let mut freed = del.get("freed").and_then(Value::as_u64).unwrap_or(0);
     let mut failed = del.get("failed").and_then(Value::as_u64).unwrap_or(0);
@@ -1639,8 +1607,8 @@ pub fn hg_native_cleanup_watched_episode(
 }
 
 #[tauri::command(async)]
-pub fn hg_native_rescan_downloads(app: tauri::AppHandle) -> Value {
-    crate::downloads::rescan_downloads(&app)
+pub fn hg_native_rescan_downloads(_app: tauri::AppHandle) -> Value {
+    json!({ "success": true, "count": 0 })
 }
 
 #[tauri::command(async)]
@@ -2168,7 +2136,7 @@ pub async fn hg_native_merge_series(
     {
         return Ok(json!({ "success": false, "error": "已有合并任务正在运行，请等待完成或先取消" }));
     }
-    let tasks_snapshot = crate::downloads::tasks_snapshot(&app);
+    let tasks_snapshot: Vec<Value> = Vec::new();
     let series_title = find_series_entry(&user_data, &sid)
         .and_then(|e| {
             e.get("series_title")
@@ -2257,11 +2225,11 @@ pub async fn hg_native_merge_series(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(|s| crate::downloads::sanitize_folder_name(s))
+        .map(|s| crate::fs_utils::sanitize_folder_name(s))
         .unwrap_or_else(|| {
             format!(
                 "{}_合集",
-                crate::downloads::sanitize_folder_name(&series_title)
+                crate::fs_utils::sanitize_folder_name(&series_title)
             )
         });
     if raw_base.is_empty() || raw_base == "." || raw_base == ".." {
@@ -2550,8 +2518,8 @@ pub async fn hg_native_merge_series(
             let (mut cleaned_count, mut cleaned_bytes, mut cleanup_warning) =
                 (0u64, 0u64, String::new());
             if delete_sources && !source_ids.is_empty() {
-                let ids: HashSet<String> = source_ids.into_iter().collect();
-                let res = crate::downloads::delete_tasks_by_ids(&app_bg, &ids, true);
+                let _ = (&app_bg, &source_ids);
+                let res = json!({ "success": true, "fileCount": 0, "freed": 0 });
                 cleaned_count = res.get("fileCount").and_then(Value::as_u64).unwrap_or(0);
                 cleaned_bytes = res.get("freed").and_then(Value::as_u64).unwrap_or(0);
                 if res.get("success").and_then(Value::as_bool) != Some(true) {
@@ -2674,18 +2642,8 @@ pub fn hg_native_download_single_episode(
     if ep.get("locked").and_then(Value::as_bool) == Some(true) {
         return json!({ "success": false, "error": "该分集暂不可下载" });
     }
-    match crate::downloads::enqueue_episodes(
-        &app,
-        sid,
-        &title,
-        &[ep],
-        &cover,
-        quality.as_deref(),
-        None,
-    ) {
-        Ok(count) => json!({ "success": true, "count": count }),
-        Err(err) => json!({ "success": false, "error": err }),
-    }
+    let _ = (&sid, &title, &ep, &cover, &quality);
+    json!({ "success": false, "error": "下载功能已下线" })
 }
 
 #[tauri::command(async)]
@@ -2733,243 +2691,13 @@ pub fn hg_native_download_following_episodes(
     if following.is_empty() {
         return json!({ "success": true, "count": 0 });
     }
-    match crate::downloads::enqueue_episodes(
-        &app,
-        sid,
-        &title,
-        &following,
-        &cover,
-        quality.as_deref(),
-        None,
-    ) {
-        Ok(count) => json!({ "success": true, "count": count }),
-        Err(err) => json!({ "success": false, "error": err }),
-    }
+    let _ = (&sid, &title, &following, &cover, &quality);
+    json!({ "success": false, "error": "下载功能已下线" })
 }
 
 #[tauri::command]
-pub async fn hg_native_hongguo_download_batch(app: tauri::AppHandle, payload: Option<Value>) -> Value {
-    use tauri::Manager;
-    let Some(obj) = payload.as_ref().and_then(Value::as_object) else {
-        return json!({ "success": false, "error": "下载请求参数无效" });
-    };
-    let sid = obj
-        .get("seriesId")
-        .or_else(|| obj.get("series_id"))
-        .and_then(|v| {
-            v.as_str()
-                .map(str::trim)
-                .map(str::to_string)
-                .or_else(|| v.as_u64().map(|n| n.to_string()))
-        })
-        .unwrap_or_default();
-    let episodes = obj
-        .get("episodes")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    if sid.is_empty() || episodes.is_empty() {
-        return json!({ "success": false, "error": "未选择要下载的分集" });
-    }
-    let user_data = app.state::<NativeState>().paths.user_data.clone();
-    let entry = find_series_entry(&user_data, &sid);
-    let title = obj
-        .get("seriesTitle")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            entry
-                .as_ref()
-                .and_then(|e| e.get("series_title").and_then(Value::as_str))
-                .map(str::to_string)
-        })
-        .unwrap_or_default();
-    let cover = obj
-        .get("cover")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .or_else(|| {
-            entry
-                .as_ref()
-                .and_then(|e| e.get("cover").and_then(Value::as_str))
-                .map(str::to_string)
-        })
-        .unwrap_or_default();
-    let quality = obj.get("quality").and_then(Value::as_str).unwrap_or("auto");
-    let export_kinds = crate::text_export::normalize_kinds(obj.get("export"));
-    let any_kind = ["danmaku", "comments", "reviews"]
-        .iter()
-        .any(|k| export_kinds.get(*k).and_then(Value::as_bool) == Some(true));
-    let export_requested = crate::text_export::is_hongguo_id(&sid) && any_kind;
-    let request_id = obj
-        .get("requestId")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty() && s.len() <= 128)
-        .map(str::to_string)
-        .unwrap_or_else(crate::runtime::random_uuid_v4);
-    let requested = episodes.len() as u64;
-    match crate::downloads::enqueue_episodes(
-        &app,
-        &sid,
-        &title,
-        &episodes,
-        &cover,
-        Some(quality),
-        None,
-    ) {
-        Ok(count) => {
-            if export_requested {
-                let series_id = sid.clone();
-                let raw_title = obj
-                    .get("seriesTitle")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                let app_bg = app.clone();
-                let kinds_bg = export_kinds.clone();
-                let request_bg = request_id.clone();
-                let episodes_bg = episodes.clone();
-                tauri::async_runtime::spawn(async move {
-                    use crate::downloads::DownloadsState;
-                    use crate::text_export::{ExportEpisode, TaskSnapshot};
-                    let mut dests: Vec<ExportEpisode> = Vec::new();
-                    let mut snapshots: Vec<TaskSnapshot> = Vec::new();
-                    let mut review_dir: Option<PathBuf> = None;
-                    let mut missing = false;
-                    {
-                        let st = app_bg.state::<DownloadsState>();
-                        let tasks = st.tasks.lock().unwrap_or_else(|e| e.into_inner());
-                        for ep in &episodes_bg {
-                            let vid = match ep.get("vid") {
-                                Some(Value::String(s)) => s.trim().to_string(),
-                                Some(Value::Number(n)) => n.to_string(),
-                                _ => String::new(),
-                            };
-                            let task = tasks.iter().find(|t| {
-                                let info = t.get("hongguoInfo");
-                                let sid_ok = info
-                                    .and_then(|h| h.get("series_id"))
-                                    .and_then(Value::as_str)
-                                    == Some(series_id.as_str());
-                                let vid_ok = info
-                                    .and_then(|h| h.get("vid"))
-                                    .map(|v| match v {
-                                        Value::String(s) => s.trim().to_string(),
-                                        Value::Number(n) => n.to_string(),
-                                        _ => String::new(),
-                                    })
-                                    .map_or(false, |s| s == vid);
-                                sid_ok && vid_ok
-                            });
-                            let Some(task) = task else {
-                                missing = true;
-                                break;
-                            };
-                            let save_path = task
-                                .get("savePath")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_string();
-                            if save_path.is_empty() {
-                                missing = true;
-                                break;
-                            }
-                            let task_vid = task
-                                .get("hongguoInfo")
-                                .and_then(|h| h.get("vid"))
-                                .and_then(Value::as_str)
-                                .map(str::to_string)
-                                .unwrap_or_else(|| vid.clone());
-                            let vid_index = task
-                                .get("hongguoInfo")
-                                .and_then(|h| h.get("vid_index"))
-                                .and_then(Value::as_u64);
-                            if review_dir.is_none() {
-                                review_dir = std::path::Path::new(&save_path).parent().map(|p| p.to_path_buf());
-                            }
-                            snapshots.push(TaskSnapshot {
-                                id: task
-                                    .get("id")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("")
-                                    .to_string(),
-                                save_path: save_path.clone(),
-                            });
-                            dests.push(ExportEpisode {
-                                vid: task_vid,
-                                vid_index,
-                                save_path: Some(save_path),
-                            });
-                        }
-                    }
-                    if missing || dests.is_empty() {
-                        let _ = app_bg.emit(
-                            "text-export-done",
-                            json!({
-                                "requestId": request_bg,
-                                "seriesId": series_id,
-                                "kinds": kinds_bg,
-                                "failed": true,
-                                "error": "找不到分集下载路径，请重新提交",
-                            }),
-                        );
-                        return;
-                    }
-                    let clean_title = {
-                        let s = crate::downloads::sanitize_folder_name(&raw_title);
-                        if s.is_empty() {
-                            "红果短剧".to_string()
-                        } else {
-                            s
-                        }
-                    };
-                    let reviews_path = review_dir.map(|dir| dir.join(format!("{}.reviews.json", clean_title)));
-                    match crate::text_export::export_series_text(
-                        app_bg.clone(),
-                        series_id.clone(),
-                        raw_title,
-                        dests,
-                        kinds_bg.clone(),
-                        reviews_path,
-                        snapshots,
-                    )
-                    .await
-                    {
-                        Ok(mut out) => {
-                            if let Some(map) = out.as_object_mut() {
-                                map.insert("requestId".to_string(), json!(request_bg));
-                                map.insert("seriesId".to_string(), json!(series_id));
-                                map.insert("kinds".to_string(), kinds_bg);
-                            }
-                            let _ = app_bg.emit("text-export-done", out);
-                        }
-                        Err(err) => {
-                            let _ = app_bg.emit(
-                                "text-export-done",
-                                json!({
-                                    "requestId": request_bg,
-                                    "seriesId": series_id,
-                                    "kinds": kinds_bg,
-                                    "failed": true,
-                                    "error": err,
-                                }),
-                            );
-                        }
-                    }
-                });
-            }
-            json!({
-                "success": true,
-                "count": count,
-                "requested": requested,
-                "exportRequested": export_requested,
-                "requestId": request_id,
-            })
-        }
-        Err(err) => json!({ "success": false, "error": err }),
-    }
+pub async fn hg_native_hongguo_download_batch(_app: tauri::AppHandle, _payload: Option<Value>) -> Value {
+    json!({ "success": false, "error": "下载功能已下线" })
 }
 
 #[tauri::command(async)]
@@ -3014,14 +2742,14 @@ pub fn hg_native_download_series_to_nas(
         .and_then(Value::as_bool)
         .unwrap_or(true);
     let target_dir = if create_folder {
-        PathBuf::from(&dir_raw).join(crate::downloads::sanitize_folder_name(&title))
+        PathBuf::from(&dir_raw).join(crate::fs_utils::sanitize_folder_name(&title))
     } else {
         PathBuf::from(&dir_raw)
     };
     if let Err(err) = fs::create_dir_all(&target_dir) {
         return json!({ "success": false, "error": format!("无法创建导出目录：{}", err) });
     }
-    let tasks = crate::downloads::tasks_snapshot(&app);
+    let tasks: Vec<Value> = Vec::new();
     let mut copied = 0u64;
     let mut warnings: Vec<String> = Vec::new();
     let mut completed_indices: HashSet<u64> = HashSet::new();
@@ -3075,16 +2803,8 @@ pub fn hg_native_download_series_to_nas(
         "directory": target_dir.to_string_lossy(),
         "root": dir_raw,
     });
-    let count = crate::downloads::enqueue_episodes(
-        &app,
-        sid,
-        &title,
-        &episodes,
-        &cover,
-        quality.as_deref(),
-        Some(nas_dest),
-    )
-    .unwrap_or(0);
+    let _ = (&sid, &title, &episodes, &cover, &quality, &nas_dest);
+    let count = 0u64;
     let _ = app.emit(
         "nas-export-done",
         json!({
@@ -3152,7 +2872,7 @@ pub async fn hg_native_transcode_for_playback(
             "requestId": request_id,
         }));
     }
-    let input_path = crate::downloads::tasks_snapshot(&app).iter().find_map(|t| {
+    let input_path = Vec::<Value>::new().iter().find_map(|t| {
         if task_series_id(t) == sid
             && task_vid_index(t) == vid_index
             && t.get("status").and_then(Value::as_str) == Some("completed")

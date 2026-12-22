@@ -1,7 +1,7 @@
 //! 纯 Rust 文字导出（弹幕 / 评论 / 剧评），对齐 `src/native/text-export.js`。
 //!
-//! 后台导出任务在视频下载入队后运行：逐集抓取弹幕与剧评/评论并原子写入同目录 JSON 文件，
-//! 完成后通过 `text-export-done` 事件回报统计结果。
+//! 下载功能已下线，保留本模块以维持现有导出格式与单元测试。
+#![allow(dead_code)]
 
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -12,9 +12,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use futures_util::stream::{self, StreamExt};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
-use crate::downloads::DownloadsState;
 use crate::hongguo::danmaku::DanmakuService;
 use crate::hongguo::details::PublicDetailsService;
 use crate::hongguo::http::build_web_client;
@@ -215,23 +214,9 @@ pub struct TaskSnapshot {
     pub save_path: String,
 }
 
-fn check_snapshots(app: &AppHandle, snapshots: &[TaskSnapshot]) -> Result<(), String> {
-    if snapshots.is_empty() {
-        return Ok(());
-    }
-    let state = app.state::<DownloadsState>();
-    let tasks = state.tasks.lock().unwrap_or_else(|e| e.into_inner());
-    for snap in snapshots {
-        let Some(task) = tasks
-            .iter()
-            .find(|t| t.get("id").and_then(Value::as_str) == Some(snap.id.as_str()))
-        else {
-            return Err("导出对应下载任务已删除，未写入".to_string());
-        };
-        let current = task.get("savePath").and_then(Value::as_str).unwrap_or("");
-        if current != snap.save_path {
-            return Err("下载任务已迁移，未写入".to_string());
-        }
+fn check_snapshots(_app: &AppHandle, snapshots: &[TaskSnapshot]) -> Result<(), String> {
+    if !snapshots.is_empty() {
+        return Err("下载功能已下线，未写入".to_string());
     }
     Ok(())
 }

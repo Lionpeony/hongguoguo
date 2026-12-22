@@ -16,12 +16,26 @@ export default class ErrorBoundary extends React.Component {
 
   render() {
     if (!this.state.failed) return this.props.children;
+    const isRouteLevel = Boolean(this.props.onHome || this.props.resetLabel);
+    const handleReset = () => {
+      this.setState({ failed: false });
+      this.props.onReset?.();
+    };
     return <main className="error-boundary">
       <div role="alert">
         <h1>{t("界面出现异常")}</h1>
-        <p>{t("请重新加载后继续使用。若仍出现此提示，请关闭并重新打开应用。")}</p>
+        <p>{t(isRouteLevel ? "当前页面加载出错，可重试本页或返回推荐。" : "请重新加载后继续使用。若仍出现此提示，请关闭并重新打开应用。")}</p>
       </div>
-      <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>{t("重新加载")}</button>
+      <div style={{ display: 'flex', gap: 10 }}>
+        {isRouteLevel ? (
+          <button type="button" className="btn btn-primary" onClick={handleReset}>{t(this.props.resetLabel || "重试本页")}</button>
+        ) : (
+          <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>{t("重新加载")}</button>
+        )}
+        {this.props.onHome && (
+          <button type="button" className="btn btn-outline" onClick={() => { this.setState({ failed: false }); this.props.onHome(); }}>{t("返回推荐")}</button>
+        )}
+      </div>
     </main>;
   }
 }

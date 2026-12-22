@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::core::NativeState;
-use crate::downloads::write_json_atomic;
+use crate::fs_utils::write_json_atomic;
 
 const DEFAULT_URL: &str =
     "https://raw.githubusercontent.com/jackotom/hongguo-drama/main/source-packs/hongguo-playback.pack.json";

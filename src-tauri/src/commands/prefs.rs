@@ -193,8 +193,17 @@ fn apply_editable_settings(current: &Value, incoming: Option<&Value>) -> Result<
             merged.remove("proxy_password_ciphertext");
         } else if let Some(pw) = source.get("proxy_password").and_then(Value::as_str) {
             if !pw.is_empty() {
-                merged.insert("proxy_password".to_string(), json!(pw));
-                merged.insert("proxy_password_set".to_string(), json!(true));
+                if crate::dpapi::is_available() {
+                    use base64::Engine as _;
+                    let cipher = crate::dpapi::protect(pw.as_bytes())
+                        .map_err(|e| format!("代理密码加密失败：{}", e))?;
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(cipher);
+                    merged.insert("proxy_password_ciphertext".to_string(), json!(b64));
+                    merged.remove("proxy_password");
+                    merged.insert("proxy_password_set".to_string(), json!(true));
+                } else {
+                    return Err("当前平台暂不支持加密保存代理密码".to_string());
+                }
             }
         }
     }
@@ -223,7 +232,6 @@ pub fn hg_native_save_settings(
                 let _ = app.emit("app-update-preference", json!(now_checking));
             }
             crate::runtime::on_settings_saved(&app, settings.as_ref());
-            crate::downloads::on_settings_saved(&app);
             json!({ "success": true })
         }
         Err(err) => json!({ "success": false, "error": err }),
@@ -500,51 +508,42 @@ fn is_uuid(s: &str) -> bool {
 }
 
 fn generate_uuid_v4() -> String {
-    use sha2::{Digest, Sha256};
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
-    static COUNTER: AtomicU64 = AtomicU64::new(1);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let pid = std::process::id();
-    let mut hasher = Sha256::new();
-    hasher.update(nanos.to_le_bytes());
-    hasher.update(seq.to_le_bytes());
-    hasher.update(pid.to_le_bytes());
-    let hash = hasher.finalize();
-    let mut b = [0u8; 16];
-    b.copy_from_slice(&hash[..16]);
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    format!(
-        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
-    )
+    crate::runtime::random_uuid_v4()
 }
 
-fn is_public_host(host: &str) -> bool {
+pub(crate) fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            !(v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_unspecified()
+                || v4.is_multicast()
+                || octets[0] == 0
+                || (octets[0] == 100 && (64..=127).contains(&octets[1])))
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_public_ip(std::net::IpAddr::V4(mapped));
+            }
+            !(v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || v6.is_unique_local()
+                || v6.is_unicast_link_local())
+        }
+    }
+}
+
+pub(crate) fn is_public_host(host: &str) -> bool {
     let h = host.trim().trim_matches(|c| c == '[' || c == ']').to_ascii_lowercase();
     if h.is_empty() || h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") {
         return false;
     }
     if let Ok(ip) = h.parse::<std::net::IpAddr>() {
-        return match ip {
-            std::net::IpAddr::V4(v4) => {
-                !(v4.is_private()
-                    || v4.is_loopback()
-                    || v4.is_link_local()
-                    || v4.is_broadcast()
-                    || v4.is_unspecified()
-                    || v4.is_multicast()
-                    || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1])))
-            }
-            std::net::IpAddr::V6(v6) => {
-                !(v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || v6.is_unique_local() || v6.is_unicast_link_local())
-            }
-        };
+        return is_public_ip(ip);
     }
     true
 }

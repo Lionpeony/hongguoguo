@@ -3,9 +3,8 @@
 #![recursion_limit = "512"]
 
 mod commands;
-mod downloader;
-mod downloads;
 mod dpapi;
+mod fs_utils;
 mod hongguo;
 mod hotkeys;
 mod media_proxy;
@@ -19,13 +18,15 @@ use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
 #[cfg(windows)]
-fn run_powershell_dialog(script: &str) -> Option<String> {
+fn run_powershell_dialog(script: &str, envs: &[(&str, &str)]) -> Option<String> {
     use std::os::windows::process::CommandExt;
-    let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-STA", "-Command", script])
-        .creation_flags(0x0800_0000)
-        .output()
-        .ok()?;
+    let mut cmd = std::process::Command::new("powershell");
+    cmd.args(["-NoProfile", "-STA", "-Command", script])
+        .creation_flags(0x0800_0000);
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    let output = cmd.output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -39,21 +40,14 @@ pub(crate) fn handle_host_request(op: &str, data: &Value) -> Value {
             let props = data.get("properties").and_then(Value::as_array);
             let pick_dir = props.map_or(false, |arr| arr.iter().any(|v| v.as_str() == Some("openDirectory")));
             let title = data.get("title").and_then(Value::as_str).unwrap_or("选择");
-            let safe_title = title.replace('\'', "''");
             if pick_dir {
-                let script = format!(
-                    "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '{}'; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.SelectedPath }}",
-                    safe_title
-                );
-                if let Some(p) = run_powershell_dialog(&script).filter(|s| !s.is_empty()) {
+                let script = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = $env:HG_DLG_TITLE; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath }";
+                if let Some(p) = run_powershell_dialog(script, &[("HG_DLG_TITLE", title)]).filter(|s| !s.is_empty()) {
                     return json!({ "canceled": false, "filePaths": [p] });
                 }
             } else {
-                let script = format!(
-                    "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = '{}'; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.FileName }}",
-                    safe_title
-                );
-                if let Some(p) = run_powershell_dialog(&script).filter(|s| !s.is_empty()) {
+                let script = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = $env:HG_DLG_TITLE; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }";
+                if let Some(p) = run_powershell_dialog(script, &[("HG_DLG_TITLE", title)]).filter(|s| !s.is_empty()) {
                     return json!({ "canceled": false, "filePaths": [p] });
                 }
             }
@@ -61,11 +55,7 @@ pub(crate) fn handle_host_request(op: &str, data: &Value) -> Value {
         }
         "dialog:save" => {
             let title = data.get("title").and_then(Value::as_str).unwrap_or("保存");
-            let default_path = data
-                .get("defaultPath")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .replace('\'', "''");
+            let default_path = data.get("defaultPath").and_then(Value::as_str).unwrap_or("");
             let filters = data
                 .get("filters")
                 .and_then(Value::as_array)
@@ -75,17 +65,20 @@ pub(crate) fn handle_host_request(op: &str, data: &Value) -> Value {
                 .map(|exts| {
                     exts.iter()
                         .filter_map(Value::as_str)
-                        .map(|e| format!("*.{}", e.trim_start_matches('.')))
+                        .map(|e| e.trim_start_matches('.'))
+                        .filter(|e| !e.is_empty() && e.chars().all(|c| c.is_ascii_alphanumeric()))
+                        .map(|e| format!("*.{}", e))
                         .collect::<Vec<_>>()
                         .join(";")
                 })
                 .unwrap_or_default();
-            let safe_title = title.replace('\'', "''");
-            let script = format!(
-                "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Title = '{}'; if ('{}' -ne '') {{ $d.FileName = '{}' }}; if ('{}' -ne '') {{ $d.Filter = '文件|{}' }}; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.FileName }}",
-                safe_title, default_path, default_path, filters, filters
-            );
-            if let Some(p) = run_powershell_dialog(&script).filter(|s| !s.is_empty()) {
+            let script = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Title = $env:HG_DLG_TITLE; if ($env:HG_DLG_PATH -ne '') { $d.FileName = $env:HG_DLG_PATH }; if ($env:HG_DLG_FILTER -ne '') { $d.Filter = '文件|' + $env:HG_DLG_FILTER }; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }";
+            let envs = [
+                ("HG_DLG_TITLE", title),
+                ("HG_DLG_PATH", default_path),
+                ("HG_DLG_FILTER", filters.as_str()),
+            ];
+            if let Some(p) = run_powershell_dialog(script, &envs).filter(|s| !s.is_empty()) {
                 return json!({ "canceled": false, "filePath": p });
             }
             json!({ "canceled": true, "filePath": null })
@@ -93,45 +86,35 @@ pub(crate) fn handle_host_request(op: &str, data: &Value) -> Value {
         "dialog:message" => {
             let msg = data.get("message").and_then(Value::as_str).unwrap_or("");
             let title = data.get("title").and_then(Value::as_str).unwrap_or("红果短剧");
-            let safe_msg = msg.replace('\'', "''");
-            let safe_title = title.replace('\'', "''");
-            let script = format!(
-                "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('{}', '{}') | Out-Null",
-                safe_msg, safe_title
-            );
-            let _ = run_powershell_dialog(&script);
+            let script = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show($env:HG_DLG_MSG, $env:HG_DLG_TITLE) | Out-Null";
+            let _ = run_powershell_dialog(script, &[("HG_DLG_MSG", msg), ("HG_DLG_TITLE", title)]);
             json!({ "response": 0, "checkboxChecked": false })
         }
         "notify:show" => {
             let title = data.get("title").and_then(Value::as_str).unwrap_or("红果短剧");
             let body = data.get("body").and_then(Value::as_str).unwrap_or("");
-            let safe_title = title.replace('\'', "''");
-            let safe_body = body.replace('\'', "''");
-            let script = format!(
-                "try {{ \
-                    [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
-                    [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
-                    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
-                    $t = [System.Security.SecurityElement]::Escape('{}'); \
-                    $b = [System.Security.SecurityElement]::Escape('{}'); \
-                    $xml.LoadXml(\"<toast><visual><binding template='ToastGeneric'><text>$t</text><text>$b</text></binding></visual></toast>\"); \
-                    $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
-                    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('红果短剧').Show($toast); \
-                }} catch {{ \
-                    Add-Type -AssemblyName System.Windows.Forms; \
-                    Add-Type -AssemblyName System.Drawing; \
-                    $n = New-Object System.Windows.Forms.NotifyIcon; \
-                    $n.Icon = [System.Drawing.SystemIcons]::Information; \
-                    $n.BalloonTipTitle = '{}'; \
-                    $n.BalloonTipText = '{}'; \
-                    $n.Visible = $true; \
-                    $n.ShowBalloonTip(4000); \
-                    Start-Sleep -Milliseconds 4200; \
-                    $n.Dispose(); \
-                }}",
-                safe_title, safe_body, safe_title, safe_body
-            );
-            let ok = run_powershell_dialog(&script).is_some();
+            let script = "try { \
+                [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
+                [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
+                $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
+                $t = [System.Security.SecurityElement]::Escape($env:HG_DLG_TITLE); \
+                $b = [System.Security.SecurityElement]::Escape($env:HG_DLG_BODY); \
+                $xml.LoadXml(\"<toast><visual><binding template='ToastGeneric'><text>$t</text><text>$b</text></binding></visual></toast>\"); \
+                $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
+                [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('红果短剧').Show($toast); \
+            } catch { \
+                Add-Type -AssemblyName System.Windows.Forms; \
+                Add-Type -AssemblyName System.Drawing; \
+                $n = New-Object System.Windows.Forms.NotifyIcon; \
+                $n.Icon = [System.Drawing.SystemIcons]::Information; \
+                $n.BalloonTipTitle = $env:HG_DLG_TITLE; \
+                $n.BalloonTipText = $env:HG_DLG_BODY; \
+                $n.Visible = $true; \
+                $n.ShowBalloonTip(4000); \
+                Start-Sleep -Milliseconds 1200; \
+                $n.Dispose(); \
+            }";
+            let ok = run_powershell_dialog(script, &[("HG_DLG_TITLE", title), ("HG_DLG_BODY", body)]).is_some();
             json!({ "ok": ok })
         }
         _ => Value::Null,
@@ -143,7 +126,55 @@ pub(crate) fn handle_host_request(op: &str, data: &Value) -> Value {
     }
 }
 
+#[cfg(windows)]
+fn acquire_single_instance_guard() -> Option<isize> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateMutexW(lp_mutex_attributes: *mut core::ffi::c_void, b_initial_owner: i32, lp_name: *const u16) -> isize;
+        fn GetLastError() -> u32;
+        fn CloseHandle(h_object: isize) -> i32;
+    }
+    const ERROR_ALREADY_EXISTS: u32 = 183;
+    let name: Vec<u16> = OsStr::new("Global\\HongguoDramaSingleInstanceMutex")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr());
+        if handle == 0 {
+            // 权限受限时回退 Local 命名空间
+            let local_name: Vec<u16> = OsStr::new("Local\\HongguoDramaSingleInstanceMutex")
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect();
+            let local_handle = CreateMutexW(std::ptr::null_mut(), 0, local_name.as_ptr());
+            if local_handle == 0 {
+                return Some(0);
+            }
+            if GetLastError() == ERROR_ALREADY_EXISTS {
+                let _ = CloseHandle(local_handle);
+                return None;
+            }
+            return Some(local_handle);
+        }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let _ = CloseHandle(handle);
+            return None;
+        }
+        Some(handle)
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    let _single_instance = match acquire_single_instance_guard() {
+        Some(h) => h,
+        None => {
+            return;
+        }
+    };
     let builder = tauri::Builder::default();
     builder
         .invoke_handler(tauri::generate_handler![
@@ -352,7 +383,6 @@ fn main() {
             app.manage(hg_state);
             let account_state = commands::account::AccountState::open(&user_data, hongguo_data_file);
             app.manage(account_state);
-            app.manage(downloads::DownloadsState::new());
 
             let builder = tauri::WebviewWindowBuilder::new(
                 app,

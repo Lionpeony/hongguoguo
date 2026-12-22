@@ -703,16 +703,6 @@ function readWatchedVids() {
     }
   }, [currentId, showNotice]);
 
-  const downloadCurrent = useCallback(async () => {
-    if (!currentId || !episode?.vid_index) { showNotice('播放后可下载当前集'); return; }
-    try {
-      const result = await window.electronAPI?.downloadSingleEpisode?.(currentId, episode.vid_index, 'auto');
-      showNotice(result?.success ? `第 ${episode.vid_index} 集已加入下载队列` : (result?.error || '加入下载失败'));
-    } catch (cause) {
-      showNotice(cause?.message || '加入下载失败');
-    }
-  }, [currentId, episode?.vid_index, showNotice]);
-
   useEffect(() => () => {
     clearTimeout(noticeTimer.current);
     clearTimeout(hudTimer.current);
@@ -1814,23 +1804,49 @@ function readWatchedVids() {
         if (!theaterMode && items[index + 1]) {
           const nextItem = items[index + 1];
           const nextTwoItem = items[index + 2] || null;
-          prefetchTimer = setTimeout(() => {
-            if (cancelled || bufferingRef.current || (videoRef.current && videoRef.current.readyState < 3)) return;
+          let prefetched = false;
+          const runPrefetch = () => {
+            if (cancelled || prefetched || bufferingRef.current) return;
+            if (videoRef.current && videoRef.current.readyState < 3) return;
+            prefetched = true;
             prepare(nextItem, { quality: qualityRef.current, prefetch: true, hintVid: nextItem.first_vid, hintVidIndex: nextItem.first_vid_index })
               .then(res => {
                 if (!cancelled && res?.entry?.url && !res.entry.stream) warmVideoUrl(res.entry.url);
                 if (!cancelled && nextTwoItem) prefetchPublic(nextTwoItem);
               })
               .catch(() => {});
+          };
+          prefetchTimer = setTimeout(() => {
+            if (cancelled || prefetched) return;
+            if (videoRef.current && videoRef.current.readyState < 3) {
+              const el = videoRef.current;
+              const onReady = () => {
+                el.removeEventListener('canplay', onReady);
+                el.removeEventListener('playing', onReady);
+                runPrefetch();
+              };
+              const prevCleanup = cleanupListeners;
+              cleanupListeners = () => {
+                prevCleanup?.();
+                el.removeEventListener('canplay', onReady);
+                el.removeEventListener('playing', onReady);
+              };
+              el.addEventListener('canplay', onReady, { once: true });
+              el.addEventListener('playing', onReady, { once: true });
+              return;
+            }
+            runPrefetch();
           }, 250);
         }
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
         if (theaterNext) keep.push(`${currentId}:${theaterNext.vid}:${qualityRef.current}`);
         const neighborItems = theaterMode ? [] : [items[index - 1], ...nextTwo].filter(Boolean);
         for (const neighbor of neighborItems) {
-          const nextDetail = detailCache.current.get(itemKey(neighbor));
+          const nKey = itemKey(neighbor);
+          const nextDetail = detailCache.current.get(nKey);
           const nextEp = nextDetail ? firstPlayable(nextDetail) : null;
-          if (nextEp) keep.push(`${itemKey(neighbor)}:${nextEp.vid}:${qualityRef.current}`);
+          if (nextEp) keep.push(`${nKey}:${nextEp.vid}:${qualityRef.current}`);
+          if (neighbor.first_vid) keep.push(`${nKey}:${neighbor.first_vid}:${qualityRef.current}`);
         }
         trimStreams(keep);
       } catch (cause) {
@@ -2396,7 +2412,7 @@ function readWatchedVids() {
       if (cloudFav.busy) return;
       setCloudFav(prev => ({ ...prev, busy: true }));
       try {
-        const res = await window.electronAPI.setAccountFavorite({ seriesId: currentId, add: wantAdd });
+        const res = await window.electronAPI.setAccountFavorite(currentId, wantAdd);
         if (!res?.success) throw new Error(res?.error || '红果云端收藏操作失败');
         setCloudFav(prev => {
           if (Array.isArray(res.results)) {
@@ -3490,10 +3506,6 @@ function readWatchedVids() {
             {publicInfo
               ? <span className="feed-action-count">{favoriteCount > 0 ? formatCount(favoriteCount) : t(favorite ? '已收藏' : '收藏')}</span>
               : <span className="feed-action-count is-skeleton" aria-hidden="true" />}
-          </button>
-          <button type="button" className="feed-action-btn group" aria-label={t('下载')} title={t('下载当前集')}
-            onClick={downloadCurrent} disabled={!currentId || !episode?.vid_index}>
-            <Msi className="material-symbols-outlined studio-etch">download</Msi>
           </button>
           <button type="button" className="feed-action-btn group" aria-label={t('分享')} title={t('复制分享链接')}
             onClick={copyShareLink} disabled={!currentId}>
