@@ -41,26 +41,44 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     />
   </QueryClientProvider>
 );
-try { if (import.meta.env?.DEV) console.log('[BootR] react mounted', Math.round(performance.now())); } catch (_) {}
+try {
+  performance.mark('hg:react_mounted');
+  if (import.meta.env?.DEV) console.log('[BootR] react mounted', Math.round(performance.now()));
+} catch (_) {}
 initializeLanguage();
 
-// 首屏稳定后在空闲时预加载其余页面的懒加载分块：避免第一次切到片库/榜单/新剧/追剧/账号/设置时
-// 才去拉取并编译模块，把切页时的卡顿提前到空闲阶段消化。
-const preloadPageChunks = () => {
-  [
-    () => import('./components/Browse'),
-    () => import('./components/Rankings'),
-    () => import('./components/ReleaseCalendar'),
-    () => import('./components/WatchHistory'),
-    () => import('./components/AccountManagement'),
-    () => import('./components/Settings'),
-  ].forEach(load => { try { load().catch(() => {}); } catch { /* 预加载失败不影响正常按需加载 */ } });
-};
-const scheduleChunkPreload = () => {
+// 首帧渲染完成（或 8s 兜底）后再串行错峰预加载其余页面的懒加载分块：
+// 避免启动后 2.5s 同时编译 6 个模块与首屏视频解码争抢 CPU。
+const PAGE_CHUNK_LOADERS = [
+  () => import('./components/Browse'),
+  () => import('./components/Rankings'),
+  () => import('./components/WatchHistory'),
+  () => import('./components/ReleaseCalendar'),
+  () => import('./components/Settings'),
+  () => import('./components/AccountManagement'),
+];
+let chunksStarted = false;
+let fallbackChunkTimer = null;
+const preloadNextChunk = (index = 0) => {
+  if (index >= PAGE_CHUNK_LOADERS.length) return;
+  const run = () => {
+    try { PAGE_CHUNK_LOADERS[index]().catch(() => {}); } catch { /* 预加载失败不影响正常按需加载 */ }
+    setTimeout(() => preloadNextChunk(index + 1), 400);
+  };
   if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(() => preloadPageChunks(), { timeout: 5000 });
+    window.requestIdleCallback(run, { timeout: 2000 });
   } else {
-    preloadPageChunks();
+    setTimeout(run, 120);
   }
 };
-setTimeout(scheduleChunkPreload, 2500);
+const startChunkPreload = () => {
+  if (chunksStarted) return;
+  chunksStarted = true;
+  clearTimeout(fallbackChunkTimer);
+  window.removeEventListener('hg:first-frame', startChunkPreload);
+  setTimeout(() => preloadNextChunk(0), 300);
+};
+if (typeof window !== 'undefined') {
+  window.addEventListener('hg:first-frame', startChunkPreload, { once: true });
+  fallbackChunkTimer = setTimeout(startChunkPreload, 8000);
+}

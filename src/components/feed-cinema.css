@@ -347,8 +347,8 @@
   border: 1px solid rgba(247, 243, 234, .09);
   border-radius: 14px;
   background: rgba(20, 17, 12, .94);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   color: #f7f3ea;
   box-shadow: 0 24px 64px rgba(0, 0, 0, .85);
   z-index: 60;
@@ -1487,7 +1487,9 @@
   position: absolute;
   left: 96px;
   right: 96px;
-  bottom: 24px;
+  bottom: 28px;
+  min-height: 44px;
+  align-items: center;
   opacity: 0;
   visibility: hidden;
   transform: translateY(8px);
@@ -1503,13 +1505,13 @@
   pointer-events: auto;
   transition: opacity .18s ease, transform .18s ease, visibility 0s linear 0s;
 }
-/* 悬停播控条占据底部安全带：信息列上移并置于渐变之上，避免展开时被遮挡 */
+/* 悬停播控条占据底部安全带：与播放页底栏对齐高度，信息列与热评紧贴其上方不遮挡 */
 .layout-landscape.recommend-focused .feed-copy,
 .layout-landscape.recommend-focused .feed-cinema-hotcomments {
   z-index: 30;
 }
-.layout-landscape.recommend-focused .feed-copy { bottom: 108px; }
-.layout-landscape.recommend-focused .feed-cinema-hotcomments { bottom: 108px; }
+.layout-landscape.recommend-focused .feed-copy { bottom: 84px; }
+.layout-landscape.recommend-focused .feed-cinema-hotcomments { bottom: 84px; }
 .layout-landscape.recommend-focused .feed-cinema-row.is-home .feed-cinema-transport { margin-right: auto; }
 .layout-landscape.recommend-focused .feed-cinema-row.is-home .feed-cinema-play {
   width: 40px;
@@ -2652,7 +2654,7 @@
   border-radius: 16px;
   border: 1px solid rgba(247, 243, 234, .09);
   background: rgba(20, 17, 12, .94);
-  backdrop-filter: blur(20px);
+  backdrop-filter: none;
   box-shadow: 0 24px 64px rgba(0, 0, 0, .85);
   color: #f7f3ea;
   /* 面板从右下角的画质/倍速触发区升起 */
@@ -2824,7 +2826,7 @@
   height: 100%;
   min-height: 0;
   background: rgba(20, 17, 12, .94);
-  backdrop-filter: blur(20px);
+  backdrop-filter: none;
   border: 1px solid rgba(247, 243, 234, .09);
   border-radius: 16px;
   overflow: hidden;

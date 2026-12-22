@@ -59,17 +59,21 @@ function installBrowserMocks() {
     server: { middlewareMode: true },
     appType: 'custom',
     logLevel: 'silent',
-    resolve: { dedupe: ['react', 'react-dom'] },
-    ssr: { noExternal: [] },
+    resolve: { dedupe: ['react', 'react-dom', '@tanstack/react-query'] },
+    ssr: { noExternal: ['@tanstack/react-query'] },
   });
   installBrowserMocks();
   let failed = 0;
   const lines = [];
   try {
+    const { QueryClient, QueryClientProvider } = await server.ssrLoadModule('@tanstack/react-query');
     for (const [file, props] of PAGES) {
       try {
         const mod = await server.ssrLoadModule(file);
-        const html = renderToStaticMarkup(React.createElement(mod.default, props));
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+        const html = renderToStaticMarkup(
+          React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(mod.default, props))
+        );
         lines.push(`PASS ${file} (${html.length})`);
       } catch (error) {
         failed += 1;

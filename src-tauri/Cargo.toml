@@ -34,8 +34,16 @@ custom-protocol = ["tauri/custom-protocol"]
 debug = false
 
 [profile.release]
-codegen-units = 1
-lto = true
+# Thin LTO + 并行 codegen：显著缩短构建耗时，同时保持较小体积
+codegen-units = 16
+lto = "thin"
 opt-level = "s"
 panic = "abort"
 strip = true
+
+[profile.fast-release]
+# 日常本地快速构建：关闭 LTO + 启用增量编译，改代码后重编最快
+inherits = "release"
+lto = false
+opt-level = 2
+incremental = true

@@ -75,6 +75,9 @@ async function mount(file, api, props = {}, storage = null) {
     const localRequire = (spec) => {
       if (spec === 'react' || spec === 'react/jsx-runtime' || spec === 'react/jsx-dev-runtime') return react;
       if (spec === '@tanstack/react-virtual') return { useVirtualizer: () => ({ getTotalSize: () => 0, getVirtualItems: () => [], measureElement: () => {} }) };
+      if (spec === '@tanstack/react-query') return { useQuery: () => ({ data: undefined, isPending: false, isError: false }), QueryClient: class QueryClient {}, QueryClientProvider: ({ children }) => children };
+      if (spec === '@use-gesture/react') return { useDrag: () => () => ({}) };
+      if (spec === 'react-hotkeys-hook') return { useHotkeys: () => {} };
       if (spec === 'sonner') return { toast: Object.assign(() => {}, { success() {}, error() {}, info() {} }), Toaster: () => null };
       if (spec === '../i18n' || spec === './i18n' || spec === '../../i18n') return { t: require('../i18n/translator.mjs').formatMessage, useLanguage() {}, getLanguage: () => 'zh-CN' };
       if (spec === 'react-dom') return { createPortal: children => children };

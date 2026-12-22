@@ -58,8 +58,8 @@
 /* ---------- 发现页顶栏：左侧页名，中间检索，右侧通知与窗口控制 ---------- */
 .discover-top-bar {
   background: var(--surface-topbar);
-  backdrop-filter: blur(22px) saturate(120%);
-  -webkit-backdrop-filter: blur(22px) saturate(120%);
+  backdrop-filter: none saturate(120%);
+  -webkit-backdrop-filter: none saturate(120%);
   border-bottom: 1px solid var(--ws-line);
   -webkit-app-region: drag;
 }
@@ -438,7 +438,7 @@
 .layout-landscape .hg-side-play {
   border: 1px solid rgba(var(--ui-white-rgb), 0.16);
   background: rgba(10, 10, 10, 0.5);
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
 }
 .layout-landscape .hg-side-play:hover { background: var(--cinema-accent); border-color: var(--cinema-accent); color: var(--ws-on-gold); }
 

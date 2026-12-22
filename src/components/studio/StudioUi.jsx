@@ -49,7 +49,7 @@ export default function TheaterDock({ open, label, className = '', children }) {
   return (
     <aside
       aria-label={label}
-      className={`studio-theater-dock shrink-0 h-full bg-[#0e0e12]/95 backdrop-blur-2xl border-l border-white/[0.08] flex flex-col z-30 ${open ? 'is-open' : ''} ${className}`}
+      className={`studio-theater-dock shrink-0 h-full bg-[#0e0c08] border-l border-[#2e281f] flex flex-col z-30 ${open ? 'is-open' : ''} ${className}`}
     >
       <div className="w-[344px] h-full min-h-0 flex flex-col">{open ? children : null}</div>
     </aside>

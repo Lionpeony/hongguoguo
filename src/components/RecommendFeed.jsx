@@ -1,6 +1,9 @@
 import { Msi } from "./msi";
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useFeedGesture } from './playback/useFeedGesture';
+import { usePlayerHotkeys } from './playback/usePlayerHotkeys';
 import { t, useLanguage } from '../i18n';
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
@@ -1423,6 +1426,15 @@ function readWatchedVids() {
       impressionAtRef.current = performance.now();
       track('feed_impression', { id: currentId, index });
     } else if (next === 'ready') {
+      if (!window.__hgFirstFrameEmitted) {
+        window.__hgFirstFrameEmitted = true;
+        try {
+          performance.mark('hg:first_frame');
+          performance.measure('hg:mount_to_first_frame', 'hg:react_mounted', 'hg:first_frame');
+          if (import.meta.env?.DEV) console.log('[Perf] first_frame', Math.round(performance.now()), 'ms');
+        } catch (_) {}
+        try { window.dispatchEvent(new Event('hg:first-frame')); } catch (_) {}
+      }
       track('play_start', {
         id: currentId, index, ms: Math.round(performance.now() - impressionAtRef.current),
         codec: streamMeta.codec || '', streaming: streamMeta.streaming === true,
@@ -2471,28 +2483,6 @@ function readWatchedVids() {
       }
       showChrome();
       if (playing && !anyOverlayOpen) hideChromeSoon();
-      if (event.key === 'Escape') {
-        if (qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen) {
-          event.preventDefault();
-          setQualityOpen(false);
-          setRateOpen(false);
-          setMoreOpen(false);
-          setDanmakuSettingsOpen(false);
-          setSkipOpen(false);
-          return;
-        }
-        if (episodesOpen || commentsOpen) {
-          event.preventDefault();
-          setEpisodesOpen(false);
-          setCommentsOpen(false);
-          return;
-        }
-        if (theaterMode && !document.fullscreenElement) {
-          event.preventDefault();
-          exitTheaterMode();
-          return;
-        }
-      }
       if (danmakuSettingsOpen) return;
       const key = shortcutKey(event);
       const action = key ? SHORTCUT_ACTIONS.find(item => shortcuts[item.id] === key) : null;
@@ -2539,10 +2529,6 @@ function readWatchedVids() {
           return;
         }
       }
-      if (String(event.key || '').toLowerCase() === 'm' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        toggleMuted();
-      }
     };
     const onKeyUp = event => {
       const key = shortcutKey(event);
@@ -2566,6 +2552,40 @@ function readWatchedVids() {
     toggleMuted, toggleFullscreen, toggleAutoNext, changeRate, exitTheaterMode,
     playNextEpisode, playPrevEpisode, showChrome, hideChromeSoon, clearHideTimer,
   ]);
+
+  // 标准基础快捷键收口到 usePlayerHotkeys（自动忽略输入框焦点态）。
+  const handleHotkeyEscape = useCallback(() => {
+    if (qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen) {
+      setQualityOpen(false);
+      setRateOpen(false);
+      setMoreOpen(false);
+      setDanmakuSettingsOpen(false);
+      setSkipOpen(false);
+      return;
+    }
+    if (episodesOpen || commentsOpen) {
+      setEpisodesOpen(false);
+      setCommentsOpen(false);
+      return;
+    }
+    if (theaterMode && !document.fullscreenElement) {
+      exitTheaterMode();
+    }
+  }, [qualityOpen, rateOpen, moreOpen, danmakuSettingsOpen, skipOpen, episodesOpen, commentsOpen, theaterMode, exitTheaterMode]);
+
+  usePlayerHotkeys({
+    enabled: active,
+    onToggleMute: toggleMuted,
+    onEscape: handleHotkeyEscape,
+  });
+
+  // 触控/拖拽上下滑切剧（仅在推荐流非剧场、无弹层时启用，与原生非 passive 滚轮互补）。
+  const bindFeedGesture = useFeedGesture({
+    enabled: active && !theaterMode && !episodeLock && !anyOverlayOpen,
+    onPrev: () => goTo(indexRef.current - 1),
+    onNext: () => goTo(indexRef.current + 1),
+  });
+  const feedGestureHandlers = bindFeedGesture();
 
   const toggleLike = () => {
     if (!currentId) return;
@@ -2644,43 +2664,59 @@ function readWatchedVids() {
     setCommentsOpen(true);
   };
 
-  // 右下热评预览：取本集第一条公开评论；无公开数据时进入明确空态，不伪造内容。
-  useEffect(() => {
-    if (!active || !currentId || !episode?.vid) {
-      setHotComment({ status: 'idle', item: null, error: '' });
-      return undefined;
-    }
-    let cancelled = false;
-    setHotComment({ status: 'loading', item: null, error: '' });
-    (async () => {
+  // 右下热评预览：通过 React Query 缓存本集第一条公开评论（5 分钟新鲜期，切回秒开）。
+  const hotCommentQuery = useQuery({
+    queryKey: ['hot-comment', currentId, episode?.vid, episode?.vid_index || 1],
+    enabled: Boolean(active && currentId && episode?.vid),
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
       const seriesId = currentId;
       const videoId = episode.vid;
       const episodeIndex = episode.vid_index || 1;
-      const pc = await window.electronAPI.getPcComments?.({ seriesId, groupId: videoId, scope: 'episode', offset: 0, count: 1, episodeIndex });
-      if (cancelled) return;
+      const pc = await window.electronAPI?.getPcComments?.({ seriesId, groupId: videoId, scope: 'episode', offset: 0, count: 1, episodeIndex });
       if (pc?.success && pc.items?.length) {
-        if (Number(pc.total) > 0) setDockCommentCount(Number(pc.total));
-        setHotComment({ status: 'ready', item: pc.items[0], error: '' });
-        return;
+        return { status: 'ready', total: Number(pc.total) || 0, item: pc.items[0], error: '' };
       }
-      const fallback = await window.electronAPI.getEpisodeComments?.({ seriesId, episodeId: videoId, cursor: null, limit: 1, episodeIndex });
-      if (cancelled) return;
+      const fallback = await window.electronAPI?.getEpisodeComments?.({ seriesId, episodeId: videoId, cursor: null, limit: 1, episodeIndex });
       if (fallback?.success && fallback.items?.length) {
-        if (Number(fallback.total) > 0) setDockCommentCount(Number(fallback.total));
         const item = fallback.items[0];
-        setHotComment({ status: 'ready', item: { id: item.id, content: item.content, author: item.author || '红果用户', avatar: '', likes: item.likes || 0 }, error: '' });
-        return;
+        return {
+          status: 'ready',
+          total: Number(fallback.total) || 0,
+          item: { id: item.id, content: item.content, author: item.author || '红果用户', avatar: '', likes: item.likes || 0 },
+          error: '',
+        };
       }
       if (pc?.source_limited || fallback?.source_limited) {
-        setHotComment({ status: 'empty', item: null, error: '' });
-        return;
+        return { status: 'empty', total: 0, item: null, error: '' };
       }
-      setHotComment({ status: 'error', item: null, error: pc?.error || fallback?.error || '热评加载失败' });
-    })().catch(() => {
-      if (!cancelled) setHotComment({ status: 'error', item: null, error: '热评加载失败' });
-    });
-    return () => { cancelled = true; };
-  }, [active, currentId, episode?.vid, episode?.vid_index]);
+      return { status: 'error', total: 0, item: null, error: pc?.error || fallback?.error || '热评加载失败' };
+    },
+  });
+
+  useEffect(() => {
+    if (!active || !currentId || !episode?.vid) {
+      setHotComment({ status: 'idle', item: null, error: '' });
+      return;
+    }
+    if (hotCommentQuery.isPending) {
+      setHotComment({ status: 'loading', item: null, error: '' });
+      return;
+    }
+    if (hotCommentQuery.isError) {
+      setHotComment({ status: 'error', item: null, error: '热评加载失败' });
+      return;
+    }
+    const data = hotCommentQuery.data;
+    if (data?.status === 'ready') {
+      if (data.total > 0) setDockCommentCount(data.total);
+      setHotComment({ status: 'ready', item: data.item, error: '' });
+    } else if (data?.status === 'empty') {
+      setHotComment({ status: 'empty', item: null, error: '' });
+    } else if (data?.status === 'error') {
+      setHotComment({ status: 'error', item: null, error: data.error || '热评加载失败' });
+    }
+  }, [active, currentId, episode?.vid, hotCommentQuery.isPending, hotCommentQuery.isError, hotCommentQuery.data]);
 
   const openInLibrary = useCallback(async () => {
     if (!current || !currentId) return;
@@ -3118,23 +3154,32 @@ function readWatchedVids() {
         id="feed-stage"
         ref={feedStageRef}
         onPointerLeave={stopHoldSpeed}
+        onPointerMove={feedGestureHandlers.onPointerMove}
         onPointerDown={event => {
+          if (event.target.closest?.('button, input, a, [role="dialog"], [role="slider"], header, footer, .feed-cinema-footer, .feed-cinema-seek-wrap, .feed-cinema-top, .feed-actions')) {
+            return;
+          }
+          feedGestureHandlers.onPointerDown?.(event);
           if (event.button !== 0) return;
           holdSpeedTriggeredRef.current = false;
-          if (!event.target.closest?.('button, input, a, [role="dialog"], header, footer')) {
-            clearTimeout(holdTimerRef.current);
-            holdTimerRef.current = setTimeout(() => {
-              const video = videoRef.current;
-              if (video && !video.paused) {
-                holdSpeedTriggeredRef.current = true;
-                setHoldSpeeding(true);
-                video.playbackRate = 2.5;
-              }
-            }, 320);
-          }
+          clearTimeout(holdTimerRef.current);
+          holdTimerRef.current = setTimeout(() => {
+            const video = videoRef.current;
+            if (video && !video.paused) {
+              holdSpeedTriggeredRef.current = true;
+              setHoldSpeeding(true);
+              video.playbackRate = 2.5;
+            }
+          }, 320);
         }}
-        onPointerUp={stopHoldSpeed}
-        onPointerCancel={stopHoldSpeed}
+        onPointerUp={event => {
+          feedGestureHandlers.onPointerUp?.(event);
+          stopHoldSpeed();
+        }}
+        onPointerCancel={event => {
+          feedGestureHandlers.onPointerCancel?.(event);
+          stopHoldSpeed();
+        }}
       >
         {/* 顶部悬浮渐变栏：无边框自然融入画面，沉浸态静止自动渐隐（悬停顶部时不隐藏） */}
         <header

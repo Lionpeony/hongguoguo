@@ -25,6 +25,7 @@ function FeedSeekBarBase({
         role="slider"
         tabIndex={0}
         aria-label={t('播放进度')}
+        aria-disabled={!duration || duration <= 0 ? 'true' : undefined}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration) || 0}
         aria-valuenow={Math.round(displayTime) || 0}
@@ -48,7 +49,8 @@ function FeedSeekBarBase({
         }}
         onPointerLeave={() => { if (!seekingRef.current) setHoverProgress(null); }}
         onPointerDown={event => {
-          if (!duration) return;
+          if (!duration || duration <= 0) return;
+          event.stopPropagation();
           const track = event.currentTarget;
           seekingRef.current = true;
           setSeeking(true);

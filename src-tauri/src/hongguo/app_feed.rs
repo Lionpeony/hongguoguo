@@ -493,6 +493,8 @@ impl AppFeedService {
                 if let Some(arr) = data
                     .get("list")
                     .or_else(|| data.get("cell_list"))
+                    .or_else(|| data.get("series_list"))
+                    .or_else(|| data.get("items"))
                     .and_then(Value::as_array)
                 {
                     for row in arr {
@@ -517,7 +519,58 @@ impl AppFeedService {
             }
         }
 
-        let items = collect_new_release_rows(&all_rows);
+        let mut items = collect_new_release_rows(&all_rows);
+        // 严格 days_7 筛空时，放宽为按 online_time 排序拉取最新上线剧单兜底，避免近 7 天新上剧单空屏
+        if items.is_empty() {
+            for (req_scene, genre) in genres {
+                let body = json!({
+                    "filter_ids": "",
+                    "req_scene": req_scene,
+                    "offset": 0,
+                    "need_selector_panel": false,
+                    "limit": 50,
+                    "select_items": {
+                        "genre": [genre],
+                        "sort": ["online_time"],
+                        "category_dim_theme": [],
+                        "category_dim_role": [],
+                        "category_dim_epoch": [],
+                        "gender": [],
+                        "online_time": [],
+                        "creation_status": [],
+                    },
+                    "session_id": "",
+                    "req_type": "default",
+                    "client_req_type": 3,
+                });
+                let body_bytes = body.to_string().into_bytes();
+                for host in METADATA_HOSTS {
+                    if let Ok(payload) = self
+                        .signed_json_request(host, CATEGORY_API, &[], Some(&body_bytes))
+                        .await
+                    {
+                        let data = payload.get("data").unwrap_or(&payload);
+                        if let Some(arr) = data
+                            .get("list")
+                            .or_else(|| data.get("cell_list"))
+                            .or_else(|| data.get("series_list"))
+                            .or_else(|| data.get("items"))
+                            .and_then(Value::as_array)
+                        {
+                            for row in arr {
+                                let inner = row.get("video_data").unwrap_or(row);
+                                all_rows.push(inner.clone());
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            items = collect_new_release_rows(&all_rows);
+            if !items.is_empty() {
+                partial = true;
+            }
+        }
         if items.is_empty() && !last_err.is_empty() {
             return json!({
                 "success": false,

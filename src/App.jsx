@@ -114,20 +114,33 @@ export default function App({ platformPages = {} }) {
       setAppInfo(info);
     })?.catch?.(() => {});
     const timer = setTimeout(() => setNoticesReady(true), 1200);
-    // 推荐流首屏启动稳定后再错峰静默预热「新剧 / 榜单 / 片库」，避免点进这几页时现拉等 1.5~2s 骨架屏。
+    // 推荐流首屏首帧渲染完成（或 8s 兜底）后再错峰预热「新剧 / 榜单 / 片库」，
+    // 避免与首屏视频解析、解码争抢带宽和主线程。
     let cancelled = false;
-    const warmTimer = setTimeout(async () => {
-      if (cancelled) return;
+    let warmed = false;
+    let warmTimer = null;
+    const runWarm = async () => {
+      if (cancelled || warmed) return;
+      warmed = true;
+      clearTimeout(warmTimer);
+      window.removeEventListener('hg:first-frame', onFirstFrame);
       try { await window.electronAPI?.getNewReleases?.({ pages: 2 }); } catch {}
       if (cancelled) return;
       try { await window.electronAPI?.browseList?.({ source: 'hongguo', category: 'hot-drama', page: 1, catalogScope: 'browse' }); } catch {}
       if (cancelled) return;
       try { await window.electronAPI?.browseList?.({ source: 'hongguo', category: 'real-drama', page: 1, catalogScope: 'browse' }); } catch {}
-    }, 3000);
+    };
+    const onFirstFrame = () => {
+      clearTimeout(warmTimer);
+      warmTimer = setTimeout(runWarm, 600);
+    };
+    window.addEventListener('hg:first-frame', onFirstFrame, { once: true });
+    warmTimer = setTimeout(runWarm, 8000);
     return () => {
       cancelled = true;
       clearTimeout(timer);
       clearTimeout(warmTimer);
+      window.removeEventListener('hg:first-frame', onFirstFrame);
     };
   }, []);
 
@@ -187,27 +200,16 @@ export default function App({ platformPages = {} }) {
     });
   }, []);
 
-  // 沉浸播放页（推荐流 / 正片播放器）离场时抓一帧当前画面：向工作台左下角收拢淡出，避免整页硬切。
+  // 沉浸播放页离场时直接复用现有封面图做淡出，避免在主线程同步 drawImage + toDataURL('image/jpeg') 阻塞切页帧。
   const captureStageFrame = (sourcePage) => {
     try {
-      const video = document.querySelector(`.main-content[data-page="${sourcePage}"] video`);
-      if (video && video.videoWidth && video.readyState >= 2) {
-        const scale = Math.min(1, 1280 / video.videoWidth);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-        const data = canvas.toDataURL('image/jpeg', 0.82);
-        if (data && data.length > 2048) return data;
-      }
-    } catch { /* 抓帧失败时退回封面 */ }
-    if (sourcePage === 'recommend') {
-      const poster = document.querySelector('.main-content[data-page="recommend"] .feed-poster');
+      const poster = document.querySelector(`.main-content[data-page="${sourcePage}"] .feed-poster`);
       const background = poster ? window.getComputedStyle(poster).backgroundImage : '';
       const match = background && background.match(/url\(["']?(.*?)["']?\)/);
       return match ? match[1] : '';
+    } catch {
+      return '';
     }
-    return '';
   };
 
   const playPageTransition = (from, nextPage) => {

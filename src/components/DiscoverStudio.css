@@ -85,8 +85,8 @@
   border-radius: 8px;
   border: 1px solid rgba(var(--ui-white-rgb), 0.10);
   background: rgba(20, 20, 24, 0.62);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.65);
   cursor: pointer;
   transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
@@ -125,7 +125,7 @@
   height: 32px;
   border-radius: 9999px;
   background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   border: 1px solid rgba(var(--ui-white-rgb), 0.2);
   color: #ffffff;
   display: inline-flex;
@@ -175,7 +175,7 @@
   margin-bottom: 4px;
   border-radius: 6px;
   background: rgba(var(--ui-white-rgb), 0.10);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   font-size: 10px;
   line-height: 1.4;
   color: rgba(var(--ui-white-rgb), 0.8);
@@ -378,7 +378,7 @@
   padding: 8px 16px;
   background: rgba(var(--ui-white-rgb), 0.08);
   border: 1px solid rgba(var(--ui-white-rgb), 0.15);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   color: rgba(var(--ui-white-rgb), 0.9);
   font-weight: 500;
 }
@@ -769,8 +769,8 @@
   border-radius: 16px;
   border: 1px solid rgba(var(--ui-white-rgb), 0.10);
   background: rgba(20, 20, 24, 0.94);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.8);
   transform-origin: top right;
   animation: hg-pop-in 160ms var(--ease-out);
@@ -1086,8 +1086,8 @@
   border-radius: 12px;
   border: 1px solid rgba(var(--ui-white-rgb), 0.06);
   background: rgba(20, 20, 24, 0.62);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.65);
   color: rgba(var(--ui-white-rgb), 0.75);
   font-size: 12px;

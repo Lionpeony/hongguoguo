@@ -348,7 +348,7 @@
 
 .poster-badge.is-pick {
   background: rgba(var(--ui-white-rgb), 0.22);
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
   border: 1px solid rgba(var(--ui-white-rgb), 0.25);
   color: #ffffff;
 }
@@ -362,7 +362,7 @@
   padding: 2px 8px;
   border-radius: 9999px;
   background: rgba(0, 0, 0, 0.58);
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
   border: 1px solid rgba(var(--ui-white-rgb), 0.16);
   color: rgba(var(--ui-white-rgb), 0.92);
   font-size: 10px;
@@ -435,8 +435,8 @@
   padding: 0;
   border-radius: 9999px;
   background: rgba(16, 16, 20, 0.66);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid rgba(var(--ui-white-rgb), 0.28);
   color: #ffffff;
   display: inline-flex;
@@ -1098,8 +1098,8 @@
   padding: 10px 16px;
   border-radius: 12px;
   background: rgba(20, 20, 24, 0.62);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid rgba(var(--ui-white-rgb), 0.06);
   box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.65);
   color: #ffffff;
@@ -1324,7 +1324,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -1488,8 +1488,8 @@
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   animation: hg-modal-fade-in 0.3s ease both;
 }
 
@@ -1504,8 +1504,8 @@
   border-radius: 16px;
   border: 1px solid #2e281f;
   background: rgba(20, 17, 12, 0.96);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
   animation: hg-modal-panel-in 0.24s cubic-bezier(0.23, 1, 0.32, 1) both;
 }
@@ -1547,8 +1547,8 @@
   gap: 10px;
   padding: 12px 28px;
   background: rgba(23, 20, 15, 0.95);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-bottom: 1px solid rgba(var(--ui-white-rgb), 0.1);
 }
 

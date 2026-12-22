@@ -38,6 +38,13 @@ const BOARD_BY_GENRE = {
   ai: 'hot-ai-drama',
 };
 
+const RECOMMEND_TAB_BY_GENRE = {
+  all: '16',
+  live: '39',
+  comic: '36',
+  ai: '',
+};
+
 const GENRE_LABEL_BY_BOARD = {
   'hot-drama': '综合热播',
   'hot-real-drama': '真人剧',
@@ -321,36 +328,50 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     setError('');
     try {
       let res;
+      const fetchBrowseFallback = () => withTimeout(window.electronAPI.browseList({
+        source: 'hongguo',
+        category: nextBoard,
+        genre: '',
+        page: 1,
+        forceRefresh,
+        catalogChannel,
+        catalogScope: 'browse',
+      }));
       if (nextTab === 'new') {
-        const rawNew = await withTimeout(window.electronAPI.getNewReleases({ pages: 2, forceRefresh }));
-        res = {
-          success: Boolean(rawNew?.success),
-          results: Array.isArray(rawNew?.results) ? rawNew.results : [],
-          total: Array.isArray(rawNew?.results) ? rawNew.results.length : 0,
-          totalPages: 1,
-          hasMore: false,
-          error: rawNew?.error,
-        };
+        const rawNew = await withTimeout(window.electronAPI.getNewReleases({ pages: 2, forceRefresh })).catch(() => null);
+        const newItems = Array.isArray(rawNew?.results) ? rawNew.results : [];
+        if (rawNew?.success && newItems.length > 0) {
+          res = {
+            success: true,
+            results: newItems,
+            total: newItems.length,
+            totalPages: 1,
+            hasMore: false,
+          };
+        } else {
+          // 近 7 天新剧接口为空或暂不可用时，回退到对应体裁榜单，避免新剧榜整页空白
+          res = await fetchBrowseFallback();
+        }
       } else if (nextTab === 'recommend') {
-        const rawRec = await withTimeout(window.electronAPI.getRecommendFeed({ count: 24, reset: forceRefresh }));
-        res = {
-          success: Boolean(rawRec?.success),
-          results: Array.isArray(rawRec?.items) ? rawRec.items : [],
-          total: Array.isArray(rawRec?.items) ? rawRec.items.length : 0,
-          totalPages: 1,
-          hasMore: false,
-          error: rawRec?.error,
-        };
+        const tabType = RECOMMEND_TAB_BY_GENRE[genreKey];
+        const rawRec = tabType !== ''
+          ? await withTimeout(window.electronAPI.getRecommendFeed({ count: 24, reset: forceRefresh, ...(tabType ? { tabType } : {}) })).catch(() => null)
+          : null;
+        const recItems = Array.isArray(rawRec?.items) ? rawRec.items : [];
+        if (rawRec?.success && recItems.length > 0) {
+          res = {
+            success: true,
+            results: recItems,
+            total: recItems.length,
+            totalPages: 1,
+            hasMore: false,
+          };
+        } else {
+          // 推荐流对应体裁为空（如 AI 剧无独立推荐 tabType 或池耗尽）时，回退到对应体裁榜单
+          res = await fetchBrowseFallback();
+        }
       } else {
-        res = await withTimeout(window.electronAPI.browseList({
-          source: 'hongguo',
-          category: nextBoard,
-          genre: '',
-          page: 1,
-          forceRefresh,
-          catalogChannel,
-          catalogScope: 'browse',
-        }));
+        res = await fetchBrowseFallback();
       }
       if (token !== requestRef.current) return;
       if (!res?.success) {
@@ -385,10 +406,10 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
     } finally {
       if (token === requestRef.current) setLoading(false);
     }
-  }, [catalogChannel, enrichWebItems, pageCache, rankTab]);
+  }, [catalogChannel, enrichWebItems, genreKey, pageCache, rankTab]);
 
   const prefetchBoard = useCallback(async (slug) => {
-    if (!slug) return;
+    if (!slug || rankTab !== 'hot') return;
     const key = JSON.stringify([catalogChannel, rankTab, slug, 1]);
     const existing = pageCache.get(key);
     if (existing && Date.now() - existing.savedAt < RANKINGS_CACHE_TTL_MS) return;
