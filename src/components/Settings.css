@@ -1,23 +1,31 @@
 /* ===== Pulse 双栏骨架 × 暖黑金皮肤（放映厅 v4） ===== */
 .settings-shell {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
   gap: 28px;
+  width: 100%;
   max-width: 1180px;
+  min-height: calc(100vh - 96px);
   margin: 0 auto;
   color: var(--v4-paper, #f7f3ea);
   align-items: start;
+  box-sizing: border-box;
 }
 
 .settings-sidebar {
   position: sticky;
   top: 20px;
+  width: 100%;
+  min-width: 0;
+  max-width: 224px;
+  box-sizing: border-box;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 16px 12px;
   border-radius: 14px;
-  background-color: rgba(23, 20, 15, 0.72);
+  background-color: rgba(23, 20, 15, 0.80);
   background-image: var(--v4-grain);
   background-size: 160px 160px;
   border: 1px solid var(--v4-line, #2e281f);
@@ -38,6 +46,9 @@
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: rgba(11, 9, 6, 0.7);
   border: 1px solid var(--v4-line, #2e281f);
   border-radius: 10px;
@@ -51,7 +62,8 @@
 }
 .settings-search-icon { color: var(--v4-muted, #b8afa0); flex: none; }
 .settings-search-input {
-  flex: 1;
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
   border: 0;
   background: transparent;
@@ -122,7 +134,9 @@
 }
 
 .settings-main {
+  width: 100%;
   min-width: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -152,8 +166,8 @@
 
 .settings-section-row {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  gap: 22px;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
 }
 .settings-section-meta {

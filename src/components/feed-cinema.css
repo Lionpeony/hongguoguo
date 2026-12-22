@@ -1153,15 +1153,15 @@
 .layout-landscape.recommend-focused .feed-cinema-nav-group {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 0;
+  align-items: center;
+  gap: 4px;
   width: 100%;
   padding: 0;
-  overflow: hidden;
-  border-radius: 12px;
-  background: rgba(23, 20, 15, .76);
-  border: 1px solid rgba(46, 40, 31, .88);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-foot { margin-top: auto; }
 .layout-landscape.recommend-focused .feed-cinema-nav-item {
@@ -2317,37 +2317,58 @@
 
 /* 左侧导航：取消 zoom: .8 的亚像素缩放改用整数像素，避免设置齿轮等精细 SVG 模糊；同时抬高 bottom 避开进度线。
    纵向 padding 归零：组盒顶=top 64、底距窗口 36，与其它页 .studio-rail（workbench.css padding: 64px x 36px）完全一致。 */
-.layout-landscape.recommend-focused .feed-cinema-nav { top: 64px; bottom: 36px; width: 84px; padding: 0 8px; }
+.layout-landscape.recommend-focused .feed-cinema-nav { top: 64px; bottom: 24px; width: 92px; padding: 0 8px; }
 .layout-landscape.recommend-focused .feed-cinema-nav-label {
   align-self: flex-start;
-  padding-left: 8px;
-  margin-bottom: 4px;
+  padding-left: 10px;
+  margin-bottom: 2px;
   font-size: 10px;
   font-weight: 500;
-  letter-spacing: .04em;
-  color: var(--cinema-text-tertiary);
+  letter-spacing: .05em;
+  color: rgba(184, 175, 160, .6);
   white-space: nowrap;
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item {
+  position: relative;
   width: 100%;
-  height: 40px;
+  height: 38px;
   padding: 0 10px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 9px;
   border: 0;
-  border-radius: 0;
-  color: rgba(247, 243, 234, .78);
+  border-radius: 10px;
+  color: rgba(247, 243, 234, .62);
+  transition: color .15s ease, background-color .15s ease, transform .12s cubic-bezier(.23, 1, .32, 1);
+}
+.layout-landscape.recommend-focused .feed-cinema-nav-item:hover {
+  background: rgba(247, 243, 234, .08);
+  color: #f7f3ea;
+}
+.layout-landscape.recommend-focused .feed-cinema-nav-item:active {
+  transform: scale(.93);
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active {
-  background: rgba(201, 167, 77, .16);
-  box-shadow: inset 0 0 0 1px rgba(231, 195, 101, .28);
+  background: rgba(201, 167, 77, .14);
+  box-shadow: none;
   color: #e7c365;
 }
-.layout-landscape.recommend-focused .feed-cinema-nav-item svg { width: 16px; height: 16px; flex: none; shape-rendering: geometricPrecision; }
-.layout-landscape.recommend-focused .feed-cinema-nav-text { font-size: 11px; font-weight: 500; white-space: nowrap; }
-.layout-landscape.recommend-focused .feed-cinema-nav-divider { width: 32px; margin: 5px 0; }
+.layout-landscape.recommend-focused .feed-cinema-nav-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 999px;
+  background: #e7c365;
+  box-shadow: 0 0 10px rgba(231, 195, 101, .55);
+}
+.layout-landscape.recommend-focused .feed-cinema-nav-item svg { width: 17px; height: 17px; flex: none; shape-rendering: geometricPrecision; }
+.layout-landscape.recommend-focused .feed-cinema-nav-text { font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.layout-landscape.recommend-focused .feed-cinema-nav-divider { width: 22px; margin: 8px 0; background: rgba(247, 243, 234, .10); }
 
 /* 右轨：26px 图标 / 12px 半粗计数 / gap 20 */
 .layout-landscape.recommend-focused .feed-cinema-rail-actions { gap: 20px; }
@@ -2629,10 +2650,11 @@
 
 /* 断点：隐藏导航文字 / 收起导航 / 缩小标题 */
 @media (max-width: 1599px) {
-  .layout-landscape.recommend-focused .feed-cinema-nav { width: 52px; padding: 0 6px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav { width: 56px; padding: 0 8px; }
   .layout-landscape.recommend-focused .feed-cinema-nav-text,
   .layout-landscape.recommend-focused .feed-cinema-nav-label { display: none; }
-  .layout-landscape.recommend-focused .feed-cinema-nav-item { width: 100%; height: 40px; justify-content: center; padding: 0; border-radius: 0; }
+  .layout-landscape.recommend-focused .feed-cinema-nav-item { width: 38px; height: 38px; justify-content: center; padding: 0; border-radius: 10px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active::before { left: -8px; height: 18px; }
   .layout-landscape.recommend-focused .feed-copy { max-width: min(380px, 40vw); }
 }
 @media (max-width: 1279px) {

@@ -85,6 +85,17 @@
   box-shadow: 0 0 10px color-mix(in srgb, var(--action-primary) 80%, transparent);
 }
 
+/* 工作站通用卡片材质对齐：哑光微噪点 + 1px 顶部受光边（推荐流/播放页不受影响） */
+.stitch-page .studio-panel,
+.stitch-page .studio-card {
+  background-color: rgba(23, 20, 15, 0.78);
+  background-image: var(--v4-grain);
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  border: 1px solid var(--v4-line, #2e281f);
+  box-shadow: var(--v4-elev-panel);
+}
+
 /* 按钮统一的按压节奏；不改变各按钮自己的配色。 */
 .studio-press {
   transition: transform 160ms var(--studio-ease), background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease;

@@ -28,6 +28,13 @@
   z-index: 1;
 }
 
+/* 榜单页 TOP 4-20 与面板统一暖黑哑光材质（不改变 TOP 1-3 领奖台视觉格局） */
+.rankings-page :is(.rankings-table, .rankings-list, .rankings-panel, .rankings-card) {
+  background-image: var(--v4-grain);
+  background-size: 160px 160px;
+  box-shadow: var(--v4-elev-panel);
+}
+
 .rankings-top-bar {
   display: flex;
   align-items: center;
