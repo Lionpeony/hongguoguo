@@ -317,19 +317,20 @@
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-group {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  align-items: stretch;
+  gap: 0;
   width: 100%;
-  padding: 5px 4px;
-  border-radius: 16px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 12px;
   background: rgba(23, 20, 15, .76);
   border: 1px solid rgba(46, 40, 31, .88);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .42);
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-label {
   align-self: flex-start;
-  padding-left: 8px;
-  margin-bottom: 4px;
+  padding: 6px 8px 4px;
+  margin-bottom: 0;
   font-size: 10px;
   font-weight: 500;
   letter-spacing: .04em;
@@ -338,26 +339,26 @@
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item {
   width: 100%;
-  height: 36px;
-  padding: 0 8px;
+  height: 40px;
+  padding: 0 10px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: rgba(247, 243, 234, .78);
   cursor: pointer;
-  transition: color .14s ease, background-color .14s ease, border-color .14s ease;
+  transition: color .14s ease, background-color .14s ease, box-shadow .14s ease;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item:hover {
-  background: rgba(255, 255, 255, .1);
+  background: rgba(255, 255, 255, .08);
   color: #f7f3ea;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"] {
-  background: rgba(201, 167, 77, .12);
-  border-color: transparent;
+  background: rgba(201, 167, 77, .16);
+  box-shadow: inset 0 0 0 1px rgba(231, 195, 101, .28);
   color: #e7c365;
 }
 /* 推荐流用软底表达当前项，不再额外画红色竖条。 */
@@ -392,7 +393,8 @@
 @media (max-width: 1599px) {
   .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 52px; padding: 64px 6px 36px; }
   .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item {
-    width: 36px;
+    width: 100%;
+    height: 40px;
     justify-content: center;
     padding: 0;
   }

@@ -1,17 +1,32 @@
 /* 红果 · STUDIO 工作站页（热播刻度 / 追剧与历史 / 收藏与上新 / 账号中心）
    设计稿用的是默认 Tailwind 圆角；应用全局把 rounded-lg/xl/full 收紧成了设计 token，
    这里在页面作用域内还原导出稿的半径，保证与 1280×720 画布 1:1。 */
-.stitch-page { color: #e5e2e1; }
+.stitch-page { color: #e5e2e1; position: relative; }
+.stitch-page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image: var(--v4-grain);
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.9;
+}
+.stitch-page > * { position: relative; z-index: 1; }
 .stitch-page .rounded-full { border-radius: 9999px; }
 .stitch-page .rounded-xl { border-radius: 0.75rem; }
 .stitch-page .rounded-lg { border-radius: 0.5rem; }
 
+/* 哑光暖黑实体面 + 微噪点 + 顶部 1px 受光边（替代旧毛玻璃） */
 .stitch-page .glass-panel {
-  background: rgba(23, 20, 15, 0.65);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(var(--ui-white-rgb), 0.08);
+  background-color: var(--v4-surface, #17140f);
+  background-image: var(--v4-grain);
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  border: 1px solid var(--v4-line, #2e281f);
   border-radius: 0.75rem;
+  box-shadow: var(--v4-elev-panel, 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(247, 243, 234, 0.055));
 }
 
 .stitch-page .icon-filled { font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24; }

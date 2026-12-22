@@ -41,6 +41,10 @@
 .studio-theater-dock.is-open {
   width: 344px;
   opacity: 1;
+  background-image: var(--v4-grain);
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  box-shadow: inset 1px 0 0 rgba(247, 243, 234, 0.05), -12px 0 28px rgba(0, 0, 0, 0.34);
 }
 
 /* 侧栏内的评论组件占满 344px，不再使用自身的 380px 停靠宽度。 */

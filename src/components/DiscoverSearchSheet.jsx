@@ -445,14 +445,23 @@ export default function DiscoverSearchSheet({
     return map;
   }, [seriesCluster]);
 
-  // 官网搜索对部分条目只返回标题与集数。首批结果里没有封面的条目，
-  // 最多并发解析 6 条详情来补封面；仍未拿到时由 CoverFallback 显示标题化占位。
+  // 对当前已展示结果与展开的系列剧条目增量补全缺失封面（每批并发最多 6 条，完成后自动推进下一批）。
+  const [hydrationTick, setHydrationTick] = useState(0);
   useEffect(() => {
-    if (!searchedKeyword || !Array.isArray(results) || !results.length) return;
-    const missing = results.filter((item) => {
-      const key = `${item.source || ''}:${item.series_id}`;
-      return item?.series_id && !item.cover && !clusterCovers.has(String(item.series_id)) && !coverHydrationTried.current.has(key);
-    }).slice(0, 6);
+    if (!searchedKeyword) return;
+    const pool = [...visibleCluster, ...(Array.isArray(results) ? results : [])];
+    const seenIds = new Set();
+    const missing = [];
+    for (const item of pool) {
+      const id = String(item?.series_id || '');
+      if (!id || seenIds.has(id)) continue;
+      seenIds.add(id);
+      const key = `${item.source || ''}:${id}`;
+      if (!item.cover && !clusterCovers.has(id) && !coverHydrationTried.current.has(key)) {
+        missing.push(item);
+        if (missing.length >= 6) break;
+      }
+    }
     if (!missing.length) return;
     missing.forEach((item) => coverHydrationTried.current.add(`${item.source || ''}:${item.series_id}`));
     let cancelled = false;
@@ -469,14 +478,24 @@ export default function DiscoverSearchSheet({
     })).then((pairs) => {
       if (cancelled) return;
       const covers = new Map(pairs.filter(([, cover]) => cover));
-      if (!covers.size) return;
-      setResults((prev) => Array.isArray(prev) ? prev.map((item) => {
-        const key = `${item.source || ''}:${item.series_id}`;
-        return covers.has(key) ? { ...item, cover: covers.get(key) } : item;
-      }) : prev);
+      if (covers.size) {
+        setResults((prev) => Array.isArray(prev) ? prev.map((item) => {
+          const key = `${item.source || ''}:${item.series_id}`;
+          return covers.has(key) ? { ...item, cover: covers.get(key) } : item;
+        }) : prev);
+        setSeriesCluster((prev) => {
+          if (!prev) return prev;
+          const patchList = (list) => Array.isArray(list) ? list.map((w) => {
+            const key = `${w.source || ''}:${w.series_id}`;
+            return covers.has(key) && !w.cover ? { ...w, cover: covers.get(key) } : w;
+          }) : list;
+          return { ...prev, seasons: patchList(prev.seasons), sameIpWorks: patchList(prev.sameIpWorks) };
+        });
+      }
+      setHydrationTick((n) => n + 1);
     });
     return () => { cancelled = true; };
-  }, [results, searchedKeyword, clusterCovers]);
+  }, [results, searchedKeyword, clusterCovers, visibleCluster, hydrationTick]);
 
   return (
     <div className="flex flex-col gap-4 min-h-[320px]">
@@ -638,7 +657,7 @@ export default function DiscoverSearchSheet({
           </div>
 
           <div className="grid grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-2.5">
-            {visibleCluster.map((work) => {
+            {visibleCluster.map((work, idx) => {
               const busy = pickingId === String(work.series_id);
               return (
                 <div key={work.series_id} className="group relative min-w-0">
@@ -654,6 +673,7 @@ export default function DiscoverSearchSheet({
                     <CoverImage
                       src={work.cover || clusterCovers.get(String(work.series_id))}
                       alt={work.series_title}
+                      loading={idx < 12 ? 'eager' : 'lazy'}
                       className="w-full h-full object-cover object-top"
                       fallback={<CoverFallback title={work.series_title} compact />}
                     />

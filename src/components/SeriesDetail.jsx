@@ -47,6 +47,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
   const [expanded, setExpanded] = useState(false);
   const [jump, setJump] = useState('');
   const [guess, setGuess] = useState([]);
+  const [guessOfficial, setGuessOfficial] = useState(false);
   const [favorite, setFavorite] = useState(false);
   const [following, setFollowing] = useState(readFollowing);
   const [toast, setToast] = useState('');
@@ -165,8 +166,29 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
 
     (async () => {
       try {
+        // 优先调用官方真实关联接口（同系列其他季 + 同 IP 作品）
+        const rel = await window.electronAPI.findSeriesSequels?.(seriesId).catch(() => null);
+        if (!alive || version !== reqRef.current) return;
+        if (rel?.officialRelated) {
+          const seen = new Set([String(seriesId)]);
+          const merged = [];
+          for (const item of [...(rel.results || []), ...(rel.sameIpWorks || [])]) {
+            const id = String(item?.series_id || '');
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+            merged.push(item);
+            if (merged.length >= 6) break;
+          }
+          if (merged.length) {
+            setGuessOfficial(true);
+            setGuess(merged);
+            return;
+          }
+        }
+        // 官方关联为空时诚实兜底为全站热播榜，并由标题区分“热播推荐”
         const g = await window.electronAPI.browseList?.({ source: 'hongguo', category: 'hot-drama', page: 1, forceRefresh: false });
         if (!alive || version !== reqRef.current) return;
+        setGuessOfficial(false);
         setGuess((g?.results || []).filter((it) => String(it.series_id) !== seriesId).slice(0, 4));
       } catch {}
     })();
@@ -745,8 +767,8 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
 
                   </div>
 
-                  <aside className="space-y-6">
-                    <section className="xl:sticky xl:top-24 z-10 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-5" aria-label="剧集信息">
+                  <aside className="space-y-6 xl:sticky xl:top-24 xl:self-start">
+                    <section className="rounded-2xl border border-[var(--v4-line,#2e281f)] bg-[var(--v4-surface,#17140f)] p-5 shadow-[var(--v4-elev-panel)]" aria-label="剧集信息">
                       <h2 className="font-display text-sm font-bold tracking-wide text-white">剧集信息</h2>
                       <dl className="mt-3 divide-y divide-white/[0.06] text-xs">
                         <div className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0">
@@ -770,11 +792,11 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                       </dl>
                     </section>
 
-                    {/* 3. 相关推荐 */}
+                    {/* 3. 相关推荐 / 热播推荐 */}
                     {guess.length > 0 && (
-                      <section className="space-y-4" aria-label="相关推荐">
+                      <section className="space-y-4" aria-label={guessOfficial ? '相关推荐' : '热播推荐'}>
                         <div className="flex items-center justify-between gap-3">
-                          <h2 className="font-display text-sm font-bold tracking-wide text-white">相关推荐</h2>
+                          <h2 className="font-display text-sm font-bold tracking-wide text-white">{guessOfficial ? '相关推荐' : '热播推荐'}</h2>
                           <span className="text-[11px] text-white/40 tabular-nums">{guess.length} 部</span>
                         </div>
                         <div className="grid grid-cols-2 gap-4">

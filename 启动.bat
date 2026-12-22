@@ -17,15 +17,18 @@ if /i "%MODE%"=="dev" goto start_dev
 if /i "%MODE%"=="fast" goto start_fast
 if /i "%MODE%"=="release" goto start_release
 
-rem 无参数：优先启动 fast-release（若存在），其次 release，否则询问是否进入开发模式
-if exist "%FAST_EXE%" (
-  echo [启动] 正在启动快速发布版红果短剧...
-  start "" "%FAST_EXE%"
-  exit /b 0
+rem 无参数：在 fast-release 与 release 中自动选择最新构建的 exe 启动，避免误启旧包
+set "PICKED="
+if exist "%FAST_EXE%" if exist "%EXE%" (
+  for /f "usebackq delims=" %%I in (powershell -NoProfile -Command "if ((Get-Item '%EXE%').LastWriteTime -ge (Get-Item '%FAST_EXE%').LastWriteTime) { '%EXE%' } else { '%FAST_EXE%' }") do set "PICKED=%%I"
+) else if exist "%EXE%" (
+  set "PICKED=%EXE%"
+) else if exist "%FAST_EXE%" (
+  set "PICKED=%FAST_EXE%"
 )
-if exist "%EXE%" (
-  echo [启动] 正在启动发布版红果短剧...
-  start "" "%EXE%"
+if defined PICKED (
+  echo [启动] 正在启动最新构建版本：!PICKED!
+  start "" "!PICKED!"
   exit /b 0
 )
 
