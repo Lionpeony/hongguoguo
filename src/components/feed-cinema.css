@@ -1626,9 +1626,15 @@
   align-items: start;
   gap: 0;
   height: 120px;
-  padding: 4px 24px 0;
+  padding: 0 24px 0;
 }
-.layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-left { justify-self: start; gap: 8px; }
+.layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-left {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  gap: 8px;
+}
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-back {
   width: 34px;
   height: 34px;
@@ -1649,6 +1655,8 @@
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-crumb-center {
   display: flex;
   flex-direction: row;
+  align-items: center;
+  min-height: 40px;
   align-items: center;
   justify-self: center;
   gap: 10px;
@@ -1682,7 +1690,12 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-actions { justify-self: end; }
+.layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-actions {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  height: 40px;
+}
 
 /* 进度：时间 / 1px→3px 金色渐变 / 总时长 */
 .layout-landscape.recommend-focused .feed-cinema-seek-main { display: contents; }
