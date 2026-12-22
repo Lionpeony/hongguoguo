@@ -424,6 +424,36 @@ fn build_route_request(route: &RouteCandidate) -> Result<BuiltRequest, String> {
     Ok(BuiltRequest { url, headers, body })
 }
 
+/// 异步预热 HostPicker 排名前 2 的边缘节点 TLS/TCP 连接（忽略非网络错误，不阻塞首帧）。
+pub async fn preconnect_hot_hosts() {
+    let Ok(client) = signed_client() else {
+        return;
+    };
+    let picker = super::host_picker::global_host_picker();
+    let hosts = picker.ordered_hosts(2);
+    let mut set = tokio::task::JoinSet::new();
+    for host in hosts {
+        let client = client.clone();
+        set.spawn(async move {
+            let url = format!("https://{}/", host);
+            let start = std::time::Instant::now();
+            let res = client
+                .head(&url)
+                .timeout(Duration::from_secs(3))
+                .send()
+                .await;
+            (host, start.elapsed().as_millis() as u64, res.is_ok())
+        });
+    }
+    while let Some(Ok((host, ms, ok))) = set.join_next().await {
+        if ok {
+            picker.mark_good(host, ms);
+        } else {
+            picker.mark_bad(host);
+        }
+    }
+}
+
 /// 签名请求专用客户端：不跟随重定向，与 JS 侧 maxRedirects=0 语义一致。
 fn signed_client() -> Result<Client, String> {
     static CLIENT: OnceLock<Client> = OnceLock::new();

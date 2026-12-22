@@ -32,11 +32,44 @@ pub enum MediaTarget {
     },
 }
 
+const FIRST_CHUNK_BYTES: usize = 512 * 1024;
+const FIRST_CHUNK_MAX_ENTRIES: usize = 6;
+const FIRST_CHUNK_TTL: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Clone)]
+struct CachedFirstChunk {
+    bytes: Arc<Vec<u8>>,
+    total_size: Option<u64>,
+    content_type: String,
+    stored_at: std::time::Instant,
+    last_used: std::time::Instant,
+}
+
+fn parse_first_chunk_range(raw: &str, cached_len: usize) -> Option<(usize, usize)> {
+    let spec = raw.trim().strip_prefix("bytes=")?;
+    let (start_s, end_s) = spec.split_once('-')?;
+    let start: usize = start_s.trim().parse().ok()?;
+    if start != 0 || cached_len == 0 {
+        return None;
+    }
+    let end = if end_s.trim().is_empty() {
+        return None;
+    } else {
+        end_s.trim().parse::<usize>().ok()?
+    };
+    if end < cached_len && end >= start {
+        Some((start, end))
+    } else {
+        None
+    }
+}
+
 pub struct NativeMediaProxy {
     port: u16,
     token: String,
     client: reqwest::Client,
     targets: Arc<RwLock<HashMap<String, MediaTarget>>>,
+    first_chunks: Arc<RwLock<HashMap<String, CachedFirstChunk>>>,
     next_id: AtomicU64,
 }
 
@@ -54,8 +87,10 @@ impl NativeMediaProxy {
 
         let token = generate_token();
         let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(12))
+            .tcp_nodelay(true)
+            .connect_timeout(Duration::from_secs(5))
             .pool_max_idle_per_host(8)
+            .pool_idle_timeout(Duration::from_secs(90))
             .build()
             .map_err(|e| format!("REQWEST_CLIENT_FAILED: {}", e))?;
 
@@ -64,6 +99,7 @@ impl NativeMediaProxy {
             token,
             client,
             targets: Arc::new(RwLock::new(HashMap::new())),
+            first_chunks: Arc::new(RwLock::new(HashMap::new())),
             next_id: AtomicU64::new(1),
         });
 
@@ -104,6 +140,71 @@ impl NativeMediaProxy {
     #[allow(dead_code)]
     pub async fn register(&self, target: MediaTarget) -> String {
         let id = format!("m{}", self.next_id.fetch_add(1, Ordering::Relaxed));
+        if let MediaTarget::Remote { ref url, ref headers } = target {
+            let client = self.client.clone();
+            let cache = Arc::clone(&self.first_chunks);
+            let cache_id = id.clone();
+            let prefetch_url = url.clone();
+            let prefetch_headers = headers.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut req = client
+                    .get(&prefetch_url)
+                    .timeout(Duration::from_secs(6))
+                    .header("Range", format!("bytes=0-{}", FIRST_CHUNK_BYTES - 1));
+                for (k, v) in &prefetch_headers {
+                    req = req.header(k.as_str(), v.as_str());
+                }
+                let Ok(resp) = req.send().await else { return };
+                let status = resp.status().as_u16();
+                if status != 206 && status != 200 {
+                    return;
+                }
+                let content_type = sanitize_header_value(
+                    resp.headers()
+                        .get(reqwest::header::CONTENT_TYPE)
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("video/mp4"),
+                );
+                let total_size = resp
+                    .headers()
+                    .get(reqwest::header::CONTENT_RANGE)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|cr| cr.rsplit_once('/').and_then(|(_, t)| t.trim().parse::<u64>().ok()))
+                    .or_else(|| {
+                        if status == 200 {
+                            resp.content_length()
+                        } else {
+                            None
+                        }
+                    });
+                let Ok(data) = resp.bytes().await else { return };
+                if data.is_empty() || data.len() > FIRST_CHUNK_BYTES {
+                    return;
+                }
+                let now = std::time::Instant::now();
+                let mut map = cache.write().await;
+                map.retain(|_, v| now.duration_since(v.stored_at) < FIRST_CHUNK_TTL);
+                if map.len() >= FIRST_CHUNK_MAX_ENTRIES {
+                    if let Some(oldest) = map
+                        .iter()
+                        .min_by_key(|(_, v)| v.last_used)
+                        .map(|(k, _)| k.clone())
+                    {
+                        map.remove(&oldest);
+                    }
+                }
+                map.insert(
+                    cache_id,
+                    CachedFirstChunk {
+                        bytes: Arc::new(data.to_vec()),
+                        total_size,
+                        content_type,
+                        stored_at: now,
+                        last_used: now,
+                    },
+                );
+            });
+        }
         self.targets.write().await.insert(id.clone(), target);
         format!(
             "http://127.0.0.1:{}/media/{}?token={}",
@@ -114,6 +215,7 @@ impl NativeMediaProxy {
     #[allow(dead_code)]
     pub async fn unregister(&self, id: &str) {
         self.targets.write().await.remove(id);
+        self.first_chunks.write().await.remove(id);
     }
 
     pub async fn target_count(&self) -> usize {
@@ -267,6 +369,52 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
                 .await
         }
         MediaTarget::Remote { url, headers } => {
+            // 若命中 512KB 首段预取缓存，0ms 直接从内存返回 206 Partial Content，消除切集 TTFB
+            if method == "GET" {
+                if let Some(raw_range) = range_header.as_deref() {
+                    let cached_hit = {
+                        let mut map = proxy.first_chunks.write().await;
+                        if let Some(entry) = map.get_mut(id) {
+                            if entry.stored_at.elapsed() < FIRST_CHUNK_TTL {
+                                if let Some((s, e)) = parse_first_chunk_range(raw_range, entry.bytes.len()) {
+                                    entry.last_used = std::time::Instant::now();
+                                    Some((
+                                        Arc::clone(&entry.bytes),
+                                        entry.total_size,
+                                        entry.content_type.clone(),
+                                        s,
+                                        e,
+                                    ))
+                                } else {
+                                    None
+                                }
+                            } else {
+                                map.remove(id);
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some((bytes, total_size, content_type, start, end)) = cached_hit {
+                        let slice = &bytes[start..=end];
+                        let total_str = total_size
+                            .map(|t| t.to_string())
+                            .unwrap_or_else(|| "*".to_string());
+                        let head = format!(
+                            "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                            content_type,
+                            slice.len(),
+                            start,
+                            end,
+                            total_str
+                        );
+                        socket.write_all(head.as_bytes()).await?;
+                        socket.write_all(slice).await?;
+                        return Ok(());
+                    }
+                }
+            }
             serve_remote_stream(
                 &proxy.client,
                 &mut socket,

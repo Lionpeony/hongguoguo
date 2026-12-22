@@ -434,6 +434,9 @@ fn main() {
             runtime::init(app.handle());
             commands::announcements::on_startup(app.handle());
             commands::status::on_startup(app.handle());
+            tauri::async_runtime::spawn(async {
+                hongguo::app_playback::preconnect_hot_hosts().await;
+            });
             Ok(())
         })
         .build(tauri::generate_context!())
