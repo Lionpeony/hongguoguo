@@ -115,8 +115,7 @@ pub async fn hg_native_get_account_login_regions(app: tauri::AppHandle) -> Value
         .state::<crate::commands::account::AccountState>()
         .service
         .clone();
-    let mut svc = shared.lock().await;
-    svc.get_login_regions().await
+    crate::commands::account::AccountService::get_login_regions_unlocked(shared).await
 }
 
 #[tauri::command(async)]

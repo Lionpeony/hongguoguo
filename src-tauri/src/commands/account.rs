@@ -1558,10 +1558,14 @@ impl AccountService {
         self.public_account(json!({ "results": merged }))
     }
 
-    pub async fn get_login_regions(&mut self) -> Value {
-        let current_time = now_ms();
-        if current_time.saturating_sub(self.sms_regions_fetched_at) > 30 * 60 * 1000 {
-            let client = self.client.clone();
+    pub async fn get_login_regions_unlocked(shared: Arc<tokio::sync::Mutex<Self>>) -> Value {
+        let (need_fetch, client, cached) = {
+            let guard = shared.lock().await;
+            let stale = now_ms().saturating_sub(guard.sms_regions_fetched_at) > 30 * 60 * 1000;
+            (stale, guard.client.clone(), guard.sms_regions.clone())
+        };
+        let mut regions_out = cached;
+        if need_fetch {
             let fetched = tokio::time::timeout(Duration::from_millis(2500), async move {
                 let headers = vec![("Accept".to_string(), "application/json".to_string())];
                 let outcome = http_request(&client, "GET", REGIONS_SETTINGS_URL, &headers, None, 5000).await?;
@@ -1571,14 +1575,16 @@ impl AccountService {
             .await;
             if let Ok(Ok(regions)) = fetched {
                 if !regions.is_empty() {
-                    self.sms_regions = regions;
-                    self.sms_regions_fetched_at = now_ms();
+                    let mut guard = shared.lock().await;
+                    guard.sms_regions = regions.clone();
+                    guard.sms_regions_fetched_at = now_ms();
+                    regions_out = regions;
                 }
             }
         }
         json!({
             "success": true,
-            "regions": self.sms_regions.iter().map(|r| r.to_json()).collect::<Vec<_>>(),
+            "regions": regions_out.iter().map(|r| r.to_json()).collect::<Vec<_>>(),
         })
     }
 
@@ -2263,11 +2269,15 @@ impl AccountService {
         Ok(json!({ "success": true }))
     }
 
-    async fn get_message_unread(&mut self, app: &AppHandle) -> AResult<Value> {
-        self.ensure_restored(app).await;
+    async fn get_message_unread_unlocked(shared: Arc<tokio::sync::Mutex<Self>>, app: &AppHandle) -> AResult<Value> {
         let empty_counts = json!({ "total": 0, "mention": 0, "comment": 0, "like": 0, "fan": 0, "system": 0 });
-        let Some((current, _)) = self.signed_in_creds() else {
-            return Ok(self.public_account(json!({ "counts": empty_counts })));
+        let (client, current) = {
+            let mut guard = shared.lock().await;
+            guard.ensure_restored(app).await;
+            let Some((creds, _)) = guard.signed_in_creds() else {
+                return Ok(guard.public_account(json!({ "counts": empty_counts })));
+            };
+            (guard.client.clone(), creds)
         };
         let params = kv(&[
             ("skip_cache", "false"),
@@ -2281,17 +2291,21 @@ impl AccountService {
             host: Some(LQ_HOST),
             ..Default::default()
         };
-        let raw = self
-            .request_account_json(&current, "/reading/msgapi/getnewmsggroupcount/v", &params, &opts)
-            .await?;
+        let identity = resolve_identity_for(&client, &current, "账号设备初始化超时，请重试").await?;
+        let raw = account_json(&client, &current, &identity, "/reading/msgapi/getnewmsggroupcount/v", &params, &opts).await?;
         let counts = parse_message_unread(&raw)?;
-        Ok(self.public_account(json!({ "counts": counts })))
+        let guard = shared.lock().await;
+        Ok(guard.public_account(json!({ "counts": counts })))
     }
 
-    async fn get_messages(&mut self, app: &AppHandle, options: &Value) -> AResult<Value> {
-        self.ensure_restored(app).await;
-        let Some((current, _)) = self.signed_in_creds() else {
-            return Ok(json!({ "success": true, "signedIn": false, "items": [], "hasMore": false, "nextCursor": "" }));
+    async fn get_messages_unlocked(shared: Arc<tokio::sync::Mutex<Self>>, app: &AppHandle, options: &Value) -> AResult<Value> {
+        let (client, current) = {
+            let mut guard = shared.lock().await;
+            guard.ensure_restored(app).await;
+            let Some((creds, _)) = guard.signed_in_creds() else {
+                return Ok(json!({ "success": true, "signedIn": false, "items": [], "hasMore": false, "nextCursor": "" }));
+            };
+            (guard.client.clone(), creds)
         };
         let obj = obj_of(Some(options));
         let group_raw = obj
@@ -2319,21 +2333,25 @@ impl AccountService {
             ),
             ..Default::default()
         };
-        let raw = self
-            .request_account_json(&current, "/reading/msgapi/get_ugc_message/v", &params, &opts)
-            .await?;
+        let identity = resolve_identity_for(&client, &current, "账号设备初始化超时，请重试").await?;
+        let raw = account_json(&client, &current, &identity, "/reading/msgapi/get_ugc_message/v", &params, &opts).await?;
         let page = parse_messages_page(&raw)?;
-        Ok(self.public_account(page))
+        let guard = shared.lock().await;
+        Ok(guard.public_account(page))
     }
 
-    async fn get_user_profile(&mut self, app: &AppHandle, user_id: &str) -> AResult<Value> {
-        self.ensure_restored(app).await;
+    async fn get_user_profile_unlocked(shared: Arc<tokio::sync::Mutex<Self>>, app: &AppHandle, user_id: &str) -> AResult<Value> {
         let uid = crate::hongguo::account_client::valid_numeric_id(user_id, 5, 30);
         if uid.is_empty() {
             return Err(AccountError::new("创作者编号无效"));
         }
-        let Some((current, _)) = self.signed_in_creds() else {
-            return Ok(json!({ "success": false, "signedIn": false, "error": "请先登录红果账号后查看创作者主页" }));
+        let (client, current) = {
+            let mut guard = shared.lock().await;
+            guard.ensure_restored(app).await;
+            let Some((creds, _)) = guard.signed_in_creds() else {
+                return Ok(json!({ "success": false, "signedIn": false, "error": "请先登录红果账号后查看创作者主页" }));
+            };
+            (guard.client.clone(), creds)
         };
         let params = kv(&[("target_user_id", &uid), ("user_id", &uid)]);
         let opts = AccountJsonOptions {
@@ -2341,25 +2359,29 @@ impl AccountService {
             preserve_fields: Some(vec!["user_id".into()]),
             ..Default::default()
         };
-        let raw = self
-            .request_account_json(&current, "/reading/user/profile/get/v", &params, &opts)
-            .await?;
+        let identity = resolve_identity_for(&client, &current, "账号设备初始化超时，请重试").await?;
+        let raw = account_json(&client, &current, &identity, "/reading/user/profile/get/v", &params, &opts).await?;
         let creator = parse_creator_profile(&raw)?;
-        Ok(self.public_account(json!({
+        let guard = shared.lock().await;
+        Ok(guard.public_account(json!({
             "creator": creator,
             "profile": creator,
             "data": creator,
         })))
     }
 
-    async fn get_user_works(&mut self, app: &AppHandle, user_id: &str, cursor: &str) -> AResult<Value> {
-        self.ensure_restored(app).await;
+    async fn get_user_works_unlocked(shared: Arc<tokio::sync::Mutex<Self>>, app: &AppHandle, user_id: &str, cursor: &str) -> AResult<Value> {
         let uid = crate::hongguo::account_client::valid_numeric_id(user_id, 5, 30);
         if uid.is_empty() {
             return Err(AccountError::new("创作者编号无效"));
         }
-        let Some((current, _)) = self.signed_in_creds() else {
-            return Ok(json!({ "success": false, "signedIn": false, "error": "请先登录红果账号后查看创作者作品" }));
+        let (client, current) = {
+            let mut guard = shared.lock().await;
+            guard.ensure_restored(app).await;
+            let Some((creds, _)) = guard.signed_in_creds() else {
+                return Ok(json!({ "success": false, "signedIn": false, "error": "请先登录红果账号后查看创作者作品" }));
+            };
+            (guard.client.clone(), creds)
         };
         let cursor_text = if cursor.is_empty() { "0".to_string() } else { cursor.to_string() };
         let params = kv(&[
@@ -2376,11 +2398,11 @@ impl AccountService {
             host: Some(LQ_HOST),
             ..Default::default()
         };
-        let raw = self
-            .request_account_json(&current, "/novel/commentapi/user/profile/v1/", &params, &opts)
-            .await?;
+        let identity = resolve_identity_for(&client, &current, "账号设备初始化超时，请重试").await?;
+        let raw = account_json(&client, &current, &identity, "/novel/commentapi/user/profile/v1/", &params, &opts).await?;
         let page = parse_creator_works(&raw)?;
-        Ok(self.public_account(page))
+        let guard = shared.lock().await;
+        Ok(guard.public_account(page))
     }
 
     async fn set_follow_user(&mut self, app: &AppHandle, options: &Value) -> AResult<Value> {
@@ -3420,8 +3442,7 @@ pub async fn hg_native_get_account_message_unread(
 ) -> Value {
     let state = app.state::<AccountState>();
     let shared = state.service.clone();
-    let mut svc = shared.lock().await;
-    match svc.get_message_unread(&app).await {
+    match AccountService::get_message_unread_unlocked(shared, &app).await {
         Ok(v) => v,
         Err(e) => err_failure(e),
     }
@@ -3435,8 +3456,7 @@ pub async fn hg_native_get_account_messages(
     let state = app.state::<AccountState>();
     let opts = options.unwrap_or_else(|| json!({}));
     let shared = state.service.clone();
-    let mut svc = shared.lock().await;
-    match svc.get_messages(&app, &opts).await {
+    match AccountService::get_messages_unlocked(shared, &app, &opts).await {
         Ok(v) => v,
         Err(e) => err_failure(e),
     }
@@ -3450,8 +3470,7 @@ pub async fn hg_native_get_creator_profile(
     let state = app.state::<AccountState>();
     let uid = text_of(user_id.as_ref());
     let shared = state.service.clone();
-    let mut svc = shared.lock().await;
-    match svc.get_user_profile(&app, &uid).await {
+    match AccountService::get_user_profile_unlocked(shared, &app, &uid).await {
         Ok(v) => v,
         Err(e) => err_failure(e),
     }
@@ -3471,8 +3490,7 @@ pub async fn hg_native_get_creator_works(
         _ => String::new(),
     };
     let shared = state.service.clone();
-    let mut svc = shared.lock().await;
-    match svc.get_user_works(&app, &uid, &cursor_text).await {
+    match AccountService::get_user_works_unlocked(shared, &app, &uid, &cursor_text).await {
         Ok(v) => v,
         Err(e) => err_failure(e),
     }

@@ -54,6 +54,7 @@ async function mount(file, api, props = {}, storage = null) {
       return getSnapshot();
     },
     Component: class Component {},
+    memo: fn => fn,
   };
   const localStorage = storage || memoryStorage();
   const fallback = () => Promise.resolve({});
