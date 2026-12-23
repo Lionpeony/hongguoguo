@@ -61,8 +61,8 @@
   --r-lg: 14px;
   --r-pill: 9999px;
 
-  /* 哑光材质层（A 路线：全平台统一，零 GPU 负担，无毛玻璃） */
-  --v4-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
+  /* 哑光材质层：移除 SVG feTurbulence 实时光栅噪点，避免 WebView2 切换/重绘时 CPU 卡顿；保留高光边与柔和阴影 */
+  --v4-grain: none;
   --v4-specular: inset 0 1px 0 rgba(247, 243, 234, 0.055);
   --v4-elev-panel: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(247, 243, 234, 0.055);
 }
