@@ -119,15 +119,14 @@ textarea:focus-visible,
   outline: none;
 }
 
-/* 骨架屏：暖黑 surface 渐变，不使用冷灰。 */
+/* 骨架屏：暖黑 surface 呼吸（GPU opacity 合成，避免多卡片 background-position 重绘卡顿）。 */
 .hg-skeleton {
-  background: linear-gradient(100deg, var(--skeleton-bg) 22%, var(--surface-hover) 38%, var(--skeleton-bg) 56%);
-  background-size: 220% 100%;
-  animation: hg-skeleton-sweep 1.25s steps(25) infinite;
+  background: var(--skeleton-bg);
+  animation: hg-skeleton-sweep 1.4s ease-in-out infinite;
 }
 @keyframes hg-skeleton-sweep {
-  from { background-position: 160% 0; }
-  to { background-position: -60% 0; }
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hg-skeleton { animation: none; background: var(--skeleton-bg); }

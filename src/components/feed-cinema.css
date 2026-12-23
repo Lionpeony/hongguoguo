@@ -1421,14 +1421,13 @@
   display: block;
   height: 9px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, rgba(247, 243, 234, .08), rgba(247, 243, 234, .16), rgba(247, 243, 234, .08));
-  background-size: 200% 100%;
-  animation: feed-hotcomment-shimmer 1.4s steps(28) infinite;
+  background: rgba(247, 243, 234, .11);
+  animation: feed-hotcomment-shimmer 1.4s ease-in-out infinite;
 }
 .layout-landscape.recommend-focused .feed-cinema-hotcomment-skeleton span:last-child { width: 62%; height: 8px; }
 @keyframes feed-hotcomment-shimmer {
-  0% { background-position: 0% 0; }
-  100% { background-position: -200% 0; }
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 .layout-landscape.recommend-focused .feed-cinema-danmaku-pill {
   display: inline-flex;
@@ -2245,16 +2244,15 @@
   display: block;
   height: 12px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, rgba(247, 243, 234, .06), rgba(247, 243, 234, .16), rgba(247, 243, 234, .06));
-  background-size: 200% 100%;
-  animation: feed-copy-shimmer 1.4s steps(28) infinite;
+  background: rgba(247, 243, 234, .10);
+  animation: feed-copy-shimmer 1.4s ease-in-out infinite;
 }
 .layout-landscape.recommend-focused .feed-copy-skeleton span:nth-child(1) { width: 42%; height: 10px; }
 .layout-landscape.recommend-focused .feed-copy-skeleton span:nth-child(2) { width: 78%; height: 28px; }
 .layout-landscape.recommend-focused .feed-copy-skeleton span:nth-child(3) { width: 58%; }
 @keyframes feed-copy-shimmer {
-  0% { background-position: 0% 0; }
-  100% { background-position: -200% 0; }
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
 /* —— 中：数字统一等宽，最小字号抬到 11~12px —— */
@@ -3088,13 +3086,12 @@
   width: 26px;
   height: 9px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, rgba(247, 243, 234, .08), rgba(247, 243, 234, .18), rgba(247, 243, 234, .08));
-  background-size: 200% 100%;
-  animation: feed-count-shimmer 1.4s steps(28) infinite;
+  background: rgba(247, 243, 234, .12);
+  animation: feed-count-shimmer 1.4s ease-in-out infinite;
 }
 @keyframes feed-count-shimmer {
-  0% { background-position: 0 0; }
-  100% { background-position: -200% 0; }
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .layout-landscape.recommend-focused .feed-action-count.is-skeleton { animation: none; }

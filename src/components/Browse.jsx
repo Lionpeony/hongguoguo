@@ -20,7 +20,7 @@ import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../loc
 import { readWatchAnchor, subscribeWatchAnchor, isFreshWatchAnchor } from './watchAnchor.mjs';
 
 const PAGE_CACHE_TTL_MS = 60_000;
-const LIST_TIMEOUT_MS = 25_000;
+const LIST_TIMEOUT_MS = 12_000;
 const PAGE_CACHE_KEY = 'hongguo.catalog.page.v1';
 const CATALOG_CHANNEL_KEY = 'hongguo.catalog.channel.v1';
 const PAGE_CACHE_MAX = 8;
@@ -1247,7 +1247,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
             <div className="hg-library-head">
               <div className="hg-library-title">
                 <h2>{t('片库精选')}</h2>
-                <span id="poster-count">{liveKeyword ? t(`已筛选 ${gridResults.length} 部`) : t(`共 ${libraryTotal} 部`)}</span>
+                <span id="poster-count">{loadingSkeleton ? t('正在加载…') : liveKeyword ? t(`已筛选 ${gridResults.length} 部`) : t(`共 ${libraryTotal} 部`)}</span>
               </div>
               <button type="button" id="view-all-btn" className="hg-link" onClick={openAllLibrary}>
                 {t('查看全部')}

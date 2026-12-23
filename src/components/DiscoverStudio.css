@@ -1119,15 +1119,14 @@
 }
 
 .hg-skeleton {
-  background: linear-gradient(90deg, rgba(var(--ui-white-rgb), 0.04), rgba(var(--ui-white-rgb), 0.08), rgba(var(--ui-white-rgb), 0.04));
-  background-size: 200% 100%;
-  animation: hg-skeleton-shimmer 1.4s steps(28) infinite;
+  background: rgba(var(--ui-white-rgb), 0.055);
+  animation: hg-skeleton-pulse 1.5s ease-in-out infinite;
   border: 1px solid rgba(var(--ui-white-rgb), 0.05);
 }
 
-@keyframes hg-skeleton-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+@keyframes hg-skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
 .hg-side-card.hg-skeleton {

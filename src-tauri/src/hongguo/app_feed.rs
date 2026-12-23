@@ -421,11 +421,15 @@ impl AppFeedService {
             req = req.header(k, v);
         }
         let picker = super::host_picker::global_host_picker();
-        let resp = match req.send().await {
-            Ok(r) => r,
-            Err(e) => {
+        let resp = match tokio::time::timeout(std::time::Duration::from_secs(5), req.send()).await {
+            Ok(Ok(r)) => r,
+            Ok(Err(e)) => {
                 picker.mark_bad(host);
                 return Err(format!("App 元数据网络异常：{}", e));
+            }
+            Err(_) => {
+                picker.mark_bad(host);
+                return Err("App 元数据请求超时".to_string());
             }
         };
         let status = resp.status().as_u16();

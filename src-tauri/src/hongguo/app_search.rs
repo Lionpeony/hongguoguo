@@ -177,11 +177,16 @@ impl AppSearchService {
                 req = req.header(*k, v.as_str());
             }
 
-            let resp = match req.send().await {
-                Ok(r) => r,
-                Err(e) => {
+            let resp = match tokio::time::timeout(std::time::Duration::from_secs(5), req.send()).await {
+                Ok(Ok(r)) => r,
+                Ok(Err(e)) => {
                     picker.mark_bad(host);
                     last_err = format!("{} 网络异常：{}", host, e);
+                    continue;
+                }
+                Err(_) => {
+                    picker.mark_bad(host);
+                    last_err = format!("{} 请求超时", host);
                     continue;
                 }
             };

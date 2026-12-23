@@ -643,12 +643,21 @@ impl AppCatalogService {
                 ("unlimited_selector_change_type", "0"),
             ];
             for host in super::host_picker::global_host_picker().ordered_hosts(4) {
-                match feed.signed_json_request(host, RANK_API, &query, None).await {
-                    Ok(v) => {
+                match tokio::time::timeout(
+                    Duration::from_secs(5),
+                    feed.signed_json_request(host, RANK_API, &query, None),
+                )
+                .await
+                {
+                    Ok(Ok(v)) => {
                         payload_opt = Some(v);
                         break;
                     }
-                    Err(err) => last_err = err,
+                    Ok(Err(err)) => last_err = err,
+                    Err(_) => {
+                        super::host_picker::global_host_picker().mark_bad(host);
+                        last_err = "请求超时".to_string();
+                    }
                 }
             }
         } else {
@@ -676,15 +685,21 @@ impl AppCatalogService {
             });
             let body_bytes = body.to_string().into_bytes();
             for host in super::host_picker::global_host_picker().ordered_hosts(4) {
-                match feed
-                    .signed_json_request(host, CATEGORY_API, &[], Some(&body_bytes))
-                    .await
+                match tokio::time::timeout(
+                    Duration::from_secs(5),
+                    feed.signed_json_request(host, CATEGORY_API, &[], Some(&body_bytes)),
+                )
+                .await
                 {
-                    Ok(v) => {
+                    Ok(Ok(v)) => {
                         payload_opt = Some(v);
                         break;
                     }
-                    Err(err) => last_err = err,
+                    Ok(Err(err)) => last_err = err,
+                    Err(_) => {
+                        super::host_picker::global_host_picker().mark_bad(host);
+                        last_err = "请求超时".to_string();
+                    }
                 }
             }
         }

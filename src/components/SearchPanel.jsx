@@ -9,7 +9,7 @@ import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { rankSearchResults } from './searchRanking.mjs';
 
-const SEARCH_SAFETY_TIMEOUT_MS = 25000;
+const SEARCH_SAFETY_TIMEOUT_MS = 12000;
 
 /**
  * SearchPanel —— 按所选来源搜索短剧
