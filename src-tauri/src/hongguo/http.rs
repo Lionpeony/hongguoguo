@@ -13,10 +13,13 @@ pub const WEB_USER_AGENT: &str =
 
 pub fn build_web_client() -> Result<Client, String> {
     Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(15))
+        .no_proxy()
+        .tcp_nodelay(true)
+        .connect_timeout(Duration::from_secs(4))
+        .timeout(Duration::from_secs(8))
         .user_agent(WEB_USER_AGENT)
-        .pool_max_idle_per_host(6)
+        .pool_max_idle_per_host(8)
+        .pool_idle_timeout(Duration::from_secs(90))
         .build()
         .map_err(|e| format!("HONGGUO_CLIENT_FAILED: {}", e))
 }
