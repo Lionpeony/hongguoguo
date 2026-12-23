@@ -461,6 +461,7 @@ fn signed_client() -> Result<Client, String> {
         return Ok(client.clone());
     }
     let client = Client::builder()
+        .no_proxy()
         .tcp_nodelay(true)
         .pool_max_idle_per_host(8)
         .pool_idle_timeout(Duration::from_secs(90))

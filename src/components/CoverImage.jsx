@@ -26,7 +26,7 @@ export default function CoverImage({
   src,
   alt = '',
   className,
-  loading = 'lazy',
+  loading = 'eager',
   fallback = null,
   onExhausted,
 }) {

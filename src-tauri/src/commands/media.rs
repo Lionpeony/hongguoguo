@@ -55,6 +55,7 @@ pub async fn hg_native_proxy_probe(
         return Err("DNS_EMPTY".to_string());
     }
     let client = reqwest::Client::builder()
+        .no_proxy()
         .connect_timeout(std::time::Duration::from_secs(10))
         .timeout(std::time::Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())

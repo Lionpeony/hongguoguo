@@ -1397,6 +1397,7 @@ pub async fn hg_native_prepare_online_play(
         }
 
         let client = match reqwest::Client::builder()
+            .no_proxy()
             .connect_timeout(std::time::Duration::from_secs(12))
             .read_timeout(std::time::Duration::from_secs(60))
             .redirect(reqwest::redirect::Policy::limited(4))

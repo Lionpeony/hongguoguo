@@ -328,6 +328,7 @@ impl AccountState {
         let client = build_web_client().unwrap_or_else(|err| {
             eprintln!("[Account] build_web_client failed, using timeout fallback: {}", err);
             reqwest::Client::builder()
+                .no_proxy()
                 .connect_timeout(std::time::Duration::from_secs(8))
                 .timeout(std::time::Duration::from_secs(15))
                 .build()

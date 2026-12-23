@@ -87,6 +87,7 @@ impl NativeMediaProxy {
 
         let token = generate_token();
         let client = reqwest::Client::builder()
+            .no_proxy()
             .tcp_nodelay(true)
             .connect_timeout(Duration::from_secs(5))
             .pool_max_idle_per_host(8)
