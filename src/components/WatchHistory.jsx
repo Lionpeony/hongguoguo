@@ -335,7 +335,7 @@ export default function WatchHistory({
           const fresh = detail?.cover || detail?.series_cover || detail?.data?.cover || '';
           if (fresh && !cancelled) {
             updates[sid] = fresh;
-            flushUpdates();
+            if (Object.keys(updates).length >= 4) flushUpdates();
           }
         } catch {}
       }

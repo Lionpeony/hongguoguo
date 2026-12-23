@@ -302,7 +302,21 @@ fn parse_page(
                         .iter()
                         .any(|g| g.get("slug").and_then(Value::as_str) == Some(genre))
                 {
-                    return Err(("App 题材已变化，请重新加载分类", "APP_INPUT"));
+                    // 当前体裁不包含该题材时返回空列表而非报错，避免「全部」并发合并时抖动或保留旧片单。
+                    return Ok(ParsedPage {
+                        response: json!({
+                            "success": true,
+                            "results": [],
+                            "page": page,
+                            "total": 0,
+                            "totalPages": 0,
+                            "hasMore": false,
+                            "genres": next_genres,
+                            "sourceUrl": source_url,
+                        }),
+                        genres: next_genres,
+                        next: None,
+                    });
                 }
                 genres = next_genres;
             }

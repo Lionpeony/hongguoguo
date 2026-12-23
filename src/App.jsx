@@ -28,6 +28,14 @@ const ReleaseCalendar = lazy(() => import('./components/ReleaseCalendar'));
 const AccountManagement = lazy(() => import('./components/AccountManagement'));
 const DiscoverSearchSheet = lazy(() => import('./components/DiscoverSearchSheet'));
 
+// 隐藏常驻页面在 inactive 期间跳过 React 子树调和；切走时仍渲染一次以接收 active=false 并暂停副作用。
+const KeepAliveSlot = React.memo(
+  function KeepAliveSlot({ active: _active, children }) {
+    return children;
+  },
+  (prev, next) => !prev.active && !next.active
+);
+
 const MENU = [
   { id: 'recommend', label: '推荐', icon: Film, group: '发现' },
   { id: 'detail', label: '剧集详情', icon: Film, group: '发现' },
@@ -56,6 +64,8 @@ export default function App({ platformPages = {} }) {
   const [wakeRegionFocus, setWakeRegionFocus] = useState(0);
   const [wakeSettingsOpening, setWakeSettingsOpening] = useState(false);
   const [toolbarQuery, setToolbarQuery] = useState('');
+  const toolbarQueryRef = useRef('');
+  toolbarQueryRef.current = toolbarQuery;
   const searchInputRef = useRef(null);
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false);
   const [searchOverlayPayload, setSearchOverlayPayload] = useState(null);
@@ -99,6 +109,11 @@ export default function App({ platformPages = {} }) {
   const [feedTheaterMode, setFeedTheaterMode] = useState(false); // 推荐流原地窗口全集模式（唯一播放页）
   const inTheater = page === 'recommend' && feedTheaterMode;
   const [feedTheaterTarget, setFeedTheaterTarget] = useState(null); // 外部（历史记录/片库等）点播传入的剧集目标
+  const feedTheaterTargetRef = useRef(null);
+  feedTheaterTargetRef.current = feedTheaterTarget;
+  const playerBackToRef = useRef('history');
+  playerBackToRef.current = playerBackTo;
+  const navigateRef = useRef(null);
   const [dissolveFrame, setDissolveFrame] = useState(null); // 沉浸播放页 → 工作台：离场定格收拢画面
   const [pageEntering, setPageEntering] = useState(''); // 进入沉浸页：画面淡入而不是硬切
   const transitionTimers = useRef({ dissolve: null, enter: null });
@@ -277,6 +292,11 @@ export default function App({ platformPages = {} }) {
       backNavigation.current = false;
     }
     if (nextPage !== pageRef.current) {
+      if (typeof performance !== 'undefined' && performance.mark) {
+        try {
+          performance.mark(`hg:nav-start:${nextPage}`);
+        } catch {}
+      }
       calendarRequest.current++;
       calendarOpeningRef.current = false;
       setCalendarOpening('');
@@ -287,11 +307,86 @@ export default function App({ platformPages = {} }) {
     setVisited((pages) => updateVisitedPages(pages, nextPage, { max: 4, pinned: ['recommend'] }));
     setPage(nextPage);
   };
+  navigateRef.current = navigate;
+
+  // 页面切换完成后记录一次耗时（仅 dev 或开启 localStorage.hg_perf='1' 时输出控制台）。
+  useEffect(() => {
+    if (typeof performance === 'undefined' || !performance.mark || !performance.measure) return;
+    const startMark = `hg:nav-start:${page}`;
+    if (!performance.getEntriesByName(startMark).length) return;
+    const rafId = requestAnimationFrame(() => {
+      try {
+        const measure = performance.measure(`hg:nav:${page}`, startMark);
+        const debugPerf = import.meta.env.DEV || localStorage.getItem('hg_perf') === '1';
+        if (debugPerf && measure) {
+          console.info(`[HG-Perf] 切换至 ${page}: ${measure.duration.toFixed(1)}ms`);
+        }
+        performance.clearMarks(startMark);
+        performance.clearMeasures(`hg:nav:${page}`);
+      } catch {}
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [page]);
+
+  const clearToolbarQuery = useCallback(() => setToolbarQuery(''), []);
+
+  const handleOpenPlayer = useCallback(() => {
+    navigateRef.current?.('player');
+  }, []);
+
+  const handleBrowseSearchKeyword = useCallback((keyword) => {
+    const q = String(keyword || '').trim();
+    if (!q) return;
+    setToolbarQuery(q);
+    setSearchOverlayPayload({ keyword: q, ts: Date.now() });
+    setSearchOverlayOpen(true);
+  }, []);
+
+  const handleTheaterModeChange = useCallback((next) => {
+    setFeedTheaterMode(next);
+    if (!next) {
+      setPlayerMounted(false);
+      if (feedTheaterTargetRef.current) {
+        const prevBack = playerBackToRef.current;
+        const back = prevBack && prevBack !== 'player' && prevBack !== 'recommend' ? prevBack : 'history';
+        setFeedTheaterTarget(null);
+        navigateRef.current?.(back);
+      }
+    }
+  }, []);
+
+  const handleStealthMode = useCallback(() => {
+    setEpisodesOpen(false);
+    void toggleStealth(true);
+  }, [toggleStealth]);
+
+  const handleCalendarPlay = useCallback(async ({ seriesId }) => {
+    if (pageRef.current !== 'calendar' || calendarOpeningRef.current) return;
+    const version = ++calendarRequest.current;
+    calendarOpeningRef.current = true;
+    setCalendarOpening(seriesId);
+    try {
+      const payload = { seriesId, resume: true };
+      let result = await window.electronAPI.playSeries(payload);
+      if (version !== calendarRequest.current) return;
+      if (!result?.success && result?.code === 'SERIES_NOT_FOUND') {
+        const resolved = await window.electronAPI.searchResolve(seriesId);
+        if (version !== calendarRequest.current) return;
+        if (!resolved?.success) throw new Error(resolved?.error || '加载剧集失败，请重试');
+        result = await window.electronAPI.playSeries(payload);
+      }
+      if (!result?.success) throw new Error(result?.error || '打开播放失败，请重试');
+    } catch (error) {
+      if (version === calendarRequest.current) setStorageError(error.message);
+    } finally {
+      if (version === calendarRequest.current) { calendarOpeningRef.current = false; setCalendarOpening(''); }
+    }
+  }, []);
 
   // 追剧枢纽的四个视图分布在两个页面：继续观看/观看历史在 history，收藏/预约在 calendar。
-  const openFollowTab = (tab) => {
-    navigate(tab === 'favorites' || tab === 'reservations' ? 'calendar' : 'history', { followTab: tab });
-  };
+  const openFollowTab = useCallback((tab) => {
+    navigateRef.current?.(tab === 'favorites' || tab === 'reservations' ? 'calendar' : 'history', { followTab: tab });
+  }, []);
 
   useEffect(() => {
     if (!mobile) return;
@@ -312,77 +407,42 @@ export default function App({ platformPages = {} }) {
   }, [mobile, moreOpen, episodesOpen]);
 
   const renderPage = (id) => {
+    const isActive = page === id;
+    const activeLiveQuery = isActive ? toolbarQuery : '';
     switch (id) {
       case 'browse':
         // 片库检索统一走顶栏 DiscoverSearchSheet 弹层，不再绑定 liveQuery。
-        return <Browse active={page === id} liveQuery="" onClearLiveQuery={() => setToolbarQuery('')} onNavigate={navigate} onSearchKeyword={(keyword) => {
-          const q = String(keyword || '').trim();
-          if (!q) return;
-          setToolbarQuery(q);
-          setSearchOverlayPayload({ keyword: q, ts: Date.now() });
-          setSearchOverlayOpen(true);
-        }} />;
+        return <Browse active={isActive} liveQuery="" onClearLiveQuery={clearToolbarQuery} onNavigate={navigate} onSearchKeyword={handleBrowseSearchKeyword} />;
       case 'rankings':
-        return <Rankings active={page === id} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} />;
+        return <Rankings active={isActive} onNavigate={navigate} liveQuery={activeLiveQuery} onClearLiveQuery={clearToolbarQuery} />;
       case 'recommend':
         return (
           <RecommendFeed
-            active={page === id}
+            active={isActive}
             theaterMode={feedTheaterMode}
             theaterTarget={feedTheaterTarget}
-            onTheaterModeChange={(next) => {
-              setFeedTheaterMode(next);
-              if (!next) {
-                setPlayerMounted(false);
-                if (feedTheaterTarget) {
-                  const back = playerBackTo && playerBackTo !== 'player' && playerBackTo !== 'recommend' ? playerBackTo : 'history';
-                  setFeedTheaterTarget(null);
-                  navigate(back);
-                }
-              }
-            }}
+            onTheaterModeChange={handleTheaterModeChange}
             onNavigate={navigate}
-            onOpenSearch={() => openSearchOverlayWith(toolbarQuery)}
-            onStealthMode={mobile ? undefined : () => { setEpisodesOpen(false); void toggleStealth(true); }}
+            onOpenSearch={handleOpenSearch}
+            onStealthMode={mobile ? undefined : handleStealthMode}
             actionsHidden={actionsHidden}
           />
         );
       case 'detail':
-        return page === id ? <SeriesDetail onNavigate={navigate} target={detailTarget} backTo={detailBackTo} onBack={() => navigate(detailBackTo || 'recommend')} /> : null;
+        return isActive ? <SeriesDetail onNavigate={navigate} target={detailTarget} backTo={detailBackTo} onBack={() => navigate(detailBackTo || 'recommend')} /> : null;
       case 'calendar':
-        return <ReleaseCalendar hideHubHeader opening={calendarOpening} active={page === id} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} onPlay={async ({ seriesId }) => {
-          if (pageRef.current !== 'calendar' || calendarOpeningRef.current) return;
-          const version = ++calendarRequest.current;
-          calendarOpeningRef.current = true;
-          setCalendarOpening(seriesId);
-          try {
-            const payload = { seriesId, resume: true };
-            let result = await window.electronAPI.playSeries(payload);
-            if (version !== calendarRequest.current) return;
-            if (!result?.success && result?.code === 'SERIES_NOT_FOUND') {
-              const resolved = await window.electronAPI.searchResolve(seriesId);
-              if (version !== calendarRequest.current) return;
-              if (!resolved?.success) throw new Error(resolved?.error || '加载剧集失败，请重试');
-              result = await window.electronAPI.playSeries(payload);
-            }
-            if (!result?.success) throw new Error(result?.error || '打开播放失败，请重试');
-          } catch (error) {
-            if (version === calendarRequest.current) setStorageError(error.message);
-          } finally {
-            if (version === calendarRequest.current) { calendarOpeningRef.current = false; setCalendarOpening(''); }
-          }
-        }} />;
+        return <ReleaseCalendar hideHubHeader opening={calendarOpening} active={isActive} onNavigate={navigate} liveQuery={activeLiveQuery} onClearLiveQuery={clearToolbarQuery} followTab={followTab} onFollowTabChange={openFollowTab} onPlay={handleCalendarPlay} />;
       case 'history':
-        return <WatchHistory hideHubHeader active={page === id} hasActivePlayer={playerMounted} onOpenPlayer={() => navigate('player')} onNavigate={navigate} liveQuery={toolbarQuery} onClearLiveQuery={() => setToolbarQuery('')} followTab={followTab} onFollowTabChange={openFollowTab} />;
+        return <WatchHistory hideHubHeader active={isActive} hasActivePlayer={playerMounted} onOpenPlayer={handleOpenPlayer} onNavigate={navigate} liveQuery={activeLiveQuery} onClearLiveQuery={clearToolbarQuery} followTab={followTab} onFollowTabChange={openFollowTab} />;
       case 'account':
-        if (mobile && platformPages.mine) return React.createElement(platformPages.mine, { active: page === id, onNavigate: navigate, appInfo });
-        return <AccountManagement active={page === id} onNavigate={navigate} accountSync={accountSync} onSync={startAccountSync} onInvalidateSync={invalidateAccountSync} appInfo={appInfo} />;
+        if (mobile && platformPages.mine) return React.createElement(platformPages.mine, { active: isActive, onNavigate: navigate, appInfo });
+        return <AccountManagement active={isActive} onNavigate={navigate} accountSync={accountSync} onSync={startAccountSync} onInvalidateSync={invalidateAccountSync} appInfo={appInfo} />;
       case 'settings':
-        if (platformPages.settings) return React.createElement(platformPages.settings, { active: page === id, appInfo });
-        return <SettingsPage active={page === id} preview={appInfo?.preview} appInfo={appInfo} wakeRegionFocus={wakeRegionFocus} />;
+        if (platformPages.settings) return React.createElement(platformPages.settings, { active: isActive, appInfo });
+        return <SettingsPage active={isActive} preview={appInfo?.preview} appInfo={appInfo} wakeRegionFocus={wakeRegionFocus} />;
       case 'download':
       default:
-        return <HongguoDownload active={page === id} onNavigate={navigate} />;
+        return <HongguoDownload active={isActive} onNavigate={navigate} />;
     }
   };
 
@@ -441,7 +501,7 @@ export default function App({ platformPages = {} }) {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  const openSearchOverlayWith = (rawValue) => {
+  const openSearchOverlayWith = useCallback((rawValue) => {
     const q = String(rawValue || '').trim();
     const isLinkOrId = /^https?:\/\//i.test(q) || /hongguoduanju\.com/i.test(q) || /^\d{6,30}$/.test(q);
     setSearchOverlayPayload({
@@ -450,7 +510,11 @@ export default function App({ platformPages = {} }) {
       nonce: Date.now(),
     });
     setSearchOverlayOpen(true);
-  };
+  }, []);
+
+  const handleOpenSearch = useCallback(() => {
+    openSearchOverlayWith(toolbarQueryRef.current);
+  }, [openSearchOverlayWith]);
 
   const handleToolbarSearchChange = (nextValue) => {
     // 输入过程只更新输入框，不触发搜索；用户提交（回车/点击搜索）时才打开搜索弹层。
@@ -470,6 +534,7 @@ export default function App({ platformPages = {} }) {
 
   return (
     <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-landscape ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${glassDiscover ? 'glass-discover-mode' : ''}`} data-surface={page === 'player' || page === 'recommend' ? 'cinema' : 'workstation'}>
+      {Boolean(pageEntering) && <div className="hg-nav-progress" aria-hidden="true" />}
       <div className="main-wrapper">
         {glassDiscover && (
           <>
@@ -695,17 +760,22 @@ export default function App({ platformPages = {} }) {
               onHome={id !== 'recommend' ? () => navigate('recommend') : undefined}
             >
               <Suspense fallback={
-                <div className="h-full w-full p-6 space-y-4" role="status" aria-label={t('正在加载页面…')}>
-                  <div className="h-8 w-48 rounded-lg hg-skeleton" />
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                    <div className="aspect-[3/4] rounded-xl hg-skeleton" />
-                    <div className="aspect-[3/4] rounded-xl hg-skeleton" />
-                    <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
-                    <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
+                <>
+                  <div className="hg-nav-progress" aria-hidden="true" />
+                  <div className="h-full w-full p-6 space-y-4" role="status" aria-label={t('正在加载页面…')}>
+                    <div className="h-8 w-48 rounded-lg hg-skeleton" />
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                      <div className="aspect-[3/4] rounded-xl hg-skeleton" />
+                      <div className="aspect-[3/4] rounded-xl hg-skeleton" />
+                      <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
+                      <div className="aspect-[3/4] rounded-xl hg-skeleton hidden sm:block" />
+                    </div>
                   </div>
-                </div>
+                </>
               }>
-                {renderPage(id)}
+                <KeepAliveSlot active={page === id}>
+                  {renderPage(id)}
+                </KeepAliveSlot>
               </Suspense>
             </ErrorBoundary>
           </main>

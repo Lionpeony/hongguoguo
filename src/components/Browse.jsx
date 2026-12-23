@@ -375,12 +375,14 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
         let combined = Array.isArray(res.results) ? res.results : [];
         let lastRes = res;
         let fetchedPg = pg;
-        // 若单页返回片量过少（常见于 App 线路每页 7-12 部），自动补拉后续页凑足 20 部以上以铺满 5 列网格
+        // 仅在普通单分类首页且片量极少时最多补拉 1 页；按题材筛选或「全部」合并（后端已并发 3 体裁）时绝不连环补拉，防止请求雪崩卡顿。
         while (
-          combined.length > 0
-          && combined.length < 20
+          !gen
+          && cat !== 'all'
+          && combined.length > 0
+          && combined.length < 15
           && (lastRes.hasMore === true || (Number(lastRes.totalPages) > 0 && fetchedPg < Number(lastRes.totalPages)))
-          && fetchedPg - pg < 2
+          && fetchedPg - pg < 1
         ) {
           fetchedPg += 1;
           try {
@@ -540,9 +542,10 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     invalidateList();
     refreshFirstPage.current = sameQuery && next === 1;
     setError(''); setRefreshNotice('');
-    if (cat !== category) {
-      setGenresExpanded(false);
-      setResults([]); setMeta({ total: 0, totalPages: 0, genres: [] });
+    if (cat !== category || gen !== genre) {
+      if (cat !== category) setGenresExpanded(false);
+      setResults([]);
+      if (cat !== category) setMeta({ total: 0, totalPages: 0, genres: [] });
     }
     setCategory(cat); setGenre(gen); setPage(next);
   };
