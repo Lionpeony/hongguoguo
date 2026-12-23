@@ -23,7 +23,7 @@ function FeedActionRailBase({
   return (
     <aside
       aria-label={t('推荐操作')}
-      className={`feed-actions feed-cinema-rail absolute right-9 bottom-24 z-20 flex flex-col items-center gap-0.5 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${chromeHidden ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}
+      className={`feed-actions feed-cinema-rail absolute right-9 bottom-24 z-20 flex flex-col items-center gap-0.5 transition-[opacity,transform] duration-200 ease-[cubic-bezier(.22,1,.36,1)] ${chromeHidden ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}
     >
       <div className="feed-cinema-rail-actions">
         <button

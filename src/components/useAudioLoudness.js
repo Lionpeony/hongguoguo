@@ -27,7 +27,7 @@ function getAudioContextCtor() {
  * Web Audio API 响度均衡与软拐点限幅（AGC + Limiter）：
  * 统一不同短剧/分集的音量基准，压制突发爆音并提升低声对白。
  */
-export default function useAudioLoudness(videoRef, active = true) {
+export default function useAudioLoudness(videoRef, active = true, sampleMeter = false) {
   const [enabled, setEnabled] = useState(readLoudnessEnabled);
   const [reductionDb, setReductionDb] = useState(0);
   const enabledRef = useRef(enabled);
@@ -130,25 +130,26 @@ export default function useAudioLoudness(videoRef, active = true) {
     video.addEventListener?.('play', onPlay);
     video.addEventListener?.('playing', onPlay);
 
-    const timer = enabled
+    // 仅在诊断面板打开（sampleMeter 为 true）时才启动压限电平采样，避免平时每 450ms 触发播放器整树重渲染。
+    const timer = enabled && sampleMeter
       ? setInterval(() => {
           const graph = elementGraphs.get(video);
           if (graph?.connectedMode === 'loudness' && Number.isFinite(graph.compressor.reduction)) {
             setReductionDb(Number(graph.compressor.reduction.toFixed(1)));
           } else {
-            setReductionDb(0);
+            setReductionDb(prev => (prev === 0 ? prev : 0));
           }
         }, 450)
       : null;
 
-    if (!enabled) setReductionDb(0);
+    if (!enabled || !sampleMeter) setReductionDb(prev => (prev === 0 ? prev : 0));
 
     return () => {
       video.removeEventListener?.('play', onPlay);
       video.removeEventListener?.('playing', onPlay);
       if (timer) clearInterval(timer);
     };
-  }, [active, enabled, releaseGraph, syncGraph, videoRef]);
+  }, [active, enabled, sampleMeter, releaseGraph, syncGraph, videoRef]);
 
   return {
     enabled,

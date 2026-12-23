@@ -30,7 +30,7 @@ export default function SubtitleOverlay({
   return (
     <div
       className="hg-subtitle-overlay pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 max-w-[82%] text-center"
-      style={{ bottom: bottomOffset }}
+      style={{ bottom: bottomOffset, transition: 'bottom 200ms cubic-bezier(.23, 1, .32, 1)' }}
       aria-live="off"
     >
       <div

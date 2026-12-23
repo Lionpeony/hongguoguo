@@ -163,19 +163,10 @@
 .layout-landscape.recommend-focused .feed-cinema-footer::before {
   content: "";
   position: absolute;
-  inset: -150px 0 0;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(11, 10, 8, 0) 0%, rgba(11, 10, 8, .42) 48%, rgba(11, 10, 8, .9) 82%, rgba(11, 10, 8, .97) 100%);
 }
 .layout-landscape.recommend-focused .feed-cinema-seek-wrap,
 .layout-landscape.recommend-focused .feed-cinema-row { position: relative; }
-.layout-landscape.recommend-focused .feed-cinema-seek {
-  height: 2px;
-  border-radius: 0;
-  background: rgba(244, 239, 230, .18);
-}
-.layout-landscape.recommend-focused .feed-cinema-seek:hover { height: 2px; }
-.layout-landscape.recommend-focused .feed-cinema-seek-fill { background: #c9a74d; border-radius: 0; }
 .layout-landscape.recommend-focused .feed-cinema-thumb {
   width: 9px;
   height: 9px;
@@ -1463,20 +1454,8 @@
 
 /* 底部：96px 页边距的发丝进度；播控行悬停才出现 */
 .layout-landscape.recommend-focused .feed-cinema-footer { gap: 0; padding: 0 96px 8px; }
-.layout-landscape.recommend-focused .feed-cinema-footer::before {
-  inset: -92px 0 0;
-  background: linear-gradient(0deg, rgba(11, 9, 6, .92) 0%, rgba(11, 9, 6, .4) 45%, rgba(11, 9, 6, 0) 100%);
-}
 .layout-landscape.recommend-focused .feed-cinema-seek-wrap { padding: 0; margin: 0; height: 20px; display: flex; align-items: center; }
-.layout-landscape.recommend-focused .feed-cinema-seek {
-  height: 2px;
-  border-radius: var(--r-pill);
-  background: rgba(247, 243, 234, .15);
-  transition: height .14s cubic-bezier(.23, 1, .32, 1);
-}
-.layout-landscape.recommend-focused .feed-cinema-seek-wrap:hover .feed-cinema-seek { height: 3px; }
 .layout-landscape.recommend-focused .feed-cinema-seek-wrap.is-seeking { cursor: grabbing; }
-.layout-landscape.recommend-focused .feed-cinema-seek-wrap.is-seeking .feed-cinema-seek { height: 3px; }
 .layout-landscape.recommend-focused .feed-cinema-seek-fill {
   height: 100%;
   border-radius: inherit;
@@ -1757,12 +1736,6 @@
 .layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-skip:hover:not(:disabled) { background: rgba(255, 255, 255, .1); color: #f7f3ea; }
 .layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-skip .material-symbols-outlined { font-size: 20px; }
 .layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume { gap: 6px; }
-.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume-slider {
-  width: 80px;
-  height: 4px;
-  opacity: 1;
-  pointer-events: auto;
-}
 .layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume-slider::-webkit-slider-thumb {
   width: 10px;
   height: 10px;
@@ -1928,13 +1901,9 @@
    剧集带语义 / 字号与间距 / 图标四档 / 交互态 / 三档断点。
    ============================================================ */
 
-/* —— 高 1-3：顶部 · 底部 · 右缘三道压暗层 —— */
+/* —— 高 1-3：顶部 · 右缘压暗层（底栏压暗统一收口在文件底部） —— */
 .layout-landscape.recommend-focused .feed-cinema-top {
   background: linear-gradient(180deg, rgba(11, 9, 6, .94) 0%, rgba(11, 9, 6, .62) 46%, rgba(11, 9, 6, 0) 100%);
-}
-.layout-landscape.recommend-focused .feed-cinema-footer::before {
-  inset: -320px 0 0;
-  background: linear-gradient(0deg, rgba(11, 9, 6, .97) 0%, rgba(11, 9, 6, .86) 24%, rgba(11, 9, 6, .44) 58%, rgba(11, 9, 6, 0) 100%);
 }
 .layout-landscape.recommend-focused .feed-cinema-edge-scrim {
   position: absolute;
@@ -2070,25 +2039,10 @@
   padding: 0;
 }
 
-/* —— 进度线：与播放页一致，金色只表示已播放进度 —— */
+/* —— 进度线：统一使用 V9 GPU scaleY 方案 —— */
 .layout-landscape.recommend-focused .feed-cinema-seek {
-  height: 2px;
   border-radius: var(--r-pill);
   background: rgba(247, 243, 234, .15);
-  transition: height .14s cubic-bezier(.23, 1, .32, 1);
-}
-.layout-landscape.recommend-focused .feed-cinema-seek-wrap:hover .feed-cinema-seek { height: 3px; }
-.layout-landscape.recommend-focused .feed-cinema-seek-wrap.is-seeking { cursor: grabbing; }
-.layout-landscape.recommend-focused .feed-cinema-seek-wrap.is-seeking .feed-cinema-seek { height: 3px; }
-.layout-landscape.recommend-focused .feed-cinema-seek-fill {
-  border-radius: inherit;
-  background: linear-gradient(90deg, #c9a74d 0%, #e7c365 75%, #ffdf93 100%);
-}
-.layout-landscape.recommend-focused .feed-cinema-thumb {
-  width: 9px;
-  height: 9px;
-  background: #f7f3ea;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, .45);
 }
 .layout-landscape.recommend-focused .feed-cinema-seek-wrap:hover .feed-cinema-thumb,
 .layout-landscape.recommend-focused .feed-cinema-seek-wrap:focus-visible .feed-cinema-thumb,
@@ -2275,17 +2229,7 @@
   background: rgba(20, 17, 12, .88);
 }
 
-/* —— 中：控制行两簇 + 音量滑杆加宽 —— */
-.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume-slider {
-  width: 88px;
-  height: 4px;
-}
-.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume-slider::-webkit-slider-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #f7f3ea;
-}
+/* —— 中：工具间距（音量滑杆尺寸与外观统一收口在 V10） —— */
 .layout-landscape.recommend-focused .feed-cinema-tools { gap: 12px; }
 
 /* —— 中：信息块节奏 10 / 12 / 16 —— */
@@ -3538,6 +3482,203 @@
     .feed-cinema-pill,
     .feed-action-btn
   ) {
+    transition: none;
+  }
+}
+
+/* ============================================================
+   V9 · 精工收口（统一动效令牌 / 关闭按钮 / 焦点环 / 胶囊 / 退场动画）
+   ============================================================ */
+.layout-landscape.recommend-focused .recommend-feed {
+  --motion-fast: 110ms;
+  --motion-base: 170ms;
+  --motion-panel: 220ms;
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-quick: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* 1. 进度条悬停气泡改为状态驱动过渡（配合常驻 DOM ref） */
+.layout-landscape.recommend-focused .feed-cinema-seek-tip {
+  opacity: 0;
+  transform: translate(-50%, 4px) scale(0.96);
+  animation: none;
+  transition: opacity var(--motion-fast) var(--ease-out-expo), transform var(--motion-fast) var(--ease-out-expo);
+}
+.layout-landscape.recommend-focused .feed-cinema-seek-tip.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* 2. 进度条悬停/拖拽改用 GPU scaleY，消除 height 变化引发的像素级重排 */
+.layout-landscape.recommend-focused .feed-cinema-seek {
+  height: 2px;
+  transform: scaleY(1);
+  transform-origin: center;
+  transition: transform var(--motion-fast) var(--ease-out-expo);
+}
+.layout-landscape.recommend-focused .feed-cinema-seek-wrap:hover .feed-cinema-seek,
+.layout-landscape.recommend-focused .feed-cinema-seek-wrap.is-seeking .feed-cinema-seek {
+  height: 2px;
+  transform: scaleY(1.5);
+}
+
+/* 3. 播放/暂停图标交叉缩放 + 中心暂停大按钮进场 + Radix 菜单退场 */
+@keyframes feedGlyphIn {
+  from { opacity: 0; transform: scale(0.82); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes feedPausedIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes feedMenuOut {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.97); }
+}
+.layout-landscape.recommend-focused .feed-play-glyph {
+  animation: feedGlyphIn 140ms var(--ease-out-expo);
+}
+.layout-landscape.recommend-focused .feed-cinema-paused-play {
+  animation: feedPausedIn var(--motion-base) var(--ease-out-expo);
+}
+.feed-cinema-menu[data-state="closed"] {
+  animation: feedMenuOut 120ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+/* 4. 统一面板关闭按钮尺寸与圆角 */
+.layout-landscape.recommend-focused :is(
+  .feed-panel-close,
+  .feed-ep-close,
+  .feed-cm-close,
+  .player-cinema-dock-close
+) {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  border-radius: var(--r-pill);
+}
+
+/* 5. 统一播放器键盘焦点环为金色 */
+.layout-landscape.recommend-focused :is(
+  .feed-copy-title-btn,
+  .feed-copy-more,
+  .feed-copy-cta,
+  .feed-cinema-text,
+  .feed-cinema-play,
+  .feed-cinema-skip,
+  .feed-cinema-card,
+  .feed-cinema-icon,
+  .feed-cinema-back,
+  .feed-cinema-toggle,
+  .feed-cinema-seek-wrap,
+  .feed-action-btn,
+  .feed-cinema-autonext-btn
+):focus-visible {
+  outline: 2px solid rgba(231, 195, 101, 0.65);
+  outline-offset: 2px;
+}
+
+/* 6. 清除红点残留，统一暖金徽章 */
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-series-pill {
+  background: rgba(201, 167, 77, 0.18);
+  border: 1px solid rgba(231, 195, 101, 0.42);
+  color: #e7c365;
+}
+
+/* 7. 右侧工具按钮统一胶囊形态与等宽防抖 */
+.layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-text {
+  height: 30px;
+  min-width: 48px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(244, 239, 230, 0.72);
+}
+.layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-text:hover {
+  background: rgba(247, 243, 234, 0.08);
+  color: #f7f3ea;
+}
+.layout-landscape.recommend-focused .feed-cinema-tools .feed-cinema-text.is-active {
+  background: rgba(201, 167, 77, 0.14);
+  border-color: rgba(231, 195, 101, 0.45);
+  color: #e7c365;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout-landscape.recommend-focused .feed-cinema-seek-tip,
+  .layout-landscape.recommend-focused .feed-cinema-seek {
+    transition: none;
+  }
+  .layout-landscape.recommend-focused .feed-play-glyph,
+  .layout-landscape.recommend-focused .feed-cinema-paused-play,
+  .feed-cinema-menu[data-state="closed"] {
+    animation: none;
+  }
+}
+
+/* ============================================================
+   V10 · 第二批精工（对称退场动画 / 播放页音量条常显）
+   ============================================================ */
+@keyframes feedPanelOut {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: translateY(4px) scale(0.97); }
+}
+@keyframes feedDockIn {
+  from { opacity: 0; transform: translateX(12px) scale(0.985); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes feedDockOut {
+  from { opacity: 1; transform: translateX(0) scale(1); }
+  to { opacity: 0; transform: translateX(10px) scale(0.985); }
+}
+
+.layout-landscape.recommend-focused .feed-presence-layer {
+  display: contents;
+}
+.layout-landscape.recommend-focused .feed-presence-layer[data-state="closed"] .feed-panel {
+  pointer-events: none;
+  animation: feedPanelOut 130ms var(--ease-in-quick) forwards;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float[data-state="open"] {
+  animation: feedDockIn var(--motion-panel) var(--ease-out-expo);
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float[data-state="closed"] {
+  pointer-events: none;
+  animation: feedDockOut 140ms var(--ease-in-quick) forwards;
+}
+
+/* 播放页音量条默认常显，无需悬停才出现 */
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume {
+  gap: 6px;
+}
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume-slider {
+  width: 76px;
+  height: 3px;
+  border-radius: var(--r-pill);
+  opacity: 1;
+  pointer-events: auto;
+}
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume-slider::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+  background: #f7f3ea;
+  box-shadow: 0 0 0 3px rgba(231, 195, 101, 0.22);
+  transition: transform var(--motion-fast) var(--ease-out-expo);
+}
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout-landscape.recommend-focused .feed-presence-layer[data-state="closed"] .feed-panel,
+  .layout-landscape.recommend-focused .feed-cinema-dock-float[data-state="open"],
+  .layout-landscape.recommend-focused .feed-cinema-dock-float[data-state="closed"] {
+    animation: none;
+  }
+  .layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-volume-slider::-webkit-slider-thumb {
     transition: none;
   }
 }

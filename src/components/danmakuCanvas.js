@@ -1,7 +1,97 @@
 const EMOJI_CDN = 'https://lf3-static.bytednsdoc.com/obj/eden-cn/ukj-slcvu-oadvyn/ljhwZthlaukjlkulzlp/share/emoji/8662';
 const emojiCache = new Map();
 const widthCache = new Map();
+const spriteCache = new Map();
+const WIDTH_CACHE_MAX = 1500;
+const WIDTH_CACHE_EVICT = 300;
+const SPRITE_CACHE_MAX = 240;
 let measureCtx = null;
+
+function pruneMapOldest(map, maxSize, evictCount) {
+  if (map.size <= maxSize) return;
+  let removed = 0;
+  for (const key of map.keys()) {
+    map.delete(key);
+    removed += 1;
+    if (removed >= evictCount) break;
+  }
+}
+
+function getDanmakuSprite(item, { fontSize, dpr, measuredWidth }) {
+  if (typeof document === 'undefined' || !item?.text) return null;
+  const color = item.color || '#FFFFFF';
+  const hasImages = Boolean(item.images?.length);
+  const key = `${dpr}:${fontSize}:${color}:${item.text}`;
+  const cached = spriteCache.get(key);
+  if (cached) {
+    // LRU 续期
+    spriteCache.delete(key);
+    spriteCache.set(key, cached);
+    return cached;
+  }
+  // 含表情时，如果仍有表情未加载完，先直接绘制但不写入缓存，待加载完后再固化位图。
+  if (hasImages) {
+    for (const { id } of item.images) {
+      if (!getEmojiImage(id)) return null;
+    }
+  }
+  const padX = Math.max(4, Math.ceil(fontSize * 0.2));
+  const padY = Math.max(4, Math.ceil(fontSize * 0.2));
+  const logicalW = Math.max(1, Math.ceil(measuredWidth) + padX * 2);
+  const logicalH = Math.max(1, Math.ceil(fontSize * 1.4) + padY * 2);
+  const off = document.createElement('canvas');
+  off.width = Math.ceil(logicalW * dpr);
+  off.height = Math.ceil(logicalH * dpr);
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.font = fontSpec(fontSize);
+  octx.textBaseline = 'top';
+  octx.lineJoin = 'round';
+  octx.lineWidth = Math.max(1.6, Math.round(fontSize * 0.10));
+  octx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+  octx.fillStyle = color;
+
+  const drawX = padX;
+  const drawY = padY;
+  if (!hasImages) {
+    octx.strokeText(item.text, drawX, drawY);
+    octx.fillText(item.text, drawX, drawY);
+  } else {
+    let cursorX = drawX;
+    let start = 0;
+    const emojiSize = Math.round(fontSize * (16 / 14));
+    const emojiY = Math.round(drawY + Math.max(0, (fontSize - emojiSize) * 0.5));
+    for (const { offset, id, emoji } of item.images) {
+      if (offset > start) {
+        const seg = item.text.slice(start, offset);
+        octx.strokeText(seg, cursorX, drawY);
+        octx.fillText(seg, cursorX, drawY);
+        cursorX += octx.measureText(seg).width;
+      }
+      const img = getEmojiImage(id);
+      if (img) {
+        octx.drawImage(img, Math.round(cursorX + 1), emojiY, emojiSize, emojiSize);
+        cursorX += emojiSize + 2;
+      } else {
+        octx.strokeText(emoji, cursorX, drawY);
+        octx.fillText(emoji, cursorX, drawY);
+        cursorX += octx.measureText(emoji).width;
+      }
+      start = offset + emoji.length;
+    }
+    if (start < item.text.length) {
+      const tail = item.text.slice(start);
+      octx.strokeText(tail, cursorX, drawY);
+      octx.fillText(tail, cursorX, drawY);
+    }
+  }
+
+  const sprite = { canvas: off, logicalW, logicalH, padX, padY };
+  pruneMapOldest(spriteCache, SPRITE_CACHE_MAX - 1, 1);
+  spriteCache.set(key, sprite);
+  return sprite;
+}
 
 function getEmojiImage(id) {
   if (typeof Image === 'undefined') return null;
@@ -51,7 +141,7 @@ export function measureDanmakuWidth(itemOrText, fontSize) {
     } else {
       width = (Array.from(String(text || '')).length + 1) * fontSize;
     }
-    if (widthCache.size > 1500) widthCache.clear();
+    pruneMapOldest(widthCache, WIDTH_CACHE_MAX - 1, WIDTH_CACHE_EVICT);
     widthCache.set(key, width);
     return width;
   }
@@ -104,6 +194,11 @@ export function renderDanmakuCanvas(canvas, items, { width, height, fontSize, op
     }
     const x = Math.round(item.x);
     const y = Math.round(item.y);
+    const sprite = getDanmakuSprite(item, { fontSize, dpr, measuredWidth: measured });
+    if (sprite) {
+      ctx.drawImage(sprite.canvas, x - sprite.padX, y - sprite.padY, sprite.logicalW, sprite.logicalH);
+      continue;
+    }
     ctx.fillStyle = item.color || '#FFFFFF';
     if (!item.images?.length) {
       ctx.strokeText(item.text, x, y);

@@ -43,6 +43,7 @@ import { normalizeSeriesSkipSettings, readSeriesSkipSettings, saveSeriesSkipSett
 import VideoEnhancement, { useVideoFps } from './VideoEnhancement';
 import useAudioLoudness from './useAudioLoudness';
 import usePlaybackBuffering from './playback/usePlaybackBuffering';
+import useAnimatedPresence from './playback/useAnimatedPresence';
 import { PLAYBACK_BUDGET_MS, resolveEpisodeNavigation, resolveErrorAction } from './playback/playbackStateMachine.mjs';
 import { createStallTracker } from './playback/weakNetworkPolicy.mjs';
 import useExternalSubtitle from './playback/useExternalSubtitle';
@@ -214,7 +215,6 @@ function readWatchedVids() {
   const [seasonLoading, setSeasonLoading] = useState(false);
   const [time, setTime] = useState(0);
   const seekingRef = useRef(false);
-  const [seeking, setSeeking] = useState(false);
   const [duration, setDuration] = useState(0);
   const commitSeek = useCallback((targetSec, { immediate = false, playAfter = false } = {}) => {
     const video = videoRef.current;
@@ -281,9 +281,11 @@ function readWatchedVids() {
   const [qualityOpen, setQualityOpen] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const qualityPresence = useAnimatedPresence(qualityOpen, 130);
+  const ratePresence = useAnimatedPresence(rateOpen, 130);
+  const danmakuPresence = useAnimatedPresence(danmakuSettingsOpen, 130);
   const [fullscreen, setFullscreen] = useState(false);
   const [chromeVisible, setChromeVisible] = useState(true);
-  const [hoverProgress, setHoverProgress] = useState(null);
   const [retryTick, setRetryTick] = useState(0);
   const forceRetryRef = useRef(false);
   const [cloudFav, setCloudFav] = useState({ signedIn: false, ids: new Set(), busy: false });
@@ -329,6 +331,11 @@ function readWatchedVids() {
   const [episodeLock, setEpisodeLock] = useState(() => readStringPreference(SERIES_LOCK_KEY, '0') === '1');
   const [seriesSkip, setSeriesSkip] = useState({ intro: 0, outro: 0 });
   const [skipOpen, setSkipOpen] = useState(false);
+  const skipPresence = useAnimatedPresence(skipOpen, 130);
+  const dockPresence = useAnimatedPresence(dockOpen, 145);
+  const lastDockKindRef = useRef('comments');
+  if (episodesOpen && !commentsOpen) lastDockKindRef.current = 'episodes';
+  else if (commentsOpen) lastDockKindRef.current = 'comments';
   const [skipDraft, setSkipDraft] = useState({ intro: '', outro: '' });
   const loadingMoreRef = useRef(false);
   const wheelLockRef = useRef(0);
@@ -342,7 +349,7 @@ function readWatchedVids() {
   const scrollRef = useRef(null);
   const videoRef = useRef(null);
   const clusterVolumeRef = useRef(null);
-  const loudness = useAudioLoudness(videoRef, active);
+  const loudness = useAudioLoudness(videoRef, active, statsOpen);
   const liveFps = useVideoFps(videoRef, statsOpen && active && activeState.status === 'ready');
   const preloadVideoRef = useRef(null);
   const preloadUrlRef = useRef('');
@@ -2316,9 +2323,10 @@ function readWatchedVids() {
     const video = videoRef.current;
     if (video && episodeRef.current) reportProgress(video, episodeRef.current, true);
     resumeRef.current = { time: video && Number.isFinite(video.currentTime) ? video.currentTime : 0, playing: video ? !video.paused : false };
+    engageHoldFrame();
     setQuality(next);
     setQualityOpen(false);
-  }, [quality, reportProgress]);
+  }, [quality, reportProgress, engageHoldFrame]);
 
   const openSkipSettings = useCallback(() => {
     setSkipDraft({
@@ -2950,12 +2958,12 @@ function readWatchedVids() {
         holdSpeedTriggeredRef.current = false;
         return;
       }
-      // 延迟 200ms 执行单击动作，给双击（全屏/点赞）留出判定窗口，避免中途闪一下暂停。
+      // 延迟 170ms 执行单击动作，兼顾单击跟手度与双击全屏/点赞判定窗口。
       clearTimeout(videoClickTimerRef.current);
       videoClickTimerRef.current = setTimeout(() => {
         videoClickTimerRef.current = null;
         togglePlay();
-      }, 200);
+      }, 170);
     },
     onDoubleClick: () => {
       clearTimeout(videoClickTimerRef.current);
@@ -3114,7 +3122,7 @@ function readWatchedVids() {
         <header
           onPointerEnter={showChrome}
           onPointerMove={showChrome}
-          className={`feed-cinema-top ${immersiveView ? 'is-immersive' : 'is-home'} studio-drag-region absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-4 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${chromeHidden ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
+          className={`feed-cinema-top ${immersiveView ? 'is-immersive' : 'is-home'} studio-drag-region absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-4 transition-[opacity,transform] duration-200 ease-[cubic-bezier(.22,1,.36,1)] ${chromeHidden ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
           {immersiveView ? (
             <div className="feed-cinema-left min-w-0">
               <PlayerHint label={t(theaterMode ? '返回' : '退出全屏')}>
@@ -3320,7 +3328,7 @@ function readWatchedVids() {
             ref={preloadVideoRef}
             muted
             playsInline
-            preload="auto"
+            preload="metadata"
             aria-hidden="true"
             className="pointer-events-none fixed w-0 h-0 opacity-0"
           />
@@ -3367,7 +3375,7 @@ function readWatchedVids() {
             {danmakuSource === 'official'
               ? <OfficialDanmaku videoRef={videoRef} source={`official:${currentId}:${episode?.vid || ''}`} available={Boolean(episode?.vid)} danmaku={danmaku} />
               : <CommentDanmaku videoRef={videoRef} source={`comments:${currentId}:${episode?.vid || ''}`} available={Boolean(episode?.vid)} danmaku={danmaku} />}
-            <SubtitleOverlay cues={extSubtitle.cues} videoRef={videoRef} currentTime={displayTime} bottomOffset={96} />
+            <SubtitleOverlay cues={extSubtitle.cues} videoRef={videoRef} currentTime={displayTime} bottomOffset={chromeHidden ? 32 : 96} />
             <input
               ref={extSubtitle.inputRef}
               type="file"
@@ -3439,7 +3447,7 @@ function readWatchedVids() {
         {/* 沉浸态隐藏底栏时的极细底部进度提示 */}
         {chromeHidden && duration > 0 && (
           <div className="feed-cinema-hidden-progress pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px]" style={{ background: 'rgba(247, 243, 234, 0.16)' }}>
-            <div className="h-full transition-[width] duration-150" style={{ width: `${seekPercent}%`, background: 'linear-gradient(90deg, #C9A74D, #E7C365, #FFDF93)' }} />
+            <div className="h-full origin-left transition-transform duration-150" style={{ transform: `scaleX(${Math.max(0, Math.min(1, seekPercent / 100))})`, background: 'linear-gradient(90deg, #C9A74D, #E7C365, #FFDF93)' }} />
           </div>
         )}
 
@@ -3470,7 +3478,11 @@ function readWatchedVids() {
                 title={`${t('音量')} ${Math.round((muted ? 0 : volume) * 100)}%`}
                 value={Math.round((muted ? 0 : volume) * 100)}
                 style={{ '--feed-volume': `${Math.round((muted ? 0 : volume) * 100)}%` }}
-                onChange={event => changeVolume(event.target.value)}
+                onChange={event => {
+                  const pct = Math.round(Number(event.target.value) || 0);
+                  changeVolume(pct);
+                  showHud(volumeIcon(pct / 100, pct === 0), pct === 0 ? t('已静音') : `${pct}%`);
+                }}
               />
             </div>
             <PlayerHint label={t(fullscreen ? '退出全屏' : '全屏')}>
@@ -3507,7 +3519,7 @@ function readWatchedVids() {
           onPointerEnter={showChrome}
           onPointerMove={showChrome}
           onPointerLeave={() => hideChromeSoon(700)}
-          className={`feed-footer feed-cinema-footer${immersiveView ? ' is-immersive' : ''} absolute inset-x-0 bottom-0 z-20 flex flex-col${immersiveView ? '' : ' gap-3'} transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)] ${chromeHidden ? 'opacity-0 translate-y-3 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
+          className={`feed-footer feed-cinema-footer${immersiveView ? ' is-immersive' : ''} absolute inset-x-0 bottom-0 z-20 flex flex-col${immersiveView ? '' : ' gap-3'} transition-[opacity,transform] duration-200 ease-[cubic-bezier(.22,1,.36,1)] ${chromeHidden ? 'opacity-0 translate-y-3 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
           {(qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen) && (
             <div className="fixed inset-0 z-30" aria-hidden="true"
               onPointerDown={() => { setQualityOpen(false); setRateOpen(false); setMoreOpen(false); setDanmakuSettingsOpen(false); setSkipOpen(false); }} />
@@ -3517,13 +3529,8 @@ function readWatchedVids() {
             displayTime={displayTime}
             duration={duration}
             seekPercent={seekPercent}
-            seeking={seeking}
-            hoverProgress={hoverProgress}
             seekingRef={seekingRef}
             videoRef={videoRef}
-            setSeeking={setSeeking}
-            setTime={setTime}
-            setHoverProgress={setHoverProgress}
             commitSeek={commitSeek}
             seekByDelta={seekByDelta}
           />
@@ -3556,11 +3563,13 @@ function readWatchedVids() {
                 )}
               </div>
 
-              <div className="feed-cinema-time">
-                <span>{formatTime(displayTime)}</span>
-                <span className="feed-cinema-sep">/</span>
-                <span>{formatTime(duration)}</span>
-              </div>
+              {!immersiveView && (
+                <div className="feed-cinema-time">
+                  <span>{formatTime(displayTime)}</span>
+                  <span className="feed-cinema-sep">/</span>
+                  <span>{formatTime(duration)}</span>
+                </div>
+              )}
 
               <div className="feed-cinema-divider" aria-hidden="true" />
 
@@ -3638,8 +3647,12 @@ function readWatchedVids() {
                   aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
                   value={Math.round((muted ? 0 : volume) * 100)}
                   className="feed-cinema-volume-slider"
-                  style={{ background: `linear-gradient(to right, rgba(244,239,230,.85) ${Math.round((muted ? 0 : volume) * 100)}%, rgba(244,239,230,.18) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
-                  onChange={event => changeVolume(event.target.value)}
+                  style={{ background: `linear-gradient(to right, #C9A74D 0%, #E7C365 ${Math.round((muted ? 0 : volume) * 100)}%, rgba(244,239,230,.18) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
+                  onChange={event => {
+                    const pct = Math.round(Number(event.target.value) || 0);
+                    changeVolume(pct);
+                    showHud(volumeIcon(pct / 100, pct === 0), pct === 0 ? t('已静音') : `${pct}%`);
+                  }}
                 />
               </div>
               <PlayerHint label={t('画中画')} shortcut={PIP_SHORTCUT_LABEL(navigator.platform)}>
@@ -3721,55 +3734,66 @@ function readWatchedVids() {
       </div>
 
       {/* 画质浮层 */}
-      {qualityOpen && (
-        <FeedQualityPanel
-          quality={quality}
-          qualityLabel={qualityLabel}
-          qualityMenu={QUALITY_MENU}
-          qualityDesc={QUALITY_DESC}
-          onSelectQuality={changeQuality}
-          onClose={() => setQualityOpen(false)}
-        />
+      {qualityPresence.mounted && (
+        <div className="feed-presence-layer" data-state={qualityPresence.state}>
+          <FeedQualityPanel
+            quality={quality}
+            qualityLabel={qualityLabel}
+            qualityMenu={QUALITY_MENU}
+            qualityDesc={QUALITY_DESC}
+            onSelectQuality={changeQuality}
+            onClose={() => setQualityOpen(false)}
+          />
+        </div>
       )}
 
       {/* 片头片尾跳过 */}
-      {skipOpen && (
-        <FeedSkipPanel
-          seriesTitle={current?.series_title || ''}
-          skipDraft={skipDraft}
-          setSkipDraft={setSkipDraft}
-          onSave={saveSkipSettings}
-          onClose={() => setSkipOpen(false)}
-        />
+      {skipPresence.mounted && (
+        <div className="feed-presence-layer" data-state={skipPresence.state}>
+          <FeedSkipPanel
+            seriesTitle={current?.series_title || ''}
+            skipDraft={skipDraft}
+            setSkipDraft={setSkipDraft}
+            onSave={saveSkipSettings}
+            onClose={() => setSkipOpen(false)}
+          />
+        </div>
       )}
 
       {/* 倍速浮层 */}
-      {rateOpen && (
-        <FeedSpeedPanel
-          rate={rate}
-          formatRateLabel={formatRateLabel}
-          onSelectRate={changeRate}
-          onClose={() => setRateOpen(false)}
-        />
+      {ratePresence.mounted && (
+        <div className="feed-presence-layer" data-state={ratePresence.state}>
+          <FeedSpeedPanel
+            rate={rate}
+            formatRateLabel={formatRateLabel}
+            onSelectRate={changeRate}
+            onClose={() => setRateOpen(false)}
+          />
+        </div>
       )}
 
       {/* 弹幕设置浮层 */}
-      {danmakuSettingsOpen && (
-        <FeedDanmakuPanel
-          settingsDanmaku={settingsDanmaku}
-          dmText={dmText}
-          setDmText={setDmText}
-          dmSending={dmSending}
-          onSend={sendDanmaku}
-          onClose={() => setDanmakuSettingsOpen(false)}
-        />
+      {danmakuPresence.mounted && (
+        <div className="feed-presence-layer" data-state={danmakuPresence.state}>
+          <FeedDanmakuPanel
+            settingsDanmaku={settingsDanmaku}
+            dmText={dmText}
+            setDmText={setDmText}
+            dmSending={dmSending}
+            onSend={sendDanmaku}
+            onClose={() => setDanmakuSettingsOpen(false)}
+          />
+        </div>
       )}
 
-      {(episodesOpen || commentsOpen) && (
-      <div className={`feed-cinema-dock-float${episodesOpen && !commentsOpen ? ' is-episodes' : ' is-comments'}`}>
-      <TheaterDock open={episodesOpen || commentsOpen} label={t('选集与评论侧栏')} className="player-cinema-dock">
+      {dockPresence.mounted && (
+      <div
+        className={`feed-cinema-dock-float${lastDockKindRef.current === 'episodes' ? ' is-episodes' : ' is-comments'}`}
+        data-state={dockPresence.state}
+      >
+      <TheaterDock open={dockPresence.mounted} label={t('选集与评论侧栏')} className="player-cinema-dock">
 
-        {episodesOpen && !commentsOpen ? (
+        {lastDockKindRef.current === 'episodes' ? (
           <FeedEpisodeDock
             currentId={currentId}
             current={current}

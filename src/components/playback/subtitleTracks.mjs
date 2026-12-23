@@ -52,6 +52,30 @@ export function srtToWebVtt(rawText = '') {
 export function findActiveSubtitleText(cues = [], currentTime = 0) {
   const t = Number(currentTime);
   if (!Number.isFinite(t) || !Array.isArray(cues) || !cues.length) return '';
-  const active = cues.filter((c) => t >= c.start && t <= c.end);
-  return active.map((c) => c.text).join('\n');
+  // cues 已按 start 升序排列：二分定位最后一个 start <= t 的下标。
+  let lo = 0;
+  let hi = cues.length - 1;
+  let idx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cues[mid].start <= t) {
+      idx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (idx < 0) return '';
+  const hits = [];
+  for (let i = idx; i >= 0; i -= 1) {
+    const cue = cues[i];
+    if (cue.end >= t) {
+      hits.push(cue.text);
+    } else if (t - cue.start > 30) {
+      // 超过 30 秒前的非重叠字幕不再继续回溯，避免长字幕文件退化为线性扫描。
+      break;
+    }
+  }
+  if (!hits.length) return '';
+  return hits.length === 1 ? hits[0] : hits.reverse().join('\n');
 }
