@@ -3,6 +3,7 @@
 #![recursion_limit = "512"]
 
 mod commands;
+mod cover_cache;
 mod dpapi;
 mod fs_utils;
 mod hongguo;
@@ -169,6 +170,20 @@ fn acquire_single_instance_guard() -> Option<isize> {
 
 fn main() {
     #[cfg(windows)]
+    {
+        // 让 WebView2 所有原生 <img> / new Image() / CSS 背景图 / 直链媒体跳过代理访问红果国内域名。
+        const BYPASS: &str = "--proxy-bypass-list=*.byteimg.com;*.fqnovelpic.com;*.fqnovel.com;*.hongguoduanju.com";
+        let existing = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+        if !existing.contains("--proxy-bypass-list=") {
+            let next = if existing.trim().is_empty() {
+                BYPASS.to_string()
+            } else {
+                format!("{} {}", existing.trim(), BYPASS)
+            };
+            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", next);
+        }
+    }
+    #[cfg(windows)]
     let _single_instance = match acquire_single_instance_guard() {
         Some(h) => h,
         None => {
@@ -176,6 +191,9 @@ fn main() {
         }
     };
     let builder = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("hgimg", |_ctx, request, responder| {
+            cover_cache::handle_protocol_request(request.uri(), responder);
+        })
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
     builder

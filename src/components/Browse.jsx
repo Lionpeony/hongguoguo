@@ -1075,6 +1075,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                       alt={spotlightDrama.series_title}
                       className="hg-hero-poster-img"
                       loading="eager"
+                      fetchPriority="high"
                       fallback={<span className="hg-img-fallback"><Film size={28} /></span>}
                     />
                   </div>
@@ -1140,6 +1141,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                           src={watchCover(feedAnchorRow.cover)}
                           alt={feedAnchorRow.title || ''}
                           className="hg-continue-img"
+                          thumbWidth={240}
                           fallback={<span className="hg-img-fallback"><Film size={12} /></span>}
                         />
                       </span>
@@ -1170,6 +1172,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                             src={watchCover(row.cover)}
                             alt={row.series_title}
                             className="hg-continue-img"
+                            thumbWidth={240}
                             fallback={<span className="hg-img-fallback"><Film size={12} /></span>}
                           />
                         </span>
@@ -1335,6 +1338,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                       src={item.cover}
                       alt={item.series_title}
                       className="hg-poster-img"
+                      thumbWidth={320}
                       fallback={<CoverFallback title={item.series_title} />}
                     />
                     <div className="hg-poster-vignette" aria-hidden="true" />
@@ -1767,6 +1771,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                             src={item.cover}
                             alt={item.series_title}
                             className="hg-poster-img"
+                            thumbWidth={320}
                             fallback={<span className="hg-img-fallback"><Film size={24} /></span>}
                           />
                           <div className="hg-poster-vignette" aria-hidden="true" />
