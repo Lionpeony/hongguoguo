@@ -46,7 +46,7 @@
     }
     .drawer-scroll::-webkit-scrollbar-thumb {
       background: rgba(255, 255, 255, 0.15);
-      border-radius: 9999px;
+      border-radius: var(--r-pill);
     }
     #btn-player-close:hover{color:var(--cinema-accent);border-color:color-mix(in srgb, var(--cinema-accent) 55%, transparent);background:color-mix(in srgb, var(--cinema-accent) 18%, transparent);}
   

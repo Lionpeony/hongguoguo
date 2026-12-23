@@ -125,9 +125,29 @@ for (const jsonFile of jsonFiles) {
   }
 }
 
+const cssFiles = walk(path.join(root, 'src'), ['.css']);
+for (const cssFile of cssFiles) {
+  const rel = path.relative(root, cssFile).replace(/\\/g, '/');
+  const raw = fs.readFileSync(cssFile, 'utf8');
+  // 去掉注释避免误报
+  const clean = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+  if (/(?:-webkit-)?backdrop-filter\s*:\s*[^;\n]*blur\s*\(/i.test(clean)) {
+    errors.push(`${rel}: 禁止使用 backdrop-filter: blur()（请保持暖黑实体面材质）`);
+  }
+  if (/scrollbar-width\s*:\s*thin|scrollbar-color\s*:/i.test(clean)) {
+    errors.push(`${rel}: 禁止使用 scrollbar-width: thin / scrollbar-color（会禁用 WebView2 自定义细滚动条）`);
+  }
+  if (/font-size\s*:\s*(?:10|10\.5|11\.5|12\.5|13\.5)px\b/i.test(clean)) {
+    errors.push(`${rel}: 存在非规范极小/小数点字号（请统一到 11 / 12 / 13 / 14px 整数阶梯）`);
+  }
+  if (!rel.endsWith('src/tokens.css') && /border-radius\s*:\s*9999?px\b/i.test(clean)) {
+    errors.push(`${rel}: 请使用 var(--r-pill) 替代硬编码 9999px/999px 圆角`);
+  }
+}
+
 if (errors.length) {
   console.error('Code hygiene check failed:');
   for (const e of errors) console.error('  -', e);
   process.exit(1);
 }
-console.log(`check-code-hygiene: ${codeFiles.length} source files + ${jsonFiles.length} JSON files passed`);
+console.log(`check-code-hygiene: ${codeFiles.length} source files + ${jsonFiles.length} JSON files + ${cssFiles.length} CSS files passed`);

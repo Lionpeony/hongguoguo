@@ -19,7 +19,7 @@
   gap: 4px;
   padding: 4px;
   border: 1px solid rgba(255, 255, 255, .06);
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(28, 27, 27, .9);
   backdrop-filter: none;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
@@ -28,10 +28,10 @@
   height: 28px;
   padding: 0 14px;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: #e9bcb6;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -56,7 +56,7 @@
   align-items: center;
   gap: 8px;
   padding: 4px 6px 4px 12px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(28, 27, 27, .9);
   border: 1px solid rgba(255, 255, 255, .06);
   backdrop-filter: none;
@@ -66,7 +66,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #e5e2e1;
   font-variant-numeric: tabular-nums;
@@ -75,7 +75,7 @@
   content: '';
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: var(--cinema-accent);
   box-shadow: 0 0 6px var(--cinema-accent);
 }
@@ -89,7 +89,7 @@
   height: 24px;
   padding: 0 9px;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: rgba(255, 255, 255, .62);
   font-size: 11px;
@@ -103,7 +103,7 @@
 .feed-autonext-dot {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, .32);
 }
 .feed-autonext-btn.is-on .feed-autonext-dot {
@@ -132,7 +132,7 @@
   font-size: 11px;
   font-weight: 600;
 }
-.feed-cast { font-size: 11.5px; color: rgba(255, 255, 255, .48); }
+.feed-cast { font-size: 12px; color: rgba(255, 255, 255, .48); }
 .feed-desc { position: relative; max-width: 560px; }
 .feed-desc p {
   display: -webkit-box;
@@ -140,7 +140,7 @@
   overflow: hidden;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: rgba(255, 255, 255, .62);
   text-shadow: 0 1px 10px rgba(0, 0, 0, .5);
@@ -152,14 +152,14 @@
   border: 0;
   background: transparent;
   color: var(--text-danger);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: default;
 }
 .feed-desc-toggle:hover { text-decoration: underline; }
 
 .feed-rail { gap: 10px; }
 .feed-rail-btn { min-height: 46px; width: 52px; border-radius: 13px; }
-.feed-rail-btn span { font-size: 10.5px; line-height: 1.2; max-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-rail-btn span { font-size: 11px; line-height: 1.2; max-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feed-rail-btn:disabled { opacity: .4; }
 .feed-control-divider { width: 1px; height: 18px; margin: 0 2px; background: rgba(255, 255, 255, .14); }
 
@@ -239,7 +239,7 @@
 }
 .feed-volume input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, .20);
 }
 .feed-volume input[type="range"]::-webkit-slider-thumb {
@@ -247,7 +247,7 @@
   width: 10px;
   height: 10px;
   margin-top: -3px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, .92);
   box-shadow: 0 0 6px rgba(0, 0, 0, .45);
 }
@@ -258,7 +258,7 @@
   height: 30px;
   padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, .10);
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, .05);
   color: rgba(255, 255, 255, .90);
   font-size: 12px;
@@ -278,7 +278,7 @@
 .feed-enhance-dot {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, .38);
   transition: background-color .15s ease, box-shadow .15s ease;
 }
@@ -295,7 +295,7 @@
   height: 32px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, .10);
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, .05);
   color: rgba(255, 255, 255, .90);
   cursor: pointer;
@@ -362,7 +362,7 @@
 .feed-pop-dot {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: var(--cinema-accent);
   box-shadow: 0 0 6px var(--cinema-accent);
   flex-shrink: 0;
@@ -378,7 +378,7 @@
   min-height: 24px !important;
   padding: 0 10px !important;
   border: 1px solid rgba(255, 255, 255, .10) !important;
-  border-radius: 9999px !important;
+  border-radius: var(--r-pill) !important;
   background: rgba(255, 255, 255, .05) !important;
   color: rgba(255, 255, 255, .60) !important;
   font-size: 11px !important;
@@ -394,8 +394,8 @@
 }
 .feed-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .feed-settings-head strong { font-size: 13px; color: #fff; }
-.feed-settings-head span { font-size: 11.5px; color: rgba(255, 255, 255, .45); }
-.feed-settings-grid { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; font-size: 11.5px; color: rgba(255, 255, 255, .5); }
+.feed-settings-head span { font-size: 12px; color: rgba(255, 255, 255, .45); }
+.feed-settings-grid { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; font-size: 12px; color: rgba(255, 255, 255, .5); }
 .feed-segmented { display: flex; flex-wrap: wrap; gap: 4px; }
 .feed-segmented button {
   min-height: 28px;
@@ -404,7 +404,7 @@
   border-radius: 7px;
   background: transparent;
   color: rgba(255, 255, 255, .62);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: default;
 }
 .feed-segmented button.is-active { border-color: color-mix(in srgb, var(--cinema-accent) 55%, transparent); background: color-mix(in srgb, var(--cinema-accent) 15%, transparent); color: var(--cinema-accent); }
@@ -486,7 +486,7 @@
 @media (max-width: 920px) {
   .feed-hint { display: none; }
   .feed-tab { padding: 0 10px; }
-  .feed-control-pill { padding: 0 9px; font-size: 11.5px; }
+  .feed-control-pill { padding: 0 9px; font-size: 12px; }
   .feed-volume input[type="range"] { width: 52px; }
 }
 
@@ -574,7 +574,7 @@
   gap: 8px;
   height: 42px;
   padding: 0 20px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   font-size: 13px;
   font-weight: 600;
   cursor: default;
@@ -658,7 +658,7 @@
 }
 .recommend-feed .feed-synopsis {
   -webkit-line-clamp: 2; max-width: 560px; margin-bottom: 20px;
-  font-size: 13.5px; color: rgba(229, 226, 225, .72);
+  font-size: 14px; color: rgba(229, 226, 225, .72);
 }
 
 /* 3) 主按钮：红色小圆角矩形（非胶囊），红只给主按钮 */
@@ -760,11 +760,11 @@
 /* 控制条：弹幕图标 + 红点 */
 .recommend-feed .feed-danmaku-btn {
   display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px;
-  border: 0; border-radius: 9999px; background: transparent; color: rgba(255, 255, 255, .8); cursor: pointer;
+  border: 0; border-radius: var(--r-pill); background: transparent; color: rgba(255, 255, 255, .8); cursor: pointer;
 }
 .recommend-feed .feed-danmaku-btn:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .recommend-feed .feed-danmaku-btn .material-symbols-outlined { font-size: 19px; }
-.recommend-feed .feed-dm-dot { width: 6px; height: 6px; border-radius: 9999px; background: rgba(255, 255, 255, .3); }
+.recommend-feed .feed-dm-dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: rgba(255, 255, 255, .3); }
 .recommend-feed .feed-danmaku-btn.is-on .feed-dm-dot { background: var(--cinema-accent); box-shadow: 0 0 6px var(--cinema-accent); }
 
 /* 更多：快捷键面板 */
@@ -837,7 +837,7 @@
   transform: translateX(-50%);
   width: 10px;
   height: 2px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   pointer-events: none;
   transition: background-color .15s ease, box-shadow .15s ease;

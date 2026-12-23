@@ -38,7 +38,7 @@
     }
     .artboard-scroll::-webkit-scrollbar-thumb {
       background: rgba(var(--ui-white-rgb), 0.14);
-      border-radius: 9999px;
+      border-radius: var(--r-pill);
     }
     .artboard-scroll::-webkit-scrollbar-thumb:hover {
       background: rgba(var(--ui-white-rgb), 0.28);
@@ -108,7 +108,7 @@
     .sd-topbar-back:hover { background: var(--surface-hover); color: var(--text-primary); border-color: var(--border-strong); }
     .sd-topbar-brand { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
     .sd-topbar-eyebrow {
-      font-size: 10px; line-height: 1.4; letter-spacing: .08em;
+      font-size: 11px; line-height: 1.4; letter-spacing: .08em;
       color: var(--text-tertiary); text-transform: uppercase; white-space: nowrap;
     }
     .sd-topbar-title {

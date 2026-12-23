@@ -38,7 +38,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: var(--player-paper);
   opacity: .82;
@@ -71,7 +71,7 @@
 .layout-landscape.recommend-focused .feed-cinema-dot {
   width: 6px;
   height: 6px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(244, 239, 230, .28);
   transition: background-color .16s ease, transform .16s ease;
 }
@@ -95,7 +95,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: rgba(244, 239, 230, .7);
   font-size: 0;
@@ -125,7 +125,7 @@
 .layout-landscape.recommend-focused .feed-cinema-switch {
   width: 28px;
   height: 16px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(244, 239, 230, .22);
   position: relative;
   transition: background-color .18s ease;
@@ -149,7 +149,7 @@
   height: 26px;
   min-width: 26px;
   color: rgba(244, 239, 230, .46);
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
 }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button:hover { color: var(--player-paper); background: rgba(244, 239, 230, .08); }
 .layout-landscape.recommend-focused .feed-cinema-top .feed-tab-line { padding-left: 0; }
@@ -192,7 +192,7 @@
   background: rgba(18, 16, 14, .95);
   border-color: rgba(244, 239, 230, .14);
   color: var(--player-paper);
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   backdrop-filter: none;
 }
 
@@ -226,7 +226,7 @@
   cursor: pointer;
 }
 .layout-landscape.recommend-focused .feed-cinema-num {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-serif);
   font-size: 46px;
   line-height: .8;
   letter-spacing: .01em;
@@ -248,7 +248,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: var(--player-paper);
   cursor: pointer;
@@ -264,7 +264,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: rgba(244, 239, 230, .72);
   cursor: pointer;
@@ -493,7 +493,7 @@
 .layout-landscape.recommend-focused .feed-copy-title-btn:hover { color: #fff; }
 .layout-landscape.recommend-focused .feed-copy-meta { display: flex; align-items: baseline; gap: 10px; }
 .layout-landscape.recommend-focused .feed-copy-num {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-serif);
   font-size: 18px;
   line-height: 1;
   color: var(--player-paper);
@@ -655,7 +655,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: rgba(184, 175, 160, .8);
   cursor: pointer;
@@ -670,7 +670,7 @@
   height: 32px;
   padding: 0 11px;
   border: 1px solid transparent;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: rgba(184, 175, 160, .8);
   font-size: 13px;
@@ -785,8 +785,6 @@
   gap: 8px;
   align-content: start;
   padding-right: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(247, 243, 234, .16) transparent;
 }
 .layout-landscape.recommend-focused .feed-dock-grid::-webkit-scrollbar { width: 5px; }
 .layout-landscape.recommend-focused .feed-dock-grid::-webkit-scrollbar-thumb { background: rgba(247, 243, 234, .16); border-radius: 99px; }
@@ -808,7 +806,7 @@
   flex: none;
   width: 44px;
   height: 24px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: var(--dock-line);
   cursor: pointer;
   transition: background-color .16s ease;
@@ -881,7 +879,7 @@
 .layout-landscape.recommend-focused .feed-dock-comment-avatar {
   width: 28px;
   height: 28px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, .1);
   color: rgba(247, 243, 234, .85);
   font-size: 12px;
@@ -957,7 +955,7 @@
 }
 .layout-landscape.recommend-focused .feed-dock-quick-chip {
   padding: 2px 10px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, .05);
   border: 1px solid rgba(247, 243, 234, .08);
   color: #b8afa0;
@@ -976,7 +974,7 @@
   gap: 8px;
   background: #17140f;
   border: 1px solid #2e281f;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   padding: 6px 6px 6px 14px;
   transition: border-color .15s ease;
 }
@@ -1003,7 +1001,7 @@
   height: 28px;
   padding: 0 14px;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: #e7c365;
   color: #0b0906;
   font-size: 12px;
@@ -1122,7 +1120,7 @@
 .layout-landscape.recommend-focused .feed-cinema-tabs .feed-tab-indicator { bottom: 0; height: 2px; }
 .layout-landscape.recommend-focused .feed-cinema-tabs .feed-tab-indicator-bar {
   background: #e7c365;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   box-shadow: 0 0 8px rgba(231, 195, 101, .85);
 }
 .layout-landscape.recommend-focused .feed-cinema-actions { justify-self: end; height: 40px; gap: 4px; }
@@ -1311,7 +1309,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: #b8afa0;
   cursor: pointer;
@@ -1324,7 +1322,7 @@
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: #b8afa0;
   opacity: .5;
@@ -1388,7 +1386,7 @@
   object-fit: cover;
   background: rgba(231, 195, 101, .14);
   color: #e7c365;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-serif);
   font-size: 11px;
   line-height: 1;
 }
@@ -1420,7 +1418,7 @@
 .layout-landscape.recommend-focused .feed-cinema-hotcomment-skeleton span {
   display: block;
   height: 9px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(247, 243, 234, .11);
   animation: feed-hotcomment-shimmer 1.4s ease-in-out infinite;
 }
@@ -1435,7 +1433,7 @@
   gap: 6px;
   padding: 7px 11px;
   border: 1px solid #2e281f;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(23, 20, 15, .85);
   color: #b8afa0;
   font-size: 12px;
@@ -1472,7 +1470,7 @@
 .layout-landscape.recommend-focused .feed-cinema-seek-wrap { padding: 0; margin: 0; height: 20px; display: flex; align-items: center; }
 .layout-landscape.recommend-focused .feed-cinema-seek {
   height: 2px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(247, 243, 234, .15);
   transition: height .14s cubic-bezier(.23, 1, .32, 1);
 }
@@ -1645,7 +1643,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: rgba(247, 243, 234, .88);
   opacity: 1;
@@ -1805,7 +1803,7 @@
   gap: 6px;
   padding: 0 10px;
   border: 1px solid #2e281f;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(23, 20, 15, .85);
   color: #b8afa0;
 }
@@ -2043,7 +2041,7 @@
   align-items: center;
   gap: 6px;
   border: 1px solid #2e281f;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
 }
 /* 播放键与推荐流同款：40px 金色圆角方，去掉内框 */
 .layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-play {
@@ -2075,7 +2073,7 @@
 /* —— 进度线：与播放页一致，金色只表示已播放进度 —— */
 .layout-landscape.recommend-focused .feed-cinema-seek {
   height: 2px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(247, 243, 234, .15);
   transition: height .14s cubic-bezier(.23, 1, .32, 1);
 }
@@ -2243,7 +2241,7 @@
 .layout-landscape.recommend-focused .feed-copy-skeleton span {
   display: block;
   height: 12px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(247, 243, 234, .10);
   animation: feed-copy-shimmer 1.4s ease-in-out infinite;
 }
@@ -2376,7 +2374,7 @@
   transform: translateY(-50%);
   width: 3px;
   height: 18px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: #e7c365;
   box-shadow: 0 0 10px rgba(231, 195, 101, .55);
 }
@@ -2524,7 +2522,7 @@
 .layout-landscape.recommend-focused .feed-cinema-cluster-volume-slider:focus-visible {
   outline: 1px solid rgba(244, 239, 230, .7);
   outline-offset: 4px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
 }
 .layout-landscape.recommend-focused .feed-cinema-step-group {
   display: flex;
@@ -2642,7 +2640,7 @@
     transform: translateX(-50%);
     z-index: 90;
     padding: 6px 14px;
-    border-radius: 9999px;
+    border-radius: var(--r-pill);
     border: 1px solid #2e281f;
     background: rgba(23, 20, 15, .92);
     pointer-events: none;
@@ -2734,7 +2732,7 @@
 }
 .layout-landscape.recommend-focused .feed-panel-badge {
   padding: 2px 8px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(231, 195, 101, .4);
   background: rgba(201, 167, 77, .15);
   color: #e7c365;
@@ -2914,11 +2912,11 @@
 
 /* 弹幕面板：真实发送（走 publish-social kind=danmaku） */
 .layout-landscape.recommend-focused .feed-panel-compose { display: flex; align-items: center; gap: 8px; }
-.layout-landscape.recommend-focused .feed-panel-compose .feed-panel-input { flex: 1; min-width: 0; border-radius: 9999px; }
+.layout-landscape.recommend-focused .feed-panel-compose .feed-panel-input { flex: 1; min-width: 0; border-radius: var(--r-pill); }
 .layout-landscape.recommend-focused .feed-panel-send {
   height: 32px;
   padding: 0 12px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   border: 0;
   background: #e7c365;
   color: #0b0906;
@@ -2930,7 +2928,7 @@
 .layout-landscape.recommend-focused .feed-panel-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .layout-landscape.recommend-focused .feed-panel-chips .feed-panel-chip {
   padding: 4px 10px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(247, 243, 234, .08);
   background: rgba(255, 255, 255, .05);
   font-size: 11px;
@@ -2976,7 +2974,7 @@
 }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-badge {
   padding: 2px 8px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(231, 195, 101, .4);
   background: rgba(201, 167, 77, .15);
   color: #e7c365;
@@ -3065,7 +3063,7 @@
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-series-pill {
   flex: none;
   padding: 1px 8px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: #e5322d;
   color: #fff;
   font-size: 11px;
@@ -3085,7 +3083,7 @@
   display: block;
   width: 26px;
   height: 9px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(247, 243, 234, .12);
   animation: feed-count-shimmer 1.4s ease-in-out infinite;
 }
@@ -3308,7 +3306,7 @@
 }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-cm-badge {
   padding: 2px 8px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(231, 195, 101, .4);
   background: rgba(201, 167, 77, .15);
   color: #e7c365;

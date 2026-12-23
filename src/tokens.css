@@ -51,6 +51,7 @@
   --v4-font-ui: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   /* 全站 UI 字体与放映厅 v4 对齐；工作台页在 workbench.css 里再补金色 token。 */
   --font-sans: var(--v4-font-ui);
+  --font-mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
   --v4-radius-md: 12px;
   --v4-dock-width: 344px;
 

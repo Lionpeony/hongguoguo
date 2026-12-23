@@ -26,7 +26,7 @@
 }
 .studio-artboard-scroll::-webkit-scrollbar { width: 5px; }
 .studio-artboard-scroll::-webkit-scrollbar-track { background: transparent; }
-.studio-artboard-scroll::-webkit-scrollbar-thumb { background: rgba(var(--ui-white-rgb), .12); border-radius: 9999px; }
+.studio-artboard-scroll::-webkit-scrollbar-thumb { background: rgba(var(--ui-white-rgb), .12); border-radius: var(--r-pill); }
 .studio-artboard-scroll::-webkit-scrollbar-thumb:hover { background: rgba(var(--ui-white-rgb), .24); }
 
 /* 右侧挤压式剧场侧栏：展开时压缩主画面，不覆盖右侧栏和底栏。 */
@@ -59,12 +59,12 @@
 
 /* 音量条：白色填充、无可见滑块，贴合原型。 */
 .studio-volume { appearance: none; outline: none; }
-.studio-volume:focus-visible { outline: 2px solid rgba(231, 195, 101, 0.65); outline-offset: 4px; border-radius: 9999px; }
+.studio-volume:focus-visible { outline: 2px solid rgba(231, 195, 101, 0.65); outline-offset: 4px; border-radius: var(--r-pill); }
 .studio-volume::-webkit-slider-thumb {
   appearance: none;
   width: 12px;
   height: 12px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: transparent;
   box-shadow: none;
   cursor: pointer;
@@ -135,7 +135,7 @@
 }
 .studio-toast > div {
   padding: 8px 16px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: rgba(23, 20, 15, .94);
   border: 1px solid rgba(231, 195, 101, .2);
   color: #fff;
@@ -178,10 +178,10 @@
 .studio-theater-dock .feed-comments-tabs button { white-space: nowrap; padding-inline: 10px; font-size: 11px; }
 
 /* 影院侧栏内的评论滚动条。 */
-.studio-dock-scroll { scrollbar-width: thin; scrollbar-color: rgba(var(--ui-white-rgb), .14) transparent; }
-.studio-dock-scroll::-webkit-scrollbar { width: 4px; }
+.studio-dock-scroll::-webkit-scrollbar { width: 5px; }
 .studio-dock-scroll::-webkit-scrollbar-track { background: transparent; }
-.studio-dock-scroll::-webkit-scrollbar-thumb { background: rgba(var(--ui-white-rgb), .14); border-radius: 9999px; }
+.studio-dock-scroll::-webkit-scrollbar-thumb { background: rgba(var(--ui-white-rgb), .12); border-radius: var(--r-pill); }
+.studio-dock-scroll::-webkit-scrollbar-thumb:hover { background: rgba(var(--ui-white-rgb), .24); }
 
 /* 横屏片源在挤压侧栏时铺满舞台（对齐全屏影院原型），竖屏片源仍完整显示。 */
 .layout-landscape.player-focused .player-stage.is-landscape-video[data-picture-mode="fit"] .player-video,
