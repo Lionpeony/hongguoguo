@@ -14,6 +14,24 @@ import BuiltinSources from './BuiltinSources';
 import AnnouncementSettings from './AnnouncementSettings';
 import PrivacyDiagnosticsSection from './PrivacyDiagnosticsSection';
 import { Settings, Check, Globe, X, RefreshCw, AlertCircle, Search, Sparkles, Film, Download, Activity, Clock } from './icons';
+import { Switch } from './ui/Switch';
+
+function SettingSwitchRow({ label, desc, checked, onChange, ariaLabel, disabled = false }) {
+  return (
+    <div className="proxy-switch-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+      <span className="proxy-switch-text">
+        {label}
+        {desc ? <em>{desc}</em> : null}
+      </span>
+      <Switch
+        aria-label={ariaLabel || (typeof label === 'string' ? label : undefined)}
+        checked={Boolean(checked)}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
+    </div>
+  );
+}
 
 const BACKDROP_KEY = 'hg_window_backdrop_v1';
 const MICA_ALPHA_KEY = 'hg_mica_alpha_v1';
@@ -706,16 +724,16 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
               <fieldset className="settings-card" disabled={saving}>
                 <div className="settings-group">
                   <span className="settings-label">{t("播放与缓存")}</span>
-                  <label className="proxy-switch-row"><input type="checkbox" checked={settings.cache_next_episode !== false} onChange={event => update('cache_next_episode', event.target.checked)} /><span className="proxy-switch-text">{t("缓存后续 2 集")}<em>{t("进入播放页会预加载当前集；开始播放后最多预取接下来两集可在线播放的分集，减少连续切集等待；会使用网络流量。")}</em></span></label>
-                  <label className="proxy-switch-row"><input type="checkbox" checked={settings.compat_mode !== false} onChange={event => update('compat_mode', event.target.checked)} /><span className="proxy-switch-text">{t("自动兼容模式")}<em>{t("无法解码时尝试转码播放，解决部分黑屏有声问题。")}</em></span></label>
-                  <label className="proxy-switch-row"><input type="checkbox" aria-label={t("后台预转码下一集")} checked={settings.background_compat_transcode === true} onChange={event => update('background_compat_transcode', event.target.checked)} /><span className="proxy-switch-text">{t("后台预转码下一集")}<em>{t("开启兼容模式时，播放当前集期间在后台预先转码下一集 H.264 缓存。")}</em></span></label>
-                  <label className="proxy-switch-row"><input type="checkbox" aria-label={t("播放页关灯模式")} checked={settings.lights_off_mode === true} onChange={event => update('lights_off_mode', event.target.checked)} /><span className="proxy-switch-text">{t("播放页关灯模式")}<em>{t("允许在播放页一键压暗外围界面，专注画面。")}</em></span></label>
-                  <label className="proxy-switch-row"><input type="checkbox" checked={settings.auto_delete_watched === true} onChange={event => update('auto_delete_watched', event.target.checked)} /><span className="proxy-switch-text">{t("看完自动清理")}<em>{t("看完一集后删除该集的在线播放缓存和转码缓存；需要时会重新拉取。保存后生效。")}</em></span></label>
+                  <SettingSwitchRow label={t("缓存后续 2 集")} desc={t("进入播放页会预加载当前集；开始播放后最多预取接下来两集可在线播放的分集，减少连续切集等待；会使用网络流量。")} checked={settings.cache_next_episode !== false} onChange={val => update('cache_next_episode', val)} />
+                  <SettingSwitchRow label={t("自动兼容模式")} desc={t("无法解码时尝试转码播放，解决部分黑屏有声问题。")} checked={settings.compat_mode !== false} onChange={val => update('compat_mode', val)} />
+                  <SettingSwitchRow ariaLabel={t("后台预转码下一集")} label={t("后台预转码下一集")} desc={t("开启兼容模式时，播放当前集期间在后台预先转码下一集 H.264 缓存。")} checked={settings.background_compat_transcode === true} onChange={val => update('background_compat_transcode', val)} />
+                  <SettingSwitchRow ariaLabel={t("播放页关灯模式")} label={t("播放页关灯模式")} desc={t("允许在播放页一键压暗外围界面，专注画面。")} checked={settings.lights_off_mode === true} onChange={val => update('lights_off_mode', val)} />
+                  <SettingSwitchRow label={t("看完自动清理")} desc={t("看完一集后删除该集的在线播放缓存和转码缓存；需要时会重新拉取。保存后生效。")} checked={settings.auto_delete_watched === true} onChange={val => update('auto_delete_watched', val)} />
                 </div>
                 <div className="settings-group">
                   <span className="settings-label">{t("弹幕按钮设置")}</span>
                   <div className="settings-inline-save">
-                    <label className="proxy-switch-row"><input type="checkbox" aria-label={t("显示弹幕按钮")} checked={settings.show_danmaku_controls !== false} onChange={event => update('show_danmaku_controls', event.target.checked)} /><span className="proxy-switch-text">{t("显示弹幕按钮")}<em>{t("保存后生效。关闭时隐藏弹幕及弹幕设置按钮，并停用弹幕；再次开启会恢复原有弹幕偏好。")}</em></span></label>
+                    <SettingSwitchRow ariaLabel={t("显示弹幕按钮")} label={t("显示弹幕按钮")} desc={t("保存后生效。关闭时隐藏弹幕及弹幕设置按钮，并停用弹幕；再次开启会恢复原有弹幕偏好。")} checked={settings.show_danmaku_controls !== false} onChange={val => update('show_danmaku_controls', val)} />
                     <button type="button" className="btn btn-primary" aria-label={t("保存当前设置")} onClick={save}>{t(saving ? '保存中…' : saved ? '已保存' : '保存')}</button>
                   </div>
                 </div>
@@ -749,7 +767,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
               <fieldset className="settings-card" disabled={saving}>
                 <div className="settings-group">
                   <span className="settings-label">{t("搜索与口味偏好")}</span>
-                  <label className="proxy-switch-row"><input type="checkbox" aria-label={t("优先使用红果 App 搜索")} checked={settings.search_app_enabled === true} onChange={event => update('search_app_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("优先使用红果 App 搜索")}<em>{t("失败或空结果自动回退官网；关闭此项时，官网无匹配或不可用仍会尝试 App 备用搜索。")}</em></span></label>
+                  <SettingSwitchRow ariaLabel={t("优先使用红果 App 搜索")} label={t("优先使用红果 App 搜索")} desc={t("失败或空结果自动回退官网；关闭此项时，官网无匹配或不可用仍会尝试 App 备用搜索。")} checked={settings.search_app_enabled === true} onChange={val => update('search_app_enabled', val)} />
                   <label className="settings-inline-field">
                     <span>{t("偏好题材标签（逗号分隔）")}</span>
                     <input className="input-field" type="text" value={Array.isArray(settings.taste_prefer_tags) ? settings.taste_prefer_tags.join(', ') : (settings.taste_prefer_tags || '')} placeholder={t("例如：甜宠, 悬疑, 逆袭")} onChange={event => update('taste_prefer_tags', event.target.value.split(/[,，、\n\r]+/).map(s => s.trim()).filter(Boolean))} />
@@ -761,9 +779,9 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
                 </div>
                 <div className="settings-group">
                   <span className="settings-label">{t("追剧提醒")}</span>
-                  <label className="proxy-switch-row"><input type="checkbox" checked={settings.watch_updates_enabled !== false} onChange={event => update('watch_updates_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("自动检查新集")}<em>{t("应用运行期间，每部剧约 6 小时检查一次；列表较多时分批检查")}</em></span></label>
-                  <label className="proxy-switch-row"><input type="checkbox" checked={settings.watch_sequels_enabled !== false} onChange={event => update('watch_sequels_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("查找疑似新一季")}<em>{t("约每天按剧名搜索一次，仅提示同名且季数更高的剧；可能遗漏或误报")}</em></span></label>
-                  <label className="proxy-switch-row"><input type="checkbox" checked={settings.watch_notifications_enabled === true} onChange={event => update('watch_notifications_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("发送系统通知")}<em>{t("默认关闭。开启后还需允许 macOS 通知；关闭不影响观看记录红点")}</em></span></label>
+                  <SettingSwitchRow label={t("自动检查新集")} desc={t("应用运行期间，每部剧约 6 小时检查一次；列表较多时分批检查")} checked={settings.watch_updates_enabled !== false} onChange={val => update('watch_updates_enabled', val)} />
+                  <SettingSwitchRow label={t("查找疑似新一季")} desc={t("约每天按剧名搜索一次，仅提示同名且季数更高的剧；可能遗漏或误报")} checked={settings.watch_sequels_enabled !== false} onChange={val => update('watch_sequels_enabled', val)} />
+                  <SettingSwitchRow label={t("发送系统通知")} desc={t("默认关闭。开启后还需允许 macOS 通知；关闭不影响观看记录红点")} checked={settings.watch_notifications_enabled === true} onChange={val => update('watch_notifications_enabled', val)} />
                 </div>
               </fieldset>
             </div>
@@ -841,7 +859,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
               <fieldset className="settings-card" disabled={saving}>
                 <div className="settings-group">
                   <span className="settings-label">{t("桌面行为")}</span>
-                  <label className="proxy-switch-row"><input type="checkbox" aria-label={t("关闭窗口最小化到系统托盘")} checked={settings.tray_enabled === true} onChange={event => update('tray_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("关闭窗口最小化到系统托盘")}<em>{t("开启后点击窗口关闭按钮会隐藏到托盘，可在托盘菜单恢复或退出。")}</em></span></label>
+                  <SettingSwitchRow ariaLabel={t("关闭窗口最小化到系统托盘")} label={t("关闭窗口最小化到系统托盘")} desc={t("开启后点击窗口关闭按钮会隐藏到托盘，可在托盘菜单恢复或退出。")} checked={settings.tray_enabled === true} onChange={val => update('tray_enabled', val)} />
                   <label className="settings-inline-field">
                     <span>{t("鼠标穿透全局快捷键")}</span>
                     <input className="input-field" type="text" value={settings.mouse_passthrough_key ?? 'CommandOrControl+Shift+T'} placeholder="CommandOrControl+Shift+T" onChange={event => update('mouse_passthrough_key', event.target.value)} />
@@ -855,7 +873,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
                 ) : (
                   <div className="settings-group">
                     <span className="settings-label">{t("检测更新")}</span>
-                    <label className="proxy-switch-row"><input type="checkbox" aria-label={t("自动检测更新")} checked={settings.app_updates_enabled !== false} onChange={event => update('app_updates_enabled', event.target.checked)} /><span className="proxy-switch-text">{t("自动检测更新")}<em>{t("当前版本不连接上游发行源，不会提示上游新版；接入自己的发布仓库后按 6 小时间隔检查。")}</em></span></label>
+                    <SettingSwitchRow ariaLabel={t("自动检测更新")} label={t("自动检测更新")} desc={t("当前版本不连接上游发行源，不会提示上游新版；接入自己的发布仓库后按 6 小时间隔检查。")} checked={settings.app_updates_enabled !== false} onChange={val => update('app_updates_enabled', val)} />
                     <button type="button" className="btn btn-outline btn-sm" disabled={settings.app_updates_enabled === false} onClick={() => window.dispatchEvent(new CustomEvent('hongguo-check-app-update'))}><RefreshCw size={15} />{t("检查更新")}</button>
                     <p className="settings-hint">{t("可重新打开已关闭的更新提醒、查看下载进度或安装已下载的新版。关闭检测后需重新开启并保存。")}</p>
                   </div>

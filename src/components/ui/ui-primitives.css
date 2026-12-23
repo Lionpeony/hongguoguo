@@ -1,0 +1,111 @@
+/* ===== 放映厅 v4 · 可复用 UI 原语（shadcn 模式，零新依赖，暖黑 × 金色） ===== */
+
+.hg-ui-tooltip {
+  z-index: 1200;
+  padding: 5px 10px;
+  border-radius: var(--r-md, 10px);
+  background-color: var(--v4-surface, #17140f);
+  background-image: var(--v4-grain);
+  background-size: 160px 160px;
+  border: 1px solid rgba(231, 195, 101, 0.24);
+  color: var(--v4-paper, #f7f3ea);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(247, 243, 234, 0.06);
+  pointer-events: none;
+  user-select: none;
+  animation: hgTooltipIn 130ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.hg-ui-tooltip-arrow {
+  fill: var(--v4-surface, #17140f);
+}
+
+@keyframes hgTooltipIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.hg-ui-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 22px;
+  padding: 2px;
+  border: 1px solid var(--v4-line, #2e281f);
+  border-radius: var(--r-pill, 9999px);
+  background: rgba(11, 9, 6, 0.72);
+  cursor: pointer;
+  transition: background-color 180ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    border-color 180ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.hg-ui-switch[data-size="sm"] {
+  width: 32px;
+  height: 18px;
+}
+
+.hg-ui-switch[data-state="checked"] {
+  background: var(--v4-gold-deep, #c9a74d);
+  border-color: var(--v4-gold, #e7c365);
+}
+
+.hg-ui-switch:hover:not(:disabled) {
+  border-color: rgba(231, 195, 101, 0.5);
+}
+
+.hg-ui-switch:focus-visible {
+  outline: 2px solid rgba(231, 195, 101, 0.65);
+  outline-offset: 2px;
+}
+
+.hg-ui-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hg-ui-switch-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-pill, 9999px);
+  background: var(--v4-paper, #f7f3ea);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+  transform: translateX(0);
+  transition: transform 180ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    background-color 180ms ease;
+}
+
+.hg-ui-switch[data-size="sm"] .hg-ui-switch-thumb {
+  width: 12px;
+  height: 12px;
+}
+
+.hg-ui-switch[data-state="checked"] .hg-ui-switch-thumb {
+  background: #17140f;
+  transform: translateX(16px);
+}
+
+.hg-ui-switch[data-size="sm"][data-state="checked"] .hg-ui-switch-thumb {
+  transform: translateX(14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hg-ui-tooltip {
+    animation: none;
+  }
+  .hg-ui-switch,
+  .hg-ui-switch-thumb {
+    transition: none;
+  }
+}
