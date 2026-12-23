@@ -23,13 +23,11 @@
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(var(--ui-white-rgb), .14) transparent;
 }
-.studio-artboard-scroll::-webkit-scrollbar { width: 6px; }
+.studio-artboard-scroll::-webkit-scrollbar { width: 5px; }
 .studio-artboard-scroll::-webkit-scrollbar-track { background: transparent; }
-.studio-artboard-scroll::-webkit-scrollbar-thumb { background: rgba(var(--ui-white-rgb), .14); border-radius: 9999px; }
-.studio-artboard-scroll::-webkit-scrollbar-thumb:hover { background: rgba(var(--ui-white-rgb), .28); }
+.studio-artboard-scroll::-webkit-scrollbar-thumb { background: rgba(var(--ui-white-rgb), .12); border-radius: 9999px; }
+.studio-artboard-scroll::-webkit-scrollbar-thumb:hover { background: rgba(var(--ui-white-rgb), .24); }
 
 /* 右侧挤压式剧场侧栏：展开时压缩主画面，不覆盖右侧栏和底栏。 */
 .studio-theater-dock {

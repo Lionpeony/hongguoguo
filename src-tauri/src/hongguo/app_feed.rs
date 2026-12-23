@@ -923,8 +923,9 @@ impl AppFeedService {
         let mut seasons: Vec<(u64, Value)> = Vec::new();
         let mut same_ip: Vec<Value> = Vec::new();
         let mut seen = HashSet::new();
-        let mut season_bases: HashSet<String> = HashSet::new();
-        let mut pending: Vec<(u64, String, String, Value)> = Vec::new();
+        let mut base_season_sets: HashMap<String, HashSet<u64>> = HashMap::new();
+        let mut base_play_sums: HashMap<String, u64> = HashMap::new();
+        let mut pending: Vec<(u64, String, String, u64, Value)> = Vec::new();
         for cell in cells {
             let show_type = cell.get("show_type").and_then(Value::as_i64).unwrap_or(0);
             let cell_name = cell.get("cell_name").and_then(Value::as_str).unwrap_or("");
@@ -995,29 +996,45 @@ impl AppFeedService {
                     "source": "hongguo",
                     "url": format!("{}/detail?series_id={}", SITE_ORIGIN, rid),
                 });
+                let base = normalize_season_base(&title);
                 if season_num > 0 {
                     item["seasonNumber"] = json!(season_num);
-                    let base = normalize_season_base(&title);
-                    if !base.is_empty() {
-                        season_bases.insert(base);
+                    if !base.is_empty() && label != "同IP" {
+                        base_season_sets.entry(base.clone()).or_default().insert(season_num);
+                        *base_play_sums.entry(base.clone()).or_insert(0) += play_count;
                     }
                 }
-                pending.push((season_num, label.to_string(), normalize_season_base(&title), item));
+                pending.push((season_num, label.to_string(), base, play_count, item));
             }
         }
-        // 将带季号（排除明确标注「同IP」且无官方 season_num 的干扰项）及与其同名的无季号第一季归入 seasons
-        for (season_num, label, base, mut item) in pending {
-            if season_num > 0 && label != "同IP" {
-                seasons.push((season_num, item));
-            } else if season_num > 0 && !base.is_empty() && season_bases.contains(&base) {
-                seasons.push((season_num, item));
-            } else if season_num == 0 && label != "同IP" && !base.is_empty() && season_bases.contains(&base) {
-                item["seasonNumber"] = json!(1);
-                seasons.push((1, item));
+        // 只保留与主系列 base 同名且不重复季号的条目作为 seasons；避免把不同作品的第2/3季混入换季条。
+        let dominant_base = base_season_sets
+            .iter()
+            .max_by_key(|(b, set)| (set.len(), *base_play_sums.get(*b).unwrap_or(&0)))
+            .map(|(b, _)| b.clone());
+        let mut by_season: HashMap<u64, (u64, Value)> = HashMap::new();
+        for (season_num, label, base, play_count, mut item) in pending {
+            let matches_dominant = dominant_base
+                .as_deref()
+                .map_or(false, |dom| !base.is_empty() && base == dom);
+            if matches_dominant && label != "同IP" {
+                let s_num = if season_num > 0 { season_num } else { 1 };
+                item["seasonNumber"] = json!(s_num);
+                let replace = by_season
+                    .get(&s_num)
+                    .map_or(true, |(prev_plays, _)| play_count > *prev_plays);
+                if replace {
+                    if let Some((_, evicted)) = by_season.insert(s_num, (play_count, item)) {
+                        same_ip.push(evicted);
+                    }
+                } else {
+                    same_ip.push(item);
+                }
             } else {
                 same_ip.push(item);
             }
         }
+        seasons.extend(by_season.into_iter().map(|(n, (_, v))| (n, v)));
         seasons.sort_by_key(|(n, _)| *n);
         let seasons_out: Vec<Value> = seasons.into_iter().map(|(_, v)| v).collect();
         Ok(json!({ "seasons": seasons_out, "sameIpWorks": same_ip }))
