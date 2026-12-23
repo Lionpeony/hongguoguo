@@ -338,6 +338,97 @@ pub struct AppFeedService {
     rec_state: Mutex<RecommendState>,
 }
 
+fn parse_cn_season_digits(s: &str) -> u64 {
+    if let Ok(n) = s.parse::<u64>() {
+        return n;
+    }
+    let map = |c: char| -> Option<u64> {
+        match c {
+            '零' => Some(0),
+            '一' => Some(1),
+            '二' | '两' => Some(2),
+            '三' => Some(3),
+            '四' => Some(4),
+            '五' => Some(5),
+            '六' => Some(6),
+            '七' => Some(7),
+            '八' => Some(8),
+            '九' => Some(9),
+            _ => None,
+        }
+    };
+    if s == "十" {
+        return 10;
+    }
+    if let Some((tens, ones)) = s.split_once('十') {
+        let t = if tens.is_empty() {
+            1
+        } else {
+            tens.chars().next().and_then(map).unwrap_or(0)
+        };
+        let o = if ones.is_empty() {
+            0
+        } else {
+            ones.chars().next().and_then(map).unwrap_or(0)
+        };
+        return t * 10 + o;
+    }
+    s.chars().next().and_then(map).unwrap_or(0)
+}
+
+fn parse_season_num_from_title(title: &str) -> u64 {
+    let chars: Vec<char> = title.chars().collect();
+    for i in 0..chars.len() {
+        if chars[i] == '第' {
+            let mut j = i + 1;
+            let mut token = String::new();
+            while j < chars.len() && j < i + 6 {
+                let c = chars[j];
+                if c == '季' || c == '部' {
+                    if !token.is_empty() {
+                        let n = parse_cn_season_digits(&token);
+                        if n > 0 && n <= 99 {
+                            return n;
+                        }
+                    }
+                    break;
+                }
+                if c.is_ascii_digit() || matches!(c, '零' | '一' | '二' | '两' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十') {
+                    token.push(c);
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    0
+}
+
+fn normalize_season_base(title: &str) -> String {
+    let mut out = String::new();
+    let trimmed = title.trim();
+    // 去掉末尾的「第X季/部」
+    let base = if let Some(pos) = trimmed.rfind('第') {
+        let tail = &trimmed[pos..];
+        if tail.ends_with('季') || tail.ends_with('部') {
+            &trimmed[..pos]
+        } else {
+            trimmed
+        }
+    } else {
+        trimmed
+    };
+    for c in base.chars() {
+        if !c.is_whitespace() && !c.is_ascii_punctuation() && c != '：' && c != '·' && c != '，' && c != '！' && c != '（' && c != '）' {
+            for lc in c.to_lowercase() {
+                out.push(lc);
+            }
+        }
+    }
+    out
+}
+
 impl AppFeedService {
     pub fn new(client: Client) -> Self {
         Self {
@@ -517,7 +608,8 @@ impl AppFeedService {
                 };
                 let data = payload.get("data").unwrap_or(&payload);
                 if let Some(arr) = data
-                    .get("list")
+                    .get("video_data")
+                    .or_else(|| data.get("list"))
                     .or_else(|| data.get("cell_list"))
                     .or_else(|| data.get("series_list"))
                     .or_else(|| data.get("items"))
@@ -577,7 +669,8 @@ impl AppFeedService {
                     {
                         let data = payload.get("data").unwrap_or(&payload);
                         if let Some(arr) = data
-                            .get("list")
+                            .get("video_data")
+                            .or_else(|| data.get("list"))
                             .or_else(|| data.get("cell_list"))
                             .or_else(|| data.get("series_list"))
                             .or_else(|| data.get("items"))
@@ -830,6 +923,8 @@ impl AppFeedService {
         let mut seasons: Vec<(u64, Value)> = Vec::new();
         let mut same_ip: Vec<Value> = Vec::new();
         let mut seen = HashSet::new();
+        let mut season_bases: HashSet<String> = HashSet::new();
+        let mut pending: Vec<(u64, String, String, Value)> = Vec::new();
         for cell in cells {
             let show_type = cell.get("show_type").and_then(Value::as_i64).unwrap_or(0);
             let cell_name = cell.get("cell_name").and_then(Value::as_str).unwrap_or("");
@@ -877,7 +972,7 @@ impl AppFeedService {
                     .or_else(|| row.get("tag_info").and_then(|t| t.get("text")))
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                let season_num = row
+                let raw_season_num = row
                     .get("season_num")
                     .or_else(|| row.get("season_number"))
                     .and_then(|v| {
@@ -885,7 +980,12 @@ impl AppFeedService {
                             .or_else(|| v.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
                     })
                     .unwrap_or(0);
-                let item = json!({
+                let season_num = if raw_season_num > 0 {
+                    raw_season_num
+                } else {
+                    parse_season_num_from_title(&title)
+                };
+                let mut item = json!({
                     "series_id": rid,
                     "series_title": title,
                     "cover": cover,
@@ -895,11 +995,27 @@ impl AppFeedService {
                     "source": "hongguo",
                     "url": format!("{}/detail?series_id={}", SITE_ORIGIN, rid),
                 });
-                if label != "同IP" && season_num > 0 {
-                    seasons.push((season_num, item));
-                } else {
-                    same_ip.push(item);
+                if season_num > 0 {
+                    item["seasonNumber"] = json!(season_num);
+                    let base = normalize_season_base(&title);
+                    if !base.is_empty() {
+                        season_bases.insert(base);
+                    }
                 }
+                pending.push((season_num, label.to_string(), normalize_season_base(&title), item));
+            }
+        }
+        // 将带季号（排除明确标注「同IP」且无官方 season_num 的干扰项）及与其同名的无季号第一季归入 seasons
+        for (season_num, label, base, mut item) in pending {
+            if season_num > 0 && label != "同IP" {
+                seasons.push((season_num, item));
+            } else if season_num > 0 && !base.is_empty() && season_bases.contains(&base) {
+                seasons.push((season_num, item));
+            } else if season_num == 0 && label != "同IP" && !base.is_empty() && season_bases.contains(&base) {
+                item["seasonNumber"] = json!(1);
+                seasons.push((1, item));
+            } else {
+                same_ip.push(item);
             }
         }
         seasons.sort_by_key(|(n, _)| *n);

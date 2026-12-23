@@ -433,8 +433,52 @@ impl AppCatalogService {
         {
             return fail("App 分类、题材或页码无效", "APP_INPUT", "");
         }
-        let responses = join_all(ALL_FORMATS.iter().map(|cat| {
-            self.browse_single(feed, cat, genre, page, force_refresh, catalog_scope)
+        // 三个体裁对同名题材分配了不同的 cate_xxx slug；按已缓存的各体裁 genres 反向解析 label -> 各体裁 slug。
+        let cat_genres: Vec<(&'static str, String)> = {
+            if genre.is_empty() {
+                ALL_FORMATS.iter().map(|&c| (c, String::new())).collect()
+            } else {
+                let guard = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                let mut target_label: Option<String> = None;
+                for &cat in &ALL_FORMATS {
+                    let base_key = format!("{}\0{}\0", catalog_scope, cat);
+                    if let Some(state) = guard.get(&base_key) {
+                        if let Some(found) = state.genres.iter().find(|entry| {
+                            entry.get("slug").and_then(Value::as_str) == Some(genre)
+                        }) {
+                            if let Some(lbl) = found.get("label").and_then(Value::as_str) {
+                                target_label = Some(lbl.to_string());
+                                break;
+                            }
+                        }
+                    }
+                }
+                ALL_FORMATS
+                    .iter()
+                    .map(|&cat| {
+                        let mapped = if let Some(ref lbl) = target_label {
+                            let base_key = format!("{}\0{}\0", catalog_scope, cat);
+                            guard
+                                .get(&base_key)
+                                .and_then(|state| {
+                                    state.genres.iter().find(|entry| {
+                                        entry.get("label").and_then(Value::as_str)
+                                            == Some(lbl.as_str())
+                                    })
+                                })
+                                .and_then(|entry| entry.get("slug").and_then(Value::as_str))
+                                .map(str::to_string)
+                                .unwrap_or_else(|| genre.to_string())
+                        } else {
+                            genre.to_string()
+                        };
+                        (cat, mapped)
+                    })
+                    .collect()
+            }
+        };
+        let responses = join_all(cat_genres.iter().map(|(cat, cat_genre)| {
+            self.browse_single(feed, cat, cat_genre, page, force_refresh, catalog_scope)
         }))
         .await;
         let usable: Vec<Value> = responses
@@ -485,7 +529,9 @@ impl AppCatalogService {
                 .flatten()
             {
                 let slug = entry.get("slug").and_then(Value::as_str).unwrap_or("");
-                if !slug.is_empty() && genre_seen.insert(slug.to_string()) {
+                let label = entry.get("label").and_then(Value::as_str).unwrap_or("");
+                let dedupe_key = if !label.is_empty() { label } else { slug };
+                if !slug.is_empty() && genre_seen.insert(dedupe_key.to_string()) {
                     genres.push(entry.clone());
                 }
             }
