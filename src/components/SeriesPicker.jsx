@@ -1,6 +1,7 @@
 import React from 'react';
 import { t, useLanguage } from '../i18n';
 import { Film, X, Trash2, Zap } from './icons';
+import CoverImage from './CoverImage';
 
 function SeriesPicker({
   seriesList,
@@ -73,7 +74,7 @@ function SeriesPicker({
                 }}
               >
                 <div className="series-row-cover">
-                  {s.cover ? <img src={s.cover} alt="" loading="lazy" /> : <Film size={14} />}
+                  {s.cover ? <CoverImage src={s.cover} alt="" thumbWidth={240} fallback={<Film size={14} />} /> : <Film size={14} />}
                 </div>
                 <div className="series-row-body">
                   <div className="series-row-title">{s.series_title}</div>

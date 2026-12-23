@@ -3682,3 +3682,78 @@
     transition: none;
   }
 }
+
+/* ============================================================
+   V11 · IINA 式播放快捷设置浮卡（Quick Settings）
+   ============================================================ */
+.layout-landscape.recommend-focused .feed-panel--quick {
+  top: 68px;
+  right: 36px;
+  bottom: auto;
+  width: 320px;
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+  transform-origin: 100% 0%;
+}
+.layout-landscape.recommend-focused .feed-quick-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.layout-landscape.recommend-focused .feed-quick-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(247, 243, 234, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(247, 243, 234, 0.8);
+  font-size: 12px;
+  font-weight: 500;
+}
+.layout-landscape.recommend-focused .feed-quick-toggle .material-symbols-outlined {
+  font-size: 16px;
+  color: #b8afa0;
+}
+.layout-landscape.recommend-focused .feed-quick-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f7f3ea;
+}
+.layout-landscape.recommend-focused .feed-quick-toggle.is-on {
+  background: rgba(201, 167, 77, 0.14);
+  border-color: rgba(231, 195, 101, 0.45);
+  color: #e7c365;
+}
+.layout-landscape.recommend-focused .feed-quick-toggle.is-on .material-symbols-outlined {
+  color: #e7c365;
+}
+.layout-landscape.recommend-focused .feed-quick-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(247, 243, 234, 0.08);
+}
+.layout-landscape.recommend-focused .feed-quick-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: rgba(247, 243, 234, 0.82);
+  font-size: 12px;
+  text-align: left;
+}
+.layout-landscape.recommend-focused .feed-quick-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f7f3ea;
+}
+.layout-landscape.recommend-focused .feed-quick-link .material-symbols-outlined {
+  font-size: 16px;
+  color: rgba(184, 175, 160, 0.65);
+}

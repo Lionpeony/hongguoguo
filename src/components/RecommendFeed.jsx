@@ -16,6 +16,7 @@ import {
 const FeedComments = lazy(() => import('./feed/FeedComments'));
 const SoftwareVideo = lazy(() => import('./SoftwareVideo'));
 import { FeedQualityPanel, FeedSkipPanel, FeedSpeedPanel } from './feed/FeedPlaybackPanels';
+import { FeedQuickSettingsPanel } from './feed/FeedQuickSettingsPanel';
 import { FeedDanmakuPanel } from './feed/FeedDanmakuPanel';
 import { FeedEpisodeDock } from './feed/FeedEpisodeDock';
 import { FeedFilmstrip } from './feed/FeedFilmstrip';
@@ -281,9 +282,11 @@ function readWatchedVids() {
   const [qualityOpen, setQualityOpen] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
   const qualityPresence = useAnimatedPresence(qualityOpen, 130);
   const ratePresence = useAnimatedPresence(rateOpen, 130);
   const danmakuPresence = useAnimatedPresence(danmakuSettingsOpen, 130);
+  const quickPresence = useAnimatedPresence(quickSettingsOpen, 130);
   const [fullscreen, setFullscreen] = useState(false);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [retryTick, setRetryTick] = useState(0);
@@ -644,7 +647,7 @@ function readWatchedVids() {
     clearTimeout(likeBurstTimer.current);
   }, []);
 
-  const anyPop = qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen;
+  const anyPop = qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen || quickSettingsOpen;
   const anyOverlayOpen = anyPop || episodesOpen || commentsOpen;
   const overlayOpenRef = useRef(false);
   overlayOpenRef.current = anyOverlayOpen;
@@ -2490,12 +2493,13 @@ function readWatchedVids() {
 
   // 标准基础快捷键收口到 usePlayerHotkeys（自动忽略输入框焦点态）。
   const handleHotkeyEscape = useCallback(() => {
-    if (qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen) {
+    if (qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen || quickSettingsOpen) {
       setQualityOpen(false);
       setRateOpen(false);
       setMoreOpen(false);
       setDanmakuSettingsOpen(false);
       setSkipOpen(false);
+      setQuickSettingsOpen(false);
       return;
     }
     if (episodesOpen || commentsOpen) {
@@ -2506,7 +2510,7 @@ function readWatchedVids() {
     if (theaterMode && !document.fullscreenElement) {
       exitTheaterMode();
     }
-  }, [qualityOpen, rateOpen, moreOpen, danmakuSettingsOpen, skipOpen, episodesOpen, commentsOpen, theaterMode, exitTheaterMode]);
+  }, [qualityOpen, rateOpen, moreOpen, danmakuSettingsOpen, skipOpen, quickSettingsOpen, episodesOpen, commentsOpen, theaterMode, exitTheaterMode]);
 
   usePlayerHotkeys({
     enabled: active,
@@ -3192,6 +3196,27 @@ function readWatchedVids() {
             )}
             {!immersiveView && <span className="feed-cinema-divider" aria-hidden="true" />}
             {immersiveView && (
+              <PlayerHint label={t('快捷播放设置')}>
+                <button
+                  type="button"
+                  aria-label={t('快捷播放设置')}
+                  aria-haspopup="dialog"
+                  aria-expanded={quickSettingsOpen}
+                  className={`feed-cinema-icon${quickSettingsOpen ? ' is-on' : ''}`}
+                  onClick={() => {
+                    setQuickSettingsOpen(v => !v);
+                    setQualityOpen(false);
+                    setRateOpen(false);
+                    setDanmakuSettingsOpen(false);
+                    setSkipOpen(false);
+                    setMoreOpen(false);
+                  }}
+                >
+                  <Msi className="material-symbols-outlined" aria-hidden="true">tune</Msi>
+                </button>
+              </PlayerHint>
+            )}
+            {immersiveView && (
               <DropdownMenu.Root open={moreOpen} onOpenChange={setMoreOpen}>
                 <DropdownMenu.Trigger asChild>
                   <button type="button" aria-label={t('更多功能')} title={t('更多功能')}
@@ -3520,9 +3545,9 @@ function readWatchedVids() {
           onPointerMove={showChrome}
           onPointerLeave={() => hideChromeSoon(700)}
           className={`feed-footer feed-cinema-footer${immersiveView ? ' is-immersive' : ''} absolute inset-x-0 bottom-0 z-20 flex flex-col${immersiveView ? '' : ' gap-3'} transition-[opacity,transform] duration-200 ease-[cubic-bezier(.22,1,.36,1)] ${chromeHidden ? 'opacity-0 translate-y-3 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
-          {(qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen) && (
+          {(qualityOpen || rateOpen || moreOpen || danmakuSettingsOpen || skipOpen || quickSettingsOpen) && (
             <div className="fixed inset-0 z-30" aria-hidden="true"
-              onPointerDown={() => { setQualityOpen(false); setRateOpen(false); setMoreOpen(false); setDanmakuSettingsOpen(false); setSkipOpen(false); }} />
+              onPointerDown={() => { setQualityOpen(false); setRateOpen(false); setMoreOpen(false); setDanmakuSettingsOpen(false); setSkipOpen(false); setQuickSettingsOpen(false); }} />
           )}
           <FeedSeekBar
             immersiveView={immersiveView}
@@ -3732,6 +3757,41 @@ function readWatchedVids() {
           onNavigateBrowse={() => onNavigate?.('browse')}
         />
       </div>
+
+      {/* IINA 式播放快捷设置浮层 */}
+      {quickPresence.mounted && (
+        <div className="feed-presence-layer" data-state={quickPresence.state}>
+          <FeedQuickSettingsPanel
+            quality={quality}
+            qualityLabel={qualityLabel}
+            qualityMenu={QUALITY_MENU}
+            onSelectQuality={changeQuality}
+            rate={rate}
+            formatRateLabel={formatRateLabel}
+            onSelectRate={changeRate}
+            autoNext={autoNext}
+            onToggleAutoNext={toggleAutoNext}
+            loudnessEnabled={loudness.enabled}
+            onToggleLoudness={() => loudness.toggle()}
+            videoEnhance={videoEnhance}
+            onToggleEnhance={() => {
+              const next = !videoEnhance;
+              setVideoEnhance(next);
+              writeStringPreference('hongguo:feed-enhance:v1', next ? '1' : '0');
+            }}
+            danmakuEnabled={Boolean(danmaku?.enabled)}
+            onToggleDanmaku={() => { if (danmaku?.toggle) danmaku.toggle(); else danmaku?.setEnabled?.(!danmaku?.enabled); }}
+            statsOpen={statsOpen}
+            onToggleStats={() => setStatsOpen(v => !v)}
+            hasSubtitle={extSubtitle.hasSubtitle}
+            subtitleEnabled={extSubtitle.enabled}
+            onToggleSubtitle={extSubtitle.toggle}
+            onOpenSkip={openSkipSettings}
+            onOpenDanmakuSettings={() => setDanmakuSettingsOpen(true)}
+            onClose={() => setQuickSettingsOpen(false)}
+          />
+        </div>
+      )}
 
       {/* 画质浮层 */}
       {qualityPresence.mounted && (

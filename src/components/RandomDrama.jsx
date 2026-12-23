@@ -5,14 +5,15 @@ import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { loadRandomPool, pickRandomDrama, playRecommendedDrama } from './randomDramaModel.mjs';
 import './RandomDrama.css';
+import CoverImage from './CoverImage';
 
 export function DramaPoster({ item, className = '' }) {
   useLanguage();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [item?.cover]);
+  const fallback = <div className="drama-poster-fallback"><Film size={36} /><span>{t("暂无海报")}</span></div>;
   return <div className={`drama-poster ${className}`}>
-    {item?.cover && !failed ? <img key={`${item.series_id}:${item.cover}`} src={item.cover} alt={t(`${item.series_title}海报`)} onError={() => setFailed(true)} />
-      : <div className="drama-poster-fallback"><Film size={36} /><span>{t("暂无海报")}</span></div>}
+    {item?.cover
+      ? <CoverImage key={`${item.series_id}:${item.cover}`} src={item.cover} alt={t(`${item.series_title}海报`)} thumbWidth={480} fallback={fallback} />
+      : fallback}
   </div>;
 }
 

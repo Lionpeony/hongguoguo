@@ -8,6 +8,7 @@ import { readSearchHistory, saveSearchTerm, removeSearchTerm, clearSearchHistory
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { rankSearchResults } from './searchRanking.mjs';
+import CoverImage from './CoverImage';
 
 const SEARCH_SAFETY_TIMEOUT_MS = 12000;
 
@@ -420,7 +421,7 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
               >
                 <div className="search-cover">
                   {item.cover ? (
-                    <img src={item.cover} alt={item.series_title} loading="lazy" />
+                    <CoverImage src={item.cover} alt={item.series_title} thumbWidth={240} fallback={<div className="cover-placeholder"><Film size={22} /></div>} />
                   ) : (
                     <div className="cover-placeholder">
                       <Film size={22} />

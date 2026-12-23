@@ -6,6 +6,7 @@ import SearchPanel from './SearchPanel';
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
+import CoverImage from './CoverImage';
 
 
 function HongguoDownload({ onNavigate, active = true, embedded = false, focusSignal = 0, externalQuery = null }) {
@@ -434,7 +435,13 @@ function HongguoDownload({ onNavigate, active = true, embedded = false, focusSig
           <div className="series-header">
             <div className="series-info">
               {seriesData.cover ? (
-                <img src={seriesData.cover} alt={seriesData.series_title} className="series-cover" />
+                <CoverImage
+                  src={seriesData.cover}
+                  alt={seriesData.series_title}
+                  thumbWidth={320}
+                  className="series-cover"
+                  fallback={<div className="series-cover-placeholder"><Film size={28} /></div>}
+                />
               ) : (
                 <div className="series-cover-placeholder">
                   <Film size={28} />

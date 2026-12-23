@@ -6,7 +6,8 @@ import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../loc
 import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
 import { StudioWindowControls, StudioToast } from './studio/StudioUi';
 import { normalizeCover } from './coverUrl.mjs';
-import CoverFallback from './CoverFallback';
+import CoverImage from './CoverImage';
+import PosterCard from './studio/PosterCard';
 import AmbientBackdrop from './AmbientBackdrop';
 import { PosterTilt } from './ui/PosterTilt';
 import './studio/studio.css';
@@ -544,11 +545,21 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
             ) : (
               <main className="max-w-[1200px] mx-auto px-8 pb-14 pt-3 space-y-9">
                 {/* 1. 海报驱动的影院 Hero */}
-                <section className="flex flex-col md:flex-row items-start gap-8">
+                <section className="flex flex-col md:flex-row items-start gap-8 rounded-[16px] border border-[#2E281F]/80 bg-gradient-to-br from-[#17140F]/85 via-[#13100B]/70 to-[#0B0906]/50 p-6 md:p-7">
                   <div className="shrink-0 w-48">
-                    <PosterTilt maxTilt={6} scale={1.02} className="sd-poster relative w-full aspect-[2/3] rounded-[16px] overflow-hidden hg-cover-skeleton">
+                    <PosterTilt maxTilt={6} scale={1.02} className="sd-poster relative w-full aspect-[2/3] rounded-[14px] overflow-hidden ring-1 ring-[#E7C365]/20 shadow-[0_18px_40px_rgba(0,0,0,0.55)] hg-cover-skeleton">
                       {cover && !coverBroken
-                        ? <img alt={title} className="w-full h-full object-cover" src={cover} onError={() => setCoverBroken(true)} />
+                        ? (
+                          <CoverImage
+                            src={cover}
+                            alt={title}
+                            thumbWidth={480}
+                            fetchPriority="high"
+                            className="w-full h-full object-cover"
+                            onExhausted={() => setCoverBroken(true)}
+                            fallback={<div className="w-full h-full flex items-center justify-center text-white/55"><Msi className="material-symbols-outlined text-[48px]">movie</Msi></div>}
+                          />
+                        )
                         : <div className="w-full h-full flex items-center justify-center text-white/55"><Msi className="material-symbols-outlined text-[48px]">movie</Msi></div>}
                     </PosterTilt>
                   </div>
@@ -607,7 +618,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                       </button>
                       {description && (
                         <button type="button" onClick={() => setExpanded((v) => !v)}
-                          className="inline-flex items-center gap-1 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
+                          className="inline-flex items-center gap-1 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color] cursor-pointer">
                           <span>{expanded ? '收起简介' : '展开简介'}</span>
                           <Msi className="material-symbols-outlined text-[16px]">{expanded ? 'expand_less' : 'expand_more'}</Msi>
                         </button>
@@ -841,27 +852,15 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                           {guess.map((item) => {
                             const category = (Array.isArray(item.tags) && item.tags[0]) || item.category || item.content_type || '';
                             return (
-                              <div
+                              <PosterCard
                                 key={item.series_id}
-                                role="button"
-                                tabIndex={0}
-                                aria-label={`查看《${item.series_title}》`}
-                                className="group cursor-pointer"
+                                src={item.cover}
+                                title={item.series_title}
+                                subtitle={category}
+                                thumbWidth={240}
+                                ariaLabel={`查看《${item.series_title}》`}
                                 onClick={() => openGuess(item)}
-                                onKeyDown={(event) => {
-                                  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openGuess(item); }
-                                }}
-                              >
-                                <div className="relative w-full aspect-[2/3] rounded-[14px] overflow-hidden border border-[var(--border-subtle)] bg-[var(--surface-panel)] transition-[transform,box-shadow,border-color] duration-300 group-hover:-translate-y-1 group-hover:shadow-[var(--shadow-md)]">
-                                  {item.cover
-                                    ? <img alt={item.series_title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src={item.cover} />
-                                    : <CoverFallback title={item.series_title} />}
-                                </div>
-                                <div className="mt-2 flex flex-col gap-0.5 min-w-0">
-                                  <span className="font-display text-[13px] font-semibold text-white truncate">{item.series_title}</span>
-                                  {category && <span className="text-[11px] text-white/45 truncate">{category}</span>}
-                                </div>
-                              </div>
+                              />
                             );
                           })}
                         </div>

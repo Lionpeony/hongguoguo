@@ -1149,9 +1149,11 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         <span className="hg-continue-title">{feedAnchorRow.title || t('刚刚在推荐流')}</span>
                         <span className="hg-continue-meta">
                           <span className="hg-continue-tag">{t('推荐流')}</span>
-                          <span className="hg-continue-ep">EP.{String(feedAnchorRow.vidIndex).padStart(2, '0')}</span>
+                          <span className="hg-continue-ep">
+                            EP.{String(feedAnchorRow.vidIndex).padStart(2, '0')} · {feedAnchorPct}%
+                          </span>
                         </span>
-                        <span className="hg-continue-bar"><span style={{ width: `${feedAnchorPct}%` }} /></span>
+                        <span className="hg-continue-bar"><span style={{ width: '100%', transform: `scaleX(${Math.max(0.04, Math.min(1, feedAnchorPct / 100))})`, transformOrigin: 'left center' }} /></span>
                       </span>
                       <Msi className="material-symbols-outlined is-filled hg-continue-play">play_arrow</Msi>
                     </button>
@@ -1179,9 +1181,12 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         <span className="hg-continue-copy" title={row.series_title}>
                           <span className="hg-continue-title">{row.series_title}</span>
                           <span className="hg-continue-meta">
-                            <span className="hg-continue-ep">EP.{String(epNum).padStart(2, '0')}</span>
+                            <span className="hg-continue-ep">
+                              {totalEp > 0 ? `EP.${String(epNum).padStart(2, '0')} / ${totalEp}` : `EP.${String(epNum).padStart(2, '0')}`}
+                            </span>
+                            {totalEp > 0 && <span className="hg-continue-ep">{pct}%</span>}
                           </span>
-                          <span className="hg-continue-bar"><span style={{ width: `${pct}%` }} /></span>
+                          <span className="hg-continue-bar"><span style={{ width: '100%', transform: `scaleX(${Math.max(0.04, Math.min(1, pct / 100))})`, transformOrigin: 'left center' }} /></span>
                         </span>
                         <Msi className="material-symbols-outlined is-filled hg-continue-play">play_arrow</Msi>
                       </button>
@@ -2017,7 +2022,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                   {!item.rank && item.completion_status === 'completed' && <span className="browse-status-pill">{t("已完结")}</span>}
                   {!item.rank && item.completion_status === 'ongoing' && <span className="browse-status-pill is-ongoing">{t("更新中")}</span>}
                   {item.cover ? (
-                    <img src={item.cover} alt={item.series_title} loading="lazy" />
+                    <CoverImage src={item.cover} alt={item.series_title} thumbWidth={320} fallback={<div className="cover-placeholder"><Film size={22} /></div>} />
                   ) : (
                     <div className="cover-placeholder"><Film size={22} /></div>
                   )}

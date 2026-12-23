@@ -8,6 +8,7 @@ import {
   sortOfficialFavorites,
 } from './officialFavoritesModel.mjs';
 import './AccountManagement.css';
+import CoverImage from './CoverImage';
 
 /**
  * 官方「我的 → 收藏」（红果账号云端书架 + 官方收藏夹）。
@@ -258,7 +259,7 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
     return <li key={row.series_id} className="official-favorite-item">
       <button type="button" className="official-favorite-open" disabled={busy || !!busyRow} onClick={() => openFavorite(row)} aria-label={t(`打开收藏的 ${row.series_title}`)}>
         <span className="account-history-cover">
-          {row.cover && <img src={row.cover} alt="" loading="lazy" onError={event => event.currentTarget.remove()} />}
+          {row.cover && <CoverImage src={row.cover} alt="" thumbWidth={240} />}
           <Play size={18} />
         </span>
         <span className="account-history-copy">

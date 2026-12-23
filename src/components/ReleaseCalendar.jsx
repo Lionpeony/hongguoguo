@@ -414,12 +414,12 @@ export default function ReleaseCalendar({
         <div className={`rs-poster-frame relative aspect-[3/4] rounded-2xl overflow-hidden bg-white/[0.04] border ${checked ? 'border-[var(--cinema-accent)]/70 ring-2 ring-[var(--cinema-accent)]/50' : 'border-white/[0.06]'}`}>
           {rawImage ? (
             item?.cover ? (
-              <img
+              <CoverImage
                 src={item.cover}
                 alt={title}
-                loading="lazy"
+                thumbWidth={320}
                 className="rs-poster-img w-full h-full object-cover"
-                onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                fallback={<div className="w-full h-full flex items-center justify-center bg-white/[0.04] text-white/55"><Film size={26} /></div>}
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center bg-white/[0.04] text-white/55"><Film size={26} /></div>
