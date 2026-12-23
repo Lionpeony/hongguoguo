@@ -7,11 +7,25 @@ const PERSIST_MAX = 80;
 // 每部剧的"搜索补齐"尝试时间，5 分钟内不重复打搜索接口
 const searchAttempted = new Map();
 
+let persistedSeasonsMem = null;
+let persistedSeasonsTimer = null;
+
+function readPersistedSeasonsMap() {
+  if (persistedSeasonsMem) return persistedSeasonsMem;
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(PERSIST_KEY) || '{}');
+    persistedSeasonsMem = raw && typeof raw === 'object' ? raw : {};
+    return persistedSeasonsMem;
+  } catch {
+    return {};
+  }
+}
+
 function readPersistedSeasons(sid) {
   if (!sid || typeof window === 'undefined') return null;
   try {
-    const raw = JSON.parse(window.localStorage.getItem(PERSIST_KEY) || '{}');
-    const entry = raw?.[sid];
+    const entry = readPersistedSeasonsMap()?.[sid];
     if (!entry || !Array.isArray(entry.seasons) || Date.now() - Number(entry.ts || 0) > PERSIST_TTL_MS) {
       return null;
     }
@@ -22,7 +36,7 @@ function readPersistedSeasons(sid) {
 function writePersistedSeasons(sid, value) {
   if (!sid || typeof window === 'undefined' || !Array.isArray(value?.seasons)) return;
   try {
-    const raw = JSON.parse(window.localStorage.getItem(PERSIST_KEY) || '{}');
+    const raw = readPersistedSeasonsMap();
     const now = Date.now();
     const next = { [sid]: { seasons: value.seasons, sameIpWorks: value.sameIpWorks || [], ts: now } };
     for (const [k, v] of Object.entries(raw)) {
@@ -30,7 +44,13 @@ function writePersistedSeasons(sid, value) {
       next[k] = v;
       if (Object.keys(next).length >= PERSIST_MAX) break;
     }
-    window.localStorage.setItem(PERSIST_KEY, JSON.stringify(next));
+    persistedSeasonsMem = next;
+    clearTimeout(persistedSeasonsTimer);
+    persistedSeasonsTimer = setTimeout(() => {
+      try {
+        window.localStorage.setItem(PERSIST_KEY, JSON.stringify(persistedSeasonsMem || {}));
+      } catch {}
+    }, 0);
   } catch {}
 }
 

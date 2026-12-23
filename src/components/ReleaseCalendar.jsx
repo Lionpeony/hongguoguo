@@ -104,11 +104,14 @@ export default function ReleaseCalendar({
       if (version !== newRequest.current) return;
       if (!result?.success) throw new Error(result?.error || '近期上新加载失败');
       const nextItems = Array.isArray(result.results) ? result.results : [];
-      try {
-        if (typeof window !== 'undefined' && window.localStorage && nextItems.length) {
-          window.localStorage.setItem(NEW_RELEASES_CACHE_KEY, JSON.stringify({ ts: Date.now(), items: nextItems }));
-        }
-      } catch {}
+      if (typeof window !== 'undefined' && window.localStorage && nextItems.length) {
+        const snapshot = { ts: Date.now(), items: nextItems };
+        setTimeout(() => {
+          try {
+            window.localStorage.setItem(NEW_RELEASES_CACHE_KEY, JSON.stringify(snapshot));
+          } catch {}
+        }, 0);
+      }
       setNewReleases({
         items: nextItems,
         loading: false,

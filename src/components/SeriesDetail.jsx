@@ -28,6 +28,24 @@ const writeFollowing = (set) => {
   try { window.localStorage.setItem(FOLLOW_KEY, JSON.stringify([...set])); return true; } catch { return false; }
 };
 
+const seasonDetailCache = new Map();
+const SEASON_DETAIL_CACHE_MAX = 16;
+
+function readSeasonDetailCache(sid) {
+  return sid ? seasonDetailCache.get(String(sid)) || null : null;
+}
+
+function writeSeasonDetailCache(sid, patch) {
+  const key = String(sid || '');
+  if (!key) return;
+  const prev = seasonDetailCache.get(key) || {};
+  seasonDetailCache.delete(key);
+  seasonDetailCache.set(key, { ...prev, ...patch });
+  if (seasonDetailCache.size > SEASON_DETAIL_CACHE_MAX) {
+    seasonDetailCache.delete(seasonDetailCache.keys().next().value);
+  }
+}
+
 export default function SeriesDetail({ onNavigate, target, backTo = 'recommend', onBack }) {
   const [seriesId, setSeriesId] = useState(() => String(target?.seriesId || ''));
   const [publicLoading, setPublicLoading] = useState(true);
@@ -126,11 +144,16 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
     if (!seriesId) return undefined;
     let alive = true;
     const version = ++reqRef.current;
-    setPublicLoading(true); setError('');
-    setPublicInfo(null); setEpisodes([]); setEpisodeError('');
-    setGuess([]); setExpanded(false); setPage(0);
+    const cachedDetail = readSeasonDetailCache(seriesId);
+    setPublicLoading(!cachedDetail?.publicInfo); setError('');
+    setPublicInfo(cachedDetail?.publicInfo || null);
+    setEpisodes(cachedDetail?.episodes || []);
+    setEpisodeError('');
+    setExpanded(false); setPage(0);
     setCurrentEpisode(1);
-    publicInfoRef.current = null; resolvedMetaRef.current = null; resumeRef.current = 0; metaRankRef.current = 0;
+    publicInfoRef.current = cachedDetail?.publicInfo || null;
+    resolvedMetaRef.current = cachedDetail?.meta || null;
+    resumeRef.current = 0; metaRankRef.current = 0;
     scrollRef.current?.scrollTo?.({ top: 0 });
 
     const applyMeta = (nextTitle, nextCover, rank) => {
@@ -145,6 +168,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
         if (!alive || version !== reqRef.current) return;
         if (res?.success) {
           publicInfoRef.current = res;
+          writeSeasonDetailCache(seriesId, { publicInfo: res });
           syncPublicInfo();
           applyMeta(res.series_title || res.title, res.cover || res.series_cover, 1);
         }
@@ -221,6 +245,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
         // 先落地公开信息：即使分集失败，详情首屏仍可显示标题/封面/简介。
         if (meta) {
           resolvedMetaRef.current = meta;
+          writeSeasonDetailCache(seriesId, { meta, ...(eps.length ? { episodes: eps } : {}) });
           syncPublicInfo();
           if ((meta.series_title || meta.cover) && metaRankRef.current < 1) {
             metaRankRef.current = 1;
@@ -348,12 +373,24 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
       showToast(`${season.seasonBadge || season.series_title || '下一季'} 即将上线`);
       return;
     }
-    setSeriesId(sid);
+    const cached = readSeasonDetailCache(sid);
+    if (!cached?.publicInfo && (season?.description || season?.episode_count)) {
+      writeSeasonDetailCache(sid, {
+        publicInfo: {
+          description: season.description || '',
+          episode_count: season.episode_count || 0,
+          total: season.episode_count || 0,
+        },
+      });
+    }
     if (season?.series_title) setTitle(season.series_title);
     if (season?.cover) {
       setCover(normalizeCover(season.cover));
       setCoverBroken(false);
     }
+    React.startTransition(() => {
+      setSeriesId(sid);
+    });
   }, [seriesId, showToast]);
 
   const playEpisode = useCallback(async (vidIndex, resume) => {

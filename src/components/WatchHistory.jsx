@@ -40,38 +40,46 @@ const clockText = seconds => {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 };
 
+let coverCacheHydrated = false;
 function readCoverCache() {
   const result = {};
   const now = Date.now();
   for (const [k, v] of memoryCoverCache.entries()) {
     if (v && v.url && now - v.ts < COVER_CACHE_TTL) result[k] = v.url;
   }
-  try {
-    const saved = JSON.parse(localStorage.getItem(COVER_CACHE_KEY) || '{}');
-    if (saved && typeof saved === 'object') {
-      for (const [k, v] of Object.entries(saved)) {
-        if (v?.url && now - (v.ts || 0) < COVER_CACHE_TTL && !result[k]) {
-          result[k] = v.url;
-          memoryCoverCache.set(k, v);
+  if (!coverCacheHydrated) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(COVER_CACHE_KEY) || '{}');
+      if (saved && typeof saved === 'object') {
+        for (const [k, v] of Object.entries(saved)) {
+          if (v?.url && now - (v.ts || 0) < COVER_CACHE_TTL && !result[k]) {
+            result[k] = v.url;
+            memoryCoverCache.set(k, v);
+          }
         }
       }
-    }
-  } catch {}
+      coverCacheHydrated = true;
+    } catch {}
+  }
   return result;
 }
 
+let coverCacheWriteTimer = null;
 function writeCoverCache(entries) {
   const now = Date.now();
   for (const [sid, url] of Object.entries(entries)) {
     if (sid && url) memoryCoverCache.set(sid, { url, ts: now });
   }
-  try {
-    const out = {};
-    for (const [k, v] of memoryCoverCache.entries()) {
-      if (v?.url && now - (v.ts || 0) < COVER_CACHE_TTL) out[k] = v;
-    }
-    localStorage.setItem(COVER_CACHE_KEY, JSON.stringify(out));
-  } catch {}
+  clearTimeout(coverCacheWriteTimer);
+  coverCacheWriteTimer = setTimeout(() => {
+    try {
+      const out = {};
+      for (const [k, v] of memoryCoverCache.entries()) {
+        if (v?.url && now - (v.ts || 0) < COVER_CACHE_TTL) out[k] = v;
+      }
+      localStorage.setItem(COVER_CACHE_KEY, JSON.stringify(out));
+    } catch {}
+  }, 0);
 }
 
 export default function WatchHistory({

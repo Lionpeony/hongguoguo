@@ -38,14 +38,18 @@ function watchCover(url) {
   } catch (_) { return url; }
 }
 
+let persistedPagesMem = null;
+
 function readPageCacheFile() {
+  if (persistedPagesMem) return persistedPagesMem;
   try {
     if (typeof localStorage === 'undefined') return [];
     const parsed = JSON.parse(localStorage.getItem(PAGE_CACHE_KEY) || '[]');
     if (!Array.isArray(parsed)) return [];
     const cutoff = Date.now() - PAGE_CACHE_MAX_AGE_MS;
-    return parsed.filter(entry => entry && typeof entry.key === 'string' && Array.isArray(entry.results)
+    persistedPagesMem = parsed.filter(entry => entry && typeof entry.key === 'string' && Array.isArray(entry.results)
       && Number(entry.savedAt) >= cutoff).slice(0, PAGE_CACHE_MAX);
+    return persistedPagesMem;
   } catch (_) { return []; }
 }
 
@@ -53,12 +57,19 @@ function readPersistedPage(key) {
   return readPageCacheFile().find(entry => entry.key === key) || null;
 }
 
+let persistedWriteTimer = null;
 function writePersistedPage(key, page) {
   try {
     if (typeof localStorage === 'undefined') return;
     const entries = readPageCacheFile().filter(entry => entry.key !== key);
     entries.unshift({ key, ...page });
-    localStorage.setItem(PAGE_CACHE_KEY, JSON.stringify(entries.slice(0, PAGE_CACHE_MAX)));
+    persistedPagesMem = entries.slice(0, PAGE_CACHE_MAX);
+    clearTimeout(persistedWriteTimer);
+    persistedWriteTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(PAGE_CACHE_KEY, JSON.stringify(persistedPagesMem || []));
+      } catch (_) { /* quota or disabled storage: memory cache still works */ }
+    }, 0);
   } catch (_) { /* quota or disabled storage: memory cache still works */ }
 }
 
@@ -545,9 +556,11 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     if (cat !== category || gen !== genre) {
       if (cat !== category) setGenresExpanded(false);
       setResults([]);
-      if (cat !== category) setMeta({ total: 0, totalPages: 0, genres: [] });
+      if (cat !== category) setMeta(prev => ({ ...prev, total: 0, totalPages: 0 }));
     }
-    setCategory(cat); setGenre(gen); setPage(next);
+    React.startTransition(() => {
+      setCategory(cat); setGenre(gen); setPage(next);
+    });
   };
 
   const switchCategory = (slug) => {

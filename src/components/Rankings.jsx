@@ -74,11 +74,26 @@ function heatLabel(item, rank) {
   return `#${rank}`;
 }
 
-function readPersistedDetails() {
+let persistedDetailsMem = null;
+let persistedDetailsTimer = null;
+let persistedRankingsMem = null;
+let persistedRankingsTimer = null;
+
+function readPersistedDetailsRaw() {
+  if (persistedDetailsMem) return persistedDetailsMem;
   try {
     if (typeof localStorage === 'undefined') return {};
     const parsed = JSON.parse(localStorage.getItem(RANKINGS_DETAILS_KEY) || '{}');
-    if (!parsed || typeof parsed !== 'object') return {};
+    persistedDetailsMem = parsed && typeof parsed === 'object' ? parsed : {};
+    return persistedDetailsMem;
+  } catch (_) {
+    return {};
+  }
+}
+
+function readPersistedDetails() {
+  try {
+    const parsed = readPersistedDetailsRaw();
     const cutoff = Date.now() - RANKINGS_PERSIST_MAX_AGE_MS;
     const out = {};
     Object.entries(parsed).forEach(([id, entry]) => {
@@ -93,26 +108,33 @@ function readPersistedDetails() {
 function writePersistedDetail(id, detail) {
   try {
     if (typeof localStorage === 'undefined' || !id || !detail) return;
-    const parsed = JSON.parse(localStorage.getItem(RANKINGS_DETAILS_KEY) || '{}');
-    const entries = parsed && typeof parsed === 'object' ? parsed : {};
+    const entries = { ...readPersistedDetailsRaw() };
     entries[id] = { detail, savedAt: Date.now() };
     const trimmed = Object.entries(entries)
       .filter(([, entry]) => entry && entry.detail && Number(entry.savedAt) >= Date.now() - RANKINGS_PERSIST_MAX_AGE_MS)
       .sort((a, b) => Number(b[1].savedAt) - Number(a[1].savedAt))
       .slice(0, RANKINGS_DETAILS_MAX);
-    localStorage.setItem(RANKINGS_DETAILS_KEY, JSON.stringify(Object.fromEntries(trimmed)));
+    persistedDetailsMem = Object.fromEntries(trimmed);
+    clearTimeout(persistedDetailsTimer);
+    persistedDetailsTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(RANKINGS_DETAILS_KEY, JSON.stringify(persistedDetailsMem || {}));
+      } catch (_) {}
+    }, 0);
   } catch (_) {}
 }
 
 function readPersistedRankings() {
+  if (persistedRankingsMem) return persistedRankingsMem;
   try {
     if (typeof localStorage === 'undefined') return [];
     const parsed = JSON.parse(localStorage.getItem(RANKINGS_CACHE_KEY) || '[]');
     if (!Array.isArray(parsed)) return [];
     const cutoff = Date.now() - RANKINGS_PERSIST_MAX_AGE_MS;
-    return parsed.filter(
+    persistedRankingsMem = parsed.filter(
       (entry) => entry && typeof entry.key === 'string' && Array.isArray(entry.results) && Number(entry.savedAt) >= cutoff,
     ).slice(0, RANKINGS_PERSIST_MAX);
+    return persistedRankingsMem;
   } catch (_) {
     return [];
   }
@@ -127,7 +149,13 @@ function writePersistedRankingEntry(key, payload) {
     if (typeof localStorage === 'undefined') return;
     const entries = readPersistedRankings().filter((entry) => entry.key !== key);
     entries.unshift({ key, ...payload });
-    localStorage.setItem(RANKINGS_CACHE_KEY, JSON.stringify(entries.slice(0, RANKINGS_PERSIST_MAX)));
+    persistedRankingsMem = entries.slice(0, RANKINGS_PERSIST_MAX);
+    clearTimeout(persistedRankingsTimer);
+    persistedRankingsTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(RANKINGS_CACHE_KEY, JSON.stringify(persistedRankingsMem || []));
+      } catch (_) {}
+    }, 0);
   } catch (_) {}
 }
 
