@@ -108,4 +108,56 @@
   .hg-ui-switch-thumb {
     transition: none;
   }
+  .hg-poster-tilt,
+  .hg-poster-glare {
+    transform: none !important;
+    transition: none !important;
+  }
+  .hg-cover-skeleton {
+    animation: none !important;
+  }
+}
+
+/* ===== 封面 3D 视差微倾 + 暖金扫光（PosterTilt） ===== */
+.hg-poster-tilt {
+  position: relative;
+  transform: perspective(900px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) scale(var(--tilt-scale, 1));
+  transform-style: preserve-3d;
+  transition: transform 220ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    box-shadow 220ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  will-change: transform;
+}
+
+.hg-poster-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 6;
+  opacity: var(--glare-o, 0);
+  background: radial-gradient(
+    260px circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(231, 195, 101, 0.16) 0%,
+    rgba(247, 243, 234, 0.05) 35%,
+    transparent 70%
+  );
+  transition: opacity 220ms ease;
+}
+
+/* ===== 暖黑微光骨架底座（配合始终 opacity:1 的 <img>，杜绝黑框竞态） ===== */
+@keyframes hgCoverShimmer {
+  0% { background-position: 180% 0; }
+  100% { background-position: -80% 0; }
+}
+
+.hg-cover-skeleton {
+  background-color: #17140f;
+  background-image: linear-gradient(
+    110deg,
+    rgba(23, 20, 15, 1) 25%,
+    rgba(46, 40, 31, 0.55) 48%,
+    rgba(23, 20, 15, 1) 70%
+  );
+  background-size: 220% 100%;
+  animation: hgCoverShimmer 2.4s ease-in-out infinite;
 }

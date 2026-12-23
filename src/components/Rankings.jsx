@@ -5,6 +5,7 @@ import './studio-pages.css';
 import { ChevronRight, Film, Flame, Play, RefreshCw, X } from './icons';
 import CoverImage from './CoverImage';
 import AmbientBackdrop from './AmbientBackdrop';
+import { PosterTilt } from './ui/PosterTilt';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import useDialogKeyboard from './useDialogKeyboard';
 import { withTimeout as baseWithTimeout } from '../lib/requestSignal.mjs';
@@ -902,10 +903,11 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
           {/* TOP 3 荣耀领奖台 */}
           <section className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-3 shrink-0 h-[clamp(260px,38vh,380px)]" aria-label={t('荣耀领奖台')}>
             {top1 && (
-              <article
-                onClick={(e) => openDetail(top1, e)}
-                className="podium-enter lg:col-span-7 relative overflow-hidden glass-panel border-amber-400/25 h-full min-h-[210px] flex flex-col justify-end p-5 group cursor-pointer"
-              >
+              <PosterTilt maxTilt={4} scale={1.01} className="lg:col-span-7 h-full min-h-[210px] rounded-[14px]">
+                <article
+                  onClick={(e) => openDetail(top1, e)}
+                  className="podium-enter relative overflow-hidden glass-panel border-amber-400/25 h-full min-h-[210px] flex flex-col justify-end p-5 group cursor-pointer hg-cover-skeleton"
+                >
                 {top1.cover && (
                   <CoverImage
                     src={top1.cover}
@@ -985,6 +987,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   </div>
                 </div>
               </article>
+              </PosterTilt>
             )}
 
             {(top2 || top3) && (

@@ -8,6 +8,7 @@ import { StudioWindowControls, StudioToast } from './studio/StudioUi';
 import { normalizeCover } from './coverUrl.mjs';
 import CoverFallback from './CoverFallback';
 import AmbientBackdrop from './AmbientBackdrop';
+import { PosterTilt } from './ui/PosterTilt';
 import './studio/studio.css';
 
 // 剧集详情：Stitch「影院一致性优化版」外观 + 真实数据（watchHistory / getPublicDetails / searchResolve / browseList / playSeries）。
@@ -508,11 +509,11 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                 {/* 1. 海报驱动的影院 Hero */}
                 <section className="flex flex-col md:flex-row items-start gap-8">
                   <div className="shrink-0 w-48">
-                    <div className="sd-poster relative w-full aspect-[2/3] rounded-[16px] overflow-hidden bg-[var(--surface-panel)]">
+                    <PosterTilt maxTilt={6} scale={1.02} className="sd-poster relative w-full aspect-[2/3] rounded-[16px] overflow-hidden hg-cover-skeleton">
                       {cover && !coverBroken
                         ? <img alt={title} className="w-full h-full object-cover" src={cover} onError={() => setCoverBroken(true)} />
                         : <div className="w-full h-full flex items-center justify-center text-white/55"><Msi className="material-symbols-outlined text-[48px]">movie</Msi></div>}
-                    </div>
+                    </PosterTilt>
                   </div>
 
                   <div className="flex-1 min-w-0 pt-1">

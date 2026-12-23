@@ -4,7 +4,6 @@ import { AlertCircle, Bookmark, Globe, NavHistory, RefreshCw, Shield, User, X } 
 import './AccountManagement.css';
 import './studio-pages.css';
 import useDialogKeyboard from './useDialogKeyboard';
-import OfficialFavorites from './OfficialFavorites';
 import AccountMessagesAndCreatorSection from './AccountMessagesAndCreatorSection';
 import { hasFreshAccountCache } from '../account-sync';
 
@@ -989,10 +988,6 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
               </div>
             </div>
           </div>
-        </section>
-
-        <section className="rounded-[14px] bg-[#17140F] border border-[#2E281F] p-5 min-h-0">
-          <OfficialFavorites active={active} onNavigate={onNavigate} />
         </section>
 
         <section className="rounded-[14px] bg-[#17140F] border border-[#2E281F] p-5 min-h-0">
