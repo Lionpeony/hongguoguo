@@ -166,8 +166,11 @@ export function FeedEpisodeDock({
       </div>
 
       <div className="feed-ep-foot">
-        <span>{current?.series_title || ''}</span>
-        <span>{t('已更新全 {0} 集', [String(episodesList.length || 0)])}</span>
+        <span>{t('播放进度')}</span>
+        <span className="tabular-nums">{t('已看 {0} / {1} 集', [
+          String(episodesList.filter(ep => watchedVids.has(`${currentId}:${ep.vid}`)).length),
+          String(episodesList.length || 0),
+        ])}</span>
       </div>
     </div>
   );

@@ -44,7 +44,7 @@ function FeedInfoOverlayBase({
           </div>
           {introText && (
             <div className="feed-copy-intro">
-              <p className={introExpanded ? 'line-clamp-3' : 'line-clamp-1'}>{introText}</p>
+              <p className={introExpanded ? 'line-clamp-6 max-h-[140px] overflow-y-auto' : 'line-clamp-2'}>{introText}</p>
               <button
                 type="button"
                 className="feed-copy-more"
@@ -60,7 +60,12 @@ function FeedInfoOverlayBase({
             onMouseEnter={() => { if (currentId) window.electronAPI?.getSeriesEpisodes?.(currentId)?.catch?.(() => {}); }}
             onClick={onEnterTheater}
           >
-            <span>{t(total > 0 ? `观看完整剧情　全 ${total} 集` : '观看完整剧情')}</span>
+            <span className="inline-flex items-baseline gap-2">
+              <span>{t('观看完整剧情')}</span>
+              {total > 0 && (
+                <span className="text-[12px] font-medium opacity-75">· {t('全 {0} 集', [String(total)])}</span>
+              )}
+            </span>
             <Msi className="material-symbols-outlined" aria-hidden="true">arrow_forward</Msi>
           </button>
         </>

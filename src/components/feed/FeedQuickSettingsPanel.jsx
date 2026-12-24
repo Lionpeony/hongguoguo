@@ -48,10 +48,10 @@ export function FeedQuickSettingsPanel({
     <div ref={panelRef} tabIndex={-1} className="feed-panel feed-panel--quick" role="dialog" aria-label={t('快捷播放设置')}>
       <div className="feed-panel-head">
         <div className="feed-panel-title">
-          {t('播放设置')}
+          {t('快捷设置')}
           <span className="feed-panel-badge">{t(qualityLabel)}</span>
         </div>
-        <button type="button" className="feed-panel-close" aria-label={t('关闭播放设置')} onClick={onClose}>
+        <button type="button" className="feed-panel-close" aria-label={t('关闭快捷设置')} onClick={onClose}>
           <Msi className="material-symbols-outlined" aria-hidden="true">close</Msi>
         </button>
       </div>
@@ -81,7 +81,7 @@ export function FeedQuickSettingsPanel({
           <span>{formatRateLabel(rate).replace('x', '×')}</span>
         </div>
         <div className="feed-panel-grid is-4">
-          {[0.75, 1, 1.25, 1.5, 2, 2.5, 3].map((value) => (
+          {[0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3].map((value) => (
             <button
               key={value}
               type="button"
@@ -124,7 +124,7 @@ export function FeedQuickSettingsPanel({
             className={`feed-quick-toggle${videoEnhance ? ' is-on' : ''}`}
             onClick={onToggleEnhance}
           >
-            <Msi className="material-symbols-outlined" aria-hidden="true">auto_awesome</Msi>
+            <Msi className="material-symbols-outlined" aria-hidden="true">star</Msi>
             <span>{t('画面锐化')}</span>
           </button>
           <button
@@ -149,9 +149,9 @@ export function FeedQuickSettingsPanel({
           <span>{t('跳过片头片尾')}</span>
           <Msi className="material-symbols-outlined" aria-hidden="true">chevron_right</Msi>
         </button>
-        <button type="button" className="feed-quick-link" onClick={() => onToggleSubtitle?.()}>
+        <button type="button" className={`feed-quick-link${subtitleEnabled ? ' is-active' : ''}`} onClick={() => onToggleSubtitle?.()}>
           <span>{t(hasSubtitle ? (subtitleEnabled ? '关闭外挂字幕' : '开启外挂字幕') : '加载外挂字幕')}</span>
-          <Msi className="material-symbols-outlined" aria-hidden="true">chevron_right</Msi>
+          <Msi className="material-symbols-outlined" aria-hidden="true">{hasSubtitle ? (subtitleEnabled ? 'check' : 'subtitles') : 'add'}</Msi>
         </button>
         <button type="button" className="feed-quick-link" onClick={() => onToggleStats?.()}>
           <span>{t(statsOpen ? '关闭媒体诊断' : '媒体诊断 (Stats)')}</span>
