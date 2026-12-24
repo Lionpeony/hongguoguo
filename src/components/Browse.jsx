@@ -150,6 +150,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   const [genre, setGenre] = useState('');
   const [genresExpanded, setGenresExpanded] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [heroIndex, setHeroIndex] = useState(0);
   const [randomOpen, setRandomOpen] = useState(false);
   const [allLibraryOpen, setAllLibraryOpen] = useState(false);
   const [allLibraryClosing, setAllLibraryClosing] = useState(false);
@@ -1011,10 +1012,28 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     const detailText = (item) => (item?.episode_count > 0
       ? t(`全 ${item.episode_count} 集`)
       : t(item?.episode_label || '短剧'));
-    const heroEpisode = spotlightDrama ? detailText(spotlightDrama) : '';
-    const heroRating = Number(spotlightDrama?.rating) > 0 ? `${spotlightDrama.rating} 分` : '';
+    const heroSlides = [];
+    const seenHeroIds = new Set();
+    const pushHeroSlide = (candidate) => {
+      if (!candidate?.series_id || heroSlides.length >= 3) return;
+      const key = String(candidate.series_id);
+      if (seenHeroIds.has(key)) return;
+      seenHeroIds.add(key);
+      heroSlides.push(candidate);
+    };
+    pushHeroSlide(spotlightDrama);
+    for (const candidate of gridResults) {
+      if (candidate?.cover) pushHeroSlide(candidate);
+    }
+    const safeHeroIndex = heroSlides.length ? (heroIndex % heroSlides.length) : 0;
+    const activeHero = heroSlides[safeHeroIndex] || spotlightDrama;
+    const heroEpisode = activeHero ? detailText(activeHero) : '';
+    const heroRating = Number(activeHero?.rating) > 0 ? `${activeHero.rating} 分` : '';
     const heroBadge = ['本期主推', heroRating, heroEpisode].filter(Boolean).join(' · ');
-    const heroDescription = spotlightDrama?.description || '';
+    const heroDescription = activeHero?.description || '';
+    const activeHeroInLibrary = Boolean(
+      activeHero && localLibrary.some((item) => String(item.id) === String(activeHero.series_id) && item.favorite)
+    );
     const genrePills = (meta.genres || []).filter((item) => item && item.slug);
     const genrePillsVisible = genresExpanded ? genrePills : genrePills.slice(0, 6);
     const modalGenrePillsVisible = modalGenresExpanded ? genrePills : genrePills.slice(0, 6);
@@ -1030,89 +1049,89 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
         && !/^\d+(\.\d+)?\s*分$/.test(String(tag))) || t('精选剧场');
     };
     const toggleSpotlightWatchlist = () => {
-      if (!spotlightDrama) return;
+      if (!activeHero) return;
       const next = saveLocalSeries({
-        id: String(spotlightDrama.series_id),
-        title: spotlightDrama.series_title || '',
-        cover: spotlightDrama.cover || '',
-        favorite: !spotlightInLibrary,
+        id: String(activeHero.series_id),
+        title: activeHero.series_title || '',
+        cover: activeHero.cover || '',
+        favorite: !activeHeroInLibrary,
       });
       setLocalLibrary(next);
-      showToast(spotlightInLibrary ? '已取消追剧' : '已加入追剧片单');
+      showToast(activeHeroInLibrary ? '已取消追剧' : '已加入追剧片单');
     };
-    const feedAnchorRow = isFreshWatchAnchor(feedAnchor) ? feedAnchor : null;
-    const feedAnchorPct = feedAnchorRow
-      ? (feedAnchorRow.duration > 0
-        ? Math.min(100, Math.max(8, Math.round((feedAnchorRow.position / feedAnchorRow.duration) * 100)))
-        : (feedAnchorRow.total > 0 ? Math.min(100, Math.max(8, Math.round((feedAnchorRow.vidIndex / feedAnchorRow.total) * 100))) : 45))
-      : 0;
-    const continueRows = continueList
-      .filter((row) => !feedAnchorRow || String(row.series_id) !== String(feedAnchorRow.seriesId))
-      .slice(0, feedAnchorRow ? 3 : 4);
+    const stepHero = (delta) => {
+      if (heroSlides.length <= 1) return;
+      setHeroIndex((idx) => (idx + delta + heroSlides.length) % heroSlides.length);
+    };
 
     return (
       <div className="hg-discover h-full overflow-y-auto">
         <div className="hg-discover-inner">
-          {/* 1. 全宽无框剧场舞台（版本 E）：左文右景深叠层大竖海报 + 轻量横向续看条 */}
-          <section className="hg-bento is-spotlight-e" aria-label={t('本期主推')}>
+          {/* 1. 全宽无框剧场舞台（版本 E）：前三剧景深叠层可切换（移除历史继续观看条释放首屏高度） */}
+          <section
+            className="hg-bento is-spotlight-e is-no-continue"
+            aria-label={t('本期主推')}
+            onKeyDown={(event) => {
+              if (heroSlides.length <= 1) return;
+              if (event.key === 'ArrowLeft') { event.preventDefault(); stepHero(-1); }
+              if (event.key === 'ArrowRight') { event.preventDefault(); stepHero(1); }
+            }}
+          >
             <section className="hg-hero" aria-label={t('本期主推')}>
-              {spotlightDrama?.cover && (
+              {activeHero?.cover && (
                 <AmbientBackdrop
-                  cover={spotlightDrama.cover}
+                  cover={activeHero.cover}
                   className="hg-hero-backdrop"
-                  opacity={0.18}
-                  blur={8}
-                  saturate={115}
+                  opacity={0.14}
+                  blur={10}
+                  saturate={110}
                 />
               )}
               <div className="hg-hero-bottom-shade" aria-hidden="true" />
               <div className="hg-hero-left-shade" aria-hidden="true" />
-              {spotlightDrama ? (() => {
-                const depthDramas = gridResults
-                  .filter((d) => d?.series_id && String(d.series_id) !== String(spotlightDrama.series_id) && d?.cover)
-                  .slice(0, 2);
-                return (
+              {activeHero ? (
                 <div className="hg-hero-inner">
-                  <div className="hg-hero-stage-media">
-                    {depthDramas.map((d, dIdx) => (
-                      <button
-                        key={d.series_id}
-                        type="button"
-                        className={`hg-hero-depth is-depth-${dIdx + 1}`}
-                        aria-label={t('查看《{0}》', [d.series_title])}
-                        title={d.series_title}
-                        onClick={() => openSeries(d, false)}
-                      >
-                        <CoverImage
-                          src={d.cover}
-                          alt={d.series_title}
-                          className="hg-hero-poster-img"
-                          thumbWidth={320}
-                          fallback={<span className="hg-img-fallback"><Film size={20} /></span>}
-                        />
-                      </button>
-                    ))}
-                    <div className="hg-hero-poster">
-                      <CoverImage
-                        src={spotlightDrama.cover}
-                        alt={spotlightDrama.series_title}
-                        className="hg-hero-poster-img"
-                        loading="eager"
-                        fetchPriority="high"
-                        fallback={<span className="hg-img-fallback"><Film size={28} /></span>}
-                      />
-                    </div>
+                  <div className="hg-hero-stage-media" role="group" aria-label={t('主推切换')}>
+                    {heroSlides.map((slide, sIdx) => {
+                      const rel = (sIdx - safeHeroIndex + heroSlides.length) % heroSlides.length;
+                      const isActive = rel === 0;
+                      const depthClass = isActive ? 'is-front' : rel === 1 ? 'is-depth-1' : 'is-depth-2';
+                      return (
+                        <button
+                          key={slide.series_id}
+                          type="button"
+                          className={`hg-hero-depth ${depthClass}`}
+                          aria-pressed={isActive}
+                          aria-label={isActive ? t('立即播放《{0}》', [slide.series_title]) : t('切换主推至《{0}》', [slide.series_title])}
+                          title={isActive ? t('点击播放《{0}》', [slide.series_title]) : t('切换为主推：{0}', [slide.series_title])}
+                          onClick={() => {
+                            if (isActive) openSeries(slide, true);
+                            else setHeroIndex(sIdx);
+                          }}
+                        >
+                          <CoverImage
+                            src={slide.cover}
+                            alt={slide.series_title}
+                            className="hg-hero-poster-img"
+                            loading={isActive ? 'eager' : 'lazy'}
+                            fetchPriority={isActive ? 'high' : 'auto'}
+                            thumbWidth={isActive ? 420 : 320}
+                            fallback={<span className="hg-img-fallback"><Film size={isActive ? 28 : 20} /></span>}
+                          />
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="hg-hero-content">
+                  <div className="hg-hero-content hg-hero-copy-swap" key={activeHero.series_id}>
                     <span className="hg-hero-badge">{heroBadge}</span>
-                    <h1>{spotlightDrama.series_title}</h1>
+                    <h1>{activeHero.series_title}</h1>
                     {heroDescription && <p>{heroDescription}</p>}
                     <div className="hg-hero-actions">
                       <button
                         type="button"
                         className="hg-btn-primary"
-                        disabled={openingId === spotlightDrama.series_id}
-                        onClick={() => openSeries(spotlightDrama, true)}
+                        disabled={openingId === activeHero.series_id}
+                        onClick={() => openSeries(activeHero, true)}
                       >
                         <Msi className="material-symbols-outlined is-filled">play_arrow</Msi>
                         {t('立即播放')}
@@ -1122,14 +1141,46 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         className="hg-btn-ghost"
                         onClick={toggleSpotlightWatchlist}
                       >
-                        <Msi className="material-symbols-outlined">{spotlightInLibrary ? 'check' : 'add'}</Msi>
-                        <span>{t(spotlightInLibrary ? '已在追剧' : '加入追剧')}</span>
+                        <Msi className="material-symbols-outlined">{activeHeroInLibrary ? 'check' : 'add'}</Msi>
+                        <span>{t(activeHeroInLibrary ? '已在追剧' : '加入追剧')}</span>
                       </button>
+                      {heroSlides.length > 1 && (
+                        <div className="hg-hero-pager" role="group" aria-label={t('切换主推短剧')}>
+                          <button
+                            type="button"
+                            className="hg-hero-arrow"
+                            aria-label={t('上一部主推')}
+                            onClick={() => stepHero(-1)}
+                          >
+                            <Msi className="material-symbols-outlined">chevron_left</Msi>
+                          </button>
+                          <div className="hg-hero-dots" role="tablist" aria-label={t('主推页码')}>
+                            {heroSlides.map((slide, sIdx) => (
+                              <button
+                                key={slide.series_id}
+                                type="button"
+                                role="tab"
+                                aria-selected={sIdx === safeHeroIndex}
+                                aria-label={t('第 {0} 部：{1}', [sIdx + 1, slide.series_title])}
+                                className={`hg-hero-dot${sIdx === safeHeroIndex ? ' is-active' : ''}`}
+                                onClick={() => setHeroIndex(sIdx)}
+                              />
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            className="hg-hero-arrow"
+                            aria-label={t('下一部主推')}
+                            onClick={() => stepHero(1)}
+                          >
+                            <Msi className="material-symbols-outlined">chevron_right</Msi>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
-                );
-              })() : (
+              ) : (
                 <div className="hg-hero-content hg-skeleton-copy" aria-hidden="true">
                   <span className="hg-skeleton hg-skeleton-pill" />
                   <span className="hg-skeleton hg-skeleton-title" />
@@ -1138,91 +1189,6 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                 </div>
               )}
             </section>
-
-            <aside className="hg-bento-rail">
-              <div className="hg-continue">
-                <div className="hg-panel-head">
-                  <span>{t('继续观看')}</span>
-                  <button type="button" className="hg-link" onClick={() => onNavigate?.('history', { followTab: 'history' })}>
-                    {t('全部历史')}
-                    <Msi className="material-symbols-outlined">chevron_right</Msi>
-                  </button>
-                </div>
-                <div className="hg-continue-list">
-                  {feedAnchorRow && (
-                    <button
-                      type="button"
-                      className="hg-continue-row is-feed-anchor"
-                      title={t('继续观看《{0}》', [feedAnchorRow.title || feedAnchorRow.seriesId])}
-                      onClick={() => window.electronAPI?.playSeries?.({
-                        seriesId: feedAnchorRow.seriesId,
-                        vidIndex: feedAnchorRow.vidIndex,
-                        resume: true,
-                        startTime: feedAnchorRow.position > 5 ? feedAnchorRow.position : 0,
-                      })}
-                    >
-                      <span className="hg-continue-thumb">
-                        <CoverImage
-                          src={watchCover(feedAnchorRow.cover)}
-                          alt={feedAnchorRow.title || ''}
-                          className="hg-continue-img"
-                          thumbWidth={240}
-                          fallback={<span className="hg-img-fallback"><Film size={12} /></span>}
-                        />
-                      </span>
-                      <span className="hg-continue-copy" title={feedAnchorRow.title || t('刚刚在推荐流')}>
-                        <span className="hg-continue-title">{feedAnchorRow.title || t('刚刚在推荐流')}</span>
-                        <span className="hg-continue-meta">
-                          <span className="hg-continue-tag">{t('推荐流')}</span>
-                          <span className="hg-continue-ep">
-                            {`EP.${String(feedAnchorRow.vidIndex).padStart(2, '0')} · ${t('已看')} ${feedAnchorPct}%`}
-                          </span>
-                        </span>
-                        <span className="hg-continue-bar"><span style={{ width: '100%', transform: `scaleX(${Math.max(0.04, Math.min(1, feedAnchorPct / 100))})`, transformOrigin: 'left center' }} /></span>
-                      </span>
-                      <Msi className="material-symbols-outlined is-filled hg-continue-play">play_arrow</Msi>
-                    </button>
-                  )}
-                  {continueRows.map((row) => {
-                    const epNum = row.vid_index || row.episodeIndex || 1;
-                    const totalEp = row.total || row.episode_count || 0;
-                    const pct = totalEp > 0 ? Math.min(100, Math.max(8, Math.round((epNum / totalEp) * 100))) : 45;
-                    return (
-                      <button
-                        key={row.series_id}
-                        type="button"
-                        className="hg-continue-row"
-                        onClick={() => window.electronAPI?.playSeries?.({ seriesId: row.series_id, resume: true })}
-                      >
-                        <span className="hg-continue-thumb">
-                          <CoverImage
-                            src={watchCover(row.cover)}
-                            alt={row.series_title}
-                            className="hg-continue-img"
-                            thumbWidth={240}
-                            fallback={<span className="hg-img-fallback"><Film size={12} /></span>}
-                          />
-                        </span>
-                        <span className="hg-continue-copy" title={row.series_title}>
-                          <span className="hg-continue-title">{row.series_title}</span>
-                          <span className="hg-continue-meta">
-                            <span className="hg-continue-ep">
-                              {totalEp > 0 ? `EP.${String(epNum).padStart(2, '0')} / ${totalEp}` : `EP.${String(epNum).padStart(2, '0')} · ${t('已看')}`}
-                            </span>
-                            <span className="hg-continue-ep hg-continue-pct">{pct}%</span>
-                          </span>
-                          <span className="hg-continue-bar"><span style={{ width: '100%', transform: `scaleX(${Math.max(0.04, Math.min(1, pct / 100))})`, transformOrigin: 'left center' }} /></span>
-                        </span>
-                        <Msi className="material-symbols-outlined is-filled hg-continue-play">play_arrow</Msi>
-                      </button>
-                    );
-                  })}
-                  {continueList.length === 0 && !feedAnchorRow && (
-                    <p className="hg-continue-empty">{t('暂无最近观看记录')}</p>
-                  )}
-                </div>
-              </div>
-            </aside>
           </section>
 
           {/* 2. 体裁 / 题材筛选（行尾「筛选」浮层收纳片源、线路、完结状态等） */}

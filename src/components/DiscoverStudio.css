@@ -2082,6 +2082,182 @@
   }
 }
 
+/* ============================================================
+   V25 · 前三剧可切换舞台 + 移除继续观看条（首屏完整露出第 1 排 7 张海报与剧名）
+   - 遵循 emil-design-eng：强 ease-out 260ms、仅动 transform/opacity、:active 按压回弹
+   - 彻底去除 Hero 左右暗切边，无边径向氛围光自然融进 #0B0B0D
+   ============================================================ */
+
+.hg-discover {
+  padding-top: 6px;
+}
+.hg-bento.is-spotlight-e.is-no-continue {
+  gap: 0;
+  margin-bottom: 6px;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero {
+  min-height: 344px;
+  overflow: visible;
+  background-image:
+    radial-gradient(ellipse 42% 72% at 72% 48%, rgba(216, 8, 18, 0.14) 0%, rgba(11, 11, 13, 0) 70%);
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-backdrop {
+  -webkit-mask-image: radial-gradient(ellipse 78% 82% at 62% 46%, #000 0%, rgba(0, 0, 0, 0.45) 48%, transparent 82%);
+  mask-image: radial-gradient(ellipse 78% 82% at 62% 46%, #000 0%, rgba(0, 0, 0, 0.45) 48%, transparent 82%);
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-inner {
+  min-height: 344px;
+  padding: 6px 28px 12px 6px;
+  gap: 40px;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-content h1 {
+  font-size: 36px;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-content p {
+  -webkit-line-clamp: 2;
+}
+
+/* 三剧叠层：前排与背面共用一套定位节点，切换时 GPU 平滑交换前后景深位 */
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-stage-media {
+  width: 406px;
+  height: 332px;
+}
+.hg-hero-depth.is-front {
+  z-index: 3;
+  left: 0;
+  width: 214px;
+  aspect-ratio: 2 / 3;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1), opacity 220ms ease, border-color 160ms ease;
+}
+.hg-hero-depth.is-front:hover {
+  transform: translate3d(0, -3px, 0) scale(1.015);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.hg-hero-depth.is-front:active {
+  transform: translate3d(0, -1px, 0) scale(0.98);
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-depth.is-depth-1 {
+  z-index: 2;
+  left: 142px;
+  width: 214px;
+  opacity: 0.64;
+  transform: translate3d(0, 8px, 0) rotate(3.5deg) scale(0.86);
+  transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1), opacity 220ms ease, border-color 160ms ease;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-depth.is-depth-2 {
+  z-index: 1;
+  left: 222px;
+  width: 214px;
+  opacity: 0.36;
+  transform: translate3d(0, 18px, 0) rotate(6.8deg) scale(0.74);
+  transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1), opacity 220ms ease, border-color 160ms ease;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-depth.is-depth-1:hover {
+  opacity: 0.94;
+  transform: translate3d(-4px, 0, 0) rotate(1.5deg) scale(0.89);
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-depth.is-depth-2:hover {
+  opacity: 0.84;
+  transform: translate3d(-6px, 8px, 0) rotate(3.5deg) scale(0.78);
+}
+
+/* 文案切换微动效 */
+@keyframes hgHeroCopyIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.hg-hero-copy-swap {
+  animation: hgHeroCopyIn 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* 按钮物理按压回弹 + 精致前三剧切换器（< ● ○ ○ >） */
+.hg-bento.is-spotlight-e .hg-btn-primary:active,
+.hg-bento.is-spotlight-e .hg-btn-ghost:active {
+  transform: scale(0.97);
+}
+.hg-hero-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+}
+.hg-hero-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(245, 245, 247, 0.78);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.hg-hero-arrow:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+.hg-hero-arrow:active {
+  transform: scale(0.93);
+}
+.hg-hero-arrow .material-symbols-outlined {
+  font-size: 16px;
+}
+.hg-hero-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+.hg-hero-dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.26);
+  cursor: pointer;
+  transition: width 180ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease;
+}
+.hg-hero-dot:hover {
+  background: rgba(255, 255, 255, 0.56);
+}
+.hg-hero-dot.is-active {
+  width: 18px;
+  background: #f5323b;
+}
+
+/* 筛选条与标题行更紧致，保证 1600×900 首屏完整露出第 1 排 7 张海报 + 剧名 */
+.hg-filters {
+  padding: 4px 0 8px;
+}
+.hg-library-head {
+  margin-top: 4px;
+  margin-bottom: 10px;
+}
+.hg-hero-depth:focus-visible,
+.hg-hero-arrow:focus-visible,
+.hg-hero-dot:focus-visible {
+  outline: 2px solid #f5323b;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hg-hero-depth,
+  .hg-hero-copy-swap,
+  .hg-hero-dot,
+  .hg-hero-arrow {
+    animation: none;
+    transition: none;
+  }
+}
+
 /* 片库网格升级为 7 列（≥1280px），主推海报物理面积约普通卡的 1.5×，主次立判 */
 @media (min-width: 1280px) {
   .hg-poster-grid {
