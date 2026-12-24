@@ -26,13 +26,15 @@
 
 /* 顶栏 */
 .layout-landscape.recommend-focused .feed-cinema-top {
-  padding: 22px 36px 44px;
+  padding: max(22px, env(safe-area-inset-top)) 36px 44px;
   background: linear-gradient(180deg, rgba(11, 10, 8, .78) 0%, rgba(11, 10, 8, .28) 55%, rgba(11, 10, 8, 0) 100%);
 }
 .layout-landscape.recommend-focused .feed-cinema-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .layout-landscape.recommend-focused .feed-cinema-back {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -43,7 +45,7 @@
   color: var(--player-paper);
   opacity: .82;
   cursor: pointer;
-  transition: opacity .16s ease, background-color .16s ease;
+  transition: opacity .16s ease, background-color .16s ease, transform .12s cubic-bezier(.32, .72, 0, 1);
 }
 .layout-landscape.recommend-focused .feed-cinema-back:hover { opacity: 1; background: rgba(244, 239, 230, .08); }
 .layout-landscape.recommend-focused .feed-cinema-back:active { transform: scale(.97); }
@@ -89,15 +91,17 @@
 .layout-landscape.recommend-focused .feed-cinema-crumb span { font-size: 11px; letter-spacing: .05em; color: var(--player-faint); font-variant-numeric: tabular-nums; }
 .layout-landscape.recommend-focused .feed-cinema-actions { display: flex; align-items: center; gap: 16px; }
 .layout-landscape.recommend-focused .feed-cinema-icon {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
   border-radius: var(--r-pill);
   background: transparent;
-  color: rgba(244, 239, 230, .7);
+  color: rgba(244, 239, 230, .72);
   font-size: 0;
   cursor: pointer;
   transition: color .16s ease, background-color .16s ease;
@@ -143,12 +147,13 @@
 }
 .layout-landscape.recommend-focused .feed-cinema-switch.is-on i { transform: translateX(12px); }
 .layout-landscape.recommend-focused .feed-cinema-divider { width: 1px; height: 16px; background: var(--player-line); }
-.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] { gap: 6px; }
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] { gap: 4px; }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  color: rgba(244, 239, 230, .46);
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--player-muted);
   border-radius: var(--r-pill);
 }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button:hover { color: var(--player-paper); background: rgba(244, 239, 230, .08); }
@@ -232,9 +237,10 @@
 
 .layout-landscape.recommend-focused .feed-cinema-transport { display: flex; align-items: center; gap: 18px; justify-self: center; min-width: 0; }
 .layout-landscape.recommend-focused .feed-cinema-play {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -243,14 +249,16 @@
   background: transparent;
   color: var(--player-paper);
   cursor: pointer;
-  transition: background-color 160ms ease, color 160ms ease, transform 120ms var(--ease-out);
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms cubic-bezier(.32, .72, 0, 1);
 }
 .layout-landscape.recommend-focused .feed-cinema-play:active:not(:disabled) { transform: scale(0.94); }
 .layout-landscape.recommend-focused .feed-cinema-play:hover { background: rgba(244, 239, 230, .08); color: #fff; }
 .layout-landscape.recommend-focused .feed-cinema-play .material-symbols-outlined { font-size: 26px; }
 .layout-landscape.recommend-focused .feed-cinema-skip {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -323,13 +331,13 @@
 
 /* 暖黑浮层 */
 .layout-landscape.recommend-focused .feed-cinema-popover {
-  background: #12100e;
-  border-color: rgba(244, 239, 230, .12);
+  background: #17140f;
+  border-color: var(--player-line);
   color: var(--player-paper);
 }
-.layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option { color: rgba(244, 239, 230, .62); }
-.layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option:hover { background: rgba(244, 239, 230, .07); color: var(--player-paper); }
-.layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option.is-active { background: rgba(244, 239, 230, .1); color: #fff; }
+.layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option { color: var(--cinema-text-secondary); }
+.layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option:hover { background: rgba(244, 239, 230, .08); color: var(--player-paper); }
+.layout-landscape.recommend-focused .feed-cinema-popover .feed-popover-option.is-active { background: var(--cinema-accent-soft); color: var(--cinema-accent-text); }
 
 /* radix DropdownMenu 面板（portal 到 body，故用全局选择器；与 5 个暖黑毛玻璃弹层统一语言） */
 .feed-cinema-menu {
@@ -989,21 +997,22 @@
 .layout-landscape.recommend-focused .feed-dock-input:focus-visible { outline: none; }
 .layout-landscape.recommend-focused .feed-dock-send {
   flex: none;
-  height: 28px;
+  height: 36px;
+  min-height: 36px;
   padding: 0 14px;
   border: 0;
   border-radius: var(--r-pill);
-  background: #e7c365;
-  color: #0b0906;
+  background: var(--cinema-btn-bg);
+  color: #17140f;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
   cursor: pointer;
   transition: background-color .14s ease, opacity .14s ease;
 }
-.layout-landscape.recommend-focused .feed-dock-send:hover:not(:disabled) { background: #f2d488; }
+.layout-landscape.recommend-focused .feed-dock-send:hover:not(:disabled) { background: var(--cinema-accent-hover); }
 .layout-landscape.recommend-focused .feed-dock-send:disabled { opacity: .45; cursor: not-allowed; }
-.layout-landscape.recommend-focused .feed-dock-error { margin: 8px 0 0; color: #d8a9a0; font-size: 12px; line-height: 1.5; }
+.layout-landscape.recommend-focused .feed-dock-error { margin: 8px 0 0; color: var(--cinema-text-danger); font-size: 12px; line-height: 1.5; }
 .layout-landscape.recommend-focused .player-cinema-dock .feed-composer-confirm {
   margin-top: 10px;
   border-color: rgba(231, 195, 101, .3);
@@ -1173,16 +1182,16 @@
   font-size: 20px;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .75));
 }
-.layout-landscape.recommend-focused .feed-cinema-nav-item:hover { background: rgba(255, 255, 255, .1); color: #f7f3ea; }
+.layout-landscape.recommend-focused .feed-cinema-nav-item:hover { background: rgba(244, 239, 230, .08); color: var(--cinema-text-primary); }
 .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active {
-  background: rgba(231, 195, 101, .15);
+  background: var(--cinema-accent-soft);
   border-color: rgba(231, 195, 101, .4);
-  color: #e7c365;
+  color: var(--cinema-accent-text);
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item .material-symbols-outlined { font-size: 20px; }
 .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active .material-symbols-outlined { font-variation-settings: 'FILL' 1, 'wght' 400; }
-.layout-landscape.recommend-focused .feed-cinema-nav-divider { width: 24px; height: 1px; background: #2e281f; margin: 16px 0; }
-.layout-landscape.recommend-focused .feed-cinema-nav-item:focus-visible { outline: 2px solid rgba(231, 195, 101, .6); outline-offset: 2px; }
+.layout-landscape.recommend-focused .feed-cinema-nav-divider { width: 24px; height: 1px; background: var(--player-line); margin: 16px 0; }
+.layout-landscape.recommend-focused .feed-cinema-nav-item:focus-visible { outline: 2px solid var(--cinema-accent-hover); outline-offset: 2px; }
 
 /* 舞台：9:16 画面加 1px 金环与柔光 */
 .layout-landscape.recommend-focused .feed-cinema-frame {
@@ -2607,10 +2616,10 @@
 
 /* 断点：隐藏导航文字 / 收起导航 / 缩小标题 */
 @media (max-width: 1599px) {
-  .layout-landscape.recommend-focused .feed-cinema-nav { width: 56px; padding: 0 8px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav { width: 60px; padding: 0 8px; }
   .layout-landscape.recommend-focused .feed-cinema-nav-text,
   .layout-landscape.recommend-focused .feed-cinema-nav-label { display: none; }
-  .layout-landscape.recommend-focused .feed-cinema-nav-item { width: 38px; height: 38px; justify-content: center; padding: 0; border-radius: 10px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav-item { width: 44px; height: 44px; justify-content: center; padding: 0; border-radius: 12px; }
   .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active::before { left: -8px; height: 18px; }
   .layout-landscape.recommend-focused .feed-copy { max-width: min(380px, 40vw); }
 }
@@ -3797,7 +3806,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  background-color: #09090b;
+  background-color: #0b0906;
   background-size: cover;
   background-position: center;
   backface-visibility: hidden;
@@ -3809,7 +3818,7 @@
 .layout-landscape.recommend-focused .feed-slide-slot.is-curr {
   transform: translate3d(0, 0, 0);
   opacity: 1;
-  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .layout-landscape.recommend-focused .feed-slide-slot.is-curr.is-video-ready {
   opacity: 0;
@@ -3819,11 +3828,11 @@
 }
 
 .layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-up {
-  animation: feedHoldOutUp 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: feedHoldOutUp 320ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
   will-change: transform, opacity;
 }
 .layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-down {
-  animation: feedHoldOutDown 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: feedHoldOutDown 320ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
   will-change: transform, opacity;
 }
 
@@ -3836,7 +3845,7 @@
   background-position: center;
   opacity: 1;
   pointer-events: none;
-  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* 底部 2px 金色呼吸流光条（超过 400ms 未出首帧时出现，绝不遮挡画面） */
@@ -3848,13 +3857,13 @@
   height: 2px;
   z-index: 25;
   overflow: hidden;
-  background: rgba(247, 243, 234, 0.14);
+  background: var(--player-line);
 }
 .layout-landscape.recommend-focused .feed-bottom-loader > i {
   display: block;
   width: 45%;
   height: 100%;
-  background: linear-gradient(90deg, rgba(201, 167, 77, 0) 0%, #e7c365 50%, rgba(255, 223, 147, 0) 100%);
+  background: linear-gradient(90deg, rgba(201, 167, 77, 0) 0%, var(--cinema-accent-hover) 50%, rgba(255, 223, 147, 0) 100%);
   animation: feedBottomSweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform;
 }
@@ -3865,8 +3874,13 @@
   .layout-landscape.recommend-focused .feed-media.is-sliding-next .feed-poster.is-instant-cover,
   .layout-landscape.recommend-focused .feed-media.is-sliding-prev .feed-poster.is-instant-cover,
   .layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-up,
-  .layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-down,
+  .layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-down {
+    animation: none;
+  }
   .layout-landscape.recommend-focused .feed-bottom-loader > i {
     animation: none;
+    width: 100%;
+    opacity: .55;
+    transform: none;
   }
 }

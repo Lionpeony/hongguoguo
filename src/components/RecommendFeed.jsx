@@ -230,7 +230,7 @@ function readWatchedVids() {
           { transform: `translate3d(0, ${fromY}, 0)` },
           { transform: 'translate3d(0, 0%, 0)' },
         ],
-        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
       );
     } catch {}
     return () => { anim?.cancel?.(); };
@@ -406,6 +406,7 @@ function readWatchedVids() {
   const [skipDraft, setSkipDraft] = useState({ intro: '', outro: '' });
   const loadingMoreRef = useRef(false);
   const wheelLockRef = useRef(0);
+  const wheelAccumRef = useRef(0);
   const scrollAnimUntilRef = useRef(0);
   const autoSkipCountRef = useRef(0);
   const holdTimerRef = useRef(null);
@@ -1183,6 +1184,9 @@ function readWatchedVids() {
       const channelBad = readBadFeedIds();
       const channelCached = (readChannelCache(nextTab) || []).filter(item => !channelBad.has(String(item?.series_id)));
       if (channelCached && channelCached.length) {
+        if (!tabCache.current.has(nextTab)) {
+          tabCache.current.set(nextTab, { revision, items: channelCached, page: 1, done: false, tab: nextTab });
+        }
         itemsTabRef.current = nextTab;
         itemsRef.current = channelCached;
         setItems(channelCached);
@@ -2333,19 +2337,25 @@ function readWatchedVids() {
     if (theaterMode) return;
     const element = scrollRef.current;
     if (!element || !items.length) return;
+    if (next >= items.length) {
+      loadMore();
+      showNotice(loadingMoreRef.current ? '正在加载更多推荐…' : '已刷到当前最后一条');
+      return;
+    }
     const target = Math.max(0, Math.min(items.length - 1, next));
     if (target === indexRef.current) return;
     const dir = target > indexRef.current ? 1 : -1;
     track('switch', { from: indexRef.current, to: target });
-    scrollAnimUntilRef.current = Date.now() + 450;
+    scrollAnimUntilRef.current = Date.now() + 260;
     setSlideAnim(prev => ({ dir, key: prev.key + 1 }));
     clearTimeout(slideResetTimerRef.current);
     slideResetTimerRef.current = setTimeout(() => setSlideAnim(prev => (prev.dir === 0 ? prev : { ...prev, dir: 0 })), 360);
-    element.scrollTo({ top: target * element.clientHeight, behavior: 'smooth' });
+    // 视觉滑切由 3 槽 .feed-slide-track 承担，隐藏 scrollRef 瞬时对齐，避免 smooth 未完成时被 handleScroll 回写旧索引
+    element.scrollTo({ top: target * element.clientHeight, behavior: 'auto' });
     setIndex(target);
     indexRef.current = target;
     if (target >= items.length - 4) loadMore();
-  }, [items.length, loadMore, theaterMode]);
+  }, [items.length, loadMore, showNotice, theaterMode]);
 
   const handleScroll = useCallback(() => {
     if (Date.now() < scrollAnimUntilRef.current) return;
@@ -2368,11 +2378,19 @@ function readWatchedVids() {
       if (anyOverlayOpen) return;
       const target = event.target;
       if (!target || typeof target.closest !== 'function') return;
-      // 滚轮切条只在画面（.feed-media）上生效：顶栏、底栏、互动轨、剧集信息、导航与码头等界面区域不触发切集，交还给控件自身处理。
-      if (!target.closest('.feed-media')) return;
-      if (target.closest('button, input, textarea, select, a, label, [role="dialog"], [role="slider"], [role="switch"], [contenteditable="true"], .feed-pop, .feed-comments, .theater-dock')) return;
-      const dy = event.deltaY;
-      if (Math.abs(dy) < 12) return;
+      // 放宽到 #feed-stage 区域，避免鼠标移到左下文案区/底栏空白处时丢失滚轮；仍避开交互控件与弹层。
+      if (!target.closest('#feed-stage')) return;
+      if (target.closest('button, input, textarea, select, a, label, [role="dialog"], [role="slider"], [role="switch"], [contenteditable="true"], .feed-pop, .feed-comments, .theater-dock, .feed-cinema-nav')) return;
+      const rawDy = event.deltaY;
+      if (!Number.isFinite(rawDy) || rawDy === 0) return;
+      // 兼容精密触控板/平滑滚轮的小幅 deltaY，反向滚动时清零累计。
+      if ((wheelAccumRef.current > 0 && rawDy < 0) || (wheelAccumRef.current < 0 && rawDy > 0)) {
+        wheelAccumRef.current = 0;
+      }
+      wheelAccumRef.current += rawDy;
+      if (Math.abs(wheelAccumRef.current) < 12) return;
+      const dy = wheelAccumRef.current;
+      wheelAccumRef.current = 0;
       event.preventDefault();
       const now = Date.now();
       if (now - wheelLockRef.current < 220) return;
@@ -3228,7 +3246,7 @@ function readWatchedVids() {
           if (dragSwipeRef.current.active && dragSwipeRef.current.pointerId === event.pointerId) {
             const track = slideTrackRef.current;
             if (track) {
-              track.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+              track.style.transition = 'transform 280ms cubic-bezier(0.32, 0.72, 0, 1)';
               track.style.transform = 'translate3d(0, 0, 0)';
             }
             dragSwipeRef.current.active = false;
@@ -3303,7 +3321,7 @@ function readWatchedVids() {
             drag.dy = 0;
             goTo(nextIdx);
           } else if (track) {
-            track.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+            track.style.transition = 'transform 280ms cubic-bezier(0.32, 0.72, 0, 1)';
             track.style.transform = 'translate3d(0, 0, 0)';
             drag.moved = false;
             drag.dy = 0;
@@ -3316,7 +3334,7 @@ function readWatchedVids() {
           if (drag.active && drag.pointerId === event.pointerId) {
             const track = slideTrackRef.current;
             if (track) {
-              track.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+              track.style.transition = 'transform 280ms cubic-bezier(0.32, 0.72, 0, 1)';
               track.style.transform = 'translate3d(0, 0, 0)';
             }
             drag.active = false;
@@ -3340,7 +3358,7 @@ function readWatchedVids() {
                   onClick={() => (fullscreen ? toggleFullscreen() : exitTheaterMode())}
                   className="feed-cinema-back studio-no-drag"
                 >
-                  <Msi className="material-symbols-outlined" aria-hidden="true">arrow_back</Msi>
+                  <Msi className="material-symbols-outlined" aria-hidden="true">{fullscreen ? 'fullscreen_exit' : 'arrow_back'}</Msi>
                 </button>
               </PlayerHint>
             </div>
@@ -3438,53 +3456,6 @@ function readWatchedVids() {
                         </span>
                         <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
                       </DropdownMenu.Item>
-                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => onNavigate?.('calendar', { followTab: 'favorites' })}>
-                        <span className="feed-cinema-menu-left">
-                          <Msi className="material-symbols-outlined" aria-hidden="true">bookmark</Msi>
-                          <span>{t('我的收藏')}</span>
-                        </span>
-                        <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => onNavigate?.('history', { followTab: 'history' })}>
-                        <span className="feed-cinema-menu-left">
-                          <Msi className="material-symbols-outlined" aria-hidden="true">history</Msi>
-                          <span>{t('观看历史')}</span>
-                        </span>
-                        <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => onNavigate?.('settings')}>
-                        <span className="feed-cinema-menu-left">
-                          <Msi className="material-symbols-outlined" aria-hidden="true">settings</Msi>
-                          <span>{t('播放设置')}</span>
-                        </span>
-                        <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={openSkipSettings}>
-                        <span className="feed-cinema-menu-left">
-                          <Msi className="material-symbols-outlined" aria-hidden="true">skip_next</Msi>
-                          <span>{t('跳过片头片尾')}</span>
-                        </span>
-                        <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
-                      </DropdownMenu.Item>
-                    </div>
-                    <DropdownMenu.Separator className="feed-cinema-menu-sep" />
-                    <div className="feed-cinema-menu-group">
-                      <DropdownMenu.CheckboxItem className={`feed-cinema-menu-item${loudness.enabled ? ' is-active' : ''}`}
-                        checked={loudness.enabled} onCheckedChange={() => loudness.toggle()}>
-                        <span className="feed-cinema-menu-left">
-                          <Msi className="material-symbols-outlined" aria-hidden="true">graphic_eq</Msi>
-                          <span>{t('响度均衡')}</span>
-                        </span>
-                        <span className="feed-cinema-menu-state">{t(loudness.enabled ? '已开启' : '关闭')}</span>
-                      </DropdownMenu.CheckboxItem>
-                      <DropdownMenu.CheckboxItem className={`feed-cinema-menu-item${statsOpen ? ' is-active' : ''}`}
-                        checked={statsOpen} onCheckedChange={(v) => setStatsOpen(Boolean(v))}>
-                        <span className="feed-cinema-menu-left">
-                          <Msi className="material-symbols-outlined" aria-hidden="true">monitoring</Msi>
-                          <span>{t('媒体诊断')}</span>
-                        </span>
-                        <span className="feed-cinema-menu-state">{t(statsOpen ? '已开启' : '关闭')}</span>
-                      </DropdownMenu.CheckboxItem>
                       {onStealthMode && (
                         <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => onStealthMode()}>
                           <span className="feed-cinema-menu-left">
@@ -3493,6 +3464,13 @@ function readWatchedVids() {
                           </span>
                         </DropdownMenu.Item>
                       )}
+                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => onNavigate?.('settings')}>
+                        <span className="feed-cinema-menu-left">
+                          <Msi className="material-symbols-outlined" aria-hidden="true">settings</Msi>
+                          <span>{t('播放设置')}</span>
+                        </span>
+                        <Msi className="material-symbols-outlined feed-cinema-menu-arrow" aria-hidden="true">chevron_right</Msi>
+                      </DropdownMenu.Item>
                     </div>
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
@@ -3731,9 +3709,9 @@ function readWatchedVids() {
           <HiddenProgressBar timeStore={timeStore} duration={duration} />
         )}
 
-        {/* 右下预览控制簇：弹幕开关 · 音量 · 全屏 · 上下滑（设计稿从右轨移出） */}
+        {/* 右下预览控制簇：弹幕开关 · 音量 · 全屏 · 锁剧 · 上下滑 */}
         {!immersiveView && (
-          <aside aria-label={t('预览控制')} className="feed-cinema-bottom-cluster absolute right-7 bottom-14 z-30 flex items-center gap-2.5">
+          <aside aria-label={t('预览控制')} className="feed-cinema-bottom-cluster absolute right-7 bottom-7 z-30 flex items-center gap-2.5">
             {danmaku && (
               <PlayerHint label={t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')}>
                 <button type="button" role="switch" aria-checked={Boolean(danmaku.enabled)}
@@ -3814,6 +3792,7 @@ function readWatchedVids() {
             seekByDelta={seekByDelta}
           />
 
+          {immersiveView && (
           <div className="feed-cinema-row is-immersive">
             <div className="feed-cinema-left-cluster">
               <div className="feed-cinema-transport">
@@ -3842,14 +3821,6 @@ function readWatchedVids() {
                 )}
               </div>
 
-              {!immersiveView && (
-                <div className="feed-cinema-time">
-                  <LiveTimeText timeStore={timeStore} />
-                  <span className="feed-cinema-sep">/</span>
-                  <span>{formatTime(duration)}</span>
-                </div>
-              )}
-
               <div className="feed-cinema-divider" aria-hidden="true" />
 
               <PlayerHint label={t(danmaku?.enabled ? '关闭弹幕' : '开启弹幕')}>
@@ -3864,7 +3835,7 @@ function readWatchedVids() {
                 <PlayerHint label={t('弹幕设置')}>
                 <button type="button" aria-label={t('弹幕设置')} aria-haspopup="dialog" aria-expanded={danmakuSettingsOpen}
                   className="feed-cinema-icon" onClick={() => { setDanmakuSettingsOpen(open => !open); setQualityOpen(false); setRateOpen(false); }}>
-                  <Msi className="material-symbols-outlined" aria-hidden="true">tune</Msi>
+                  <Msi className="material-symbols-outlined" aria-hidden="true">settings</Msi>
                 </button>
                 </PlayerHint>
                 {danmakuSettingsOpen && (
@@ -3887,19 +3858,44 @@ function readWatchedVids() {
                 onClick={() => { setQualityOpen(v => !v); setRateOpen(false); }}>
                 {t(qualityLabel)}
               </button>
-              <PlayerHint label={t(extSubtitle.hasSubtitle ? (extSubtitle.enabled ? '关闭外挂字幕' : '开启外挂字幕') : '加载外挂字幕')}>
-                <button
-                  type="button"
-                  title={t(extSubtitle.hasSubtitle ? '点击切换字幕显示，右键重新选择文件' : '加载外挂字幕（SRT / VTT）')}
-                  aria-label={t('外挂字幕')}
-                  aria-pressed={extSubtitle.enabled}
-                  className={`feed-cinema-text feed-cinema-subtitle${extSubtitle.enabled ? ' is-active' : ''}`}
-                  onClick={extSubtitle.toggle}
-                  onContextMenu={(e) => { e.preventDefault(); extSubtitle.openPicker(); }}
-                >
-                  {t('字幕')}
-                </button>
-              </PlayerHint>
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button
+                    type="button"
+                    title={t('外挂字幕（开关 / 加载 SRT 或 VTT）')}
+                    aria-label={t('外挂字幕')}
+                    aria-pressed={extSubtitle.enabled}
+                    className={`feed-cinema-text feed-cinema-subtitle${extSubtitle.enabled ? ' is-active' : ''}`}
+                  >
+                    {t('字幕')}{extSubtitle.enabled ? ' ·' : ''}
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content className="feed-cinema-menu" side="top" align="end" sideOffset={10} aria-label={t('外挂字幕')}>
+                    <div className="feed-cinema-menu-group">
+                      {extSubtitle.hasSubtitle && (
+                        <DropdownMenu.CheckboxItem
+                          className={`feed-cinema-menu-item${extSubtitle.enabled ? ' is-active' : ''}`}
+                          checked={extSubtitle.enabled}
+                          onCheckedChange={() => extSubtitle.toggle()}
+                        >
+                          <span className="feed-cinema-menu-left">
+                            <Msi className="material-symbols-outlined" aria-hidden="true">subtitles</Msi>
+                            <span>{t(extSubtitle.enabled ? '关闭外挂字幕' : '开启外挂字幕')}</span>
+                          </span>
+                          <span className="feed-cinema-menu-state">{t(extSubtitle.enabled ? '已开启' : '已关闭')}</span>
+                        </DropdownMenu.CheckboxItem>
+                      )}
+                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => extSubtitle.openPicker()}>
+                        <span className="feed-cinema-menu-left">
+                          <Msi className="material-symbols-outlined" aria-hidden="true">add</Msi>
+                          <span>{t(extSubtitle.hasSubtitle ? '更换字幕文件（SRT/VTT）' : '加载本地字幕（SRT/VTT）')}</span>
+                        </span>
+                      </DropdownMenu.Item>
+                    </div>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
               <button type="button" title={t('播放速度')} aria-expanded={rateOpen}
                 className={`feed-cinema-text feed-cinema-rate${rateOpen ? ' is-active' : ''}`}
                 onClick={() => { setRateOpen(v => !v); setQualityOpen(false); }}>
@@ -3951,6 +3947,7 @@ function readWatchedVids() {
               </PlayerHint>
             </div>
           </div>
+          )}
 
           {immersiveView && (
             <FeedFilmstrip
@@ -3966,7 +3963,7 @@ function readWatchedVids() {
         <div className="feed-cinema-min-window" role="status">
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
             <span style={{ fontFamily: '"Noto Serif SC", serif', fontSize: 20, color: '#e7c365' }}>{t('红果短剧')}</span>
-            <p style={{ fontSize: 14, color: '#b8afa0', margin: 0 }}>{t('请放大窗口以获得最佳观看体验（建议 ≥ 1200×675）')}</p>
+            <p style={{ fontSize: 14, color: '#b8afa0', margin: 0 }}>{t('请放大窗口以获得最佳观看体验（建议 ≥ 960×540）')}</p>
           </div>
         </div>
 
