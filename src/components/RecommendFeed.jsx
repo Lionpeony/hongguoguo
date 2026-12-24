@@ -45,6 +45,7 @@ import VideoEnhancement, { useVideoFps } from './VideoEnhancement';
 import useAudioLoudness from './useAudioLoudness';
 import usePlaybackBuffering from './playback/usePlaybackBuffering';
 import useAnimatedPresence from './playback/useAnimatedPresence';
+import { createPlaybackTimeStore } from './playback/playbackTimeStore';
 import { PLAYBACK_BUDGET_MS, resolveEpisodeNavigation, resolveErrorAction } from './playback/playbackStateMachine.mjs';
 import { createStallTracker } from './playback/weakNetworkPolicy.mjs';
 import useExternalSubtitle from './playback/useExternalSubtitle';
@@ -123,6 +124,41 @@ function useFitTitle(ref, { maxLines = 3, sizes = FEED_TITLE_SIZES, fitKey = '' 
     return () => observer?.disconnect();
   }, [ref, maxLines, sizes, fitKey]);
 }
+
+// 隔离高频播放时钟：仅直接写 DOM ref，避免 RecommendFeed 随 onTimeUpdate 整树重渲染。
+const HiddenProgressBar = React.memo(function HiddenProgressBar({ timeStore, duration }) {
+  const barRef = useRef(null);
+  useEffect(() => {
+    const apply = (sec) => {
+      if (!barRef.current) return;
+      const ratio = duration > 0 ? Math.min(1, Math.max(0, (Number(sec) || 0) / duration)) : 0;
+      barRef.current.style.transform = `scaleX(${ratio})`;
+    };
+    apply(timeStore.get());
+    return timeStore.subscribe(apply);
+  }, [timeStore, duration]);
+  return (
+    <div className="feed-cinema-hidden-progress pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px]" style={{ background: 'rgba(247, 243, 234, 0.16)' }}>
+      <div
+        ref={barRef}
+        className="h-full origin-left transition-transform duration-150"
+        style={{ transform: 'scaleX(0)', background: 'linear-gradient(90deg, #C9A74D, #E7C365, #FFDF93)' }}
+      />
+    </div>
+  );
+});
+
+const LiveTimeText = React.memo(function LiveTimeText({ timeStore }) {
+  const spanRef = useRef(null);
+  useEffect(() => {
+    const apply = (sec) => {
+      if (spanRef.current) spanRef.current.textContent = formatTime(sec);
+    };
+    apply(timeStore.get());
+    return timeStore.subscribe(apply);
+  }, [timeStore]);
+  return <span ref={spanRef}>{formatTime(timeStore.get())}</span>;
+});
 
 export default function RecommendFeed({ active = true, theaterMode = false, theaterTarget = null, onTheaterModeChange, onNavigate, onOpenSearch, onStealthMode, actionsHidden = false, inactiveReleaseMs = FEED_INACTIVE_RELEASE_MS }) {
   const language = useLanguage();
@@ -214,7 +250,7 @@ function readWatchedVids() {
   const [seasonTab, setSeasonTab] = useState('');
   const [seasonEpisodes, setSeasonEpisodes] = useState([]);
   const [seasonLoading, setSeasonLoading] = useState(false);
-  const [time, setTime] = useState(0);
+  const [timeStore] = useState(() => createPlaybackTimeStore(0));
   const seekingRef = useRef(false);
   const [duration, setDuration] = useState(0);
   const commitSeek = useCallback((targetSec, { immediate = false, playAfter = false } = {}) => {
@@ -225,7 +261,7 @@ function readWatchedVids() {
     const chase = seekChaseRef.current;
     chase.target = clamped;
     chase.at = Date.now();
-    setTime(clamped);
+    timeStore.set(clamped);
     clearTimeout(chase.timer);
     const apply = () => {
       chase.timer = null;
@@ -236,7 +272,7 @@ function readWatchedVids() {
     };
     if (immediate) apply();
     else chase.timer = setTimeout(apply, 90);
-  }, [duration]);
+  }, [duration, timeStore]);
   const seekByDelta = useCallback((deltaSec) => {
     const video = videoRef.current;
     if (!video) return;
@@ -351,6 +387,11 @@ function readWatchedVids() {
 
   const scrollRef = useRef(null);
   const videoRef = useRef(null);
+  const slot0Ref = useRef(null);
+  const slot1Ref = useRef(null);
+  const [activeSlot, setActiveSlot] = useState(0);
+  const activeSlotRef = useRef(0);
+  const slotUrlsRef = useRef(['', '']);
   const clusterVolumeRef = useRef(null);
   const loudness = useAudioLoudness(videoRef, active, statsOpen);
   const liveFps = useVideoFps(videoRef, statsOpen && active && activeState.status === 'ready');
@@ -596,8 +637,6 @@ function readWatchedVids() {
   const favoriteCount = baseFavorites > 0 ? baseFavorites + (favorite ? 1 : 0) : 0;
   const total = Number(detail?.total) || Number(current?.episode_count) || 0;
   const sourceLabel = current ? mediaSourceLabel(current.source || current.series_id, sources) : '';
-  const displayTime = time;
-  const seekPercent = duration > 0 ? Math.min(100, Math.max(0, (displayTime / duration) * 100)) : 0;
   const tags = publicInfo?.tags || current?.tags || [];
   const introText = String(publicInfo?.intro || publicInfo?.series_intro || detail?.intro || current?.intro || '').trim();
   const tabState = tabCache.current.get(tab) || null;
@@ -882,9 +921,11 @@ function readWatchedVids() {
   }, []);
 
   const warmVideoUrl = useCallback(url => {
-    const pv = preloadVideoRef.current;
-    if (!pv || !url || preloadUrlRef.current === url) return;
+    const standbyIdx = 1 - activeSlotRef.current;
+    const pv = (standbyIdx === 0 ? slot0Ref.current : slot1Ref.current) || preloadVideoRef.current;
+    if (!pv || !url || slotUrlsRef.current[standbyIdx] === url) return;
     preloadUrlRef.current = url;
+    slotUrlsRef.current[standbyIdx] = url;
     try {
       pv.muted = true;
       pv.preload = 'auto';
@@ -895,7 +936,9 @@ function readWatchedVids() {
 
   const abortPreloadOnly = useCallback(() => {
     preloadUrlRef.current = '';
-    const pv = preloadVideoRef.current;
+    const standbyIdx = 1 - activeSlotRef.current;
+    slotUrlsRef.current[standbyIdx] = '';
+    const pv = (standbyIdx === 0 ? slot0Ref.current : slot1Ref.current) || preloadVideoRef.current;
     if (pv) {
       try { pv.removeAttribute('src'); pv.load(); } catch {}
     }
@@ -1584,18 +1627,16 @@ function readWatchedVids() {
       resumeRef.current = { time: livePos, playing: video ? !video.paused : true };
     }
     if (!sameItem) {
-      hideHoldFrame();
+      engageHoldFrame();
       pendingSeekRef.current = 0;
     }
     if (video && episodeRef.current && sameItem) {
       reportProgress(video, episodeRef.current, true);
     }
     video?.pause();
-    video?.removeAttribute('src');
-    video?.load();
     setSoftwareSrc('');
     setPlaying(false);
-    setTime(0);
+    timeStore.set(0);
     setDuration(0);
     if (!sameItem) {
       const preloadedDetail = detailCache.current.get(currentId) || null;
@@ -1689,10 +1730,47 @@ function readWatchedVids() {
           setStreamExtension('');
           setSoftwareSrc('');
           const applyNative = () => {
-            const v = videoRef.current;
+            const curIdx = activeSlotRef.current;
+            const standbyIdx = 1 - curIdx;
+            const curEl = (curIdx === 0 ? slot0Ref.current : slot1Ref.current) || videoRef.current;
+            const standbyEl = (standbyIdx === 0 ? slot0Ref.current : slot1Ref.current) || null;
+            const targetUrl = prepared.entry.url;
+
+            // 命中双槽乒乓预解码池：零 removeAttribute('src')、零 load()，直接原子交换前台槽位实现秒切！
+            if (
+              !softwareSrc
+              && standbyEl
+              && slotUrlsRef.current[standbyIdx] === targetUrl
+              && standbyEl.readyState >= 2
+            ) {
+              try { curEl?.pause(); } catch {}
+              standbyEl.muted = mutedRef.current || volumeRef.current === 0;
+              standbyEl.volume = volumeRef.current;
+              standbyEl.playbackRate = rateRef.current;
+              standbyEl.style.objectFit = effectiveFitRef.current || fit;
+              if (seek > 0 && Number.isFinite(standbyEl.duration) && seek < standbyEl.duration - 3) {
+                try { standbyEl.currentTime = seek; } catch {}
+                pendingSeekRef.current = 0;
+              } else {
+                pendingSeekRef.current = seek;
+              }
+              activeSlotRef.current = standbyIdx;
+              videoRef.current = standbyEl;
+              preloadVideoRef.current = curEl;
+              preloadUrlRef.current = slotUrlsRef.current[curIdx] || '';
+              setActiveSlot(standbyIdx);
+              if (Number.isFinite(standbyEl.duration) && standbyEl.duration > 0) setDuration(standbyEl.duration);
+              setActiveState({ status: 'ready', error: '' });
+              standbyEl.play().catch(() => {});
+              scheduleHoldReveal();
+              return;
+            }
+
+            const v = curEl;
             if (v) {
+              slotUrlsRef.current[curIdx] = targetUrl;
               v.poster = '';
-              v.src = prepared.entry.url;
+              v.src = targetUrl;
               v.muted = mutedRef.current || volumeRef.current === 0;
               v.volume = volumeRef.current;
               v.playbackRate = rateRef.current;
@@ -2051,7 +2129,7 @@ function readWatchedVids() {
         seriesId: currentId,
         videoId: episode?.vid || '',
         text,
-        offsetMs: Math.max(0, Math.round((displayTime || 0) * 1000)),
+        offsetMs: Math.max(0, Math.round(((Number(videoRef.current?.currentTime) || timeStore.get()) || 0) * 1000)),
         durationMs: Math.max(1, Math.round((duration || 0) * 1000)),
         requestId: `dm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       });
@@ -2068,7 +2146,7 @@ function readWatchedVids() {
     } finally {
       setDmSending(false);
     }
-  }, [dmText, dmSending, currentId, episode?.vid, displayTime, duration, showNotice]);
+  }, [dmText, dmSending, currentId, episode?.vid, duration, showNotice, timeStore]);
 
   // 按需加载完整分集：仅当用户打开选集侧栏或进入完整剧场模式且尚未有分集数据时才请求 searchResolve，
   // 避免推荐流起播/预加载时并发狂打分集接口触发匿名设备限流。
@@ -2246,7 +2324,7 @@ function readWatchedVids() {
       if (Math.abs(dy) < 12) return;
       event.preventDefault();
       const now = Date.now();
-      if (now - wheelLockRef.current < 360) return;
+      if (now - wheelLockRef.current < 220) return;
       wheelLockRef.current = now;
       if (theaterMode || episodeLock) {
         if (dy > 0) playNextEpisode();
@@ -2896,7 +2974,7 @@ function readWatchedVids() {
     },
     onTimeUpdate: event => {
       const video = event.currentTarget;
-      if (!seekingRef.current) setTime(video.currentTime || 0);
+      if (!seekingRef.current) timeStore.set(video.currentTime || 0);
       reportProgress(video, episode, false);
       const skip = seriesSkipRef.current.seriesId === String(currentId)
         ? seriesSkipRef.current.value
@@ -3349,20 +3427,49 @@ function readWatchedVids() {
           )}
           <div className="feed-side-scrim" aria-hidden="true" />
           <div className="feed-cinema-edge-scrim" aria-hidden="true" />
-          <video
-            ref={preloadVideoRef}
-            muted
-            playsInline
-            preload="metadata"
-            aria-hidden="true"
-            className="pointer-events-none fixed w-0 h-0 opacity-0"
-          />
           {softwareSrc ? (
             <Suspense fallback={null}>
               <SoftwareVideo videoRef={videoRef} src={softwareSrc} extension={streamExtension || 'mp4'} {...videoSharedProps} />
             </Suspense>
           ) : (
-            <video ref={videoRef} {...videoSharedProps} />
+            <>
+              <video
+                ref={el => {
+                  slot0Ref.current = el;
+                  if (activeSlotRef.current === 0) videoRef.current = el;
+                  else preloadVideoRef.current = el;
+                }}
+                {...(activeSlot === 0
+                  ? videoSharedProps
+                  : {
+                      crossOrigin: 'anonymous',
+                      muted: true,
+                      playsInline: true,
+                      preload: 'auto',
+                      'aria-hidden': true,
+                      className: 'feed-video opacity-0 pointer-events-none',
+                      style: { objectFit: effectiveFit, zIndex: 0 },
+                    })}
+              />
+              <video
+                ref={el => {
+                  slot1Ref.current = el;
+                  if (activeSlotRef.current === 1) videoRef.current = el;
+                  else preloadVideoRef.current = el;
+                }}
+                {...(activeSlot === 1
+                  ? videoSharedProps
+                  : {
+                      crossOrigin: 'anonymous',
+                      muted: true,
+                      playsInline: true,
+                      preload: 'auto',
+                      'aria-hidden': true,
+                      className: 'feed-video opacity-0 pointer-events-none',
+                      style: { objectFit: effectiveFit, zIndex: 0 },
+                    })}
+              />
+            </>
           )}
           <canvas
             ref={holdCanvasRef}
@@ -3400,7 +3507,7 @@ function readWatchedVids() {
             {danmakuSource === 'official'
               ? <OfficialDanmaku videoRef={videoRef} source={`official:${currentId}:${episode?.vid || ''}`} available={Boolean(episode?.vid)} danmaku={danmaku} />
               : <CommentDanmaku videoRef={videoRef} source={`comments:${currentId}:${episode?.vid || ''}`} available={Boolean(episode?.vid)} danmaku={danmaku} />}
-            <SubtitleOverlay cues={extSubtitle.cues} videoRef={videoRef} currentTime={displayTime} bottomOffset={chromeHidden ? 32 : 96} />
+            <SubtitleOverlay cues={extSubtitle.cues} videoRef={videoRef} bottomOffset={chromeHidden ? 32 : 96} />
             <input
               ref={extSubtitle.inputRef}
               type="file"
@@ -3471,9 +3578,7 @@ function readWatchedVids() {
 
         {/* 沉浸态隐藏底栏时的极细底部进度提示 */}
         {chromeHidden && duration > 0 && (
-          <div className="feed-cinema-hidden-progress pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px]" style={{ background: 'rgba(247, 243, 234, 0.16)' }}>
-            <div className="h-full origin-left transition-transform duration-150" style={{ transform: `scaleX(${Math.max(0, Math.min(1, seekPercent / 100))})`, background: 'linear-gradient(90deg, #C9A74D, #E7C365, #FFDF93)' }} />
-          </div>
+          <HiddenProgressBar timeStore={timeStore} duration={duration} />
         )}
 
         {/* 右下预览控制簇：弹幕开关 · 音量 · 全屏 · 上下滑（设计稿从右轨移出） */}
@@ -3551,9 +3656,8 @@ function readWatchedVids() {
           )}
           <FeedSeekBar
             immersiveView={immersiveView}
-            displayTime={displayTime}
             duration={duration}
-            seekPercent={seekPercent}
+            timeStore={timeStore}
             seekingRef={seekingRef}
             videoRef={videoRef}
             commitSeek={commitSeek}
@@ -3590,7 +3694,7 @@ function readWatchedVids() {
 
               {!immersiveView && (
                 <div className="feed-cinema-time">
-                  <span>{formatTime(displayTime)}</span>
+                  <LiveTimeText timeStore={timeStore} />
                   <span className="feed-cinema-sep">/</span>
                   <span>{formatTime(duration)}</span>
                 </div>
@@ -3931,7 +4035,7 @@ function readWatchedVids() {
                 episodeIndex={episode?.vid_index || headerEpisode?.vid_index || current?.target_vid_index || 1}
                 title={current?.series_title || ''}
                 duration={duration}
-                currentTime={time}
+                currentTime={timeStore.get()}
                 danmaku={danmaku}
                 onSeek={value => commitSeek(value, { immediate: false, playAfter: true })}
                 onNotice={showNotice}

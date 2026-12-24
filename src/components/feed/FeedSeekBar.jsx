@@ -4,9 +4,10 @@ import { formatTime } from './feedModel.mjs';
 
 function FeedSeekBarBase({
   immersiveView,
-  displayTime,
+  displayTime = 0,
   duration,
-  seekPercent,
+  seekPercent = 0,
+  timeStore,
   seekingRef,
   videoRef,
   commitSeek,
@@ -20,6 +21,28 @@ function FeedSeekBarBase({
   const curTimeRef = useRef(null);
   const pendingRafRef = useRef(0);
   const lastPreviewRef = useRef({ pct: 0, sec: 0, showTip: false });
+  const durationRef = useRef(duration);
+  durationRef.current = duration;
+
+  // 非拖拽态订阅 timeStore 直接写入 DOM，彻底避免每秒 4–15 次 React diff。
+  useEffect(() => {
+    if (!timeStore) return undefined;
+    const apply = (sec) => {
+      if (seekingRef.current) return;
+      const dur = Number(durationRef.current) || 0;
+      const clampedSec = Math.max(0, Number(sec) || 0);
+      const pct = dur > 0 ? Math.min(100, Math.max(0, (clampedSec / dur) * 100)) : 0;
+      if (fillRef.current) fillRef.current.style.transform = `scaleX(${pct / 100})`;
+      if (thumbRef.current) thumbRef.current.style.left = `${pct}%`;
+      if (curTimeRef.current) curTimeRef.current.textContent = formatTime(clampedSec);
+      if (wrapRef.current) {
+        wrapRef.current.setAttribute('aria-valuenow', String(Math.round(clampedSec) || 0));
+        wrapRef.current.setAttribute('aria-valuetext', `${formatTime(clampedSec)} / ${formatTime(dur)}`);
+      }
+    };
+    apply(timeStore.get());
+    return timeStore.subscribe(apply);
+  }, [timeStore, duration, seekingRef]);
 
   // 拖拽/悬停期间用 rAF + DOM ref 直写样式，零 React state 更新，避免触发 RecommendFeed 整树重渲染。
   const flushPreview = () => {
