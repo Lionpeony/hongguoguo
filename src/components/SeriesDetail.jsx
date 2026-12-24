@@ -1,4 +1,5 @@
 import { Msi } from "./msi";
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../i18n';
 import pageCss from './design/detail.css?raw';
@@ -589,13 +590,13 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                       <dl className="mt-3 space-y-1.5 text-xs leading-relaxed text-[#B8AFA0]">
                         {producer?.name && (
                           <div className="flex gap-2">
-                            <dt className="shrink-0 text-white/45">{t('出品方')}</dt>
+                            <dt className="shrink-0 text-[#B8AFA0]">{t('出品方')}</dt>
                             <dd className="m-0 text-[#E7C365]">{producer.name}</dd>
                           </div>
                         )}
                         {cast.length > 0 && (
                           <div className="flex gap-2">
-                            <dt className="shrink-0 text-white/45">{t('演员')}</dt>
+                            <dt className="shrink-0 text-[#B8AFA0]">{t('演员')}</dt>
                             <dd className="m-0 text-white/80">
                               {cast.map(person => (person.role ? `${person.name}（${person.role}）` : person.name)).join('、')}
                             </dd>
@@ -631,44 +632,81 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                             else showToast('已加入开播预约');
                           } catch (err) { showToast(err?.message || '预约失败'); }
                         }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,transform] cursor-pointer">
                           <span>{t('预约提醒')}</span>
                         </button>
                       )}
-                      {window.electronAPI?.openEpisodeExternal && (
-                        <button type="button" onClick={async () => {
-                          try {
-                            const res = await window.electronAPI.openEpisodeExternal(seriesId, currentEpisode);
-                            if (res?.success === false) showToast(res.error || '当前分集尚未下载到本地');
-                          } catch (err) { showToast(err?.message || '外部打开失败'); }
-                        }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
-                          <span>{t('外部播放当前集')}</span>
-                        </button>
-                      )}
-                      {window.electronAPI?.clearSeriesPlaybackCache && (
-                        <button type="button" onClick={async () => {
-                          try {
-                            const res = await window.electronAPI.clearSeriesPlaybackCache(seriesId);
-                            if (res?.success === false) showToast(res.error || '清理缓存失败');
-                            else showToast('已清理本剧在线播放缓存');
-                          } catch (err) { showToast(err?.message || '清理缓存失败'); }
-                        }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
-                          <span>{t('清理本剧缓存')}</span>
-                        </button>
-                      )}
-                      {window.electronAPI?.deleteEpisodeFile && (
-                        <button type="button" onClick={async () => {
-                          try {
-                            const res = await window.electronAPI.deleteEpisodeFile(seriesId, currentEpisode);
-                            if (res?.success === false) showToast(res.error || '删除本地文件失败');
-                            else showToast(`已删除第${pad(currentEpisode)}集本地文件`);
-                          } catch (err) { showToast(err?.message || '删除本地文件失败'); }
-                        }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.04] hover:bg-red-500/20 border border-white/[0.08] hover:border-red-500/40 text-xs font-medium text-white/65 hover:text-red-200 transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer">
-                          <span>{t('删当前集文件')}</span>
-                        </button>
+                      {(window.electronAPI?.openEpisodeExternal || window.electronAPI?.clearSeriesPlaybackCache || window.electronAPI?.deleteEpisodeFile) && (
+                        <DropdownMenu.Root>
+                          <DropdownMenu.Trigger asChild>
+                            <button
+                              type="button"
+                              aria-label={t('更多操作')}
+                              title={t('更多操作')}
+                              className="inline-flex items-center justify-center w-9 h-9 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-white/80 hover:text-white transition-[background-color,border-color,color,transform] cursor-pointer"
+                            >
+                              <Msi className="material-symbols-outlined text-[18px]" aria-hidden="true">more_horiz</Msi>
+                            </button>
+                          </DropdownMenu.Trigger>
+                          <DropdownMenu.Portal>
+                            <DropdownMenu.Content className="feed-cinema-menu" side="bottom" align="start" sideOffset={8} aria-label={t('更多操作')}>
+                              <div className="feed-cinema-menu-group">
+                                {window.electronAPI?.openEpisodeExternal && (
+                                  <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={async () => {
+                                    try {
+                                      const res = await window.electronAPI.openEpisodeExternal(seriesId, currentEpisode);
+                                      if (res?.success === false) showToast(res.error || '当前分集尚未下载到本地');
+                                    } catch (err) { showToast(err?.message || '外部打开失败'); }
+                                  }}>
+                                    <span className="feed-cinema-menu-left">
+                                      <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</Msi>
+                                      <span>{t('外部播放当前集')}</span>
+                                    </span>
+                                  </DropdownMenu.Item>
+                                )}
+                                {window.electronAPI?.clearSeriesPlaybackCache && (
+                                  <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={async () => {
+                                    try {
+                                      const res = await window.electronAPI.clearSeriesPlaybackCache(seriesId);
+                                      if (res?.success === false) showToast(res.error || '清理缓存失败');
+                                      else showToast('已清理本剧在线播放缓存');
+                                    } catch (err) { showToast(err?.message || '清理缓存失败'); }
+                                  }}>
+                                    <span className="feed-cinema-menu-left">
+                                      <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">cleaning_services</Msi>
+                                      <span>{t('清理缓存')}</span>
+                                    </span>
+                                  </DropdownMenu.Item>
+                                )}
+                              </div>
+                              {window.electronAPI?.deleteEpisodeFile && (
+                                <>
+                                  <DropdownMenu.Separator className="feed-cinema-menu-sep" />
+                                  <div className="feed-cinema-menu-group">
+                                    <DropdownMenu.Item
+                                      className="feed-cinema-menu-item"
+                                      style={{ color: '#fda4af' }}
+                                      onSelect={async () => {
+                                        const ok = window.confirm(t(`确定删除第 ${pad(currentEpisode)} 集的本地文件吗？此操作不可撤销。`));
+                                        if (!ok) return;
+                                        try {
+                                          const res = await window.electronAPI.deleteEpisodeFile(seriesId, currentEpisode);
+                                          if (res?.success === false) showToast(res.error || '删除本地文件失败');
+                                          else showToast(`已删除第${pad(currentEpisode)}集本地文件`);
+                                        } catch (err) { showToast(err?.message || '删除本地文件失败'); }
+                                      }}
+                                    >
+                                      <span className="feed-cinema-menu-left">
+                                        <Msi className="material-symbols-outlined text-[16px]" style={{ color: '#fda4af' }} aria-hidden="true">delete</Msi>
+                                        <span>{t('删除本地文件')}</span>
+                                      </span>
+                                    </DropdownMenu.Item>
+                                  </div>
+                                </>
+                              )}
+                            </DropdownMenu.Content>
+                          </DropdownMenu.Portal>
+                        </DropdownMenu.Root>
                       )}
                     </div>
                   </div>
@@ -706,7 +744,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                               <button key={s.series_id} type="button" role="tab" aria-selected={active} data-season={s.series_id}
                                 title={s.series_title || label}
                                 onClick={() => switchSeason(s)}
-                                className={`sd-season-tab studio-press shrink-0 whitespace-nowrap max-w-[140px] truncate px-3.5 py-1 rounded-[7px] text-xs cursor-pointer ${active ? 'is-active font-semibold' : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'} ${s.upcoming ? 'opacity-60' : ''}`}>
+                                className={`sd-season-tab studio-press shrink-0 whitespace-nowrap max-w-[140px] truncate px-3.5 min-h-[30px] py-1 rounded-[7px] text-xs cursor-pointer ${active ? 'is-active font-semibold' : 'font-medium text-white/60 hover:text-white hover:bg-white/[0.05]'} ${s.upcoming ? 'opacity-60' : ''}`}>
                                 {label}{s.upcoming ? ' · 待上线' : ''}
                               </button>
                             );
@@ -717,15 +755,15 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
 
                     <div className="flex shrink-0 items-center gap-3">
                       <div className="flex items-center bg-white/[0.04] border border-white/[0.08] rounded-[10px] p-0.5">
-                        <button type="button" title="网格视图" aria-pressed={view === 'grid'}
-                          className={`studio-press p-1.5 rounded-[7px] cursor-pointer ${view === 'grid' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
+                        <button type="button" title={t('网格视图')} aria-label={t('网格视图')} aria-pressed={view === 'grid'}
+                          className={`studio-press w-8 h-8 flex items-center justify-center rounded-[7px] cursor-pointer ${view === 'grid' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
                           onClick={() => setView('grid')}>
-                          <Msi className="material-symbols-outlined text-[16px]">grid_view</Msi>
+                          <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">grid_view</Msi>
                         </button>
-                        <button type="button" title="列表视图" aria-pressed={view === 'list'}
-                          className={`studio-press p-1.5 rounded-[7px] cursor-pointer ${view === 'list' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
+                        <button type="button" title={t('列表视图')} aria-label={t('列表视图')} aria-pressed={view === 'list'}
+                          className={`studio-press w-8 h-8 flex items-center justify-center rounded-[7px] cursor-pointer ${view === 'list' ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}
                           onClick={() => setView('list')}>
-                          <Msi className="material-symbols-outlined text-[16px]">format_list_bulleted</Msi>
+                          <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">format_list_bulleted</Msi>
                         </button>
                       </div>
 
@@ -733,6 +771,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                         <input value={jump} onChange={(e) => setJump(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') handleJump(); }}
                           disabled={!total}
+                          aria-label={t('跳转集数')}
                           className="w-24 px-3 py-1.5 rounded-[8px] bg-white/[0.04] border border-white/[0.09] text-xs text-white placeholder:text-white/55 focus:outline-none focus:border-[var(--cinema-accent)]/60 disabled:opacity-40"
                           max={total || undefined} min="1" placeholder="跳转集数" type="number" />
                         <button type="button" onClick={handleJump} disabled={!total}
@@ -767,7 +806,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                     </div>
                   ) : episodes.length === 0 ? (
                     <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-white/[0.08] bg-white/[0.03] px-4 py-3">
-                      <Msi className="material-symbols-outlined text-[18px] text-white/45">cloud_off</Msi>
+                      <Msi className="material-symbols-outlined text-[18px] text-[#B8AFA0]">cloud_off</Msi>
                       <p className="min-w-0 flex-1 text-xs text-white/70">{episodeError || '暂未获取到分集列表。'}</p>
                       <button type="button" onClick={() => setRetryTick((t) => t + 1)}
                         className="studio-press shrink-0 px-3.5 py-1.5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/85 cursor-pointer">重试</button>

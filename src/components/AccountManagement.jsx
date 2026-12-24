@@ -1075,7 +1075,7 @@ export default function AccountManagement({ active = true, onNavigate, accountSy
                     </span>
                   ) : null}
                   <p className="text-xs text-white/80 font-medium mt-1 m-0">{t('打开手机端「红果短剧 App」扫一扫')}</p>
-                  <p className="text-[11px] text-white/45 m-0">{t('确认后将安全切换账号或刷新移动端会话令牌')}</p>
+                  <p className="text-[11px] text-[#B8AFA0] m-0">{t('确认后将安全切换账号或刷新移动端会话令牌')}</p>
                 </div>
               </div>
             ) : qrTab === 'sms' ? (

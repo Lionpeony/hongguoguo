@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Msi } from '../msi';
 import { t } from '../../i18n';
 
@@ -30,9 +30,22 @@ export function FeedQuickSettingsPanel({
   onOpenSkip,
   onOpenDanmakuSettings,
   onClose,
+  returnFocusRef,
 }) {
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      panelRef.current?.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      returnFocusRef?.current?.focus?.({ preventScroll: true });
+    };
+  }, [returnFocusRef]);
+
   return (
-    <div className="feed-panel feed-panel--quick" role="dialog" aria-label={t('快捷播放设置')}>
+    <div ref={panelRef} tabIndex={-1} className="feed-panel feed-panel--quick" role="dialog" aria-label={t('快捷播放设置')}>
       <div className="feed-panel-head">
         <div className="feed-panel-title">
           {t('播放设置')}

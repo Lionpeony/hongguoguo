@@ -883,7 +883,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
               );
             })}
           </div>
-          <span className="text-xs font-display text-white/45 tabular-nums shrink-0">
+          <span className="text-xs font-display text-[#B8AFA0] tabular-nums shrink-0">
             {t(`共 ${String(liveQuery || '').trim() ? totalShown : (meta.total > totalShown ? meta.total : totalShown)} 部`)}
           </span>
         </div>
@@ -1009,7 +1009,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                       </button>
                     </div>
                     <div className="hidden sm:flex flex-col items-end gap-0.5 tabular-nums">
-                      <span className="text-[10px] text-white/45">{t('官方榜单实时数据')}</span>
+                      <span className="text-[11px] text-[#B8AFA0]">{t('官方榜单实时数据')}</span>
                       <span className="text-xs font-medium text-amber-400">
                         {top1.episode_count > 0 ? t('全 {0} 集', [top1.episode_count]) : t('热播榜首')}
                       </span>

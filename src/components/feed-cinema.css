@@ -1,8 +1,8 @@
 /* A · 放映厅语言：推荐流播放舞台的顶栏、播控台与互动轨。 */
 .layout-landscape.recommend-focused .recommend-feed {
   --player-paper: #f4efe6;
-  --player-muted: rgba(244, 239, 230, .56);
-  --player-faint: rgba(244, 239, 230, .32);
+  --player-muted: rgba(244, 239, 230, .58);
+  --player-faint: rgba(244, 239, 230, .52);
   --player-line: rgba(244, 239, 230, .16);
   /* 金色放映厅：本舞台内 accent 收敛为暖金，不影响全站其它页面 */
   --cinema-accent: #c9a74d;
@@ -2575,7 +2575,7 @@
 
 /* 最小窗口占位 */
 .layout-landscape.recommend-focused .feed-cinema-min-window { display: none; }
-@media (max-width: 1199px), (max-height: 674px) {
+@media (max-width: 959px), (max-height: 539px) {
   .layout-landscape.recommend-focused .feed-cinema-min-window {
     display: flex;
     position: fixed;
@@ -3163,7 +3163,7 @@
   font-variant-numeric: tabular-nums;
   outline: none;
 }
-.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump input::placeholder { color: #7a7266; }
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump input::placeholder { color: #8c8375; }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump input:focus-visible { border-color: rgba(231, 195, 101, .6); box-shadow: 0 0 0 2px rgba(201, 167, 77, .25); }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump button {
   height: 28px;
@@ -3756,4 +3756,92 @@
 .layout-landscape.recommend-focused .feed-quick-link .material-symbols-outlined {
   font-size: 16px;
   color: rgba(184, 175, 160, 0.65);
+}
+
+/* ============================================================
+   V12 · 抖音式垂直滑切过渡动画 & 无感底部 2px 金色流光加载条
+   ============================================================ */
+@keyframes feedSlideInFromBottom {
+  from { transform: translateY(100%); opacity: 0.92; }
+  to { transform: translateY(0%); opacity: 1; }
+}
+@keyframes feedSlideInFromTop {
+  from { transform: translateY(-100%); opacity: 0.92; }
+  to { transform: translateY(0%); opacity: 1; }
+}
+@keyframes feedHoldOutUp {
+  from { transform: translateY(0%); opacity: 1; }
+  to { transform: translateY(-100%); opacity: 0.6; }
+}
+@keyframes feedHoldOutDown {
+  from { transform: translateY(0%); opacity: 1; }
+  to { transform: translateY(100%); opacity: 0.6; }
+}
+@keyframes feedBottomSweep {
+  0% { transform: translateX(-100%) scaleX(0.35); }
+  50% { transform: translateX(65%) scaleX(0.55); }
+  100% { transform: translateX(220%) scaleX(0.35); }
+}
+
+.layout-landscape.recommend-focused .feed-media.is-sliding-next .feed-video,
+.layout-landscape.recommend-focused .feed-media.is-sliding-next .feed-poster.is-instant-cover {
+  animation: feedSlideInFromBottom 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+.layout-landscape.recommend-focused .feed-media.is-sliding-prev .feed-video,
+.layout-landscape.recommend-focused .feed-media.is-sliding-prev .feed-poster.is-instant-cover {
+  animation: feedSlideInFromTop 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+.layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-up {
+  animation: feedHoldOutUp 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+.layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-down {
+  animation: feedHoldOutDown 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* 新剧封面瞬切占位（零文字/零转圈，视频首帧到达后自动淡出） */
+.layout-landscape.recommend-focused .feed-poster.is-instant-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-size: cover;
+  background-position: center;
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 底部 2px 金色呼吸流光条（超过 400ms 未出首帧时出现，绝不遮挡画面） */
+.layout-landscape.recommend-focused .feed-bottom-loader {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  z-index: 25;
+  overflow: hidden;
+  background: rgba(247, 243, 234, 0.14);
+}
+.layout-landscape.recommend-focused .feed-bottom-loader > i {
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(201, 167, 77, 0) 0%, #e7c365 50%, rgba(255, 223, 147, 0) 100%);
+  animation: feedBottomSweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout-landscape.recommend-focused .feed-media.is-sliding-next .feed-video,
+  .layout-landscape.recommend-focused .feed-media.is-sliding-prev .feed-video,
+  .layout-landscape.recommend-focused .feed-media.is-sliding-next .feed-poster.is-instant-cover,
+  .layout-landscape.recommend-focused .feed-media.is-sliding-prev .feed-poster.is-instant-cover,
+  .layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-up,
+  .layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-down,
+  .layout-landscape.recommend-focused .feed-bottom-loader > i {
+    animation: none;
+  }
 }

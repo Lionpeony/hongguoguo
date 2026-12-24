@@ -212,21 +212,29 @@ function readWatchedVids() {
   const [error, setError] = useState('');
   const [activeState, setActiveState] = useState({ status: 'idle', error: '' });
   const [showPreparing, setShowPreparing] = useState(false);
+  const [showBottomLoader, setShowBottomLoader] = useState(false);
   const [preparePhase, setPreparePhase] = useState('');
+  const [slideAnim, setSlideAnim] = useState({ dir: 0, key: 0 });
+  const slideResetTimerRef = useRef(null);
   const isPreparingOrLoading = (loading || activeState.status === 'preparing') && !error;
   useEffect(() => {
     if (!isPreparingOrLoading) {
       setShowPreparing(false);
+      setShowBottomLoader(false);
       return undefined;
     }
-    // 首屏无内容加载时立即显示；切集/切滑命中预加载缓存（< 180ms）时不闪烁“正在准备片源”遮罩。
+    // 抖音式无感加载：仅首屏完全无内容时显示居中加载提示；
+    // 刷剧/切集期间取消 180ms 居中大遮罩，改用新剧封面占位 + 400ms 底部 2px 金色流光条。
     if (loading && !items.length) {
       setShowPreparing(true);
+      setShowBottomLoader(false);
       return undefined;
     }
-    const timer = setTimeout(() => setShowPreparing(true), 180);
+    setShowPreparing(false);
+    const timer = setTimeout(() => setShowBottomLoader(true), 400);
     return () => clearTimeout(timer);
   }, [isPreparingOrLoading, loading, items.length]);
+  useEffect(() => () => { clearTimeout(slideResetTimerRef.current); }, []);
 
   const [detail, setDetail] = useState(null);
   const [episode, setEpisode] = useState(null);
@@ -319,6 +327,7 @@ function readWatchedVids() {
   const [rateOpen, setRateOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
+  const quickBtnRef = useRef(null);
   const qualityPresence = useAnimatedPresence(qualityOpen, 130);
   const ratePresence = useAnimatedPresence(rateOpen, 130);
   const danmakuPresence = useAnimatedPresence(danmakuSettingsOpen, 130);
@@ -1664,9 +1673,12 @@ function readWatchedVids() {
           showNotice('当前剧来源较慢，已自动切到下一条');
           scrollAnimUntilRef.current = Date.now() + 450;
           element.scrollTo({ top: (index + 1) * element.clientHeight, behavior: 'smooth' });
+          setSlideAnim(prev => ({ dir: 1, key: prev.key + 1 }));
+          clearTimeout(slideResetTimerRef.current);
+          slideResetTimerRef.current = setTimeout(() => setSlideAnim(prev => (prev.dir === 0 ? prev : { ...prev, dir: 0 })), 360);
           setIndex(index + 1);
           indexRef.current = index + 1;
-        }, 5000)
+        }, 8000)
       : null;
     let wantedVid = sameItem
       ? selectedVidRef.current
@@ -1812,26 +1824,27 @@ function readWatchedVids() {
             .then(res => { if (!cancelled && res?.entry?.url && !res.entry.stream) warmVideoUrl(res.entry.url); })
             .catch(() => {});
         }
-        const nextTwo = theaterMode ? [] : [items[index + 1], items[index + 2]].filter(Boolean);
-        // 顺带预热下一部封面，滑动时海报不再等图片请求。
-        nextTwo.forEach(item => {
+        const nextThree = theaterMode ? [] : [items[index + 1], items[index + 2], items[index + 3]].filter(Boolean);
+        // 顺带预热后 3 部封面，滑动时海报不再等图片请求。
+        nextThree.forEach(item => {
           const src = normalizeCover(item.cover);
           if (!src) return;
           const image = new Image();
           image.decoding = 'async';
           image.src = src;
         });
-        nextTwo.forEach((upcoming, offset) => {
+        nextThree.forEach((upcoming, offset) => {
           if (offset === 0) {
             const cachedEntry = streamCache.current.get(`${itemKey(upcoming)}:${firstPlayable(detailCache.current.get(itemKey(upcoming)) || { episodes: [] })?.vid || ''}:${qualityRef.current}`);
             if (cachedEntry?.url) warmVideoUrl(cachedEntry.url);
           }
         });
-        // 双阶梯预取（参考 hongguoTV + MyDouyin）：
-        // +1 延后 250ms 预取首段流并喂给隐藏 <video> 缓冲；+2 仅做元数据/详情预热，不占正片带宽。
+        // 三阶梯预取：
+        // +1 延后 250ms 预取首段流并喂给 standby <video> 槽位预解码；
+        // +2/+3 在 +1 完成后仅做轻量取址 + Rust 代理 512 KB 首块预热，不占解码器。
         if (!theaterMode && items[index + 1]) {
           const nextItem = items[index + 1];
-          const nextTwoItem = items[index + 2] || null;
+          const tailItems = [items[index + 2], items[index + 3]].filter(Boolean);
           let prefetched = false;
           const runPrefetch = () => {
             if (cancelled || prefetched || bufferingRef.current) return;
@@ -1840,7 +1853,19 @@ function readWatchedVids() {
             prepare(nextItem, { quality: qualityRef.current, prefetch: true, hintVid: nextItem.first_vid, hintVidIndex: nextItem.first_vid_index })
               .then(res => {
                 if (!cancelled && res?.entry?.url && !res.entry.stream) warmVideoUrl(res.entry.url);
-                if (!cancelled && nextTwoItem) prefetchPublic(nextTwoItem);
+                if (cancelled || bufferingRef.current) return;
+                // 错峰轻量预热 +2 / +3 的 URL 与首块 512 KB（不调用 warmVideoUrl，避免额外占用解码器）
+                tailItems.reduce((chain, upcoming, idx) => chain.then(() => {
+                  if (cancelled || bufferingRef.current) return undefined;
+                  if (idx === 0) prefetchPublic(upcoming);
+                  if (!upcoming?.first_vid) return undefined;
+                  return prepare(upcoming, {
+                    quality: qualityRef.current,
+                    prefetch: true,
+                    hintVid: upcoming.first_vid,
+                    hintVidIndex: upcoming.first_vid_index,
+                  }).catch(() => {});
+                }), Promise.resolve());
               })
               .catch(() => {});
           };
@@ -1868,7 +1893,7 @@ function readWatchedVids() {
         }
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
         if (theaterNext) keep.push(`${currentId}:${theaterNext.vid}:${qualityRef.current}`);
-        const neighborItems = theaterMode ? [] : [items[index - 1], ...nextTwo].filter(Boolean);
+        const neighborItems = theaterMode ? [] : [items[index - 1], ...nextThree].filter(Boolean);
         for (const neighbor of neighborItems) {
           const nKey = itemKey(neighbor);
           const nextDetail = detailCache.current.get(nKey);
@@ -2288,8 +2313,13 @@ function readWatchedVids() {
     const element = scrollRef.current;
     if (!element || !items.length) return;
     const target = Math.max(0, Math.min(items.length - 1, next));
+    if (target === indexRef.current) return;
+    const dir = target > indexRef.current ? 1 : -1;
     track('switch', { from: indexRef.current, to: target });
     scrollAnimUntilRef.current = Date.now() + 450;
+    setSlideAnim(prev => ({ dir, key: prev.key + 1 }));
+    clearTimeout(slideResetTimerRef.current);
+    slideResetTimerRef.current = setTimeout(() => setSlideAnim(prev => (prev.dir === 0 ? prev : { ...prev, dir: 0 })), 360);
     element.scrollTo({ top: target * element.clientHeight, behavior: 'smooth' });
     setIndex(target);
     indexRef.current = target;
@@ -3276,6 +3306,7 @@ function readWatchedVids() {
             {immersiveView && (
               <PlayerHint label={t('快捷播放设置')}>
                 <button
+                  ref={quickBtnRef}
                   type="button"
                   aria-label={t('快捷播放设置')}
                   aria-haspopup="dialog"
@@ -3420,10 +3451,17 @@ function readWatchedVids() {
         )}
 
         {/* 满屏无边框视频舞台 */}
-        <div className="feed-media bg-[#09090b]">
+        <div
+          className={`feed-media bg-[#09090b]${!theaterMode && slideAnim.dir === 1 ? ' is-sliding-next' : ''}${!theaterMode && slideAnim.dir === -1 ? ' is-sliding-prev' : ''}`}
+          data-slide-key={slideAnim.key}
+        >
           {showAmbientBackdrop && <FeedAmbientBackdrop cover={currentCover} />}
-          {activeState.status === 'error' && currentCover && (
-            <div className="feed-poster" style={{ backgroundImage: `url("${currentCover}")` }} aria-hidden="true" />
+          {currentCover && (activeState.status === 'error' || (!theaterMode && activeState.status !== 'ready')) && (
+            <div
+              className={`feed-poster${activeState.status === 'error' ? '' : ' is-instant-cover'}`}
+              style={{ backgroundImage: `url("${currentCover}")` }}
+              aria-hidden="true"
+            />
           )}
           <div className="feed-side-scrim" aria-hidden="true" />
           <div className="feed-cinema-edge-scrim" aria-hidden="true" />
@@ -3473,7 +3511,7 @@ function readWatchedVids() {
           )}
           <canvas
             ref={holdCanvasRef}
-            className={`feed-hold-frame${videoEnhance ? ' is-enhanced' : ''}`}
+            className={`feed-hold-frame${videoEnhance ? ' is-enhanced' : ''}${!theaterMode && slideAnim.dir === 1 ? ' is-hold-out-up' : ''}${!theaterMode && slideAnim.dir === -1 ? ' is-hold-out-down' : ''}`}
             aria-hidden="true"
           />
           {activeState.status === 'ready' && !playing && !loading && !anyOverlayOpen && (
@@ -3774,6 +3812,7 @@ function readWatchedVids() {
                 <input
                   type="range" min="0" max="100" step="1"
                   aria-label={t('音量')} aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+                  title={`${t('音量')} ${Math.round((muted ? 0 : volume) * 100)}%`}
                   value={Math.round((muted ? 0 : volume) * 100)}
                   className="feed-cinema-volume-slider"
                   style={{ background: `linear-gradient(to right, #C9A74D 0%, #E7C365 ${Math.round((muted ? 0 : volume) * 100)}%, rgba(244,239,230,.18) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
@@ -3838,6 +3877,13 @@ function readWatchedVids() {
           </div>
         )}
 
+        {/* 抖音式极简底部 2px 金色呼吸流光加载条（替代 180ms 居中转圈大遮罩） */}
+        {showBottomLoader && (
+          <div className="feed-bottom-loader pointer-events-none" role="status" aria-label={t('正在准备片源')}>
+            <i aria-hidden="true" />
+          </div>
+        )}
+
         <FeedStatusOverlay
           showPreparing={showPreparing}
           loading={loading}
@@ -3893,6 +3939,7 @@ function readWatchedVids() {
             onOpenSkip={openSkipSettings}
             onOpenDanmakuSettings={() => setDanmakuSettingsOpen(true)}
             onClose={() => setQuickSettingsOpen(false)}
+            returnFocusRef={quickBtnRef}
           />
         </div>
       )}

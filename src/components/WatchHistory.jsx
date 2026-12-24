@@ -940,7 +940,7 @@ export default function WatchHistory({
             {toolsOpen && (
               <div className="wh-tools-panel absolute right-0 top-full mt-2 w-[320px] rounded-2xl bg-[var(--surface-panel)] border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.8)] p-4 z-50 flex flex-col gap-4" role="dialog" aria-label={t('管理观看记录')}>
                 <div className="flex flex-col gap-2">
-                  <span className="text-label-sm font-label-sm text-white/45">{t('在记录中筛选')}</span>
+                  <span className="text-label-sm font-label-sm text-[#B8AFA0]">{t('在记录中筛选')}</span>
                   <div className="relative flex items-center">
                     <Search size={15} className="absolute left-3 text-white/55 pointer-events-none" />
                     <input
@@ -950,12 +950,12 @@ export default function WatchHistory({
                       onChange={e => setHistoryQuery(e.target.value)}
                       placeholder={t('搜索剧名…')}
                       aria-label={t('检索观看记录')}
-                      className="w-full bg-white/[0.05] text-white placeholder:text-white/55 font-body-md text-body-md pl-9 pr-3 py-2 rounded-xl border border-white/[0.08] focus:border-white/25 focus:bg-white/[0.07] focus:outline-none transition-[background-color,border-color,color,opacity,transform,box-shadow,filter]"
+                      className="w-full bg-white/[0.05] text-white placeholder:text-white/55 font-body-md text-body-md pl-9 pr-3 py-2 rounded-xl border border-white/[0.08] focus:border-white/25 focus:bg-white/[0.07] focus:outline-none transition-[background-color,border-color]"
                     />
                   </div>
                 </div>
                 <div className="flex flex-col gap-1" role="listbox" aria-label={t('筛选与检测范围')}>
-                  <span className="text-label-sm font-label-sm text-white/45 mb-1">{t('筛选与检测范围')}</span>
+                  <span className="text-label-sm font-label-sm text-[#B8AFA0] mb-1">{t('筛选与检测范围')}</span>
                   {SCOPE_OPTIONS.map(opt => (
                     <button
                       key={opt.id}
@@ -1040,17 +1040,17 @@ export default function WatchHistory({
       )}
 
       {loading ? (
-        <div className="py-20 text-center text-white/45">
+        <div className="py-20 text-center text-[#B8AFA0]">
           <Clock size={30} className="mx-auto mb-3 opacity-60" />
           <p>{t('正在读取观看记录…')}</p>
         </div>
       ) : !rows.length ? (
         combinedQuery || filter !== 'all' ? (
-        <div className="ws-panel py-16 text-center text-white/45">
+        <div className="ws-panel py-16 text-center text-[#B8AFA0]">
           <Clock size={30} className="mx-auto mb-3 opacity-60" />
           <h2 className="text-title-md font-title-md text-white/80">{t(emptyTitle)}</h2>
           <button
-            className="mt-4 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
+            className="mt-4 px-4 py-1.5 rounded-[10px] bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
             type="button"
             onClick={() => { setFilter('all'); setHistoryQuery(''); onClearLiveQuery?.(); }}
           >{t('查看全部')}</button>
@@ -1062,11 +1062,11 @@ export default function WatchHistory({
             {visibleRows.map((row, idx) => renderResumeDeckCard(row, idx))}
           </section>
         ) : (
-          <div className="py-12 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] text-white/45" role="status">
+          <div className="py-12 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] text-[#B8AFA0]" role="status">
             <Clock size={30} className="mx-auto mb-2 opacity-60" />
             <h2 className="text-title-md font-title-md text-white/80">{t(emptyTitle)}</h2>
             <button
-              className="mt-3 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
+              className="mt-3 px-4 py-1.5 rounded-[10px] bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
               type="button"
               onClick={() => { setFilter('all'); setHistoryQuery(''); onClearLiveQuery?.(); }}
             >{t('查看全部')}</button>
@@ -1087,12 +1087,12 @@ export default function WatchHistory({
           ))}
         </section>
       ) : (
-        <div className="py-12 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] text-white/45" role="status">
+        <div className="py-12 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] text-[#B8AFA0]" role="status">
           <Clock size={30} className="mx-auto mb-2 opacity-60" />
           <h2 className="text-title-md font-title-md text-white/80">{t(emptyTitle)}</h2>
           {combinedQuery || filter !== 'all' || hideLowSeasons ? (
             <button
-              className="mt-3 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
+              className="mt-3 px-4 py-1.5 rounded-[10px] bg-white/10 hover:bg-white/15 text-white text-xs font-medium cursor-pointer"
               type="button"
               onClick={() => { setHistoryQuery(''); setFilter('all'); onClearLiveQuery?.(); }}
             >{t('查看全部')}</button>
