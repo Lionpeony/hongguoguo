@@ -204,7 +204,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
         const list = Array.isArray(res) ? res : (Array.isArray(res?.results) ? res.results : (Array.isArray(res?.items) ? res.items : []));
         if (!alive) return;
         setContinueTotal(list.length);
-        let top3 = list.slice(0, 3).map((item) => ({ ...item }));
+        let top3 = list.slice(0, 4).map((item) => ({ ...item }));
         if (top3.length && window.electronAPI?.getSeriesList) {
           try {
             // 剧库封面缓存 60 秒，避免每次切回发现页都重新拉完整剧库。
@@ -1048,36 +1048,60 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
       : 0;
     const continueRows = continueList
       .filter((row) => !feedAnchorRow || String(row.series_id) !== String(feedAnchorRow.seriesId))
-      .slice(0, feedAnchorRow ? 2 : 3);
+      .slice(0, feedAnchorRow ? 3 : 4);
 
     return (
       <div className="hg-discover h-full overflow-y-auto">
         <div className="hg-discover-inner">
-          {/* 1. 主推台：8:4 影院主视觉 + 右侧继续观看清单（去除重复小卡与嵌套热词框） */}
-          <section className="hg-bento" aria-label={t('本期主推')}>
+          {/* 1. 全宽无框剧场舞台（版本 E）：左文右景深叠层大竖海报 + 轻量横向续看条 */}
+          <section className="hg-bento is-spotlight-e" aria-label={t('本期主推')}>
             <section className="hg-hero" aria-label={t('本期主推')}>
               {spotlightDrama?.cover && (
                 <AmbientBackdrop
                   cover={spotlightDrama.cover}
                   className="hg-hero-backdrop"
-                  opacity={0.28}
-                  blur={4}
-                  saturate={120}
+                  opacity={0.18}
+                  blur={8}
+                  saturate={115}
                 />
               )}
               <div className="hg-hero-bottom-shade" aria-hidden="true" />
               <div className="hg-hero-left-shade" aria-hidden="true" />
-              {spotlightDrama ? (
+              {spotlightDrama ? (() => {
+                const depthDramas = gridResults
+                  .filter((d) => d?.series_id && String(d.series_id) !== String(spotlightDrama.series_id) && d?.cover)
+                  .slice(0, 2);
+                return (
                 <div className="hg-hero-inner">
-                  <div className="hg-hero-poster">
-                    <CoverImage
-                      src={spotlightDrama.cover}
-                      alt={spotlightDrama.series_title}
-                      className="hg-hero-poster-img"
-                      loading="eager"
-                      fetchPriority="high"
-                      fallback={<span className="hg-img-fallback"><Film size={28} /></span>}
-                    />
+                  <div className="hg-hero-stage-media">
+                    {depthDramas.map((d, dIdx) => (
+                      <button
+                        key={d.series_id}
+                        type="button"
+                        className={`hg-hero-depth is-depth-${dIdx + 1}`}
+                        aria-label={t('查看《{0}》', [d.series_title])}
+                        title={d.series_title}
+                        onClick={() => openSeries(d, false)}
+                      >
+                        <CoverImage
+                          src={d.cover}
+                          alt={d.series_title}
+                          className="hg-hero-poster-img"
+                          thumbWidth={320}
+                          fallback={<span className="hg-img-fallback"><Film size={20} /></span>}
+                        />
+                      </button>
+                    ))}
+                    <div className="hg-hero-poster">
+                      <CoverImage
+                        src={spotlightDrama.cover}
+                        alt={spotlightDrama.series_title}
+                        className="hg-hero-poster-img"
+                        loading="eager"
+                        fetchPriority="high"
+                        fallback={<span className="hg-img-fallback"><Film size={28} /></span>}
+                      />
+                    </div>
                   </div>
                   <div className="hg-hero-content">
                     <span className="hg-hero-badge">{heroBadge}</span>
@@ -1104,7 +1128,8 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                     </div>
                   </div>
                 </div>
-              ) : (
+                );
+              })() : (
                 <div className="hg-hero-content hg-skeleton-copy" aria-hidden="true">
                   <span className="hg-skeleton hg-skeleton-pill" />
                   <span className="hg-skeleton hg-skeleton-title" />
@@ -1150,9 +1175,8 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         <span className="hg-continue-meta">
                           <span className="hg-continue-tag">{t('推荐流')}</span>
                           <span className="hg-continue-ep">
-                            {`EP.${String(feedAnchorRow.vidIndex).padStart(2, '0')} · ${t('已看')}`}
+                            {`EP.${String(feedAnchorRow.vidIndex).padStart(2, '0')} · ${t('已看')} ${feedAnchorPct}%`}
                           </span>
-                          <span className="hg-continue-ep hg-continue-pct">{feedAnchorPct}%</span>
                         </span>
                         <span className="hg-continue-bar"><span style={{ width: '100%', transform: `scaleX(${Math.max(0.04, Math.min(1, feedAnchorPct / 100))})`, transformOrigin: 'left center' }} /></span>
                       </span>

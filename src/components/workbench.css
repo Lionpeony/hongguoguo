@@ -500,11 +500,11 @@
   transform: scale(.93);
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"] {
-  background: rgba(201, 167, 77, .14);
-  box-shadow: none;
-  color: #e7c365;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #ffffff;
 }
-/* Fluent 标志性左侧金色垂直指示药丸 */
+/* 左侧绯红垂直指示药丸（红果绯红 2.0） */
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"]::before {
   content: "";
   position: absolute;
@@ -514,8 +514,8 @@
   width: 3px;
   height: 18px;
   border-radius: var(--r-pill);
-  background: #e7c365;
-  box-shadow: 0 0 10px rgba(231, 195, 101, .55);
+  background: #f5323b;
+  box-shadow: 0 0 10px rgba(245, 50, 59, 0.45);
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item svg {
   width: 17px;

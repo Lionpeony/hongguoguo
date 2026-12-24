@@ -1776,3 +1776,316 @@
   outline-offset: 2px;
   border-radius: 6px;
 }
+
+/* ============================================================
+   V23 · 方案 A：主推海报满高放大（228×342px）+ 7 列片库反差 + 4 条续播填满
+   解决“主推封面比普通剧还小”的层级倒挂，强化影院聚光灯主角感
+   ============================================================ */
+
+.hg-bento {
+  min-height: 368px;
+  gap: 18px;
+}
+.hg-hero {
+  position: relative;
+  min-height: 368px;
+  background-color: #111115;
+  background-image:
+    radial-gradient(ellipse at 78% 50%, rgba(216, 8, 18, 0.10) 0%, rgba(17, 17, 21, 0) 62%),
+    linear-gradient(120deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0) 48%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 22px 48px rgba(0, 0, 0, 0.42);
+}
+.hg-hero-inner {
+  height: 100%;
+  padding: 20px 28px;
+  gap: 32px;
+  align-items: center;
+}
+.hg-hero-poster {
+  width: 228px;
+  aspect-ratio: 2 / 3;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.62);
+}
+.hg-hero-content h1 {
+  font-size: 32px;
+  line-height: 1.2;
+}
+.hg-hero-content p {
+  font-size: 14px;
+  line-height: 1.65;
+  max-width: 520px;
+}
+
+/* 右侧「继续观看」：4 条均匀铺满 368px，修复百分比间距过宽 */
+.hg-continue {
+  min-height: 368px;
+  padding: 18px 16px;
+}
+.hg-continue-list {
+  justify-content: space-between;
+  gap: 6px;
+}
+.hg-continue-row {
+  padding: 8px 10px;
+  min-height: 68px;
+}
+.hg-continue-thumb {
+  width: 40px;
+  height: 58px;
+}
+.hg-continue-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hg-continue-pct {
+  margin-left: 0;
+}
+
+/* ============================================================
+   V24 · 版本 E：全宽无框剧场舞台（Apple TV+ 气场 + 景深叠层大竖海报 + 横向续播条）
+   - 无矩形外框，氛围光晕无缝融进 #0B0B0D 主画布
+   - 主推大竖海报 252×378px（约 7 列普通卡的 1.85× 面积），背面 2 张真实剧集景深陪衬
+   - 「继续观看」改为轻量横向单行条，不挤压主推也不丢失一键续看路径
+   ============================================================ */
+
+.hg-bento.is-spotlight-e {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+/* 全宽无框舞台 */
+.hg-bento.is-spotlight-e .hg-hero {
+  width: 100%;
+  min-height: 392px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-image:
+    radial-gradient(ellipse 46% 78% at 72% 48%, rgba(216, 8, 18, 0.16) 0%, rgba(11, 11, 13, 0) 72%),
+    radial-gradient(ellipse 40% 60% at 18% 40%, rgba(255, 255, 255, 0.03) 0%, rgba(11, 11, 13, 0) 70%);
+  box-shadow: none;
+  overflow: visible;
+}
+.hg-bento.is-spotlight-e .hg-hero-bottom-shade {
+  background: linear-gradient(180deg, rgba(11, 11, 13, 0) 58%, #0b0b0d 100%);
+}
+.hg-bento.is-spotlight-e .hg-hero-left-shade {
+  background: linear-gradient(90deg, #0b0b0d 0%, rgba(11, 11, 13, 0.72) 44%, rgba(11, 11, 13, 0) 100%);
+}
+.hg-bento.is-spotlight-e .hg-hero-inner {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 36px 20px 8px;
+  gap: 48px;
+  min-height: 392px;
+}
+
+/* 左侧编辑级文案 */
+.hg-bento.is-spotlight-e .hg-hero-content {
+  max-width: 560px;
+  gap: 14px;
+}
+.hg-bento.is-spotlight-e .hg-hero-content h1 {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: #f5f5f7;
+}
+.hg-bento.is-spotlight-e .hg-hero-content p {
+  font-size: 14px;
+  line-height: 1.7;
+  color: rgba(245, 245, 247, 0.68);
+  -webkit-line-clamp: 3;
+}
+.hg-bento.is-spotlight-e .hg-hero-actions {
+  margin-top: 6px;
+  gap: 12px;
+}
+.hg-bento.is-spotlight-e .hg-btn-primary {
+  height: 42px;
+  padding: 0 24px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.hg-bento.is-spotlight-e .hg-btn-ghost {
+  height: 42px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+/* 右侧巨幅悬浮竖版海报 + 背面 2 张真实剧集景深陪衬 */
+.hg-hero-stage-media {
+  position: relative;
+  flex: none;
+  width: 440px;
+  height: 378px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+.hg-bento.is-spotlight-e .hg-hero-poster {
+  position: relative;
+  z-index: 3;
+  width: 252px;
+  aspect-ratio: 2 / 3;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+  transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.hg-bento.is-spotlight-e .hg-hero-poster:hover {
+  transform: translateY(-3px) scale(1.015);
+}
+.hg-hero-depth {
+  position: absolute;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #141418;
+  cursor: pointer;
+  transform-origin: center bottom;
+  transition: opacity 200ms ease, transform 240ms cubic-bezier(0.23, 1, 0.32, 1), border-color 180ms ease;
+}
+.hg-hero-depth.is-depth-1 {
+  z-index: 2;
+  left: 162px;
+  width: 196px;
+  aspect-ratio: 2 / 3;
+  opacity: 0.62;
+  transform: rotate(3.5deg) translateY(8px);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.56);
+}
+.hg-hero-depth.is-depth-2 {
+  z-index: 1;
+  left: 256px;
+  width: 164px;
+  aspect-ratio: 2 / 3;
+  opacity: 0.34;
+  transform: rotate(7deg) translateY(20px);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.48);
+}
+.hg-hero-depth:hover {
+  opacity: 0.92;
+  border-color: rgba(255, 255, 255, 0.24);
+  z-index: 4;
+}
+.hg-hero-depth.is-depth-1:hover {
+  transform: rotate(1.5deg) translateY(-4px) scale(1.03);
+}
+.hg-hero-depth.is-depth-2:hover {
+  transform: rotate(3deg) translateY(2px) scale(1.04);
+}
+
+/* 横向轻量「继续观看」单行条 */
+.hg-bento.is-spotlight-e .hg-bento-rail {
+  width: 100%;
+  min-width: 0;
+}
+.hg-bento.is-spotlight-e .hg-continue {
+  min-height: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  box-shadow: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+.hg-bento.is-spotlight-e .hg-panel-head {
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0 14px 0 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+}
+.hg-bento.is-spotlight-e .hg-continue-list {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.hg-bento.is-spotlight-e .hg-continue-row {
+  min-height: 54px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.hg-bento.is-spotlight-e .hg-continue-row:hover {
+  background: rgba(255, 255, 255, 0.075);
+}
+.hg-bento.is-spotlight-e .hg-continue-thumb {
+  width: 32px;
+  height: 46px;
+}
+.hg-bento.is-spotlight-e .hg-continue-empty {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(245, 245, 247, 0.44);
+}
+
+/* 响应式收敛 */
+@media (max-width: 1279px) {
+  .hg-bento.is-spotlight-e .hg-hero-stage-media {
+    width: 320px;
+    height: 320px;
+  }
+  .hg-bento.is-spotlight-e .hg-hero-poster {
+    width: 212px;
+  }
+  .hg-hero-depth.is-depth-1 {
+    left: 132px;
+    width: 164px;
+  }
+  .hg-hero-depth.is-depth-2 {
+    display: none;
+  }
+  .hg-bento.is-spotlight-e .hg-continue-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .hg-bento.is-spotlight-e .hg-hero-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px 0;
+    gap: 24px;
+  }
+  .hg-bento.is-spotlight-e .hg-continue {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hg-bento.is-spotlight-e .hg-panel-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 8px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* 片库网格升级为 7 列（≥1280px），主推海报物理面积约普通卡的 1.5×，主次立判 */
+@media (min-width: 1280px) {
+  .hg-poster-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 22px 14px;
+  }
+}
