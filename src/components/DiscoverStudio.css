@@ -1610,3 +1610,169 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
+
+/* ============================================================
+   V22 · 抖音精选式“通透减法”精修（保留 2:3 竖屏短剧比例与红果绯红 2.0）
+   - 去掉两行方框筹码，改用轻量纯文字 tab + 底部 2px 短红线
+   - Hero / 继续观看 / 海报卡去硬描边，改用极淡表面色差与留白呼吸
+   - 零重度 backdrop-filter: blur，保持 WebView2 满帧
+   ============================================================ */
+
+/* 1. 上半区去硬边框：靠极淡表面色差区分层次，告别“大黑盒套小黑盒” */
+.hg-bento {
+  gap: 20px;
+}
+.hg-hero {
+  background-color: #111115;
+  background-image: linear-gradient(120deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0) 52%);
+  border: 1px solid rgba(255, 255, 255, 0.045);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
+}
+.hg-continue {
+  background-color: rgba(255, 255, 255, 0.022);
+  background-image: none;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+  padding: 18px 16px;
+}
+.hg-continue-row {
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  padding: 8px 10px;
+  transition: background-color 140ms ease;
+}
+.hg-continue-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border: 0;
+}
+.hg-continue-thumb {
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+/* 2. 筛选条减法：参考抖音 PC 精选，去方框改轻量纯文字 tab + 2px 短红线 */
+.hg-filters {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
+}
+.hg-filter-row[aria-label="短剧分类"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px 0 0;
+  margin: 0;
+  gap: 18px;
+  border: 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 0;
+  background: transparent;
+}
+.hg-filter-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hg-filter-label {
+  display: none;
+}
+.hg-pill,
+.hg-pill-view {
+  position: relative;
+  height: auto;
+  padding: 6px 2px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(245, 245, 247, 0.56);
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: none;
+  transition: color 140ms ease;
+}
+.hg-pill:hover,
+.hg-pill-view:hover {
+  background: transparent;
+  border: 0;
+  color: #f5f5f7;
+}
+.hg-pill.is-active,
+.hg-pill-view.is-active {
+  background: transparent;
+  border: 0;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: none;
+}
+.hg-pill.is-active::after,
+.hg-pill-view.is-active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 18px;
+  height: 2px;
+  transform: translateX(-50%);
+  border-radius: var(--r-pill);
+  background: #f5323b;
+}
+.hg-filter-more {
+  padding: 6px 4px 8px;
+  border: 0;
+  background: transparent;
+  color: rgba(245, 245, 247, 0.56);
+  font-size: 13px;
+}
+.hg-filter-more:hover {
+  color: #f5f5f7;
+}
+.hg-filter-reset {
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: #f5323b;
+  font-size: 13px;
+  font-weight: 500;
+}
+.hg-filter-reset:hover {
+  background: rgba(229, 9, 20, 0.12);
+}
+
+/* 3. 标题与纯海报卡进一步降噪：去重边框与厚阴影，靠间距呼吸 */
+.hg-library-head {
+  margin-top: 8px;
+  margin-bottom: 14px;
+}
+.hg-library-title h2 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #f5f5f7;
+}
+.hg-poster-grid {
+  gap: 24px 16px;
+}
+.hg-poster-media {
+  border-color: rgba(255, 255, 255, 0.05);
+  box-shadow: none;
+}
+.hg-poster-card:hover .hg-poster-media {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.44);
+}
+.hg-poster-info {
+  padding: 10px 2px 2px;
+}
+
+/* 键盘焦点可见性 */
+.hg-discover :is(.hg-pill, .hg-pill-view, .hg-filter-more, .hg-filter-reset, .hg-continue-row, .hg-poster-main):focus-visible {
+  outline: 2px solid #f5323b;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
