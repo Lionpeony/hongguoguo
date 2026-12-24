@@ -216,6 +216,25 @@ function readWatchedVids() {
   const [preparePhase, setPreparePhase] = useState('');
   const [slideAnim, setSlideAnim] = useState({ dir: 0, key: 0 });
   const slideResetTimerRef = useRef(null);
+  const slideTrackRef = useRef(null);
+  const dragSwipeRef = useRef({ active: false, pointerId: null, startY: 0, startX: 0, dy: 0, moved: false });
+  useEffect(() => {
+    const el = slideTrackRef.current;
+    if (!el || !slideAnim.dir || !slideAnim.key) return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const fromY = slideAnim.dir > 0 ? '100%' : '-100%';
+    let anim;
+    try {
+      anim = el.animate(
+        [
+          { transform: `translate3d(0, ${fromY}, 0)` },
+          { transform: 'translate3d(0, 0%, 0)' },
+        ],
+        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    } catch {}
+    return () => { anim?.cancel?.(); };
+  }, [slideAnim.dir, slideAnim.key]);
   const isPreparingOrLoading = (loading || activeState.status === 'preparing') && !error;
   useEffect(() => {
     if (!isPreparingOrLoading) {
@@ -619,6 +638,8 @@ function readWatchedVids() {
   const [externalItem, setExternalItem] = useState(null);
   const current = (theaterMode && theaterTarget && externalItem) ? externalItem : (items[index] || null);
   const currentCover = normalizeCover(current?.cover || (publicInfo && String(publicInfo.series_id) === String(current?.series_id) ? publicInfo.cover : ''));
+  const prevCover = (!theaterMode && index > 0) ? normalizeCover(items[index - 1]?.cover || '') : '';
+  const nextCover = (!theaterMode && index + 1 < items.length) ? normalizeCover(items[index + 1]?.cover || '') : '';
   const currentId = current ? String(current.series_id) : '';
   const extSubtitle = useExternalSubtitle(`${currentId}:${episode?.vid || ''}`);
   // 只在打开选集面板时才拉分季，避免每换一部剧就打一次搜索（444 放大源）
@@ -3202,14 +3223,56 @@ function readWatchedVids() {
         className="relative flex-1 h-full min-w-0 overflow-hidden transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)]"
         id="feed-stage"
         ref={feedStageRef}
-        onPointerLeave={stopHoldSpeed}
-        onPointerMove={feedGestureHandlers.onPointerMove}
+        onPointerLeave={event => {
+          stopHoldSpeed();
+          if (dragSwipeRef.current.active && dragSwipeRef.current.pointerId === event.pointerId) {
+            const track = slideTrackRef.current;
+            if (track) {
+              track.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+              track.style.transform = 'translate3d(0, 0, 0)';
+            }
+            dragSwipeRef.current.active = false;
+            dragSwipeRef.current.moved = false;
+          }
+        }}
+        onPointerMove={event => {
+          feedGestureHandlers.onPointerMove?.(event);
+          const drag = dragSwipeRef.current;
+          if (!drag.active || drag.pointerId !== event.pointerId || theaterMode || anyOverlayOpen) return;
+          const dy = event.clientY - drag.startY;
+          const dx = event.clientX - drag.startX;
+          if (!drag.moved) {
+            if (Math.abs(dy) < 10 || Math.abs(dy) < Math.abs(dx)) return;
+            drag.moved = true;
+            clearTimeout(holdTimerRef.current);
+          }
+          // 边界阻尼，避免滑出首尾露出空黑边
+          const atTop = indexRef.current <= 0 && dy > 0;
+          const atBottom = indexRef.current >= items.length - 1 && dy < 0;
+          const dampedDy = (atTop || atBottom) ? dy * 0.28 : dy;
+          drag.dy = dampedDy;
+          const track = slideTrackRef.current;
+          if (track) {
+            track.style.transition = 'none';
+            track.style.transform = `translate3d(0, ${dampedDy}px, 0)`;
+          }
+        }}
         onPointerDown={event => {
           if (event.target.closest?.('button, input, a, [role="dialog"], [role="slider"], header, footer, .feed-cinema-footer, .feed-cinema-seek-wrap, .feed-cinema-top, .feed-actions')) {
             return;
           }
           feedGestureHandlers.onPointerDown?.(event);
           if (event.button !== 0) return;
+          if (!theaterMode && !anyOverlayOpen && items.length > 1) {
+            dragSwipeRef.current = {
+              active: true,
+              pointerId: event.pointerId,
+              startY: event.clientY,
+              startX: event.clientX,
+              dy: 0,
+              moved: false,
+            };
+          }
           holdSpeedTriggeredRef.current = false;
           clearTimeout(holdTimerRef.current);
           holdTimerRef.current = setTimeout(() => {
@@ -3224,10 +3287,42 @@ function readWatchedVids() {
         onPointerUp={event => {
           feedGestureHandlers.onPointerUp?.(event);
           stopHoldSpeed();
+          const drag = dragSwipeRef.current;
+          if (!drag.active || drag.pointerId !== event.pointerId) return;
+          drag.active = false;
+          const track = slideTrackRef.current;
+          const stageH = feedStageRef.current?.clientHeight || 600;
+          const threshold = Math.max(72, stageH * 0.14);
+          if (drag.moved && Math.abs(drag.dy) >= threshold) {
+            const nextIdx = indexRef.current + (drag.dy < 0 ? 1 : -1);
+            if (track) {
+              track.style.transition = 'none';
+              track.style.transform = 'translate3d(0, 0, 0)';
+            }
+            drag.moved = false;
+            drag.dy = 0;
+            goTo(nextIdx);
+          } else if (track) {
+            track.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+            track.style.transform = 'translate3d(0, 0, 0)';
+            drag.moved = false;
+            drag.dy = 0;
+          }
         }}
         onPointerCancel={event => {
           feedGestureHandlers.onPointerCancel?.(event);
           stopHoldSpeed();
+          const drag = dragSwipeRef.current;
+          if (drag.active && drag.pointerId === event.pointerId) {
+            const track = slideTrackRef.current;
+            if (track) {
+              track.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+              track.style.transform = 'translate3d(0, 0, 0)';
+            }
+            drag.active = false;
+            drag.moved = false;
+            drag.dy = 0;
+          }
         }}
       >
         {/* 顶部悬浮渐变栏：无边框自然融入画面，沉浸态静止自动渐隐（悬停顶部时不隐藏） */}
@@ -3456,12 +3551,29 @@ function readWatchedVids() {
           data-slide-key={slideAnim.key}
         >
           {showAmbientBackdrop && <FeedAmbientBackdrop cover={currentCover} />}
-          {currentCover && (activeState.status === 'error' || (!theaterMode && activeState.status !== 'ready')) && (
-            <div
-              className={`feed-poster${activeState.status === 'error' ? '' : ' is-instant-cover'}`}
-              style={{ backgroundImage: `url("${currentCover}")` }}
-              aria-hidden="true"
-            />
+          {!theaterMode ? (
+            <div ref={slideTrackRef} className="feed-slide-track" aria-hidden="true">
+              <div
+                className="feed-slide-slot is-prev"
+                style={prevCover ? { backgroundImage: `url("${prevCover}")` } : undefined}
+              />
+              <div
+                className={`feed-slide-slot is-curr${activeState.status === 'ready' ? ' is-video-ready' : ''}`}
+                style={currentCover ? { backgroundImage: `url("${currentCover}")` } : undefined}
+              />
+              <div
+                className="feed-slide-slot is-next"
+                style={nextCover ? { backgroundImage: `url("${nextCover}")` } : undefined}
+              />
+            </div>
+          ) : (
+            currentCover && activeState.status === 'error' && (
+              <div
+                className="feed-poster"
+                style={{ backgroundImage: `url("${currentCover}")` }}
+                aria-hidden="true"
+              />
+            )
           )}
           <div className="feed-side-scrim" aria-hidden="true" />
           <div className="feed-cinema-edge-scrim" aria-hidden="true" />
