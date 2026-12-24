@@ -1661,7 +1661,9 @@ function readWatchedVids() {
       resumeRef.current = { time: livePos, playing: video ? !video.paused : true };
     }
     if (!sameItem) {
-      engageHoldFrame();
+      // 推荐流首页切新剧由 3 槽 .feed-slide-track 完整承接过渡，不再冻结旧剧竖屏 holdCanvas 盖在新剧中央导致竖横切换撕裂
+      if (theaterMode) engageHoldFrame();
+      else hideHoldFrame();
       pendingSeekRef.current = 0;
     }
     if (video && episodeRef.current && sameItem) {
@@ -3525,7 +3527,7 @@ function readWatchedVids() {
 
         {/* 满屏无边框视频舞台 */}
         <div
-          className={`feed-media bg-[#09090b]${!theaterMode && slideAnim.dir === 1 ? ' is-sliding-next' : ''}${!theaterMode && slideAnim.dir === -1 ? ' is-sliding-prev' : ''}`}
+          className={`feed-media bg-[#0b0906]${!theaterMode && slideAnim.dir === 1 ? ' is-sliding-next' : ''}${!theaterMode && slideAnim.dir === -1 ? ' is-sliding-prev' : ''}`}
           data-slide-key={slideAnim.key}
         >
           {showAmbientBackdrop && <FeedAmbientBackdrop cover={currentCover} />}
@@ -3533,15 +3535,15 @@ function readWatchedVids() {
             <div ref={slideTrackRef} className="feed-slide-track" aria-hidden="true">
               <div
                 className="feed-slide-slot is-prev"
-                style={prevCover ? { backgroundImage: `url("${prevCover}")` } : undefined}
+                style={prevCover ? { '--slot-cover': `url("${prevCover}")` } : undefined}
               />
               <div
                 className={`feed-slide-slot is-curr${activeState.status === 'ready' ? ' is-video-ready' : ''}`}
-                style={currentCover ? { backgroundImage: `url("${currentCover}")` } : undefined}
+                style={currentCover ? { '--slot-cover': `url("${currentCover}")` } : undefined}
               />
               <div
                 className="feed-slide-slot is-next"
-                style={nextCover ? { backgroundImage: `url("${nextCover}")` } : undefined}
+                style={nextCover ? { '--slot-cover': `url("${nextCover}")` } : undefined}
               />
             </div>
           ) : (
