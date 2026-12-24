@@ -3770,14 +3770,6 @@
 /* ============================================================
    V12 · 抖音式垂直滑切过渡动画 & 无感底部 2px 金色流光加载条
    ============================================================ */
-@keyframes feedSlideInFromBottom {
-  from { transform: translateY(100%); opacity: 0.92; }
-  to { transform: translateY(0%); opacity: 1; }
-}
-@keyframes feedSlideInFromTop {
-  from { transform: translateY(-100%); opacity: 0.92; }
-  to { transform: translateY(0%); opacity: 1; }
-}
 @keyframes feedHoldOutUp {
   from { transform: translateY(0%); opacity: 1; }
   to { transform: translateY(-100%); opacity: 0.6; }
@@ -3792,12 +3784,11 @@
   100% { transform: translateX(220%) scaleX(0.35); }
 }
 
-/* 3 槽连续垂直封面滑轨（参考 zyronon/douyin SlideVerticalInfinite 思路：prev/curr/next 同帧位移） */
+/* 3 槽连续垂直封面滑轨（参考 zyronon/douyin SlideVerticalInfinite 思路：prev/curr/next 与双 video 同帧位移） */
 .layout-landscape.recommend-focused .feed-slide-track {
   position: absolute;
   inset: 0;
   z-index: 1;
-  pointer-events: none;
   will-change: transform;
   transform: translate3d(0, 0, 0);
 }
@@ -3889,10 +3880,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .layout-landscape.recommend-focused .feed-media.is-sliding-next .feed-video,
-  .layout-landscape.recommend-focused .feed-media.is-sliding-prev .feed-video,
-  .layout-landscape.recommend-focused .feed-media.is-sliding-next .feed-poster.is-instant-cover,
-  .layout-landscape.recommend-focused .feed-media.is-sliding-prev .feed-poster.is-instant-cover,
   .layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-up,
   .layout-landscape.recommend-focused .feed-hold-frame.is-hold-out-down {
     animation: none;

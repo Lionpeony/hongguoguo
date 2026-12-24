@@ -990,4 +990,39 @@ mod tests {
         assert_eq!(parse_first_chunk_range("bytes=0-1023", 4096), Some((0, 1023)));
         assert_eq!(parse_first_chunk_range("bytes=0-", 4096), None);
     }
+
+    #[tokio::test]
+    async fn first_chunk_cache_hits_open_and_closed_ranges_and_evicts_lru() {
+        let cache: Arc<RwLock<HashMap<String, CachedFirstChunk>>> =
+            Arc::new(RwLock::new(HashMap::new()));
+        store_first_chunk(
+            &cache,
+            "m1".to_string(),
+            vec![7u8; 2048],
+            Some(10_000),
+            "video/mp4".to_string(),
+        )
+        .await;
+
+        let open_hit = lookup_first_chunk(&cache, "m1", "bytes=0-").await;
+        assert!(matches!(open_hit, Some((_, Some(10_000), _, 0, 2047, true))));
+
+        let closed_hit = lookup_first_chunk(&cache, "m1", "bytes=0-511").await;
+        assert!(matches!(closed_hit, Some((_, Some(10_000), _, 0, 511, false))));
+
+        let miss = lookup_first_chunk(&cache, "m1", "bytes=2048-").await;
+        assert!(miss.is_none());
+
+        for i in 2..=(FIRST_CHUNK_MAX_ENTRIES + 2) {
+            store_first_chunk(
+                &cache,
+                format!("m{}", i),
+                vec![1u8; 64],
+                Some(64),
+                "video/mp4".to_string(),
+            )
+            .await;
+        }
+        assert!(cache.read().await.len() <= FIRST_CHUNK_MAX_ENTRIES);
+    }
 }

@@ -2346,8 +2346,11 @@ function readWatchedVids() {
     }
     const target = Math.max(0, Math.min(items.length - 1, next));
     if (target === indexRef.current) return;
-    const dir = target > indexRef.current ? 1 : -1;
-    track('switch', { from: indexRef.current, to: target });
+    const prevIdx = indexRef.current;
+    const dir = target > prevIdx ? 1 : -1;
+    // 连刷跳剧或回翻时，立即中止旧的后台预加载，避免残留请求抢占当前集首帧带宽
+    if (target !== prevIdx + 1) abortPreloadOnly();
+    track('switch', { from: prevIdx, to: target });
     scrollAnimUntilRef.current = Date.now() + 260;
     setSlideAnim(prev => ({ dir, key: prev.key + 1 }));
     clearTimeout(slideResetTimerRef.current);
@@ -2357,7 +2360,7 @@ function readWatchedVids() {
     setIndex(target);
     indexRef.current = target;
     if (target >= items.length - 4) loadMore();
-  }, [items.length, loadMore, showNotice, theaterMode]);
+  }, [abortPreloadOnly, items.length, loadMore, showNotice, theaterMode]);
 
   const handleScroll = useCallback(() => {
     if (Date.now() < scrollAnimUntilRef.current) return;
@@ -3526,86 +3529,89 @@ function readWatchedVids() {
         )}
 
         {/* 满屏无边框视频舞台 */}
-        <div
-          className={`feed-media bg-[#0b0906]${!theaterMode && slideAnim.dir === 1 ? ' is-sliding-next' : ''}${!theaterMode && slideAnim.dir === -1 ? ' is-sliding-prev' : ''}`}
-          data-slide-key={slideAnim.key}
-        >
+        <div className="feed-media bg-[#0b0906]">
           {showAmbientBackdrop && <FeedAmbientBackdrop cover={currentCover} />}
-          {!theaterMode ? (
-            <div ref={slideTrackRef} className="feed-slide-track" aria-hidden="true">
-              <div
-                className="feed-slide-slot is-prev"
-                style={prevCover ? { '--slot-cover': `url("${prevCover}")` } : undefined}
-              />
-              <div
-                className={`feed-slide-slot is-curr${activeState.status === 'ready' ? ' is-video-ready' : ''}`}
-                style={currentCover ? { '--slot-cover': `url("${currentCover}")` } : undefined}
-              />
-              <div
-                className="feed-slide-slot is-next"
-                style={nextCover ? { '--slot-cover': `url("${nextCover}")` } : undefined}
-              />
-            </div>
-          ) : (
-            currentCover && activeState.status === 'error' && (
-              <div
-                className="feed-poster"
-                style={{ backgroundImage: `url("${currentCover}")` }}
-                aria-hidden="true"
-              />
-            )
-          )}
+          {/* 真·同轨滑切容器：3 槽封面与双 <video> 乒乓池共用同一 translate3d 合成层，拖拽与滚轮切条时视频帧与封面 100% 同帧位移 */}
+          <div ref={!theaterMode ? slideTrackRef : undefined} className={!theaterMode ? 'feed-slide-track' : 'contents'}>
+            {!theaterMode ? (
+              <>
+                <div
+                  className="feed-slide-slot is-prev"
+                  style={prevCover ? { '--slot-cover': `url("${prevCover}")` } : undefined}
+                  aria-hidden="true"
+                />
+                <div
+                  className={`feed-slide-slot is-curr${activeState.status === 'ready' ? ' is-video-ready' : ''}`}
+                  style={currentCover ? { '--slot-cover': `url("${currentCover}")` } : undefined}
+                  aria-hidden="true"
+                />
+                <div
+                  className="feed-slide-slot is-next"
+                  style={nextCover ? { '--slot-cover': `url("${nextCover}")` } : undefined}
+                  aria-hidden="true"
+                />
+              </>
+            ) : (
+              currentCover && activeState.status === 'error' && (
+                <div
+                  className="feed-poster"
+                  style={{ backgroundImage: `url("${currentCover}")` }}
+                  aria-hidden="true"
+                />
+              )
+            )}
+            {softwareSrc ? (
+              <Suspense fallback={null}>
+                <SoftwareVideo videoRef={videoRef} src={softwareSrc} extension={streamExtension || 'mp4'} {...videoSharedProps} />
+              </Suspense>
+            ) : (
+              <>
+                <video
+                  ref={el => {
+                    slot0Ref.current = el;
+                    if (activeSlotRef.current === 0) videoRef.current = el;
+                    else preloadVideoRef.current = el;
+                  }}
+                  {...(activeSlot === 0
+                    ? videoSharedProps
+                    : {
+                        crossOrigin: 'anonymous',
+                        muted: true,
+                        playsInline: true,
+                        preload: 'auto',
+                        'aria-hidden': true,
+                        className: 'feed-video opacity-0 pointer-events-none',
+                        style: { objectFit: effectiveFit, zIndex: 0 },
+                      })}
+                />
+                <video
+                  ref={el => {
+                    slot1Ref.current = el;
+                    if (activeSlotRef.current === 1) videoRef.current = el;
+                    else preloadVideoRef.current = el;
+                  }}
+                  {...(activeSlot === 1
+                    ? videoSharedProps
+                    : {
+                        crossOrigin: 'anonymous',
+                        muted: true,
+                        playsInline: true,
+                        preload: 'auto',
+                        'aria-hidden': true,
+                        className: 'feed-video opacity-0 pointer-events-none',
+                        style: { objectFit: effectiveFit, zIndex: 0 },
+                      })}
+                />
+              </>
+            )}
+            <canvas
+              ref={holdCanvasRef}
+              className={`feed-hold-frame${videoEnhance ? ' is-enhanced' : ''}${theaterMode && slideAnim.dir === 1 ? ' is-hold-out-up' : ''}${theaterMode && slideAnim.dir === -1 ? ' is-hold-out-down' : ''}`}
+              aria-hidden="true"
+            />
+          </div>
           <div className="feed-side-scrim" aria-hidden="true" />
           <div className="feed-cinema-edge-scrim" aria-hidden="true" />
-          {softwareSrc ? (
-            <Suspense fallback={null}>
-              <SoftwareVideo videoRef={videoRef} src={softwareSrc} extension={streamExtension || 'mp4'} {...videoSharedProps} />
-            </Suspense>
-          ) : (
-            <>
-              <video
-                ref={el => {
-                  slot0Ref.current = el;
-                  if (activeSlotRef.current === 0) videoRef.current = el;
-                  else preloadVideoRef.current = el;
-                }}
-                {...(activeSlot === 0
-                  ? videoSharedProps
-                  : {
-                      crossOrigin: 'anonymous',
-                      muted: true,
-                      playsInline: true,
-                      preload: 'auto',
-                      'aria-hidden': true,
-                      className: 'feed-video opacity-0 pointer-events-none',
-                      style: { objectFit: effectiveFit, zIndex: 0 },
-                    })}
-              />
-              <video
-                ref={el => {
-                  slot1Ref.current = el;
-                  if (activeSlotRef.current === 1) videoRef.current = el;
-                  else preloadVideoRef.current = el;
-                }}
-                {...(activeSlot === 1
-                  ? videoSharedProps
-                  : {
-                      crossOrigin: 'anonymous',
-                      muted: true,
-                      playsInline: true,
-                      preload: 'auto',
-                      'aria-hidden': true,
-                      className: 'feed-video opacity-0 pointer-events-none',
-                      style: { objectFit: effectiveFit, zIndex: 0 },
-                    })}
-              />
-            </>
-          )}
-          <canvas
-            ref={holdCanvasRef}
-            className={`feed-hold-frame${videoEnhance ? ' is-enhanced' : ''}${!theaterMode && slideAnim.dir === 1 ? ' is-hold-out-up' : ''}${!theaterMode && slideAnim.dir === -1 ? ' is-hold-out-down' : ''}`}
-            aria-hidden="true"
-          />
           {activeState.status === 'ready' && !playing && !loading && !anyOverlayOpen && (
             <div className="feed-cinema-paused">
               <button
@@ -3751,10 +3757,16 @@ function readWatchedVids() {
             </button>
             </PlayerHint>
             <PlayerHint label={t(episodeLock ? '解锁：恢复切换短剧' : '锁定本剧：切换上下集')}>
-              <button type="button" className="feed-cinema-cluster-icon" aria-pressed={episodeLock}
-                aria-label={t(episodeLock ? '解锁本剧' : '锁定本剧')} onClick={toggleEpisodeLock}
-                style={episodeLock ? { color: 'var(--cinema-accent)' } : undefined}>
+              <button
+                type="button"
+                className={`feed-cinema-cluster-icon${episodeLock ? ' is-lock-active' : ''}`}
+                aria-pressed={episodeLock}
+                aria-label={t(episodeLock ? '解锁本剧' : '锁定本剧')}
+                onClick={toggleEpisodeLock}
+                style={episodeLock ? { color: 'var(--cinema-accent-text)', width: 'auto', paddingInline: 10, gap: 4, borderRadius: 999, background: 'var(--cinema-accent-soft)', border: '1px solid rgba(231, 195, 101, .36)', fontSize: 12, fontWeight: 500 } : undefined}
+              >
                 <Msi className="material-symbols-outlined" aria-hidden="true">{episodeLock ? 'lock' : 'lock_open'}</Msi>
+                {episodeLock && <span className="whitespace-nowrap">{t('已锁本剧')}</span>}
               </button>
             </PlayerHint>
             <div className="feed-cinema-step-group">
