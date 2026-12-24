@@ -1150,8 +1150,9 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         <span className="hg-continue-meta">
                           <span className="hg-continue-tag">{t('推荐流')}</span>
                           <span className="hg-continue-ep">
-                            EP.{String(feedAnchorRow.vidIndex).padStart(2, '0')} · {feedAnchorPct}%
+                            {`EP.${String(feedAnchorRow.vidIndex).padStart(2, '0')} · ${t('已看')}`}
                           </span>
+                          <span className="hg-continue-ep hg-continue-pct">{feedAnchorPct}%</span>
                         </span>
                         <span className="hg-continue-bar"><span style={{ width: '100%', transform: `scaleX(${Math.max(0.04, Math.min(1, feedAnchorPct / 100))})`, transformOrigin: 'left center' }} /></span>
                       </span>
@@ -1182,9 +1183,9 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                           <span className="hg-continue-title">{row.series_title}</span>
                           <span className="hg-continue-meta">
                             <span className="hg-continue-ep">
-                              {totalEp > 0 ? `EP.${String(epNum).padStart(2, '0')} / ${totalEp}` : `EP.${String(epNum).padStart(2, '0')}`}
+                              {totalEp > 0 ? `EP.${String(epNum).padStart(2, '0')} / ${totalEp}` : `EP.${String(epNum).padStart(2, '0')} · ${t('已看')}`}
                             </span>
-                            {totalEp > 0 && <span className="hg-continue-ep">{pct}%</span>}
+                            <span className="hg-continue-ep hg-continue-pct">{pct}%</span>
                           </span>
                           <span className="hg-continue-bar"><span style={{ width: '100%', transform: `scaleX(${Math.max(0.04, Math.min(1, pct / 100))})`, transformOrigin: 'left center' }} /></span>
                         </span>
@@ -1242,6 +1243,15 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
               >
                 {t(genresExpanded ? '收起 ▴' : '更多 ▾')}
               </button>
+              {(genre !== '' || completion !== 'all') && (
+                <button
+                  type="button"
+                  className="hg-filter-reset"
+                  onClick={() => { if (genre !== '') switchGenre(''); if (completion !== 'all') setCompletion('all'); }}
+                >
+                  {t('重置筛选')}
+                </button>
+              )}
               <DiscoverFilterPopover
                 open={filterOpen}
                 onToggle={() => setFilterOpen((value) => !value)}
@@ -1339,23 +1349,24 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         }
                       }}
                     />
-                    <CoverImage
-                      src={item.cover}
-                      alt={item.series_title}
-                      className="hg-poster-img"
-                      thumbWidth={320}
-                      fallback={<CoverFallback title={item.series_title} />}
-                    />
-                    <div className="hg-poster-vignette" aria-hidden="true" />
-                    <button
-                      type="button"
-                      className="hg-poster-play"
-                      aria-label={t(`播放 ${item.series_title}`)}
-                      title={t('立即播放')}
-                      onClick={(event) => { event.stopPropagation(); openSeries(item, true); }}
-                    >
-                      <Msi className="material-symbols-outlined is-filled">play_arrow</Msi>
-                    </button>
+                    <div className="hg-poster-media">
+                      <CoverImage
+                        src={item.cover}
+                        alt={item.series_title}
+                        className="hg-poster-img"
+                        thumbWidth={320}
+                        fallback={<CoverFallback title={item.series_title} />}
+                      />
+                      <button
+                        type="button"
+                        className="hg-poster-play"
+                        aria-label={t(`播放 ${item.series_title}`)}
+                        title={t('立即播放')}
+                        onClick={(event) => { event.stopPropagation(); openSeries(item, true); }}
+                      >
+                        <Msi className="material-symbols-outlined is-filled">play_arrow</Msi>
+                      </button>
+                    </div>
                     <div className="hg-poster-info">
                       <h3>{item.series_title}</h3>
                       <span>{detailText(item)}</span>

@@ -113,10 +113,148 @@
   border-color: var(--ws-line-strong);
   background: rgba(var(--ui-white-rgb), 0.06);
 }
-.discover-top-search input:focus {
-  border-color: var(--ws-gold-line);
-  background: rgba(var(--ui-white-rgb), 0.07);
-  box-shadow: 0 0 0 3px var(--action-soft);
+/* ============================================================
+   红果绯红 2.0 · 工作站共用视觉覆盖（片库 / 榜单 / 新剧 / 追剧 / 账号 / 设置）
+   零重度 backdrop-filter: blur，靠实体面板明度、顶边 inset 高光与凹槽分段拉开层次
+   ============================================================ */
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) {
+  --surface-canvas: #0b0b0d;
+  --surface-topbar: #0e0e12;
+  --surface-panel: #141418;
+  --surface-raised: #1b1b21;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f5f5f7;
+  --text-secondary: rgba(245, 245, 247, 0.66);
+  --text-tertiary: rgba(245, 245, 247, 0.46);
+  --action-primary: #d80812;
+  --action-primary-strong: #b80710;
+  --action-primary-hover: #e50914;
+  --action-text: #f5323b;
+  --action-soft: rgba(229, 9, 20, 0.14);
+  --action-soft-border: rgba(245, 50, 59, 0.36);
+  --action-on-primary: #ffffff;
+  --text-on-gold: #ffffff;
+  --cinema-accent: #d80812;
+  --cinema-accent-hover: #e50914;
+  --cinema-accent-text: #f5323b;
+  --cinema-accent-glow: rgba(216, 8, 18, 0.38);
+  --studio-accent: #d80812;
+  --v4-surface: #141418;
+  --v4-line: rgba(255, 255, 255, 0.09);
+  --v4-gold: #f5323b;
+  --v4-gold-deep: #d80812;
+  --v4-elev-panel: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 16px 36px rgba(0, 0, 0, 0.42);
+  --ws-canvas: #0b0b0d;
+  --ws-panel: #141418;
+  --ws-panel-raised: #1b1b21;
+  --ws-line: rgba(255, 255, 255, 0.08);
+  --ws-line-strong: rgba(255, 255, 255, 0.16);
+  --ws-text: #f5f5f7;
+  --ws-muted: rgba(245, 245, 247, 0.66);
+  --ws-faint: rgba(245, 245, 247, 0.46);
+  --ws-gold: #f5323b;
+  --ws-gold-deep: #d80812;
+  --ws-gold-soft: rgba(255, 255, 255, 0.12);
+  --ws-gold-line: rgba(255, 255, 255, 0.22);
+  --ws-on-gold: #ffffff;
+  --focus-ring: #f5323b;
+  background: #0b0b0d;
+  color: #f5f5f7;
+}
+
+/* 顶栏：统一冷炭黑实体面与聚焦环 */
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .discover-top-bar {
+  background: #0e0e12;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .discover-top-search input {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: #f5f5f7;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .discover-top-search input:focus {
+  border-color: rgba(245, 50, 59, 0.65);
+  box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.22);
+}
+
+/* 共用左栏（保持窄导航 84px / 52px）：当前项改为中性微亮白底 + 细白边 + 左 3px 绯红竖线 */
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail {
+  background: #0b0b0d;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item.is-active,
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"] {
+  position: relative;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item.is-active::before,
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: var(--r-pill);
+  background: #f5323b;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item.is-active .material-symbols-outlined,
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item[aria-current="page"] .material-symbols-outlined {
+  color: #f5323b;
+}
+
+/* 工作站分段页签与筛选筹码：Apple 式凹槽分段控制器 */
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .ws-tabs {
+  padding: 3px;
+  gap: 3px;
+  border-radius: 10px;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .ws-tab {
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(245, 245, 247, 0.68);
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .ws-tab:hover {
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.06);
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .ws-tab.is-active {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 8px rgba(0, 0, 0, 0.34);
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .ws-chip {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(245, 245, 247, 0.72);
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .ws-chip:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f5f5f7;
+}
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .ws-chip.is-active {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* 统一焦点环 */
+.app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) :is(button, a, input, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid #f5323b;
+  outline-offset: 2px;
 }
 .discover-top-actions {
   display: flex;

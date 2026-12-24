@@ -1270,3 +1270,343 @@
     animation-delay: 0ms !important;
   }
 }
+
+/* ============================================================
+   红果绯红 2.0 · 子发现页（片库 · 精选剧场）替换式重设计
+   - 彻底告别暖金与海报叠字互殴；纯 2:3 海报 + 外置双行底栏
+   - Hero / 继续观看均衡冷炭黑实体面板 + Apple 式凹槽体裁分段控制
+   ============================================================ */
+
+.hg-discover {
+  color: #f5f5f7;
+}
+
+/* 1. 上半区双栏：收敛高度消除右侧大片死黑 */
+.hg-bento {
+  gap: 16px;
+  min-height: 292px;
+}
+.hg-hero,
+.hg-continue {
+  background-color: #141418;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0) 38%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 18px 40px rgba(0, 0, 0, 0.44);
+}
+.hg-hero-poster {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.56);
+}
+.hg-hero-poster-img {
+  object-position: top center;
+}
+.hg-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(229, 9, 20, 0.14);
+  border: 1px solid rgba(245, 50, 59, 0.34);
+  color: #f5323b;
+  font-size: 12px;
+  font-weight: 600;
+}
+.hg-hero-content h1 {
+  font-size: 28px;
+  font-weight: 700;
+  color: #f5f5f7;
+  letter-spacing: -0.02em;
+}
+.hg-hero-content p {
+  color: rgba(245, 245, 247, 0.68);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.hg-btn-primary {
+  background: #d80812;
+  border: 1px solid #d80812;
+  color: #ffffff;
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 18px rgba(216, 8, 18, 0.36);
+}
+.hg-btn-primary:hover:not(:disabled) {
+  background: #e50914;
+  border-color: #e50914;
+  color: #ffffff;
+}
+.hg-btn-ghost {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f5f5f7;
+  border-radius: 10px;
+}
+.hg-btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+/* 2. 继续观看：统一进度条、百分比等宽对齐、弱化来源徽章 */
+.hg-continue {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+}
+.hg-continue-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1;
+}
+.hg-continue-row {
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.hg-continue-row:hover {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.hg-continue-thumb {
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.hg-continue-tag {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(245, 245, 247, 0.8);
+  border-radius: 4px;
+  font-size: 11px;
+}
+.hg-continue-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hg-continue-pct {
+  margin-left: auto;
+  color: rgba(245, 245, 247, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+.hg-continue-bar {
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.10);
+  overflow: hidden;
+}
+.hg-continue-bar > span {
+  background: #f5323b;
+  border-radius: var(--r-pill);
+}
+.hg-continue-play {
+  color: rgba(245, 245, 247, 0.78);
+}
+.hg-continue-row:hover .hg-continue-play {
+  color: #f5323b;
+}
+
+/* 3. 筛选栏：体裁升级为 Apple 凹槽分段控制器，题材中性白底选中 + 重置按钮 */
+.hg-filters {
+  gap: 10px;
+}
+.hg-filter-row[aria-label="短剧分类"] {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 10px;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.hg-filter-row[aria-label="短剧分类"] .hg-filter-label {
+  padding: 0 8px 0 6px;
+  color: rgba(245, 245, 247, 0.48);
+}
+.hg-pill {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(245, 245, 247, 0.72);
+  border-radius: 8px;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.hg-pill-view {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 7px;
+}
+.hg-pill:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f5f5f7;
+}
+.hg-pill.is-active {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.hg-filter-reset {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 50, 59, 0.32);
+  background: rgba(229, 9, 20, 0.10);
+  color: #f5323b;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.hg-filter-reset:hover {
+  background: rgba(229, 9, 20, 0.18);
+  border-color: rgba(245, 50, 59, 0.5);
+}
+
+/* 4. 6 列片库海报卡：彻底重构为纯 2:3 海报 + 外置双行底栏（零叠字互殴） */
+.hg-poster-grid {
+  gap: 20px 16px;
+}
+.hg-poster-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  aspect-ratio: auto;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.hg-poster-card:hover {
+  border-color: transparent;
+  box-shadow: none;
+  transform: translateY(-2px);
+}
+.hg-poster-card.hg-skeleton {
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.hg-poster-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #141418;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.hg-poster-card:hover .hg-poster-media {
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.52);
+}
+.hg-poster-img {
+  position: static;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.hg-poster-card:hover .hg-poster-img {
+  transform: scale(1.03);
+}
+.hg-poster-vignette {
+  display: none;
+}
+.hg-poster-play {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-pill);
+  border: 0;
+  background: #d80812;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 16px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: translateY(4px) scale(0.94);
+  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease;
+}
+.hg-poster-card:hover .hg-poster-play,
+.hg-poster-card:focus-within .hg-poster-play {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.hg-poster-play:hover {
+  background: #e50914;
+  transform: translateY(0) scale(1.06);
+}
+.hg-poster-info {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: 52px;
+  padding: 10px 2px 0;
+  background: none;
+  pointer-events: none;
+}
+.hg-poster-card:hover .hg-poster-info {
+  transform: none;
+}
+.hg-poster-info h3 {
+  width: 100%;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #f5f5f7;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  text-shadow: none;
+}
+.hg-poster-info span {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: rgba(245, 245, 247, 0.48);
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+}
+
+/* 内联错误提醒条：保留片单不遮挡 */
+.hg-note.is-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #1b1b21;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid #f5323b;
+  color: #f5f5f7;
+}
+
+@media (max-width: 1279px) {
+  .hg-poster-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

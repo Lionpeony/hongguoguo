@@ -3148,11 +3148,11 @@
   gap: 6px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 2px 0;
+  padding: 2px 4px;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-ranges::-webkit-scrollbar { display: none; }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range {
@@ -3354,28 +3354,35 @@
   word-break: break-word;
 }
 
-/* Windows 窗口控制键贴右上角：顶栏 zoom .8，CSS 尺寸按 1/.8 补回 46×32 视觉热区。
+/* Windows 窗口控制键：全播放器统一方案 A（34×28 圆角 8px 悬浮按钮，间距 4px）。
    让位改挂操作区 margin-right 而非顶栏 padding-right，三列网格的居中列（剧名/分类页签）才真正居中。 */
-.platform-win.layout-landscape.recommend-focused .feed-cinema-actions { margin-right: 172px; }
+.platform-win.layout-landscape.recommend-focused .feed-cinema-actions { margin-right: 126px; }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] {
   position: absolute;
-  top: 4px;
-  right: 0;
-  height: 40px;
-  gap: 0;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  height: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 0;
   background: transparent;
   border-radius: 0;
 }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button {
-  width: 57.5px;
-  height: 40px;
-  min-width: 57.5px;
-  border-radius: 0;
-  color: #b8afa0;
+  width: 34px;
+  height: 28px;
+  min-width: 34px;
+  margin: 0;
+  border-radius: 8px;
+  color: rgba(245, 245, 247, .72);
+  transition: background-color 140ms ease, color 140ms ease;
 }
-.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button:hover { background: rgba(255, 255, 255, .1); color: #f7f3ea; }
-.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button.is-close:hover { background: #e81123; color: #fff; }
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button:hover { background: rgba(255, 255, 255, .10); color: #f5f5f7; }
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button:active { background: rgba(255, 255, 255, .16); }
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button.is-close:hover { background: rgba(229, 9, 20, .88); color: #ffffff; }
+.layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button.is-close:active { background: #e50914; color: #ffffff; }
 
 /* ============================================================
    底部字幕区减黑：沉浸观看隐藏全屏底部压暗层，推荐流仅保留轻量渐变
@@ -4648,15 +4655,15 @@
   filter: none;
 }
 
-/* 图 2：收紧顶栏窗口控制按钮为 32×32 圆角 8px，告别撑满顶栏的巨型红砖 */
+/* 图 2：收紧顶栏窗口控制按钮为 34×28 圆角 8px（与 studio.css 方案 A 统一） */
 .layout-landscape.recommend-focused .feed-cinema-top .studio-win-btn {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+  width: 34px;
+  height: 28px;
+  min-width: 34px;
   border-radius: 8px;
 }
 .layout-landscape.recommend-focused .feed-cinema-top .studio-win-btn.is-close:hover {
-  background: rgba(229, 9, 20, 0.85);
+  background: rgba(229, 9, 20, 0.88);
   color: #ffffff;
 }
 
@@ -5169,12 +5176,30 @@
 }
 
 /* 7. 选集浮卡：集数范围与季切换同步微高光质感 */
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-ranges {
+  padding: 2px 4px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range {
+  color: rgba(245, 245, 247, 0.72);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.08);
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range:hover {
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range.is-active,
 .layout-landscape.recommend-focused .feed-cinema-dock-float .cinema-range.is-active,
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-range.is-active {
   background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.24);
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 .layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-cell.is-current {
   background: rgba(255, 255, 255, 0.14);

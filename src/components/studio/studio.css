@@ -215,21 +215,23 @@
   .studio-press:active { transform: none; }
 }
 
-/* Windows 窗口控制键：贴窗口右上角 46×32 无胶囊热区 */
+/* Windows 窗口控制键：全播放器统一方案 A（34×28 圆角 8px 悬浮按钮，间距 4px） */
 .studio-win-controls {
   position: absolute;
   top: 0;
   right: 0;
   z-index: 30;
   display: inline-flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 0 0;
   -webkit-app-region: no-drag;
 }
 .studio-win-btn {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  margin: 4px 2px;
+  width: 34px;
+  height: 28px;
+  min-width: 34px;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -243,6 +245,6 @@
 }
 .studio-win-btn:hover { background: rgba(255, 255, 255, .10); color: #f5f5f7; }
 .studio-win-btn:active { background: rgba(255, 255, 255, .16); }
-.studio-win-btn.is-close:hover { background: rgba(229, 9, 20, .85); color: #fff; }
-.studio-win-btn.is-close:active { background: #e50914; color: #fff; }
+.studio-win-btn.is-close:hover { background: rgba(229, 9, 20, .88); color: #ffffff; }
+.studio-win-btn.is-close:active { background: #e50914; color: #ffffff; }
 .studio-win-btn .material-symbols-outlined { font-size: 16px; }
