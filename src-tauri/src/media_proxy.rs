@@ -45,6 +45,16 @@ struct CachedFirstChunk {
     last_used: std::time::Instant,
 }
 
+fn is_open_from_zero_range(raw: &str) -> bool {
+    let Some(spec) = raw.trim().strip_prefix("bytes=") else {
+        return false;
+    };
+    let Some((start_s, end_s)) = spec.split_once('-') else {
+        return false;
+    };
+    start_s.trim() == "0" && end_s.trim().is_empty()
+}
+
 fn parse_first_chunk_range(raw: &str, cached_len: usize) -> Option<(usize, usize)> {
     let spec = raw.trim().strip_prefix("bytes=")?;
     let (start_s, end_s) = spec.split_once('-')?;
@@ -370,14 +380,27 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
                 .await
         }
         MediaTarget::Remote { url, headers } => {
-            // 若命中 512KB 首段预取缓存，0ms 直接从内存返回 206 Partial Content，消除切集 TTFB
+            // 若命中 512KB 首段预取缓存：
+            // 1) 封闭区间 bytes=0-end 直接返回内存切片；
+            // 2) WebView2/Chromium 默认发的开放式 bytes=0- 立即 0ms 吐出前 512KB，再无缝从源站续流 bytes=524288-。
             if method == "GET" {
                 if let Some(raw_range) = range_header.as_deref() {
+                    let is_open_zero = is_open_from_zero_range(raw_range);
                     let cached_hit = {
                         let mut map = proxy.first_chunks.write().await;
                         if let Some(entry) = map.get_mut(id) {
                             if entry.stored_at.elapsed() < FIRST_CHUNK_TTL {
-                                if let Some((s, e)) = parse_first_chunk_range(raw_range, entry.bytes.len()) {
+                                if is_open_zero {
+                                    entry.last_used = std::time::Instant::now();
+                                    Some((
+                                        Arc::clone(&entry.bytes),
+                                        entry.total_size,
+                                        entry.content_type.clone(),
+                                        0usize,
+                                        entry.bytes.len().saturating_sub(1),
+                                        true,
+                                    ))
+                                } else if let Some((s, e)) = parse_first_chunk_range(raw_range, entry.bytes.len()) {
                                     entry.last_used = std::time::Instant::now();
                                     Some((
                                         Arc::clone(&entry.bytes),
@@ -385,6 +408,7 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
                                         entry.content_type.clone(),
                                         s,
                                         e,
+                                        false,
                                     ))
                                 } else {
                                     None
@@ -397,22 +421,63 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
                             None
                         }
                     };
-                    if let Some((bytes, total_size, content_type, start, end)) = cached_hit {
-                        let slice = &bytes[start..=end];
-                        let total_str = total_size
-                            .map(|t| t.to_string())
-                            .unwrap_or_else(|| "*".to_string());
-                        let head = format!(
-                            "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
-                            content_type,
-                            slice.len(),
-                            start,
-                            end,
-                            total_str
-                        );
-                        socket.write_all(head.as_bytes()).await?;
-                        socket.write_all(slice).await?;
-                        return Ok(());
+                    if let Some((bytes, total_size, content_type, start, end, open_tail)) = cached_hit {
+                        if open_tail {
+                            if let Some(total) = total_size.filter(|&t| t >= bytes.len() as u64 && t > 0) {
+                                let head = format!(
+                                    "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Range: bytes 0-{}/{}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                                    content_type,
+                                    total,
+                                    total - 1,
+                                    total
+                                );
+                                socket.write_all(head.as_bytes()).await?;
+                                socket.write_all(&bytes).await?;
+                                let next_offset = bytes.len() as u64;
+                                if next_offset < total {
+                                    let mut req = proxy
+                                        .client
+                                        .get(&url)
+                                        .header("Range", format!("bytes={}-", next_offset));
+                                    for (k, v) in &headers {
+                                        req = req.header(k.as_str(), v.as_str());
+                                    }
+                                    if let Ok(resp) = req.send().await {
+                                        let st = resp.status().as_u16();
+                                        if st == 206 || (st == 200 && next_offset == 0) {
+                                            let mut stream = resp.bytes_stream();
+                                            while let Some(chunk) = stream.next().await {
+                                                match chunk {
+                                                    Ok(data) => {
+                                                        if socket.write_all(&data).await.is_err() {
+                                                            break;
+                                                        }
+                                                    }
+                                                    Err(_) => break,
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                return Ok(());
+                            }
+                        } else {
+                            let slice = &bytes[start..=end];
+                            let total_str = total_size
+                                .map(|t| t.to_string())
+                                .unwrap_or_else(|| "*".to_string());
+                            let head = format!(
+                                "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                                content_type,
+                                slice.len(),
+                                start,
+                                end,
+                                total_str
+                            );
+                            socket.write_all(head.as_bytes()).await?;
+                            socket.write_all(slice).await?;
+                            return Ok(());
+                        }
                     }
                 }
             }
@@ -715,4 +780,19 @@ async fn serve_remote_stream(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_open_zero_range_and_closed_first_chunk() {
+        assert!(is_open_from_zero_range("bytes=0-"));
+        assert!(is_open_from_zero_range(" bytes=0- "));
+        assert!(!is_open_from_zero_range("bytes=0-1023"));
+        assert!(!is_open_from_zero_range("bytes=100-"));
+        assert_eq!(parse_first_chunk_range("bytes=0-1023", 4096), Some((0, 1023)));
+        assert_eq!(parse_first_chunk_range("bytes=0-", 4096), None);
+    }
 }
