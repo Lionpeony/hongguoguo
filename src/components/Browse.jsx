@@ -1032,7 +1032,9 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
     const heroBadge = ['本期主推', heroRating, heroEpisode].filter(Boolean).join(' · ');
     const heroDescription = activeHero?.description || '';
     const activeHeroInLibrary = Boolean(
-      activeHero && localLibrary.some((item) => String(item.id) === String(activeHero.series_id) && item.favorite)
+      activeHero && (Array.isArray(localLibrary?.items) ? localLibrary.items : []).some(
+        (item) => String(item?.id) === String(activeHero.series_id) && item?.favorite
+      )
     );
     const genrePills = (meta.genres || []).filter((item) => item && item.slug);
     const genrePillsVisible = genresExpanded ? genrePills : genrePills.slice(0, 6);
