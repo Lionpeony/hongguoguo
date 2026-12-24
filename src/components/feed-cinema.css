@@ -1920,8 +1920,8 @@
   z-index: 2;
   pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(11, 9, 6, .86) 0, rgba(11, 9, 6, .54) 68px, rgba(11, 9, 6, .2) 132px, rgba(11, 9, 6, 0) 200px),
-    linear-gradient(270deg, rgba(11, 9, 6, .64) 0, rgba(11, 9, 6, .34) 64px, rgba(11, 9, 6, 0) 190px);
+    linear-gradient(90deg, rgba(11, 9, 6, .88) 0, rgba(11, 9, 6, .56) 68px, rgba(11, 9, 6, .2) 136px, rgba(11, 9, 6, 0) 210px),
+    linear-gradient(270deg, rgba(11, 9, 6, .82) 0, rgba(11, 9, 6, .52) 72px, rgba(11, 9, 6, .18) 148px, rgba(11, 9, 6, 0) 230px);
 }
 
 /* —— 高 2：弹幕降重（字号/字重/轨道在 danmakuCanvas + danmakuModel） —— */
@@ -2286,17 +2286,17 @@
 .layout-landscape.recommend-focused .feed-cinema-nav-label {
   align-self: flex-start;
   padding-left: 10px;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: .05em;
-  color: rgba(184, 175, 160, .6);
+  color: var(--player-muted);
   white-space: nowrap;
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item {
   position: relative;
   width: 100%;
-  height: 38px;
+  height: 40px;
   padding: 0 10px;
   display: flex;
   align-items: center;
@@ -2304,20 +2304,20 @@
   gap: 9px;
   border: 0;
   border-radius: 10px;
-  color: rgba(247, 243, 234, .62);
-  transition: color .15s ease, background-color .15s ease, transform .12s cubic-bezier(.23, 1, .32, 1);
+  color: var(--cinema-text-secondary);
+  transition: color .15s ease, background-color .15s ease, transform .12s cubic-bezier(.32, .72, 0, 1);
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item:hover {
-  background: rgba(247, 243, 234, .08);
-  color: #f7f3ea;
+  background: rgba(244, 239, 230, .08);
+  color: var(--cinema-text-primary);
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item:active {
-  transform: scale(.93);
+  transform: scale(.94);
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active {
-  background: rgba(201, 167, 77, .14);
+  background: var(--cinema-accent-soft);
   box-shadow: none;
-  color: #e7c365;
+  color: var(--cinema-accent-text);
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active::before {
   content: "";
@@ -2345,17 +2345,18 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
 }
 
-/* 弹幕层：横跨整屏，从右缘滚到左缘（不做限宽/渐隐） */
+/* 弹幕层：横跨主画布，左右加柔边渐隐避免右缘半字硬裁切并避让互动轨 */
 .layout-landscape.recommend-focused .feed-danmaku {
   top: 80px;
   left: 0;
-  right: 0;
+  right: 12px;
   bottom: auto;
   width: auto;
   height: 240px;
   transform: none;
-  -webkit-mask-image: none;
-  mask-image: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 32px, #000 calc(100% - 96px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 32px, #000 calc(100% - 96px), transparent 100%);
 }
 
 /* 左下信息块：设计稿位置与字号 */
@@ -2376,12 +2377,26 @@
 }
 .layout-landscape.recommend-focused .feed-copy-meta { margin-bottom: 10px; font-size: 12px; }
 .layout-landscape.recommend-focused .feed-copy-intro {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
   margin: 8px 0 0;
   font-size: var(--type-body);
   line-height: var(--lh-body);
   color: var(--cinema-text-secondary);
 }
-.layout-landscape.recommend-focused .feed-copy-more { margin-top: 6px; font-size: 12px; }
+.layout-landscape.recommend-focused .feed-copy-intro p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.layout-landscape.recommend-focused .feed-copy-more {
+  flex: 0 0 auto;
+  margin-top: 0;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.6;
+}
 .layout-landscape.recommend-focused .feed-copy-cta {
   margin-top: 16px;
   padding: 12px 24px;
@@ -2399,21 +2414,21 @@
   width: 36px;
   height: 32px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: color .16s ease, background-color .16s ease, border-color .16s ease, transform .12s var(--ease-out, ease);
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease, transform .12s cubic-bezier(.32, .72, 0, 1);
 }
 .layout-landscape.recommend-focused .feed-cinema-danmaku-toggle:active,
 .layout-landscape.recommend-focused .feed-cinema-autonext-btn:not(:disabled):active { transform: scale(.96); }
 .layout-landscape.recommend-focused .feed-cinema-danmaku-toggle.is-on {
-  background: rgba(201, 167, 77, .12);
+  background: var(--cinema-accent-soft);
   border-color: rgba(231, 195, 101, .5);
-  color: #e7c365;
+  color: var(--cinema-accent-text);
 }
 .layout-landscape.recommend-focused .feed-cinema-danmaku-toggle svg { width: 18px; height: 18px; }
 .layout-landscape.recommend-focused .feed-cinema-cluster-icon {
@@ -2520,16 +2535,16 @@
 .layout-landscape.recommend-focused .feed-cinema-tools > .feed-cinema-fullscreen { order: 7; }
 .layout-landscape.recommend-focused .feed-cinema-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
 
-/* 播放键：44px 金色圆角方 + 内框 */
+/* 播放键：44px 金色圆形印章 + 圆形内框（统一主操作圆角语言） */
 .layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-play {
   position: relative;
   width: 44px;
   height: 44px;
   min-width: 44px;
   padding: 4px;
-  border-radius: 12px;
-  background: #e7c365;
-  color: #0b0906;
+  border-radius: var(--r-pill);
+  background: var(--cinema-accent-hover);
+  color: #17140f;
   box-shadow: 0 8px 24px rgba(231, 195, 101, .28);
 }
 .layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-play::before {
@@ -2537,8 +2552,8 @@
   content: "";
   position: absolute;
   inset: 4px;
-  border: 1px solid rgba(11, 9, 6, .4);
-  border-radius: 9px;
+  border: 1px solid rgba(23, 20, 15, .36);
+  border-radius: var(--r-pill);
   pointer-events: none;
 }
 .layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-play svg { width: 20px; height: 20px; }
@@ -2548,20 +2563,20 @@
   width: 36px;
   height: 32px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: color .16s ease, background-color .16s ease, border-color .16s ease, transform .12s var(--ease-out, ease);
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease, transform .12s cubic-bezier(.32, .72, 0, 1);
 }
 .layout-landscape.recommend-focused .feed-cinema-autonext-btn svg { width: 18px; height: 18px; }
 .layout-landscape.recommend-focused .feed-cinema-autonext-btn.is-on {
-  background: rgba(201, 167, 77, .12);
+  background: var(--cinema-accent-soft);
   border-color: rgba(231, 195, 101, .5);
-  color: #e7c365;
+  color: var(--cinema-accent-text);
 }
 
 /* 页脚内缩 28px、贴底 4px；剧集带齿孔纹理 */
@@ -3373,10 +3388,10 @@
 }
 .layout-landscape.recommend-focused .recommend-feed.is-immersive .feed-copy-scrim { display: none; }
 
-/* 底栏压暗只跟随播控栏显隐：控制栏显示时保留压暗，隐藏时随底栏一起消失，底部恢复画面原色 */
+/* 底栏压暗只跟随播控栏显隐：收紧上探高度至 -88px 减轻对画面底部硬字幕的遮压，并保持播控可读 */
 .layout-landscape.recommend-focused .feed-cinema-footer::before {
-  inset: -120px 0 0;
-  background: linear-gradient(0deg, rgba(11, 9, 6, .97) 0%, rgba(11, 9, 6, .86) 24%, rgba(11, 9, 6, .44) 58%, rgba(11, 9, 6, 0) 100%);
+  inset: -88px 0 0;
+  background: linear-gradient(0deg, rgba(11, 9, 6, .94) 0%, rgba(11, 9, 6, .72) 32%, rgba(11, 9, 6, .24) 68%, rgba(11, 9, 6, 0) 100%);
 }
 
 /* 沉浸态慢源准备提示：只给提示本身加轻量暖黑底衬，亮画面下保持可读且不压暗整屏 */

@@ -60,12 +60,7 @@ function FeedInfoOverlayBase({
             onMouseEnter={() => { if (currentId) window.electronAPI?.getSeriesEpisodes?.(currentId)?.catch?.(() => {}); }}
             onClick={onEnterTheater}
           >
-            <span className="inline-flex items-baseline gap-2">
-              <span>{t('观看完整剧情')}</span>
-              {total > 0 && (
-                <span className="text-[12px] font-medium opacity-75">· {t('全 {0} 集', [String(total)])}</span>
-              )}
-            </span>
+            <span>{t('观看完整剧情')}</span>
             <Msi className="material-symbols-outlined" aria-hidden="true">arrow_forward</Msi>
           </button>
         </>

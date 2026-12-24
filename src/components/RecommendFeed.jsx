@@ -3385,7 +3385,7 @@ function readWatchedVids() {
               <strong ref={crumbTitleRef} title={current?.series_title || ''}>{current?.series_title || t('正在播放')}</strong>
               <span className="feed-cinema-sep-dot" aria-hidden="true" />
               <span className="feed-cinema-ep">
-                {t('第 {0} 集', [String(headerEpisode?.vid_index || 1).padStart(2, '0')])}
+                {t('第 {0} 集', [String(headerEpisode?.vid_index || 1)])}
               </span>
             </div>
           ) : (
@@ -3833,6 +3833,12 @@ function readWatchedVids() {
                     <Msi className="material-symbols-outlined" aria-hidden="true">skip_next</Msi>
                   </button>
                 )}
+              </div>
+
+              <div className="feed-cinema-time" aria-label={t('播放进度')}>
+                <LiveTimeText timeStore={timeStore} />
+                <span className="feed-cinema-sep">/</span>
+                <span>{formatTime(duration)}</span>
               </div>
 
               <div className="feed-cinema-divider" aria-hidden="true" />
