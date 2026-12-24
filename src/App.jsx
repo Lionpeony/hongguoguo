@@ -877,9 +877,9 @@ export default function App({ platformPages = {} }) {
         offset={68}
         toastOptions={{
           style: {
-            background: 'rgba(20, 17, 12, 0.94)',
-            border: '1px solid rgba(231, 195, 101, 0.24)',
-            color: '#f7f3ea',
+            background: 'rgba(18, 18, 21, 0.95)',
+            border: '1px solid rgba(255, 255, 255, 0.14)',
+            color: '#f5f5f7',
             borderRadius: '12px',
             fontSize: '13px',
           },

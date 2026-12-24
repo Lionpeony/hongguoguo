@@ -144,7 +144,7 @@ const HiddenProgressBar = React.memo(function HiddenProgressBar({ timeStore, dur
       <div
         ref={barRef}
         className="h-full origin-left transition-transform duration-150"
-        style={{ transform: 'scaleX(0)', background: 'linear-gradient(90deg, #C9A74D, #E7C365, #FFDF93)' }}
+        style={{ transform: 'scaleX(0)', background: 'linear-gradient(90deg, #b80710, #e50914, #ff3b45)' }}
       />
     </div>
   );
@@ -3397,9 +3397,9 @@ function readWatchedVids() {
           ) : (
             <div className="feed-cinema-brand" aria-label={t('红果短剧')}>
               <svg className="feed-cinema-brand-dots" viewBox="0 0 18 16" fill="none" aria-hidden="true">
-                <circle cx="4" cy="3.5" r="2" fill="#C9A74D" fillOpacity="0.65" />
-                <circle cx="4" cy="12.5" r="2" fill="#C9A74D" fillOpacity="0.65" />
-                <circle cx="13" cy="8" r="2.5" fill="#E7C365" />
+                <circle cx="4" cy="3.5" r="2" fill="#d80812" fillOpacity="0.7" />
+                <circle cx="4" cy="12.5" r="2" fill="#d80812" fillOpacity="0.7" />
+                <circle cx="13" cy="8" r="2.5" fill="#f5323b" />
               </svg>
               <span className="feed-cinema-brand-name">{t('红果短剧')}</span>
               <i className="feed-cinema-brand-sep" aria-hidden="true" />
@@ -3432,12 +3432,14 @@ function readWatchedVids() {
                       aria-hidden="true"
                       style={{
                         position: 'absolute',
-                        left: 12,
-                        right: 12,
+                        left: '50%',
+                        marginLeft: -9,
+                        width: 18,
                         bottom: 0,
                         height: 2,
-                        borderRadius: 2,
-                        background: '#e7c365',
+                        borderRadius: 999,
+                        background: '#f5323b',
+                        boxShadow: 'none',
                       }}
                       transition={{ type: 'spring', stiffness: 460, damping: 36 }}
                     />
@@ -3571,7 +3573,7 @@ function readWatchedVids() {
         )}
 
         {/* 满屏无边框视频舞台 */}
-        <div className="feed-media bg-[#0b0906]">
+        <div className="feed-media bg-[#0b0b0d]">
           {showAmbientBackdrop && <FeedAmbientBackdrop cover={currentCover} />}
           {/* 真·同轨滑切容器：3 槽封面与双 <video> 乒乓池共用同一 translate3d 合成层，拖拽与滚轮切条时视频帧与封面 100% 同帧位移 */}
           <div ref={!theaterMode ? slideTrackRef : undefined} className={!theaterMode ? 'feed-slide-track' : 'contents'}>
@@ -3805,7 +3807,7 @@ function readWatchedVids() {
                 aria-pressed={episodeLock}
                 aria-label={t(episodeLock ? '解锁本剧' : '锁定本剧')}
                 onClick={toggleEpisodeLock}
-                style={episodeLock ? { color: 'var(--cinema-accent-text)', width: 'auto', paddingInline: 10, gap: 4, borderRadius: 999, background: 'var(--cinema-accent-soft)', border: '1px solid rgba(231, 195, 101, .36)', fontSize: 12, fontWeight: 500 } : undefined}
+                style={episodeLock ? { color: 'var(--cinema-accent-text)', width: 'auto', paddingInline: 10, gap: 4, borderRadius: 999, background: 'var(--cinema-accent-soft)', border: '1px solid rgba(245, 50, 59, .42)', fontSize: 12, fontWeight: 500 } : undefined}
               >
                 <Msi className="material-symbols-outlined" aria-hidden="true">{episodeLock ? 'lock' : 'lock_open'}</Msi>
                 {episodeLock && <span className="whitespace-nowrap">{t('已锁本剧')}</span>}
@@ -3947,7 +3949,7 @@ function readWatchedVids() {
                   title={`${t('音量')} ${Math.round((muted ? 0 : volume) * 100)}%`}
                   value={Math.round((muted ? 0 : volume) * 100)}
                   className="feed-cinema-volume-slider"
-                  style={{ background: `linear-gradient(to right, #C9A74D 0%, #E7C365 ${Math.round((muted ? 0 : volume) * 100)}%, rgba(244,239,230,.18) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
+                  style={{ background: `linear-gradient(to right, #d80812 0%, #f5323b ${Math.round((muted ? 0 : volume) * 100)}%, rgba(255,255,255,.20) ${Math.round((muted ? 0 : volume) * 100)}%)` }}
                   onChange={event => {
                     const pct = Math.round(Number(event.target.value) || 0);
                     changeVolume(pct);
@@ -3986,7 +3988,7 @@ function readWatchedVids() {
 
         <div className="feed-cinema-min-window" role="status">
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontFamily: '"Noto Serif SC", serif', fontSize: 20, color: '#e7c365' }}>{t('红果短剧')}</span>
+            <span style={{ fontFamily: '"Noto Serif SC", serif', fontSize: 20, color: '#f5323b' }}>{t('红果短剧')}</span>
             <p style={{ fontSize: 14, color: '#b8afa0', margin: 0 }}>{t('请放大窗口以获得最佳观看体验（建议 ≥ 960×540）')}</p>
           </div>
         </div>
@@ -4002,7 +4004,7 @@ function readWatchedVids() {
 
         {(holdSpeeding || hud) && (
           <div
-            className={`feed-cinema-hud pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-[#17140f]/95 border border-[#2e281f] text-xs font-medium text-[#f7f3ea] shadow-xl${notice?.text ? ' is-toast-open' : ''}`}
+            className={`feed-cinema-hud pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[9999px] bg-[#121215]/95 border border-white/15 text-xs font-medium text-[#f5f5f7] shadow-xl${notice?.text ? ' is-toast-open' : ''}`}
             role="status"
           >
             <Msi className="material-symbols-outlined text-[15px] text-white/90">{holdSpeeding ? 'fast_forward' : hud.icon}</Msi>

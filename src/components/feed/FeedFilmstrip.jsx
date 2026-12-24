@@ -8,7 +8,7 @@ function FeedFilmstripBase({
   watchedVids,
   onSelectVid,
 }) {
-  if (!episodesList || episodesList.length === 0) return null;
+  if (!episodesList || episodesList.length === 0 || episodesList.length > 40) return null;
   return (
     <div className="feed-cinema-filmstrip">
       <div className="feed-cinema-filmstrip-band" role="group" aria-label={t('剧集索引')}>

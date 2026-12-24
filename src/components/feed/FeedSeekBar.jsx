@@ -200,7 +200,7 @@ function FeedSeekBarBase({
       >
         <div
           ref={tipRef}
-          className="feed-cinema-seek-tip pointer-events-none absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#17140f]/95 border border-[#2e281f] text-[11px] font-display tabular-nums text-[#f7f3ea] shadow-lg"
+          className="feed-cinema-seek-tip pointer-events-none absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#121215]/95 border border-white/15 text-[11px] font-display tabular-nums text-[#f5f5f7] shadow-lg"
           style={{ left: '0%' }}
           aria-hidden="true"
         />

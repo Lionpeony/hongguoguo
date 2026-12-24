@@ -64,6 +64,14 @@ export default function FeedStatusOverlay({
       {activeStatus === 'error' && !loading && (
         <div className="feed-status" role="alert">
           <div className="feed-status-card">
+            <div className="feed-status-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                <rect x="4" y="4" width="40" height="40" rx="12" fill="#121215" stroke="rgba(255,255,255,0.14)" />
+                <ellipse cx="24" cy="40" rx="14" ry="5" fill="#e50914" fillOpacity="0.45" />
+                <polygon points="20,16 32,24 20,32" fill="#f5f5f7" />
+                <circle cx="34" cy="14" r="4" fill="#d80812" stroke="#121215" strokeWidth="1.5" />
+              </svg>
+            </div>
             <strong>{t('暂时无法播放本集')}</strong>
             <span>{activeError}</span>
             <div className="feed-status-actions">
@@ -89,6 +97,14 @@ export default function FeedStatusOverlay({
       {!loading && listError && (
         <div className="feed-status" role="alert">
           <div className="feed-status-card">
+            <div className="feed-status-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                <rect x="4" y="4" width="40" height="40" rx="12" fill="#121215" stroke="rgba(255,255,255,0.14)" />
+                <ellipse cx="24" cy="40" rx="14" ry="5" fill="#e50914" fillOpacity="0.45" />
+                <circle cx="24" cy="23" r="8" stroke="#f5f5f7" strokeWidth="2.2" />
+                <path d="M24 19v5M24 28h.01" stroke="#f5f5f7" strokeWidth="2.2" strokeLinecap="round" />
+              </svg>
+            </div>
             <strong>{listError}</strong>
             <div className="feed-status-actions">
               <button type="button" className="btn btn-primary btn-sm" onClick={onReloadTab}>
