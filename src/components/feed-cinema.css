@@ -4876,6 +4876,313 @@
   color: #ffffff;
 }
 
+/* ============================================================
+   V20 · Apple HIG 层次感升级：全弹窗统一材质 / 凹槽分段控制器 / Switch 开关 / 流式评论与真实头像
+   （零毛玻璃保持 WebView2 满帧；靠表面明度、内高光与凹槽关系拉开高级层次）
+   ============================================================ */
+
+/* 1. 全站弹窗与侧栏统一冷炭黑微高光材质（画质/倍速/跳过/快捷/弹幕/选集/评论） */
+.layout-landscape.recommend-focused .feed-panel,
+.layout-landscape.recommend-focused .feed-cinema-dock-float,
+.layout-landscape.recommend-focused .feed-cinema-dock-float > .studio-theater-dock {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 36%),
+    rgba(16, 16, 20, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 24px 64px rgba(0, 0, 0, 0.72);
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-panel-head {
+  padding-bottom: 11px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.layout-landscape.recommend-focused .feed-panel-title {
+  letter-spacing: 0.01em;
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-panel-badge {
+  color: rgba(245, 245, 247, 0.9);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.layout-landscape.recommend-focused .feed-panel-foot {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(245, 245, 247, 0.56);
+}
+.layout-landscape.recommend-focused .feed-panel-group-label,
+.layout-landscape.recommend-focused .feed-panel-group-row {
+  color: rgba(245, 245, 247, 0.62);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* 2. 凹槽分段控制器（Segmented Control）：统一弹幕 / 倍速 / 快捷设置清晰度与倍速 / 评论页签 */
+.layout-landscape.recommend-focused .feed-panel-grid {
+  padding: 3px;
+  gap: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.layout-landscape.recommend-focused .feed-panel-grid .feed-panel-chip {
+  min-height: 30px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(245, 245, 247, 0.68);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.layout-landscape.recommend-focused .feed-panel-grid .feed-panel-chip:hover {
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.06);
+}
+.layout-landscape.recommend-focused .feed-panel-grid .feed-panel-chip.is-active {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 8px rgba(0, 0, 0, 0.36);
+}
+
+/* 独立预设标签（快捷发弹幕 / 跳过秒数预设）保持轻巧胶囊感 */
+.layout-landscape.recommend-focused .feed-panel-chips .feed-panel-chip {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(245, 245, 247, 0.8);
+}
+.layout-landscape.recommend-focused .feed-panel-chips .feed-panel-chip:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+.layout-landscape.recommend-focused .feed-panel-chips .feed-panel-chip.is-active {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* 3. 输入框与发送按钮去暖棕，禁用态中性克制 */
+.layout-landscape.recommend-focused .feed-panel-input,
+.layout-landscape.recommend-focused .feed-dock-input {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f5f5f7;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.24);
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.layout-landscape.recommend-focused .feed-panel-input::placeholder,
+.layout-landscape.recommend-focused .feed-dock-input::placeholder {
+  color: rgba(245, 245, 247, 0.42);
+}
+.layout-landscape.recommend-focused .feed-panel-input:focus,
+.layout-landscape.recommend-focused .feed-panel-input:focus-visible,
+.layout-landscape.recommend-focused .feed-dock-input:focus-visible {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: rgba(245, 50, 59, 0.68);
+  box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.22);
+  outline: none;
+}
+.layout-landscape.recommend-focused .feed-panel-send:disabled,
+.layout-landscape.recommend-focused .feed-dock-send:disabled {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: rgba(245, 245, 247, 0.45);
+  opacity: 1;
+}
+
+/* 4. 弹幕面板：真 Switch 开关行（敏感词过滤） */
+.layout-landscape.recommend-focused .feed-panel-group--filter {
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.layout-landscape.recommend-focused .feed-panel-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.035);
+  color: #f5f5f7;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.layout-landscape.recommend-focused .feed-panel-switch-row:hover {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.layout-landscape.recommend-focused .feed-panel-switch-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.layout-landscape.recommend-focused .feed-panel-switch-copy strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-panel-switch-copy small {
+  font-size: 11px;
+  color: rgba(245, 245, 247, 0.52);
+}
+.layout-landscape.recommend-focused .feed-panel-switch-track {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.layout-landscape.recommend-focused .feed-panel-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f5f5f7;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.layout-landscape.recommend-focused .feed-panel-switch-row.is-on .feed-panel-switch-track {
+  background: #d80812;
+  border-color: rgba(245, 50, 59, 0.65);
+}
+.layout-landscape.recommend-focused .feed-panel-switch-row.is-on .feed-panel-switch-thumb {
+  transform: translateX(16px);
+  background: #ffffff;
+}
+
+/* 5. 画质列表 & 快捷设置 Control Center 磁贴 + 跳转行 */
+.layout-landscape.recommend-focused .feed-panel-opt {
+  padding: 9px 12px;
+  border-radius: 11px;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.layout-landscape.recommend-focused .feed-panel-opt.is-active {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.layout-landscape.recommend-focused .feed-quick-toggle {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(245, 245, 247, 0.72);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.layout-landscape.recommend-focused .feed-quick-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-quick-toggle.is-on {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+.layout-landscape.recommend-focused .feed-quick-toggle.is-on .material-symbols-outlined {
+  color: #f5323b;
+}
+.layout-landscape.recommend-focused .feed-quick-link {
+  min-height: 36px;
+  border-radius: 10px;
+  color: rgba(245, 245, 247, 0.86);
+}
+.layout-landscape.recommend-focused .feed-quick-link:hover {
+  background: rgba(255, 255, 255, 0.075);
+  color: #ffffff;
+}
+
+/* 6. 评论侧栏：去“盒子套盒子”，改通透发丝线流式列表 + 真实头像 + 凹槽页签 */
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-badge,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-badge {
+  color: rgba(245, 245, 247, 0.9);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-tab[aria-selected="true"],
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-tab.is-active {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.layout-landscape.recommend-focused .feed-dock-comment {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 0;
+  padding: 14px 4px;
+}
+.layout-landscape.recommend-focused .feed-dock-comment.is-pinned {
+  margin: 4px 0 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 2px solid #f5323b;
+  background:
+    linear-gradient(135deg, rgba(229, 9, 20, 0.09) 0%, rgba(255, 255, 255, 0.03) 56%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.layout-landscape.recommend-focused .feed-dock-comment-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.09);
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-dock-comment-avatar.has-img {
+  padding: 0;
+  background: rgba(255, 255, 255, 0.06);
+}
+.layout-landscape.recommend-focused .feed-dock-comment-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.layout-landscape.recommend-focused .feed-dock-comment-author {
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-dock-comment-time,
+.layout-landscape.recommend-focused .feed-dock-comment-actions {
+  color: rgba(245, 245, 247, 0.52);
+}
+
+/* 7. 选集浮卡：集数范围与季切换同步微高光质感 */
+.layout-landscape.recommend-focused .feed-cinema-dock-float .cinema-range.is-active,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-range.is-active {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-cell.is-current {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: #f5323b;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -2px 0 #f5323b;
+  color: #ffffff;
+}
+
 /* —— 无障碍：尊重减弱动态效果偏好 —— */
 @media (prefers-reduced-motion: reduce) {
   .layout-landscape.recommend-focused .feed-preparing .feed-preparing-orb {

@@ -55,6 +55,30 @@ const formatRelative = value => {
   return formatDate(value);
 };
 
+const isHttpUrl = value => typeof value === 'string' && /^https?:\/\//i.test(value.trim());
+
+function CommentAvatar({ name, src, className }) {
+  const [failed, setFailed] = useState(false);
+  const label = Array.from(name || '红')[0] || '红';
+  const showImg = !failed && isHttpUrl(src);
+  return (
+    <span className={`${className}${showImg ? ' has-img' : ''}`} aria-hidden="true">
+      {showImg ? (
+        <img
+          src={src.trim()}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        label
+      )}
+    </span>
+  );
+}
+
 export default function FeedComments({
   open, docked = false, initialTab = 'reviews', onClose, seriesId, videoId, episodeIndex = 1, title,
   duration = 0, currentTime = 0, danmaku, onSeek, onNotice, hideHeader = false, hideTabs = false, onCounts, variant = 'default',
@@ -460,13 +484,12 @@ export default function FeedComments({
               {!loading && !error && !items.length && <p className="feed-dock-state">{t(panel === 'reviews' ? '暂无剧评' : '本集暂无公开评论')}</p>}
               {items.map((item, idx) => {
                 const authorName = item.author || t('红果用户');
-                const avatarChar = Array.from(authorName)[0] || '红';
                 const isPinnedHot = idx === 0 && (item.likes || 0) > 0;
                 return (
                 <article key={item.id} className={`feed-dock-comment${isPinnedHot ? ' is-pinned' : ''}`}>
                   <header className="feed-dock-comment-head">
                     <div className="feed-dock-comment-user">
-                      <span className="feed-dock-comment-avatar" aria-hidden="true">{avatarChar}</span>
+                      <CommentAvatar name={authorName} src={item.avatar} className="feed-dock-comment-avatar" />
                       <span className="feed-dock-comment-author">{authorName}</span>
                       {isPinnedHot && <span className="feed-dock-comment-tag">{t('神评')}</span>}
                     </div>
@@ -613,7 +636,7 @@ export default function FeedComments({
                       return (
                         <li className={`feed-comment${isFeatured ? ' is-featured' : ''}`} key={item.id}>
                           {isFeatured && <span className="feed-comment-featured-badge">{t('神评')}</span>}
-                          <span className="feed-comment-avatar">{(item.author || '红').slice(0, 1)}</span>
+                          <CommentAvatar name={item.author || '红果用户'} src={item.avatar} className="feed-comment-avatar" />
                           <div className="feed-comment-main">
                             <div className="feed-comment-meta">
                               <strong>{item.author || '红果用户'}</strong>

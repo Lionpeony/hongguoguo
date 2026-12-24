@@ -95,13 +95,26 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--cinema-accent) 20%, transparent);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--cinema-accent) 18%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #f5323b;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
+}
+.feed-comment-avatar.has-img {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0;
+}
+.feed-comment-avatar img,
+.feed-dock-comment-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .feed-comment:nth-child(even) .feed-comment-avatar {
   background: #2a2a2a;
@@ -280,7 +293,7 @@
   white-space: nowrap;
   padding: 2px 8px;
   border-radius: var(--r-pill);
-  background: #17140f !important;
+  background: rgba(255, 255, 255, 0.06) !important;
   color: var(--cinema-text-secondary) !important;
   font-size: 11px !important;
 }
@@ -294,9 +307,9 @@
   max-height: 120px;
   resize: vertical;
   padding: 9px 14px;
-  border: 1px solid rgba(255, 255, 255, .1);
+  border: 1px solid rgba(255, 255, 255, .12);
   border-radius: 12px;
-  background: #17140f;
+  background: rgba(255, 255, 255, 0.05);
   color: var(--cinema-text-primary);
   font: inherit;
   font-size: 13px;

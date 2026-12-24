@@ -39,8 +39,8 @@ export function FeedDanmakuPanel({
       </div>
       <div className="feed-panel-group">
         <span className="feed-panel-group-label">{t('不透明度')}</span>
-        <div className="feed-panel-grid is-3">
-          {[50, 85, 100].map(value => (
+        <div className="feed-panel-grid is-3 is-segmented">
+          {[50, 80, 100].map(value => (
             <button key={value} type="button"
               className={`feed-panel-chip${Math.round(settingsDanmaku.settings.opacity) === value ? ' is-active' : ''}`}
               onClick={() => settingsDanmaku.update({ opacity: value })}>
@@ -51,7 +51,7 @@ export function FeedDanmakuPanel({
       </div>
       <div className="feed-panel-group">
         <span className="feed-panel-group-label">{t('显示区域')}</span>
-        <div className="feed-panel-grid is-3">
+        <div className="feed-panel-grid is-3 is-segmented">
           {[['quarter', '顶部 1/4'], ['half', '半屏'], ['full', '全屏']].map(([value, label]) => (
             <button key={value} type="button"
               className={`feed-panel-chip${settingsDanmaku.settings.area === value ? ' is-active' : ''}`}
@@ -64,7 +64,7 @@ export function FeedDanmakuPanel({
       <div className="feed-panel-split">
         <div className="feed-panel-group">
           <span className="feed-panel-group-label">{t('字体大小')}</span>
-          <div className="feed-panel-grid is-3">
+          <div className="feed-panel-grid is-3 is-segmented">
             {[[16, '小'], [22, '标准'], [28, '大']].map(([value, label]) => (
               <button key={value} type="button"
                 className={`feed-panel-chip${settingsDanmaku.settings.fontSize === value ? ' is-active' : ''}`}
@@ -76,7 +76,7 @@ export function FeedDanmakuPanel({
         </div>
         <div className="feed-panel-group">
           <span className="feed-panel-group-label">{t('弹幕速度')}</span>
-          <div className="feed-panel-grid is-3">
+          <div className="feed-panel-grid is-3 is-segmented">
             {[[0.5, '慢'], [1, '标准'], [2, '快']].map(([value, label]) => (
               <button key={value} type="button"
                 className={`feed-panel-chip${settingsDanmaku.settings.speed === value ? ' is-active' : ''}`}
@@ -89,7 +89,7 @@ export function FeedDanmakuPanel({
       </div>
       <div className="feed-panel-group">
         <span className="feed-panel-group-label">{t('弹幕密度')}</span>
-        <div className="feed-panel-grid is-3">
+        <div className="feed-panel-grid is-3 is-segmented">
           {[['sparse', '稀疏'], ['normal', '适中'], ['dense', '密集']].map(([value, label]) => (
             <button key={value} type="button"
               className={`feed-panel-chip${settingsDanmaku.settings.density === value ? ' is-active' : ''}`}
@@ -101,7 +101,7 @@ export function FeedDanmakuPanel({
       </div>
       <div className="feed-panel-group">
         <span className="feed-panel-group-label">{t('弹幕来源')}</span>
-        <div className="feed-panel-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <div className="feed-panel-grid is-segmented" style={{ gridTemplateColumns: '1fr 1fr' }}>
           {[['official', '时间轴弹幕'], ['comments', '本集评论']].map(([value, label]) => (
             <button key={value} type="button"
               className={`feed-panel-chip${settingsDanmaku.sourceKind === value ? ' is-active' : ''}`}
@@ -111,11 +111,17 @@ export function FeedDanmakuPanel({
           ))}
         </div>
       </div>
-      <div className="feed-panel-group">
-        <button type="button"
-          className={`feed-panel-chip${settingsDanmaku.settings.sensitiveFilter ? ' is-active' : ''}`}
+      <div className="feed-panel-group feed-panel-group--filter">
+        <button type="button" role="switch" aria-checked={Boolean(settingsDanmaku.settings.sensitiveFilter)}
+          className={`feed-panel-switch-row${settingsDanmaku.settings.sensitiveFilter ? ' is-on' : ''}`}
           onClick={() => settingsDanmaku.update({ sensitiveFilter: !settingsDanmaku.settings.sensitiveFilter })}>
-          {t('内置敏感词过滤')}
+          <span className="feed-panel-switch-copy">
+            <strong>{t('内置敏感词过滤')}</strong>
+            <small>{t('自动屏蔽常见剧透与不友善词')}</small>
+          </span>
+          <span className="feed-panel-switch-track" aria-hidden="true">
+            <span className="feed-panel-switch-thumb" />
+          </span>
         </button>
         <input className="feed-panel-input" aria-label={t('自定义屏蔽词')}
           value={settingsDanmaku.settings.blockedWords}
