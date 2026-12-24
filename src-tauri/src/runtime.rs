@@ -414,8 +414,8 @@ fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     app.get_webview_window("main")
 }
 
-/// 设计稿画布宽度：整个界面按 `窗口逻辑宽度 / 1280` 等比缩放，版式不随窗口尺寸重排（对齐 Electron 版）。
-const DESIGN_CANVAS_WIDTH: f64 = 1280.0;
+/// 设计稿画布宽度：整个界面按 `窗口逻辑宽度 / 1440` 等比缩放，对齐 1440×900 设计稿基准。
+const DESIGN_CANVAS_WIDTH: f64 = 1440.0;
 const SCALE_SYNC_DELAY_MS: u64 = 100;
 static SCALE_SYNC_SCHEDULED: AtomicBool = AtomicBool::new(false);
 
@@ -426,7 +426,7 @@ fn get_design_scale(width: f64) -> f64 {
     (width / DESIGN_CANVAS_WIDTH).clamp(0.5, 3.0)
 }
 
-/// 计算并应用 webview 缩放：非隐身时 CSS 视口恒为 1280 设计画布宽，隐身小窗为 1.0，再乘以用户 ui_zoom。
+/// 计算并应用 webview 缩放：非隐身时 CSS 视口恒为 1440 设计画布宽，隐身小窗为 1.0，再乘以用户 ui_zoom。
 pub fn sync_main_window_scale(app: &AppHandle) {
     let Some(win) = main_window(app) else {
         return;
@@ -1193,8 +1193,8 @@ mod tests {
 
     #[test]
     fn design_scale_clamps_to_canvas_ratio() {
-        assert_eq!(get_design_scale(1280.0), 1.0);
-        assert_eq!(get_design_scale(1600.0), 1.25);
+        assert_eq!(get_design_scale(1440.0), 1.0);
+        assert!((get_design_scale(1800.0) - 1.25).abs() < 1e-6);
         assert_eq!(get_design_scale(100.0), 0.5);
         assert_eq!(get_design_scale(10000.0), 3.0);
         assert_eq!(get_design_scale(0.0), 1.0);

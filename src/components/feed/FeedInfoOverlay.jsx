@@ -19,7 +19,7 @@ function FeedInfoOverlayBase({
   onEnterTheater,
 }) {
   return (
-    <section aria-label={t('剧集信息')} className="feed-copy absolute left-9 bottom-32 z-20 max-w-md">
+    <section aria-label={t('剧集信息')} className="feed-copy absolute left-9 bottom-32 z-20">
       {!copyTitleText && loading ? (
         <div className="feed-copy-skeleton" aria-hidden="true"><span /><span /><span /></div>
       ) : (
@@ -61,6 +61,7 @@ function FeedInfoOverlayBase({
             onClick={onEnterTheater}
           >
             <span>{t('观看完整剧情')}</span>
+            {total > 0 && <span className="feed-copy-cta-count">{t('全 {0} 集', [String(total)])}</span>}
             <Msi className="material-symbols-outlined" aria-hidden="true">arrow_forward</Msi>
           </button>
         </>

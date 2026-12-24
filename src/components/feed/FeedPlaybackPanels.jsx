@@ -121,7 +121,7 @@ export function FeedSpeedPanel({
       <div className="feed-panel-group">
         <span className="feed-panel-group-label">{t('常规节奏')}</span>
         <div className="feed-panel-grid is-4">
-          {[0.75, 1, 1.25, 1.5].map(value => (
+          {[0.5, 0.75, 1, 1.25].map(value => (
             <button key={value} type="button"
               className={`feed-panel-chip${rate === value ? ' is-active' : ''}`}
               onClick={() => onSelectRate(value)}>
@@ -132,8 +132,8 @@ export function FeedSpeedPanel({
       </div>
       <div className="feed-panel-group">
         <div className="feed-panel-group-row"><span>{t('极速追剧')}</span><span>{t('高能快刷')}</span></div>
-        <div className="feed-panel-grid is-3">
-          {[2, 2.5, 3].map(value => (
+        <div className="feed-panel-grid is-4">
+          {[1.5, 2, 2.5, 3].map(value => (
             <button key={value} type="button"
               className={`feed-panel-chip${rate === value ? ' is-active' : ''}`}
               onClick={() => onSelectRate(value)}>
@@ -142,7 +142,7 @@ export function FeedSpeedPanel({
           ))}
         </div>
       </div>
-      <div className="feed-panel-foot"><span>{t('支持长按 2.5× 快进')}</span><span>{t('7 档')}</span></div>
+      <div className="feed-panel-foot"><span>{t('支持长按 2.5× 快进')}</span><span>{t('8 档')}</span></div>
     </div>
   );
 }

@@ -95,8 +95,8 @@ export function FeedQuickSettingsPanel({
       </div>
 
       <div className="feed-panel-group">
-        <span className="feed-panel-group-label">{t('画面与音频')}</span>
-        <div className="feed-quick-toggles">
+        <span className="feed-panel-group-label">{t('画面与弹幕')}</span>
+        <div className="feed-quick-toggles is-3">
           <button
             type="button"
             role="switch"
@@ -106,16 +106,6 @@ export function FeedQuickSettingsPanel({
           >
             <Msi className="material-symbols-outlined" aria-hidden="true">repeat</Msi>
             <span>{t('自动连播')}</span>
-          </button>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={Boolean(loudnessEnabled)}
-            className={`feed-quick-toggle${loudnessEnabled ? ' is-on' : ''}`}
-            onClick={onToggleLoudness}
-          >
-            <Msi className="material-symbols-outlined" aria-hidden="true">graphic_eq</Msi>
-            <span>{t('响度均衡')}</span>
           </button>
           <button
             type="button"
@@ -148,10 +138,6 @@ export function FeedQuickSettingsPanel({
         <button type="button" className="feed-quick-link" onClick={() => { onClose?.(); onOpenSkip?.(); }}>
           <span>{t('跳过片头片尾')}</span>
           <Msi className="material-symbols-outlined" aria-hidden="true">chevron_right</Msi>
-        </button>
-        <button type="button" className={`feed-quick-link${subtitleEnabled ? ' is-active' : ''}`} onClick={() => onToggleSubtitle?.()}>
-          <span>{t(hasSubtitle ? (subtitleEnabled ? '关闭外挂字幕' : '开启外挂字幕') : '加载外挂字幕')}</span>
-          <Msi className="material-symbols-outlined" aria-hidden="true">{hasSubtitle ? (subtitleEnabled ? 'check' : 'subtitles') : 'add'}</Msi>
         </button>
         <button type="button" className="feed-quick-link" onClick={() => onToggleStats?.()}>
           <span>{t(statsOpen ? '关闭媒体诊断' : '媒体诊断 (Stats)')}</span>

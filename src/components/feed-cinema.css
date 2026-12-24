@@ -3906,3 +3906,236 @@
     transform: none;
   }
 }
+
+/* ============================================================
+   V13 · 融合 Direction A 悬浮胶囊岛容器与宽标题排版
+   （保留暖黑金品牌色与左侧一级导航；高不透实体半透面，零重 backdrop-filter 防 WebView2 掉帧）
+   V14 · 收口 --island-* 3层实体表面 Token + 胶片时间带悬停集号气泡 + 4拍排版节奏
+   ============================================================ */
+.layout-landscape.recommend-focused {
+  --island-bg: rgba(20, 17, 12, 0.84);
+  --island-bg-strong: rgba(20, 17, 12, 0.90);
+  --island-border: rgba(231, 195, 101, 0.14);
+  --island-border-hover: rgba(231, 195, 101, 0.24);
+  --island-highlight: inset 0 1px 0 rgba(255, 243, 214, 0.06);
+  --island-shadow: 0 12px 32px rgba(0, 0, 0, 0.46);
+  --island-shadow-strong: 0 14px 36px rgba(0, 0, 0, 0.52);
+}
+
+.layout-landscape.recommend-focused .feed-cinema-tabs {
+  height: auto;
+  padding: 4px 6px;
+  gap: 4px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--island-border);
+  background: var(--island-bg);
+  box-shadow: var(--island-highlight), var(--island-shadow);
+  transition: border-color 180ms ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-tabs:hover,
+.layout-landscape.recommend-focused .feed-cinema-tabs:focus-within {
+  border-color: var(--island-border-hover);
+}
+.layout-landscape.recommend-focused .feed-cinema-tabs .channel-tab {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-tabs .channel-tab[aria-current="true"] {
+  background: var(--cinema-accent-soft);
+  color: var(--cinema-accent-text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(231, 195, 101, 0.28);
+}
+.layout-landscape.recommend-focused .feed-cinema-tabs .feed-tab-indicator {
+  display: none;
+}
+
+/* 右侧互动轨：竖向悬浮胶囊岛，解决亮背景大理石/白发压图标问题 */
+.layout-landscape.recommend-focused .feed-cinema-rail-actions {
+  padding: 12px 6px;
+  gap: 14px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--island-border);
+  background: var(--island-bg);
+  box-shadow: var(--island-highlight), var(--island-shadow);
+  transition: border-color 180ms ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-rail-actions:hover,
+.layout-landscape.recommend-focused .feed-cinema-rail-actions:focus-within {
+  border-color: var(--island-border-hover);
+}
+
+/* 推荐流右下预览控制簇：横向紧凑悬浮胶囊岛 */
+.layout-landscape.recommend-focused .feed-cinema-bottom-cluster {
+  padding: 5px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--island-border);
+  background: var(--island-bg);
+  box-shadow: var(--island-highlight), var(--island-shadow);
+  transition: border-color 180ms ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-bottom-cluster:hover,
+.layout-landscape.recommend-focused .feed-cinema-bottom-cluster:focus-within {
+  border-color: var(--island-border-hover);
+}
+
+/* 播放页底部：IINA 式居中悬浮宽幅控制岛（统一热区与分隔线） */
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive {
+  width: calc(100% - 48px);
+  max-width: 1360px;
+  margin: 0 auto 8px;
+  padding: 8px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--island-border);
+  background: var(--island-bg-strong);
+  box-shadow: var(--island-highlight), var(--island-shadow-strong);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 180ms ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive:hover,
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive:focus-within {
+  border-color: var(--island-border-hover);
+}
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 243, 214, 0.12);
+}
+
+/* 全剧集胶片时间带：4级高度层次 + 纯 CSS 悬停等宽集号气泡（零 React 重渲染） */
+.layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick {
+  position: relative;
+  height: 14px;
+  padding: 4px 0;
+  overflow: visible;
+}
+.layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick::before {
+  width: 2px;
+  height: 6px;
+  background: rgba(247, 243, 234, 0.18);
+  transition: height 120ms ease, background-color 120ms ease;
+}
+.layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick.is-watched::before {
+  background: rgba(231, 195, 101, 0.65);
+}
+.layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick.is-current::before {
+  height: 12px;
+  background: #e7c365;
+  box-shadow: 0 0 8px rgba(231, 195, 101, 0.85);
+}
+.layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick::after {
+  content: "第 " attr(data-ep) " 集";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%) translateY(4px);
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--island-border-hover);
+  background: var(--island-bg-strong);
+  box-shadow: var(--island-highlight), 0 6px 16px rgba(0, 0, 0, 0.45);
+  color: #f7f3ea;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease, transform 120ms ease;
+  z-index: 40;
+}
+@media (hover: hover) and (pointer: fine) {
+  .layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick:hover::before,
+  .layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick:focus-visible::before {
+    height: 10px;
+    background: #f7f3ea;
+  }
+  .layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick.is-current:hover::before {
+    height: 12px;
+    background: #e7c365;
+  }
+  .layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick:hover::after,
+  .layout-landscape.recommend-focused .feed-cinema-filmstrip .feed-cinema-tick:focus-visible::after {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* 推荐流左下宽标题排版：消除长标题语义断行，4拍间距节奏 + 全圆胶囊主 CTA */
+.layout-landscape.recommend-focused .feed-copy {
+  width: auto;
+  max-width: min(560px, 48vw);
+}
+.layout-landscape.recommend-focused .feed-copy .feed-copy-title {
+  margin-top: 6px;
+}
+.layout-landscape.recommend-focused .feed-copy .feed-copy-meta {
+  margin-top: 8px;
+}
+.layout-landscape.recommend-focused .feed-copy .feed-copy-intro {
+  margin-top: 8px;
+}
+.layout-landscape.recommend-focused .feed-copy-cta {
+  margin-top: 14px;
+  border-radius: var(--r-pill);
+}
+.layout-landscape.recommend-focused .feed-copy-cta-count {
+  padding-left: 8px;
+  margin-left: 2px;
+  border-left: 1px solid rgba(23, 20, 15, 0.28);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.82;
+}
+
+/* 快捷设置面板：移除响度均衡后 3 项开关等宽对称排布 */
+.layout-landscape.recommend-focused .feed-quick-toggles.is-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* ============================================================
+   V14 第二批（P1/P2）：弹层容器/选中态统一 + 右侧互动轨热区与图标收口
+   ============================================================ */
+.layout-landscape.recommend-focused .feed-panel {
+  border-radius: 14px;
+  padding: 12px;
+  border: 1px solid var(--island-border);
+  background: var(--island-bg-strong);
+  box-shadow: var(--island-highlight), var(--island-shadow-strong);
+  font-variant-numeric: tabular-nums;
+}
+.layout-landscape.recommend-focused .feed-panel-chip.is-active,
+.layout-landscape.recommend-focused .feed-panel-opt.is-active,
+.layout-landscape.recommend-focused .feed-quick-toggle.is-on {
+  background: rgba(201, 167, 77, 0.14);
+  border: 1px solid rgba(231, 195, 101, 0.45);
+  color: #f7f3ea;
+}
+.layout-landscape.recommend-focused .feed-panel-chip,
+.layout-landscape.recommend-focused .feed-panel-badge {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 右侧互动轨：统一 44×44 热区、20px 图标与 11.5px 等宽计数，避免胶囊套胶囊 */
+.layout-landscape.recommend-focused .feed-cinema-rail-actions .feed-action-btn {
+  min-width: 44px;
+  min-height: 44px;
+  gap: 2px;
+  border-radius: 12px;
+  background: transparent;
+}
+.layout-landscape.recommend-focused .feed-cinema-rail-actions .feed-action-btn .material-symbols-outlined,
+.layout-landscape.recommend-focused .feed-cinema-rail-actions .feed-action-btn svg {
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+}
+.layout-landscape.recommend-focused .feed-cinema-rail-actions .feed-action-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}

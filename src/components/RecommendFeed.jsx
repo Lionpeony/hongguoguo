@@ -3878,44 +3878,6 @@ function readWatchedVids() {
                 onClick={() => { setQualityOpen(v => !v); setRateOpen(false); }}>
                 {t(qualityLabel)}
               </button>
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <button
-                    type="button"
-                    title={t('外挂字幕（开关 / 加载 SRT 或 VTT）')}
-                    aria-label={t('外挂字幕')}
-                    aria-pressed={extSubtitle.enabled}
-                    className={`feed-cinema-text feed-cinema-subtitle${extSubtitle.enabled ? ' is-active' : ''}`}
-                  >
-                    {t('字幕')}{extSubtitle.enabled ? ' ·' : ''}
-                  </button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content className="feed-cinema-menu" side="top" align="end" sideOffset={10} aria-label={t('外挂字幕')}>
-                    <div className="feed-cinema-menu-group">
-                      {extSubtitle.hasSubtitle && (
-                        <DropdownMenu.CheckboxItem
-                          className={`feed-cinema-menu-item${extSubtitle.enabled ? ' is-active' : ''}`}
-                          checked={extSubtitle.enabled}
-                          onCheckedChange={() => extSubtitle.toggle()}
-                        >
-                          <span className="feed-cinema-menu-left">
-                            <Msi className="material-symbols-outlined" aria-hidden="true">subtitles</Msi>
-                            <span>{t(extSubtitle.enabled ? '关闭外挂字幕' : '开启外挂字幕')}</span>
-                          </span>
-                          <span className="feed-cinema-menu-state">{t(extSubtitle.enabled ? '已开启' : '已关闭')}</span>
-                        </DropdownMenu.CheckboxItem>
-                      )}
-                      <DropdownMenu.Item className="feed-cinema-menu-item" onSelect={() => extSubtitle.openPicker()}>
-                        <span className="feed-cinema-menu-left">
-                          <Msi className="material-symbols-outlined" aria-hidden="true">add</Msi>
-                          <span>{t(extSubtitle.hasSubtitle ? '更换字幕文件（SRT/VTT）' : '加载本地字幕（SRT/VTT）')}</span>
-                        </span>
-                      </DropdownMenu.Item>
-                    </div>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
               <button type="button" title={t('播放速度')} aria-expanded={rateOpen}
                 className={`feed-cinema-text feed-cinema-rate${rateOpen ? ' is-active' : ''}`}
                 onClick={() => { setRateOpen(v => !v); setQualityOpen(false); }}>

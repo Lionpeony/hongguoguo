@@ -21,6 +21,7 @@ function FeedFilmstripBase({
               type="button"
               disabled={item.locked === true}
               className={`feed-cinema-tick${isWatched ? ' is-watched' : ''}${isCurrent ? ' is-current' : ''}`}
+              data-ep={item.vid_index}
               aria-label={t('播放第 {0} 集', [String(item.vid_index)])}
               aria-current={isCurrent ? 'true' : undefined}
               title={t(item.locked === true ? '来源未开放本集' : '第 {0} 集', [String(item.vid_index)])}
