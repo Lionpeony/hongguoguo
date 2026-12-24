@@ -4635,6 +4635,155 @@
   border-color: #e50914;
 }
 
+/* ============================================================
+   V18 · 全站弹窗 / 侧栏 / 窗口按钮 / CTA Hover / 暂停圆章 彻底收口红果绯红 2.0
+   （彻底清除图 1 红底黑字、图 2 巨型红砖关闭块、图 3–8 全部残余暖金）
+   ============================================================ */
+
+/* 图 1：修复旧规则 L1272 遗留的 color: #0b0906，确保悬停保持高对比纯白字 */
+.layout-landscape.recommend-focused .feed-copy-cta:hover,
+.layout-landscape.recommend-focused .feed-copy-cta:focus-visible {
+  background: #e50914;
+  color: #ffffff;
+  filter: none;
+}
+
+/* 图 2：收紧顶栏窗口控制按钮为 32×32 圆角 8px，告别撑满顶栏的巨型红砖 */
+.layout-landscape.recommend-focused .feed-cinema-top .studio-win-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  border-radius: 8px;
+}
+.layout-landscape.recommend-focused .feed-cinema-top .studio-win-btn.is-close:hover {
+  background: rgba(229, 9, 20, 0.85);
+  color: #ffffff;
+}
+
+/* 图 3–7：全局弹层与侧栏徽标/发送按钮/底色统一红果绯红 2.0 */
+.layout-landscape.recommend-focused .feed-cinema-dock-float,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .player-cinema-dock {
+  background: rgba(18, 18, 21, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-panel-badge {
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+}
+.layout-landscape.recommend-focused .feed-panel-send,
+.layout-landscape.recommend-focused .feed-dock-send,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump button {
+  background: #d80812;
+  border-color: #d80812;
+  color: #ffffff;
+}
+.layout-landscape.recommend-focused .feed-panel-send:hover:not(:disabled),
+.layout-landscape.recommend-focused .feed-dock-send:hover:not(:disabled),
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump button:hover:not(:disabled) {
+  background: #e50914;
+  border-color: #e50914;
+  color: #ffffff;
+}
+
+/* 图 5–6：播放页底栏画质/倍速激活态改为柔白高亮 + 极淡白底衬，不与红色播放键抢戏 */
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-tools .feed-cinema-quality.is-active,
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-tools .feed-cinema-rate.is-active,
+.layout-landscape.recommend-focused .feed-cinema-row.is-immersive .feed-cinema-tools .feed-cinema-text.is-active {
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+/* 图 3：评论面板置顶神评、头像、标签与激活筛选统一冷炭黑 + 克制绯红 */
+.layout-landscape.recommend-focused .feed-dock-comment.is-pinned {
+  background: rgba(229, 9, 20, 0.08);
+  border-color: rgba(245, 50, 59, 0.32);
+}
+.layout-landscape.recommend-focused .feed-dock-comment.is-pinned .feed-dock-comment-avatar,
+.layout-landscape.recommend-focused .feed-dock-comment-tag {
+  background: rgba(229, 9, 20, 0.18);
+  border-color: rgba(245, 50, 59, 0.45);
+  color: #f5323b;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-tab[aria-selected="true"],
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-tab.is-active,
+.layout-landscape.recommend-focused .feed-cinema-dock-float button.is-active,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-range.is-active {
+  background: rgba(229, 9, 20, 0.14);
+  border-color: rgba(245, 50, 59, 0.48);
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-ep.is-current,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .player-ep-cell.is-current,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-season.is-active,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-season-item.is-active {
+  background: rgba(229, 9, 20, 0.16);
+  border-color: rgba(245, 50, 59, 0.56);
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-season-badge,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-badge,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-dock-badge {
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+/* 图 8：推荐流中央暂停圆章统一冷炭黑半透 + 纯白三角（悬停微绯红光环） */
+.layout-landscape.recommend-focused .feed-cinema-paused-play {
+  background: rgba(18, 18, 21, 0.74);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #f5f5f7;
+}
+.layout-landscape.recommend-focused .feed-cinema-paused-play .material-symbols-outlined,
+.layout-landscape.recommend-focused .feed-cinema-paused-play svg {
+  color: #f5f5f7;
+}
+@media (hover: hover) and (pointer: fine) {
+  .layout-landscape.recommend-focused .feed-cinema-paused-play:hover {
+    background: rgba(216, 8, 18, 0.88);
+    border-color: rgba(255, 255, 255, 0.36);
+    color: #ffffff;
+  }
+}
+
+/* 弹层/侧栏聚焦环统一绯红 */
+.layout-landscape.recommend-focused .feed-dock-switch:focus-visible,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-range-step:focus-visible,
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump button:focus-visible,
+.layout-landscape.recommend-focused .feed-cinema-paused-play:focus-visible {
+  outline: 2px solid #f5323b;
+  outline-offset: 2px;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-jump input:focus-visible {
+  border-color: rgba(245, 50, 59, 0.65);
+  box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.24);
+}
+
+/* —— V18 补充：精确收口选集网格当前集 .feed-ep-cell.is-current 与按压回弹 —— */
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-cell {
+  transition: background-color 140ms var(--ease-cinema), border-color 140ms var(--ease-cinema), color 140ms ease, transform 120ms var(--ease-cinema);
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-cell:hover:not(:disabled) {
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.10);
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-cell:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-cell.is-current {
+  background: rgba(229, 9, 20, 0.18);
+  border-color: rgba(245, 50, 59, 0.62);
+  color: #f5f5f7;
+  font-weight: 600;
+}
+.layout-landscape.recommend-focused .feed-cinema-dock-float .feed-ep-cell.is-watched {
+  color: rgba(245, 245, 247, 0.45);
+}
+
 /* —— 无障碍：尊重减弱动态效果偏好 —— */
 @media (prefers-reduced-motion: reduce) {
   .layout-landscape.recommend-focused .feed-preparing .feed-preparing-orb {

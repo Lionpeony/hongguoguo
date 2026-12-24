@@ -29,10 +29,10 @@ export function FeedMobileSheet({
             maxHeight: '82vh',
             display: 'flex',
             flexDirection: 'column',
-            background: 'linear-gradient(180deg, #17140f, #0b0906)',
-            borderTop: '1px solid #2e281f',
+            background: 'linear-gradient(180deg, #121215, #0b0b0d)',
+            borderTop: '1px solid rgba(255, 255, 255, 0.12)',
             borderRadius: '16px 16px 0 0',
-            color: '#f7f3ea',
+            color: '#f5f5f7',
             zIndex: 91,
             outline: 'none',
           }}
@@ -54,7 +54,7 @@ export function FeedMobileSheet({
                 fontSize: 15,
                 fontWeight: 600,
                 padding: '6px 16px 10px',
-                borderBottom: '1px solid #2e281f',
+                borderBottom: '1px solid rgba(255, 255, 255, 0.10)',
                 margin: 0,
               }}
             >
@@ -65,7 +65,7 @@ export function FeedMobileSheet({
             <Drawer.Description
               style={{
                 fontSize: 12,
-                color: '#b8afa0',
+                color: 'rgba(245, 245, 247, 0.68)',
                 padding: '0 16px 8px',
                 margin: 0,
               }}

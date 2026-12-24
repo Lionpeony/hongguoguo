@@ -40,7 +40,7 @@ export function FeedQualityPanel({
           );
         })}
       </div>
-      <div className="feed-panel-foot"><span>{t('暖黑影院调色')}</span><span>HDR10</span></div>
+      <div className="feed-panel-foot"><span>{t('影院级调色')}</span><span>HDR10</span></div>
     </div>
   );
 }

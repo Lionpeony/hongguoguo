@@ -46,7 +46,7 @@
 .feed-comments-title-wrap { min-width: 0; flex: 1; }
 .feed-comments-head strong { display: block; font-size: 18px; font-weight: 600; letter-spacing: -.01em; color: var(--cinema-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feed-comments-head span { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--cinema-text-secondary); }
-.feed-comments-head .feed-icon-btn { width: 32px; height: 32px; border-radius: var(--r-pill); background: #17140f; color: var(--cinema-text-secondary); flex-shrink: 0; transition: background .14s, color .14s; }
+.feed-comments-head .feed-icon-btn { width: 32px; height: 32px; border-radius: var(--r-pill); background: rgba(255, 255, 255, 0.08); color: var(--cinema-text-secondary); flex-shrink: 0; transition: background .14s, color .14s; }
 .feed-comments-head .feed-icon-btn:hover { background: #2a2a2a; color: var(--cinema-text-primary); }
 .feed-comments-tabs {
   display: grid;
@@ -111,7 +111,7 @@
 .feed-comment-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .feed-comment-meta strong { font-size: 13px; font-weight: 600; color: var(--cinema-text-primary); }
 .feed-comment-meta time { font-size: 11px; color: var(--cinema-text-secondary); }
-.feed-comment-rating { margin-left: auto; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--cinema-accent) 15%, transparent); color: #e7c365; font-size: 11px; font-weight: 600; }
+.feed-comment-rating { margin-left: auto; padding: 2px 6px; border-radius: 4px; background: rgba(229, 9, 20, 0.16); color: #f5323b; font-size: 11px; font-weight: 600; }
 .feed-comment-content { margin: 6px 0 8px; font-size: var(--type-body); line-height: var(--lh-body); color: rgba(229, 226, 225, .9); white-space: pre-wrap; word-break: break-word; }
 .feed-comment-actions { display: flex; align-items: center; gap: 16px; font-size: 12px; font-weight: 600; color: var(--cinema-text-secondary); }
 .feed-comment-actions span { display: inline-flex; align-items: center; gap: 4px; }
@@ -226,7 +226,7 @@
   white-space: nowrap;
 }
 .feed-account-compact { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, .05); }
-.feed-account-name { font-weight: 600; color: #e7c365; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.feed-account-name { font-weight: 600; color: #f5f5f7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
 .feed-account-warn { color: var(--cinema-text-accent); font-size: 11px; white-space: nowrap; }
 .feed-account-note { color: rgba(255, 255, 255, .48); font-size: 11px; white-space: nowrap; }
 .feed-account-link {
@@ -270,7 +270,7 @@
   transition: color .14s, background-color .14s;
 }
 .feed-composer-target button:hover { color: var(--cinema-text-primary); }
-.feed-composer-target button.is-active { background: color-mix(in srgb, var(--cinema-accent) 20%, transparent); color: #e7c365; font-weight: 600; }
+.feed-composer-target button.is-active { background: rgba(229, 9, 20, 0.16); color: #f5f5f7; font-weight: 600; }
 .feed-composer-account-box { margin-bottom: 10px; }
 .feed-composer-account-pill {
   margin-left: auto;
@@ -285,7 +285,7 @@
   font-size: 11px !important;
 }
 .feed-composer-account-pill:hover { color: var(--cinema-text-primary) !important; background: #2a2a2a !important; }
-.feed-composer-account-pill.is-authed { color: #e7c365 !important; }
+.feed-composer-account-pill.is-authed { color: #f5323b !important; }
 .feed-composer-time { color: var(--cinema-text-secondary); font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
 .feed-composer-row { display: flex; align-items: flex-end; gap: 8px; }
 .feed-composer-row textarea {
@@ -366,8 +366,8 @@
   cursor: pointer;
   transition: color .14s ease, background-color .14s ease;
 }
-.feed-comment-sort-tabs button:hover { color: #f7f3ea; }
-.feed-comment-sort-tabs button.is-active { background: rgba(201, 167, 77, .15); color: #e7c365; }
+.feed-comment-sort-tabs button:hover { color: #f5f5f7; }
+.feed-comment-sort-tabs button.is-active { background: rgba(229, 9, 20, .16); color: #f5f5f7; }
 .feed-comment-sort-count { font-size: 12px; color: rgba(247, 243, 234, .45); font-variant-numeric: tabular-nums; }
 
 /* 神评：置顶一条，金色描边卡片 + 徽章 */
@@ -376,8 +376,8 @@
   margin: 0 -8px;
   padding: 12px 8px;
   border-radius: 12px;
-  background: rgba(201, 167, 77, .06);
-  border: 1px solid rgba(231, 195, 101, .25);
+  background: rgba(229, 9, 20, .08);
+  border: 1px solid rgba(245, 50, 59, .30);
 }
 .feed-comment-featured-badge {
   position: absolute;
@@ -385,8 +385,8 @@
   right: 10px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(231, 195, 101, .2);
-  color: #e7c365;
+  background: rgba(229, 9, 20, .18);
+  color: #f5323b;
   font-size: 11px;
   font-weight: 600;
 }
