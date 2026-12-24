@@ -1,4 +1,5 @@
 import React from 'react';
+import { m } from 'motion/react';
 import { Msi } from '../msi';
 import { t } from '../../i18n';
 import { formatCount } from './feedModel.mjs';
@@ -26,8 +27,10 @@ function FeedActionRailBase({
       className={`feed-actions feed-cinema-rail absolute right-9 bottom-28 z-20 flex flex-col items-center gap-0.5 transition-[opacity,transform] duration-200 ease-[cubic-bezier(.22,1,.36,1)] ${chromeHidden ? 'opacity-0 translate-x-3 pointer-events-none' : 'opacity-100 translate-x-0'}`}
     >
       <div className="feed-cinema-rail-actions">
-        <button
+        <m.button
           type="button"
+          whileTap={{ scale: 0.90 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 28 }}
           className={`feed-action-btn group ${likedNow ? 'is-active' : ''}`}
           aria-pressed={likedNow}
           aria-label={t('点赞')}
@@ -58,10 +61,12 @@ function FeedActionRailBase({
           {publicInfoReady
             ? <span key={likeCount} className={`feed-action-count${likeBurst > 0 ? ' feed-count-roll' : ''}`}>{likeCount > 0 ? formatCount(likeCount) : t(likedNow ? '已赞' : '点赞')}</span>
             : <span className="feed-action-count is-skeleton" aria-hidden="true" />}
-        </button>
+        </m.button>
 
-        <button
+        <m.button
           type="button"
+          whileTap={{ scale: 0.90 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 28 }}
           className={`feed-action-btn group ${commentsOpen ? 'is-open' : ''}`}
           aria-pressed={commentsOpen}
           aria-label={t('评论')}
@@ -70,10 +75,12 @@ function FeedActionRailBase({
         >
           <Msi className="material-symbols-outlined studio-etch">comment</Msi>
           {railCommentCount > 0 && <span className="feed-action-count">{formatCount(railCommentCount)}</span>}
-        </button>
+        </m.button>
 
-        <button
+        <m.button
           type="button"
+          whileTap={{ scale: 0.90 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 28 }}
           className={`feed-action-btn group ${favorite ? 'is-saved' : ''}`}
           aria-pressed={favorite}
           aria-label={t('收藏')}
@@ -90,10 +97,12 @@ function FeedActionRailBase({
           {publicInfoReady
             ? <span className="feed-action-count">{favoriteCount > 0 ? formatCount(favoriteCount) : t(favorite ? '已收藏' : '收藏')}</span>
             : <span className="feed-action-count is-skeleton" aria-hidden="true" />}
-        </button>
+        </m.button>
 
-        <button
+        <m.button
           type="button"
+          whileTap={{ scale: 0.90 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 28 }}
           className="feed-action-btn group"
           aria-label={t('分享')}
           title={t('复制分享链接')}
@@ -101,7 +110,7 @@ function FeedActionRailBase({
           disabled={!currentId}
         >
           <Msi className="material-symbols-outlined studio-etch">share</Msi>
-        </button>
+        </m.button>
       </div>
     </aside>
   );

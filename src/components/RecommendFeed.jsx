@@ -1,6 +1,8 @@
 import { Msi } from "./msi";
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { m } from 'motion/react';
+import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
 import { useFeedGesture } from './playback/useFeedGesture';
 import { usePlayerHotkeys } from './playback/usePlayerHotkeys';
@@ -673,9 +675,17 @@ function readWatchedVids() {
   const tabState = tabCache.current.get(tab) || null;
 
   const showNotice = useCallback((text, action) => {
-    setNotice({ text, action: action || null, id: Date.now() });
     clearTimeout(noticeTimer.current);
-    noticeTimer.current = setTimeout(() => setNotice(null), action ? 6000 : 3000);
+    setNotice(null);
+    const label = t(text);
+    if (action && typeof action === 'object' && action.label && typeof action.onClick === 'function') {
+      toast(label, {
+        duration: 6000,
+        action: { label: t(action.label), onClick: action.onClick },
+      });
+    } else {
+      toast(label, { duration: 3000 });
+    }
   }, []);
   const showHud = useCallback((icon, text) => {
     setHud({ icon, text, id: Date.now() });
@@ -2670,9 +2680,26 @@ function readWatchedVids() {
     onEscape: handleHotkeyEscape,
   });
 
-  // 触控/拖拽上下滑切剧（仅在推荐流非剧场、无弹层时启用，与原生非 passive 滚轮互补）。
+  // 触控/拖拽上下滑切剧（跟手 GPU transform 偏移 + 边界橡皮筋阻尼 + 未达阈值平滑回弹）。
+  const handleFeedDragOffset = useCallback((offsetPx, dragging, shouldSpringBack) => {
+    const track = slideTrackRef.current;
+    if (!track) return;
+    if (dragging) {
+      track.style.transition = 'none';
+      track.style.transform = `translate3d(0, ${offsetPx.toFixed(1)}px, 0)`;
+    } else if (shouldSpringBack) {
+      track.style.transition = 'transform 300ms cubic-bezier(0.32, 0.72, 0, 1)';
+      track.style.transform = 'translate3d(0, 0, 0)';
+    } else {
+      track.style.transition = '';
+      track.style.transform = '';
+    }
+  }, []);
   const bindFeedGesture = useFeedGesture({
     enabled: active && !theaterMode && !episodeLock && !anyOverlayOpen,
+    canPrev: index > 0,
+    canNext: index < items.length - 1,
+    onDragOffset: handleFeedDragOffset,
     onPrev: () => goTo(indexRef.current - 1),
     onNext: () => goTo(indexRef.current + 1),
   });
@@ -3395,13 +3422,28 @@ function readWatchedVids() {
                   ref={el => { tabBtnRefs.current[entry.id] = el; }}
                   aria-current={tab === entry.id ? 'true' : undefined}
                   className="channel-tab cursor-pointer"
+                  style={{ position: 'relative' }}
                   onClick={() => setTab(entry.id)}>
                   {t(entry.label)}
+                  {tab === entry.id && (
+                    <m.span
+                      layoutId="feed-channel-gold-line"
+                      className="feed-tab-indicator-bar"
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute',
+                        left: 12,
+                        right: 12,
+                        bottom: 0,
+                        height: 2,
+                        borderRadius: 2,
+                        background: '#e7c365',
+                      }}
+                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    />
+                  )}
                 </button>
               ))}
-              <span className="feed-tab-indicator" style={{ transform: `translateX(${tabIndicator.left}px)`, width: `${tabIndicator.width}px` }} aria-hidden="true">
-                <span key={tab} className="feed-tab-indicator-bar" />
-              </span>
             </nav>
           )}
 

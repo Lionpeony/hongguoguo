@@ -1,4 +1,5 @@
 import React from 'react';
+import { m } from 'motion/react';
 import { Msi } from '../msi';
 import { t } from '../../i18n';
 
@@ -54,8 +55,11 @@ function FeedInfoOverlayBase({
               </button>
             </div>
           )}
-          <button
+          <m.button
             type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
             className="feed-cta-link feed-copy-cta"
             onMouseEnter={() => { if (currentId) window.electronAPI?.getSeriesEpisodes?.(currentId)?.catch?.(() => {}); }}
             onClick={onEnterTheater}
@@ -63,7 +67,7 @@ function FeedInfoOverlayBase({
             <span>{t('观看完整剧情')}</span>
             {total > 0 && <span className="feed-copy-cta-count">{t('全 {0} 集', [String(total)])}</span>}
             <Msi className="material-symbols-outlined" aria-hidden="true">arrow_forward</Msi>
-          </button>
+          </m.button>
         </>
       )}
     </section>

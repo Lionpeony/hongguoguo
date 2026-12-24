@@ -1,6 +1,8 @@
 import { t, useLanguage } from './i18n';
 // 红果短剧：版本及发行状态见 package.json 和 docs/release-6.4.md。
 import React, { Suspense, lazy, useState, useEffect, useLayoutEffect, useRef, useCallback, useSyncExternalStore } from 'react';
+import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
+import { Toaster } from 'sonner';
 import { Film, Settings, Play, Home, Search, Clock, User, BarChart3, X } from './components/icons';
 import { initializeTheme } from './theme';
 import useStealthWindow from './components/useStealthWindow';
@@ -533,6 +535,8 @@ export default function App({ platformPages = {} }) {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
+    <LazyMotion features={domAnimation}>
     <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-landscape ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${glassDiscover ? 'glass-discover-mode' : ''}`} data-surface={page === 'player' || page === 'recommend' ? 'cinema' : 'workstation'}>
       {Boolean(pageEntering) && <div className="hg-nav-progress" aria-hidden="true" />}
       <div className="main-wrapper">
@@ -867,6 +871,22 @@ export default function App({ platformPages = {} }) {
       <Suspense fallback={null}>
         <ComplianceModal />
       </Suspense>
+      <Toaster
+        theme="dark"
+        position="top-center"
+        offset={68}
+        toastOptions={{
+          style: {
+            background: 'rgba(20, 17, 12, 0.94)',
+            border: '1px solid rgba(231, 195, 101, 0.24)',
+            color: '#f7f3ea',
+            borderRadius: '12px',
+            fontSize: '13px',
+          },
+        }}
+      />
     </div>
+    </LazyMotion>
+    </MotionConfig>
   );
 }

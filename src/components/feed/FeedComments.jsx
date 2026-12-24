@@ -1,5 +1,6 @@
 import { Msi } from "../msi";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { t } from '../../i18n';
 import { formatCount, formatTime } from './feedModel.mjs';
 import { sortComments, pickFeatured } from './commentRanking.mjs';
@@ -74,6 +75,7 @@ export default function FeedComments({
   const [deleting, setDeleting] = useState(false);
   const version = useRef(0);
   const bodyRef = useRef(null);
+  const [commentsAnimRef] = useAutoAnimate({ duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
 
   useEffect(() => {
     if (!open) return;
@@ -447,7 +449,7 @@ export default function FeedComments({
               <span>{t(panel === 'reviews' ? '剧评' : '本集评论')}</span>
               <span className="feed-dock-summary-value">{activePage.loaded ? (activePage.total > 0 ? t('共 {0} 条', [formatCount(activePage.total)]) : t('暂无')) : t('加载中…')}</span>
             </div>
-            <div className="feed-dock-scroll studio-dock-scroll">
+            <div ref={commentsAnimRef} className="feed-dock-scroll studio-dock-scroll">
               {loading && !items.length && <p className="feed-dock-state" role="status">{t('正在加载评论…')}</p>}
               {error && !items.length && (
                 <p className="feed-dock-state is-error" role="alert">
