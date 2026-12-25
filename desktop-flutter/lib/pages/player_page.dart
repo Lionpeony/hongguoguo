@@ -580,6 +580,19 @@ class _PlayerPageState extends State<PlayerPage> {
                                   ),
                                 ),
                                 IconButton(
+                                  onPressed: () async {
+                                    final ok = await widget.core.enqueueDownload(
+                                      drama: widget.drama,
+                                      vid: _currentVid,
+                                      vidIndex: _currentIndex,
+                                      quality: _selectedQuality,
+                                    );
+                                    _showNotice(ok ? '已加入离线下载队列（可在设置 → 离线下载查看）' : '加入下载队列失败');
+                                  },
+                                  icon: const Icon(Icons.download_rounded, size: 19, color: Color(0xCCF5F5F7)),
+                                  tooltip: '下载当前集',
+                                ),
+                                IconButton(
                                   onPressed: () {
                                     widget.store.toggleFollow(widget.drama);
                                     setState(() {});

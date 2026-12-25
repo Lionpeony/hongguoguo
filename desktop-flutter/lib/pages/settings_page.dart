@@ -2,15 +2,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import 'downloads_page.dart';
 
 class SettingsPage extends StatefulWidget {
   final HongguoCoreClient core;
   final LocalLibraryStore store;
+  final ValueChanged<int>? onSurfaceChanged;
 
   const SettingsPage({
     super.key,
     required this.core,
     required this.store,
+    this.onSurfaceChanged,
   });
 
   @override
@@ -42,6 +45,7 @@ class _SettingsPageState extends State<SettingsPage> {
     (Icons.play_circle_outline_rounded, '播放与解码'),
     (Icons.manage_search_rounded, '搜索与追剧'),
     (Icons.lan_outlined, '网络与代理'),
+    (Icons.download_outlined, '离线下载'),
     (Icons.storage_outlined, '缓存与存储'),
     (Icons.tune_rounded, '已修改'),
     (Icons.monitor_heart_outlined, '系统与诊断'),
@@ -228,7 +232,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                       ),
                                     ),
                                   ),
-                                  if (i == 5 && modified.isNotEmpty)
+                                  if (i == 6 && modified.isNotEmpty)
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                       decoration: BoxDecoration(
@@ -295,8 +299,9 @@ class _SettingsPageState extends State<SettingsPage> {
                               1 => _buildPlayback(),
                               2 => _buildSearchAndFollow(),
                               3 => _buildNetwork(),
-                              4 => _buildStorage(),
-                              5 => _buildModified(modified),
+                              4 => DownloadsPage(core: widget.core),
+                              5 => _buildStorage(),
+                              6 => _buildModified(modified),
                               _ => _buildDiagnostics(),
                             },
                           ],
@@ -330,6 +335,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       borderRadius: BorderRadius.circular(12),
                       onTap: () {
                         setState(() => _surfaceIdx = idx);
+                        widget.onSurfaceChanged?.call(idx);
                         unawaited(_persist({'surfaceIdx': idx}, msg: '已保存窗口底板风格'));
                       },
                       child: Container(
@@ -656,7 +662,7 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           _SettingKV('观看历史条目', '${widget.store.history.length} 部（最多保留 120 部）'),
           const Divider(color: Color(0x10FFFFFF), height: 22),
-          _SettingKV('追剧收藏条目', '${widget.store.following.length} 部（最多保留 200 部）'),
+          _SettingKV('追剧收藏条目', '${widget.store.following.length} 部（最多保留 1000 部）'),
           const Divider(color: Color(0x10FFFFFF), height: 22),
           _SettingKV('新剧预约条目', '${widget.store.reservations.length} 部（最多保留 200 部）'),
           const SizedBox(height: 16),

@@ -259,6 +259,68 @@ class QrPollResult {
   });
 }
 
+class AccountSyncResult {
+  final AccountStatus status;
+  final List<Map<String, dynamic>> history;
+  final List<Map<String, dynamic>> favorites;
+  final List<Map<String, dynamic>> reservations;
+  final String message;
+  final String warning;
+
+  const AccountSyncResult({
+    required this.status,
+    this.history = const [],
+    this.favorites = const [],
+    this.reservations = const [],
+    this.message = '',
+    this.warning = '',
+  });
+}
+
+class DownloadTaskItem {
+  final String id;
+  final String seriesId;
+  final String title;
+  final String vid;
+  final int vidIndex;
+  final String quality;
+  final String status; // queued | downloading | decrypting | done | cancelled | failed
+  final int bytesDownloaded;
+  final int totalBytes;
+  final String filePath;
+  final String error;
+
+  const DownloadTaskItem({
+    required this.id,
+    required this.seriesId,
+    required this.title,
+    required this.vid,
+    required this.vidIndex,
+    required this.quality,
+    required this.status,
+    required this.bytesDownloaded,
+    required this.totalBytes,
+    required this.filePath,
+    required this.error,
+  });
+
+  double get progress => totalBytes > 0 ? (bytesDownloaded / totalBytes).clamp(0.0, 1.0) : 0.0;
+
+  factory DownloadTaskItem.fromJson(Map<String, dynamic> j) => DownloadTaskItem(
+        id: '${j['id'] ?? ''}',
+        seriesId: '${j['seriesId'] ?? ''}',
+        title: '${j['title'] ?? ''}',
+        vid: '${j['vid'] ?? ''}',
+        vidIndex: int.tryParse('${j['vidIndex'] ?? 1}') ?? 1,
+        quality: '${j['quality'] ?? 'auto'}',
+        status: '${j['status'] ?? 'queued'}',
+        bytesDownloaded: int.tryParse('${j['bytesDownloaded'] ?? 0}') ?? 0,
+        totalBytes: int.tryParse('${j['totalBytes'] ?? 0}') ?? 0,
+        filePath: '${j['filePath'] ?? ''}',
+        error: '${j['error'] ?? ''}',
+      );
+}
+
 /// 启动并管理无 WebView2 的 Rust `--core-server` 守护进程。
 class HongguoCoreClient {
   Process? _process;
@@ -591,12 +653,22 @@ class HongguoCoreClient {
     );
   }
 
-  Future<AccountStatus?> syncAccount() async {
+  Future<AccountSyncResult?> syncAccount() async {
     final uri = Uri.parse('http://127.0.0.1:$_port/api/account/sync?token=$_token');
-    final resp = await _http.post(uri).timeout(const Duration(seconds: 18));
+    final resp = await _http.post(uri).timeout(const Duration(seconds: 30));
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
     if (data['success'] != true) return null;
-    return AccountStatus.fromJson(data);
+    final rawH = data['history'];
+    final rawF = data['favorites'];
+    final rawR = data['reservations'];
+    return AccountSyncResult(
+      status: AccountStatus.fromJson(data),
+      history: rawH is List ? rawH.whereType<Map<String, dynamic>>().toList() : const [],
+      favorites: rawF is List ? rawF.whereType<Map<String, dynamic>>().toList() : const [],
+      reservations: rawR is List ? rawR.whereType<Map<String, dynamic>>().toList() : const [],
+      message: '${data['message'] ?? ''}',
+      warning: '${data['warning'] ?? ''}',
+    );
   }
 
   Future<AccountStatus> logoutAccount() async {
@@ -604,6 +676,51 @@ class HongguoCoreClient {
     final resp = await _http.post(uri).timeout(const Duration(seconds: 12));
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
     return AccountStatus.fromJson(data);
+  }
+
+  Future<List<DownloadTaskItem>> fetchDownloads() async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/download/list?token=$_token');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 10));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final raw = data['items'];
+    if (raw is! List) return const [];
+    return raw.whereType<Map<String, dynamic>>().map(DownloadTaskItem.fromJson).toList();
+  }
+
+  Future<bool> enqueueDownload({
+    required DramaItem drama,
+    required String vid,
+    required int vidIndex,
+    String quality = 'auto',
+  }) async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/download/enqueue?token=$_token');
+    final resp = await _http
+        .post(
+          uri,
+          headers: const {'Content-Type': 'application/json; charset=utf-8'},
+          body: jsonEncode({
+            'seriesId': drama.seriesId,
+            'title': drama.title,
+            'vid': vid,
+            'vidIndex': vidIndex,
+            'quality': quality,
+            'contentType': drama.contentType,
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    return data['success'] == true;
+  }
+
+  Future<void> cancelDownload(String id) async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/download/cancel?token=$_token');
+    await _http
+        .post(
+          uri,
+          headers: const {'Content-Type': 'application/json; charset=utf-8'},
+          body: jsonEncode({'id': id}),
+        )
+        .timeout(const Duration(seconds: 10));
   }
 
   void dispose() {

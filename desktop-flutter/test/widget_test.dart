@@ -1,30 +1,59 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
-import 'package:hongguo_flutter/main.dart';
+import 'package:hongguo_flutter/core_client.dart';
+import 'package:hongguo_flutter/local_store.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('DramaItem parses fallback fields safely', () {
+    final item = DramaItem.fromJson({
+      'id': '7716027118269778969',
+      'title': '测试短剧',
+      'episode_count': '80',
+      'tags': ['都市'],
+      'first_episode': {'vid': '123456', 'vid_index': 2},
+    });
+    expect(item.seriesId, '7716027118269778969');
+    expect(item.title, '测试短剧');
+    expect(item.total, 80);
+    expect(item.firstVid, '123456');
+    expect(item.firstVidIndex, 2);
+    expect(item.categoryLabel, '都市');
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  test('LocalLibraryStore tracks follow, reservation and history', () {
+    final tempDir = Directory.systemTemp.createTempSync('hg_store_test_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final store = LocalLibraryStore(overrideFile: File('${tempDir.path}\\store.json'));
+    const drama = DramaItem(
+      seriesId: '999000111',
+      title: '单元测试剧',
+      cover: '',
+      description: '',
+      firstVid: '111',
+      firstVidIndex: 1,
+      total: 10,
+      contentType: 'short_drama',
+      heat: '',
+    );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(store.isFollowing(drama.seriesId), false);
+    store.toggleFollow(drama);
+    expect(store.isFollowing(drama.seriesId), true);
+    store.toggleReservation(drama);
+    expect(store.isReserved(drama.seriesId), true);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    store.recordHistory(
+      drama,
+      vid: '111',
+      episodeIndex: 3,
+      positionSec: 45,
+      durationSec: 120,
+    );
+    expect(store.history.length, 1);
+    expect(store.history.first.episodeIndex, 3);
+    store.clearHistory();
+    expect(store.history, isEmpty);
   });
 }

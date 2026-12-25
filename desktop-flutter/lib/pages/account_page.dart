@@ -67,18 +67,27 @@ class _AccountPageState extends State<AccountPage> {
     );
     if (signed != null && mounted) {
       setState(() => _status = signed);
-      _showMsg('登录成功：${signed.nickname.isNotEmpty ? signed.nickname : '红果用户'}');
+      _showMsg('登录成功：${signed.nickname.isNotEmpty ? signed.nickname : '红果用户'}，正在同步云端数据…');
+      await _handleSync();
     }
   }
 
   Future<void> _handleSync() async {
     setState(() => _busy = true);
     try {
-      final next = await widget.core.syncAccount();
+      final res = await widget.core.syncAccount();
       if (!mounted) return;
-      if (next != null) {
-        setState(() => _status = next);
-        _showMsg('账号状态已校验并完成同步');
+      if (res != null) {
+        widget.store.mergeCloudData(
+          cloudHistory: res.history,
+          cloudFavorites: res.favorites,
+          cloudReservations: res.reservations,
+        );
+        setState(() => _status = res.status);
+        final msg = res.warning.isNotEmpty
+            ? '${res.message}（${res.warning}）'
+            : (res.message.isNotEmpty ? res.message : '云端数据已同步');
+        _showMsg(msg);
       } else {
         _showMsg('同步失败，请检查登录状态');
       }

@@ -75,6 +75,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
   bool _ready = false;
   String _error = '';
   int _tab = 0; // 0: 推荐, 1: 漫游, 2: 片库, 3: 榜单, 4: 追剧, 5: 搜索, 6: 新剧, 7: 账号, 8: 设置
+  int _surfaceIdx = 2; // 0: 纯黑, 1: 冷灰, 2: 沉浸
   DramaItem? _detailDrama;
   DramaItem? _playingDrama;
   String? _playingVid;
@@ -108,6 +109,10 @@ class _WorkstationShellState extends State<WorkstationShell> {
         _ready = true;
         _error = '';
       });
+      final prefs = await _core.fetchPrefs();
+      if (mounted && prefs.containsKey('surfaceIdx')) {
+        setState(() => _surfaceIdx = ((prefs['surfaceIdx'] as num?)?.toInt() ?? 2).clamp(0, 2));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = '启动 hongguo-core 失败：$e');
@@ -173,12 +178,31 @@ class _WorkstationShellState extends State<WorkstationShell> {
 
     final pageMeta = _meta[_tab] ?? ('红果短剧', '精选剧场');
 
+    final bg = switch (_surfaceIdx) {
+      0 => const Color(0xFF08080A),
+      1 => const Color(0xFF101014),
+      _ => const Color(0xFF0B0B0D),
+    };
+
+    void goTab(int id) => setState(() {
+          _detailDrama = null;
+          _tab = id;
+        });
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true): _openSearch,
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => goTab(0),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => goTab(1),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => goTab(2),
+        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => goTab(3),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => goTab(4),
+        const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => goTab(6),
+        const SingleActivator(LogicalKeyboardKey.comma, control: true): () => goTab(8),
+        const SingleActivator(LogicalKeyboardKey.keyB, alt: true): () => windowManager.minimize(),
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF0B0B0D),
+        backgroundColor: bg,
         body: Row(
           children: [
             StudioRail(
@@ -244,7 +268,11 @@ class _WorkstationShellState extends State<WorkstationShell> {
                               store: _store,
                               onOpenSettings: () => setState(() => _tab = 8),
                             ),
-                            SettingsPage(core: _core, store: _store),
+                            SettingsPage(
+                              core: _core,
+                              store: _store,
+                              onSurfaceChanged: (idx) => setState(() => _surfaceIdx = idx.clamp(0, 2)),
+                            ),
                           ],
                         ),
                       ),

@@ -60,16 +60,20 @@ class HistoryEntry {
 
 /// 纯本地 JSON 持久化（追剧 + 观看历史），无第三方依赖、零导入/导出占位。
 class LocalLibraryStore extends ChangeNotifier {
+  final File? _overrideFile;
   final List<HistoryEntry> _history = [];
   final List<DramaItem> _following = [];
   final List<DramaItem> _reservations = [];
   bool _loaded = false;
+
+  LocalLibraryStore({File? overrideFile}) : _overrideFile = overrideFile;
 
   List<HistoryEntry> get history => List.unmodifiable(_history);
   List<DramaItem> get following => List.unmodifiable(_following);
   List<DramaItem> get reservations => List.unmodifiable(_reservations);
 
   File _storeFile() {
+    if (_overrideFile != null) return _overrideFile;
     final base = Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path;
     final dir = Directory('$base\\hongguo-drama');
     if (!dir.existsSync()) dir.createSync(recursive: true);
@@ -111,7 +115,7 @@ class LocalLibraryStore extends ChangeNotifier {
       final payload = {
         'history': _history.take(120).map((e) => e.toJson()).toList(),
         'following': _following
-            .take(200)
+            .take(1000)
             .map((d) => {
                   'series_id': d.seriesId,
                   'series_title': d.title,
@@ -205,5 +209,64 @@ class LocalLibraryStore extends ChangeNotifier {
     }
     _save();
     notifyListeners();
+  }
+
+  /// 将云端拉取的观看历史、收藏与预约列表合并入本地缓存（按 seriesId 去重，不覆盖本地更新记录）。
+  void mergeCloudData({
+    required List<Map<String, dynamic>> cloudHistory,
+    required List<Map<String, dynamic>> cloudFavorites,
+    List<Map<String, dynamic>> cloudReservations = const [],
+  }) {
+    var changed = false;
+    final existingFav = _following.map((e) => e.seriesId).toSet();
+    for (final raw in cloudFavorites) {
+      final item = DramaItem.fromJson(raw);
+      if (item.seriesId.isEmpty || existingFav.contains(item.seriesId)) continue;
+      _following.add(item);
+      existingFav.add(item.seriesId);
+      changed = true;
+    }
+
+    final existingRes = _reservations.map((e) => e.seriesId).toSet();
+    for (final raw in cloudReservations) {
+      final item = DramaItem.fromJson(raw);
+      if (item.seriesId.isEmpty || existingRes.contains(item.seriesId)) continue;
+      _reservations.add(item);
+      existingRes.add(item.seriesId);
+      changed = true;
+    }
+
+    final existingHist = {for (final h in _history) h.drama.seriesId: h};
+    for (final raw in cloudHistory) {
+      final drama = DramaItem.fromJson(raw);
+      if (drama.seriesId.isEmpty) continue;
+      final epIdx = int.tryParse('${raw['vid_index'] ?? raw['last_episode_index'] ?? raw['episode_index'] ?? 1}') ?? 1;
+      final posSec = (double.tryParse('${raw['currentTime'] ?? raw['position_sec'] ?? raw['progress_sec'] ?? 0}') ?? 0).round();
+      final durSec = (double.tryParse('${raw['duration'] ?? raw['duration_sec'] ?? 0}') ?? 0).round();
+      final tsMs = int.tryParse('${raw['updatedAt'] ?? raw['updated_at_ms'] ?? raw['read_timestamp_ms'] ?? raw['last_watch_time'] ?? 0}') ?? 0;
+      final vid = '${raw['episode_id'] ?? raw['last_vid'] ?? raw['vid'] ?? drama.firstVid}';
+      final prev = existingHist[drama.seriesId];
+      if (prev != null && prev.updatedAtMs >= tsMs) continue;
+      _history.removeWhere((e) => e.drama.seriesId == drama.seriesId);
+      final entry = HistoryEntry(
+        drama: drama,
+        vid: vid,
+        episodeIndex: epIdx > 0 ? epIdx : 1,
+        positionSec: posSec,
+        durationSec: durSec,
+        updatedAtMs: tsMs > 0 ? tsMs : DateTime.now().millisecondsSinceEpoch,
+      );
+      _history.add(entry);
+      existingHist[drama.seriesId] = entry;
+      changed = true;
+    }
+
+    if (changed) {
+      _history.sort((a, b) => b.updatedAtMs.compareTo(a.updatedAtMs));
+      if (_history.length > 120) _history.removeRange(120, _history.length);
+      if (_following.length > 1000) _following.removeRange(1000, _following.length);
+      _save();
+      notifyListeners();
+    }
   }
 }
