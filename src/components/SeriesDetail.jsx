@@ -5,7 +5,7 @@ import { t } from '../i18n';
 import pageCss from './design/detail.css?raw';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import useSeriesSeasons, { extractSeasonNumber } from './useSeriesSeasons';
-import { StudioWindowControls, StudioToast } from './studio/StudioUi';
+import { StudioToast } from './studio/StudioUi';
 import { normalizeCover } from './coverUrl.mjs';
 import CoverImage from './CoverImage';
 import PosterCard from './studio/PosterCard';
@@ -514,8 +514,6 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                   <Msi className={`material-symbols-outlined text-[16px] ${favorite ? 'text-[var(--action-text)]' : ''}`} style={{ fontVariationSettings: favorite ? "'FILL' 1" : undefined }}>bookmark</Msi>
                   <span>{favorite ? '已收藏' : '收藏'}</span>
                 </button>
-                <div className="w-px h-4 bg-white/15 mx-0.5" />
-                <StudioWindowControls />
               </div>
             </header>
 
@@ -608,6 +606,11 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                     {description && (
                       <div className="mt-4 max-w-2xl">
                         <p className={`text-sm text-white/75 leading-relaxed ${expanded ? '' : 'line-clamp-3'}`}>{description}</p>
+                        <button type="button" onClick={() => setExpanded((v) => !v)}
+                          className="mt-1.5 inline-flex items-center gap-0.5 text-xs font-medium text-[var(--text-secondary)] hover:text-white transition-colors cursor-pointer">
+                          <span>{expanded ? '收起简介' : '展开简介'}</span>
+                          <Msi className="material-symbols-outlined text-[15px]">{expanded ? 'expand_less' : 'expand_more'}</Msi>
+                        </button>
                       </div>
                     )}
 
@@ -617,13 +620,6 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                         <Msi className="material-symbols-outlined text-[19px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</Msi>
                         <span>{currentEpisode > 1 ? `继续播放 第${pad(currentEpisode)}集` : `播放 第${pad(currentEpisode)}集`}</span>
                       </button>
-                      {description && (
-                        <button type="button" onClick={() => setExpanded((v) => !v)}
-                          className="inline-flex items-center gap-1 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color] cursor-pointer">
-                          <span>{expanded ? '收起简介' : '展开简介'}</span>
-                          <Msi className="material-symbols-outlined text-[16px]">{expanded ? 'expand_less' : 'expand_more'}</Msi>
-                        </button>
-                      )}
                       {window.electronAPI?.setSeriesReservation && (
                         <button type="button" onClick={async () => {
                           try {
@@ -632,7 +628,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                             else showToast('已加入开播预约');
                           } catch (err) { showToast(err?.message || '预约失败'); }
                         }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,transform] cursor-pointer">
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/80 hover:text-white transition-[background-color,border-color,color,transform] cursor-pointer">
                           <span>{t('预约提醒')}</span>
                         </button>
                       )}
@@ -643,7 +639,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                               type="button"
                               aria-label={t('更多操作')}
                               title={t('更多操作')}
-                              className="inline-flex items-center justify-center w-9 h-9 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-white/80 hover:text-white transition-[background-color,border-color,color,transform] cursor-pointer"
+                              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-white/80 hover:text-white transition-[background-color,border-color,color,transform] cursor-pointer"
                             >
                               <Msi className="material-symbols-outlined text-[18px]" aria-hidden="true">more_horiz</Msi>
                             </button>

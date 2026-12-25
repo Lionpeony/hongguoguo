@@ -2,7 +2,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'sonner';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import { queryClient } from './lib/queryClient';
@@ -25,20 +24,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
-    <Toaster
-      theme="dark"
-      position="bottom-center"
-      closeButton={false}
-      toastOptions={{
-        style: {
-          background: 'var(--surface-panel, #141418)',
-          color: 'var(--text-primary, #f5f5f7)',
-          border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.10))',
-          borderRadius: '12px',
-          fontFamily: 'var(--v4-font-ui, "Noto Sans SC", system-ui, sans-serif)',
-        },
-      }}
-    />
   </QueryClientProvider>
 );
 try {

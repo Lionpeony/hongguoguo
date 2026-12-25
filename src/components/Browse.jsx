@@ -1,4 +1,10 @@
 import { Msi } from "./msi";
+import BrowseFilterDrawer from './browse/BrowseFilterDrawer';
+import {
+  DEFAULT_LOCAL_FILTERS,
+  applyLocalFilters,
+  countActiveLocalFilters,
+} from './browse/browseFilterModel.mjs';
 import { t, useLanguage } from '../i18n';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { applyTasteFilter } from './tasteFilter.mjs';
@@ -150,6 +156,8 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   const [genre, setGenre] = useState('');
   const [genresExpanded, setGenresExpanded] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [localFilters, setLocalFilters] = useState(DEFAULT_LOCAL_FILTERS);
   const [heroIndex, setHeroIndex] = useState(0);
   const [randomOpen, setRandomOpen] = useState(false);
   const [allLibraryOpen, setAllLibraryOpen] = useState(false);
@@ -982,10 +990,14 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
   const gridCandidates = heroId ? visibleResults.filter(item => String(item.series_id) !== heroId) : visibleResults;
   // 顶栏搜索实时过滤海报墙（主推台保持不动，与原稿一致）；支持剧名与标签。
   const liveKeyword = String(liveQuery || '').trim().toLowerCase();
-  const gridResults = liveKeyword
+  const baseGridResults = liveKeyword
     ? gridCandidates.filter((item) => [item.series_title, ...(Array.isArray(item.tags) ? item.tags : [])]
       .join(' ').toLowerCase().includes(liveKeyword))
     : gridCandidates;
+  const activeLocalFilterCount = countActiveLocalFilters(localFilters);
+  const gridResults = activeLocalFilterCount > 0
+    ? applyLocalFilters(baseGridResults, localFilters)
+    : baseGridResults;
   const libraryTotal = Math.max(extraMeta?.total || 0, meta.total || 0, allResults.length);
   const shownTotal = allResults.length;
   const hasMoreThanShown = libraryTotal <= 0 || shownTotal < libraryTotal;
@@ -1244,6 +1256,15 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                   {t('重置筛选')}
                 </button>
               )}
+              <button
+                type="button"
+                className={`hg-filter-trigger ${drawerOpen || activeLocalFilterCount > 0 ? 'is-active' : ''}`}
+                aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen((v) => !v)}
+              >
+                <Msi className="material-symbols-outlined">tune</Msi>
+                <span>{activeLocalFilterCount > 0 ? `${t('多维筛选')} · ${activeLocalFilterCount}` : t('多维筛选')}</span>
+              </button>
               <DiscoverFilterPopover
                 open={filterOpen}
                 onToggle={() => setFilterOpen((value) => !value)}
@@ -1263,6 +1284,15 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                 busy={loading || sourcesLoading}
               />
             </div>
+            <BrowseFilterDrawer
+              open={drawerOpen}
+              filters={localFilters}
+              onChange={setLocalFilters}
+              onReset={() => setLocalFilters(DEFAULT_LOCAL_FILTERS)}
+              onClose={() => setDrawerOpen(false)}
+              totalCount={baseGridResults.length}
+              filteredCount={gridResults.length}
+            />
           </section>
 
           {/* 3. 片库精选海报墙 */}
@@ -1776,23 +1806,25 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                           onClick={() => { closeAllLibrary(); openSeries(item, true); }}
                           title={item.series_title}
                         >
-                          <CoverImage
-                            src={item.cover}
-                            alt={item.series_title}
-                            className="hg-poster-img"
-                            thumbWidth={320}
-                            fallback={<span className="hg-img-fallback"><Film size={24} /></span>}
-                          />
-                          <div className="hg-poster-vignette" aria-hidden="true" />
-                          <button
-                            type="button"
-                            className="hg-poster-play"
-                            aria-label={t(`播放 ${item.series_title}`)}
-                            title={t('立即播放')}
-                            onClick={(event) => { event.stopPropagation(); closeAllLibrary(); openSeries(item, true); }}
-                          >
-                            <Msi className="material-symbols-outlined is-filled" aria-hidden="true">play_arrow</Msi>
-                          </button>
+                          <div className="hg-poster-media">
+                            <CoverImage
+                              src={item.cover}
+                              alt={item.series_title}
+                              className="hg-poster-img"
+                              thumbWidth={320}
+                              fallback={<span className="hg-img-fallback"><Film size={24} /></span>}
+                            />
+                            <div className="hg-poster-vignette" aria-hidden="true" />
+                            <button
+                              type="button"
+                              className="hg-poster-play"
+                              aria-label={t(`播放 ${item.series_title}`)}
+                              title={t('立即播放')}
+                              onClick={(event) => { event.stopPropagation(); closeAllLibrary(); openSeries(item, true); }}
+                            >
+                              <Msi className="material-symbols-outlined is-filled" aria-hidden="true">play_arrow</Msi>
+                            </button>
+                          </div>
                           <div className="hg-poster-info">
                             <h3>{item.series_title}</h3>
                             <span>{detailText(item)}</span>

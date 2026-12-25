@@ -9,6 +9,9 @@ import { groupHistory } from './historyGroups.mjs';
 import { readLocalLibrary, subscribeLocalLibrary } from '../localLibrary';
 import { normalizeCover } from './coverUrl.mjs';
 import FollowHubHeader from './follow/FollowHubHeader';
+import WatchHistoryGrid from './follow/WatchHistoryGrid';
+import ViewModeToggle from './common/ViewModeToggle';
+import useViewModePreference from '../hooks/useViewModePreference';
 import AmbientBackdrop from './AmbientBackdrop';
 import { withTimeout as baseWithTimeout } from '../lib/requestSignal.mjs';
 
@@ -108,6 +111,7 @@ export default function WatchHistory({
   const [historyQuery, setHistoryQuery] = useState('');
   const searchInputRef = useRef(null);
   const [viewMode, setViewMode] = useState('following');
+  const [layoutMode, setLayoutMode] = useViewModePreference('hongguo:follow:view-mode', 'list', ['list', 'grid']);
   useEffect(() => {
     if (followTab === 'following' || followTab === 'history') setViewMode(followTab);
   }, [followTab]);
@@ -554,7 +558,7 @@ export default function WatchHistory({
         <div className="flex items-center gap-1.5 shrink-0 pr-1">
           <button
             type="button"
-            className="btn-remove-card opacity-0 group-hover:opacity-100 w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-[#d80812] flex items-center justify-center transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer"
+            className="btn-remove-card opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-[#d80812] flex items-center justify-center transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer"
             title={t('移出观看中')}
             aria-label={t(`移出 ${row.series_title}`)}
             disabled={!!removing || !!opening}
@@ -926,6 +930,7 @@ export default function WatchHistory({
               ))}
             </div>
           )}
+          <ViewModeToggle value={layoutMode} onChange={setLayoutMode} />
           <div className="relative" ref={toolsRef}>
             <button
               type="button"
@@ -1058,9 +1063,31 @@ export default function WatchHistory({
         ) : null
       ) : viewMode === 'following' ? (
         visibleRows.length ? (
-          <section className="grid grid-cols-1 lg:grid-cols-2 gap-3" id="view-following">
-            {(heroRow && visibleRows.length > 1 ? visibleRows.filter((item) => item.series_id !== heroRow.series_id) : visibleRows).map((row, idx) => renderResumeDeckCard(row, idx))}
-          </section>
+          (() => {
+            const listRows = heroRow && visibleRows.length > 1
+              ? visibleRows.filter((item) => item.series_id !== heroRow.series_id)
+              : visibleRows;
+            return layoutMode === 'grid' ? (
+              <section id="view-following">
+                <WatchHistoryGrid
+                  rows={listRows}
+                  active={active}
+                  opening={opening}
+                  removing={removing}
+                  coverState={coverState}
+                  progressOf={progressOf}
+                  rowHasUpdates={rowHasUpdates}
+                  clockText={clockText}
+                  onResume={resume}
+                  onRemove={remove}
+                />
+              </section>
+            ) : (
+              <section className="grid grid-cols-1 lg:grid-cols-2 gap-3" id="view-following">
+                {listRows.map((row, idx) => renderResumeDeckCard(row, idx))}
+              </section>
+            );
+          })()
         ) : (
           <div className="py-12 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] text-[#B8AFA0]" role="status">
             <Clock size={30} className="mx-auto mb-2 opacity-60" />
@@ -1076,13 +1103,30 @@ export default function WatchHistory({
         <section className="flex flex-col gap-5" id="view-history">
           {historyGroups.map(group => (
             <div key={group.key} className="flex flex-col gap-2">
-              <h2 className="text-headline-sm font-headline-sm text-white flex items-center gap-2.5 m-0">
-                <span className={`w-1 h-4 rounded-full ${group.dot}`} />
-                {t(group.label)}
-              </h2>
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
-                {group.items.map(row => renderTimelineRow(row))}
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-headline-sm font-headline-sm text-white flex items-center gap-2.5 m-0">
+                  <span className={`w-1 h-4 rounded-full ${group.dot}`} />
+                  {t(group.label)}
+                </h2>
               </div>
+              {layoutMode === 'grid' ? (
+                <WatchHistoryGrid
+                  rows={group.items}
+                  active={active}
+                  opening={opening}
+                  removing={removing}
+                  coverState={coverState}
+                  progressOf={progressOf}
+                  rowHasUpdates={rowHasUpdates}
+                  clockText={clockText}
+                  onResume={resume}
+                  onRemove={remove}
+                />
+              ) : (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
+                  {group.items.map(row => renderTimelineRow(row))}
+                </div>
+              )}
             </div>
           ))}
         </section>

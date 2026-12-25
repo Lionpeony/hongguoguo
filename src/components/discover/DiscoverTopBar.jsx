@@ -1,7 +1,8 @@
 import { Msi } from "../msi";
-import { StudioWindowControls } from "../studio/StudioUi";
 import React from 'react';
 import { t } from '../../i18n';
+import useAlwaysOnTop from '../../hooks/useAlwaysOnTop';
+import PinWindowButton from '../common/PinWindowButton';
 
 // 红果 · STUDIO 发现页顶栏：居中搜索 + 通知 + Windows 窗口控制（设置统一收口在左侧悬浮栏）。
 export default function DiscoverTopBar({
@@ -20,6 +21,7 @@ export default function DiscoverTopBar({
   const shortcut = isMac ? '⌘K' : 'Ctrl+K';
   const [headline, ...detailParts] = String(subtitle || '').split(' / ');
   const detail = detailParts.join(' / ');
+  const { alwaysOnTop, pending: pinPending, toggleAlwaysOnTop } = useAlwaysOnTop();
   return (
     <header className="discover-top-bar sticky top-0 z-30 w-full shrink-0">
       <div className="discover-top-bar-inner w-full max-w-[1760px] mx-auto">
@@ -56,6 +58,13 @@ export default function DiscoverTopBar({
         </form>
 
         <div className="discover-top-actions">
+          {isWin && (
+            <PinWindowButton
+              alwaysOnTop={alwaysOnTop}
+              disabled={pinPending}
+              onToggle={toggleAlwaysOnTop}
+            />
+          )}
           <button
             type="button"
             className="discover-top-icon"
@@ -68,7 +77,6 @@ export default function DiscoverTopBar({
           {isWin && <span className="discover-top-divider" aria-hidden="true" />}
         </div>
       </div>
-      {isWin && <StudioWindowControls />}
     </header>
   );
 }

@@ -6,6 +6,7 @@ import { Tooltip, TooltipProvider } from '../ui/Tooltip';
 // 红果 · STUDIO 工作站左栏：发现（推荐/片库/榜单/新剧）与我的（唯一一级入口「追剧」）。
 const DISCOVER_ITEMS = [
   { id: 'recommend', label: '推荐', icon: 'explore' },
+  { id: 'gravity', label: '漫游', icon: 'casino' },
   { id: 'browse', label: '片库', icon: 'movie_filter' },
   { id: 'rankings', label: '榜单', icon: 'leaderboard' },
   { id: 'calendar', label: '新剧', icon: 'new_releases', followTab: 'new' },

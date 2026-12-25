@@ -8,7 +8,7 @@ import {
   PictureInPicture, Heart, HeartCrack, Bookmark, SkipBack, SkipForward, VolumeX, Volume1, Volume2,
   Captions, MoreHorizontal, AudioLines, Activity, Maximize, Minimize, FastForward,
   LayoutGrid, List, ListVideo, Repeat, Star, Film, Square, Sparkles, Compass, Flame, History, User, Settings, Gauge,
-  Clapperboard, BarChart3, Leaf, Apple, Lock, Unlock, Download, Share2,
+  Clapperboard, BarChart3, Leaf, Apple, Lock, Unlock, Download, Share2, Eye, EyeOff,
 } from 'lucide-react';
 
 const MAP = {
@@ -29,6 +29,7 @@ const MAP = {
   recommend: Sparkles, explore: Compass, local_fire_department: Flame, history: History, person: User, settings: Settings, speed: Gauge,
   movie_filter: Clapperboard, leaderboard: BarChart3, new_releases: Sparkles,
   lock: Lock, lock_open: Unlock, download: Download, share: Share2,
+  visibility: Eye, visibility_off: EyeOff,
   eco: Leaf, nutrition: Apple,
 };
 

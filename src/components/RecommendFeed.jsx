@@ -55,7 +55,9 @@ import { normalizePlaybackPrefs } from './playback/playbackPrefs.mjs';
 import { isPipShortcut, toggleNativePictureInPicture, PIP_SHORTCUT_LABEL } from './playback/pipShortcut.mjs';
 import SubtitleOverlay from './playback/SubtitleOverlay';
 import PlayerStatsOverlay from './PlayerStatsOverlay';
-import TheaterDock, { StudioWindowControls, StudioToast } from './studio/StudioUi';
+import TheaterDock, { StudioToast } from './studio/StudioUi';
+import useAlwaysOnTop from '../hooks/useAlwaysOnTop';
+import PinWindowButton from './common/PinWindowButton';
 import './RecommendFeed.css';
 import './feed/feed-ui.css';
 import './studio/studio.css';
@@ -355,6 +357,8 @@ function readWatchedVids() {
   const quickPresence = useAnimatedPresence(quickSettingsOpen, 130);
   const [fullscreen, setFullscreen] = useState(false);
   const [chromeVisible, setChromeVisible] = useState(true);
+  const [cleanScreen, setCleanScreen] = useState(false);
+  const { alwaysOnTop, pending: pinPending, toggleAlwaysOnTop } = useAlwaysOnTop();
   const [retryTick, setRetryTick] = useState(0);
   const forceRetryRef = useRef(false);
   const [cloudFav, setCloudFav] = useState({ signedIn: false, ids: new Set(), busy: false });
@@ -2572,6 +2576,16 @@ function readWatchedVids() {
     if (!active) return undefined;
     const onKey = event => {
       if (event.defaultPrevented || ignoresPlaybackShortcut(event.target, event.key)) return;
+      if ((event.code === 'KeyC' || String(event.key || '').toLowerCase() === 'c') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setCleanScreen(v => !v);
+        return;
+      }
+      if (event.key === 'Escape' && cleanScreen) {
+        event.preventDefault();
+        setCleanScreen(false);
+        return;
+      }
       if ((event.code === 'KeyH' || String(event.key || '').toLowerCase() === 'h') && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
         setChromeVisible(v => {
@@ -2647,7 +2661,7 @@ function readWatchedVids() {
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [
-    active, commentsOpen, episodesOpen, playing, anyOverlayOpen, theaterMode, episodeLock,
+    active, cleanScreen, commentsOpen, episodesOpen, playing, anyOverlayOpen, theaterMode, episodeLock,
     qualityOpen, rateOpen, moreOpen, danmakuSettingsOpen, shortcuts, goTo, togglePlay,
     toggleMuted, toggleFullscreen, toggleAutoNext, changeRate, exitTheaterMode,
     playNextEpisode, playPrevEpisode, showChrome, hideChromeSoon, clearHideTimer, seekByDelta,
@@ -3273,6 +3287,7 @@ function readWatchedVids() {
         className="relative flex-1 h-full min-w-0 overflow-hidden transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ease-[cubic-bezier(.23,1,.32,1)]"
         id="feed-stage"
         ref={feedStageRef}
+        data-clean-screen={cleanScreen ? 'true' : undefined}
         onPointerLeave={event => {
           stopHoldSpeed();
           if (dragSwipeRef.current.active && dragSwipeRef.current.pointerId === event.pointerId) {
@@ -3447,6 +3462,14 @@ function readWatchedVids() {
           )}
 
           <div className="feed-cinema-actions shrink-0 studio-no-drag">
+            {!immersiveView && (
+              <PinWindowButton
+                alwaysOnTop={alwaysOnTop}
+                disabled={pinPending}
+                onToggle={toggleAlwaysOnTop}
+                className="feed-cinema-icon"
+              />
+            )}
             {!immersiveView && onOpenSearch && (
               <button type="button" aria-label={t('全局搜索 (Ctrl+K)')} title={t('全局搜索 (Ctrl+K)')}
                 className="feed-cinema-icon"
@@ -3522,7 +3545,6 @@ function readWatchedVids() {
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
             )}
-            <StudioWindowControls />
           </div>
         </header>
 
@@ -3534,6 +3556,10 @@ function readWatchedVids() {
               <button type="button" className="feed-cinema-nav-item is-active" aria-current="page" aria-label={t('推荐')} title={t('推荐')}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">explore</Msi>
                 <span className="feed-cinema-nav-text">{t('推荐')}</span>
+              </button>
+              <button type="button" className="feed-cinema-nav-item" aria-label={t('漫游')} title={t('漫游')} onClick={() => onNavigate?.('gravity')}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">casino</Msi>
+                <span className="feed-cinema-nav-text">{t('漫游')}</span>
               </button>
               <button type="button" className="feed-cinema-nav-item" aria-label={t('片库')} title={t('片库')} onClick={() => onNavigate?.('browse')}>
                 <Msi className="material-symbols-outlined" aria-hidden="true">movie_filter</Msi>
@@ -3954,6 +3980,14 @@ function readWatchedVids() {
                   }}
                 />
               </div>
+              <PlayerHint label={t(cleanScreen ? '退出清屏' : '清屏')} shortcut="C">
+              <button type="button" aria-label={t(cleanScreen ? '退出清屏' : '清屏')}
+                aria-pressed={cleanScreen}
+                className={`feed-cinema-icon feed-cinema-cleanscreen${cleanScreen ? ' is-on' : ''}`}
+                onClick={() => setCleanScreen(v => !v)}>
+                <Msi className="material-symbols-outlined" aria-hidden="true">{cleanScreen ? 'visibility' : 'visibility_off'}</Msi>
+              </button>
+              </PlayerHint>
               <PlayerHint label={t('画中画')} shortcut={PIP_SHORTCUT_LABEL(navigator.platform)}>
               <button type="button" aria-label={t('画中画')}
                 className="feed-cinema-icon feed-cinema-pip"
@@ -3982,6 +4016,18 @@ function readWatchedVids() {
             />
           )}
         </footer>
+
+        {cleanScreen && (
+          <button
+            type="button"
+            className="feed-cleanscreen-exit"
+            onClick={() => setCleanScreen(false)}
+            aria-label={t('退出清屏')}
+            title={t('退出清屏 (C / Esc)')}
+          >
+            {t('退出清屏')} · C
+          </button>
+        )}
 
         <div className="feed-cinema-min-window" role="status">
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>

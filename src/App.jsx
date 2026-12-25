@@ -12,6 +12,7 @@ const AnnouncementNotice = lazy(() => import('./components/AnnouncementNotice'))
 const ComplianceModal = lazy(() => import('./components/ComplianceModal'));
 import DiscoverRail from './components/discover/DiscoverRail';
 import DiscoverTopBar from './components/discover/DiscoverTopBar';
+import { StudioWindowControls } from './components/studio/StudioUi';
 import FollowHubHeader from './components/follow/FollowHubHeader';
 import ErrorBoundary from './components/ErrorBoundary';
 import useDialogKeyboard from './components/useDialogKeyboard';
@@ -29,6 +30,7 @@ const SeriesDetail = lazy(() => import('./components/SeriesDetail'));
 const ReleaseCalendar = lazy(() => import('./components/ReleaseCalendar'));
 const AccountManagement = lazy(() => import('./components/AccountManagement'));
 const DiscoverSearchSheet = lazy(() => import('./components/DiscoverSearchSheet'));
+const GravityField = lazy(() => import('./components/gravity/GravityField'));
 
 // 隐藏常驻页面在 inactive 期间跳过 React 子树调和；切走时仍渲染一次以接收 active=false 并暂停副作用。
 const KeepAliveSlot = React.memo(
@@ -40,6 +42,7 @@ const KeepAliveSlot = React.memo(
 
 const MENU = [
   { id: 'recommend', label: '推荐', icon: Film, group: '发现' },
+  { id: 'gravity', label: '漫游', icon: Home, group: '发现' },
   { id: 'detail', label: '剧集详情', icon: Film, group: '发现' },
   { id: 'browse', label: '片库', icon: Home, group: '发现' },
   { id: 'rankings', label: '榜单', icon: BarChart3, group: '发现' },
@@ -415,6 +418,8 @@ export default function App({ platformPages = {} }) {
       case 'browse':
         // 片库检索统一走顶栏 DiscoverSearchSheet 弹层，不再绑定 liveQuery。
         return <Browse active={isActive} liveQuery="" onClearLiveQuery={clearToolbarQuery} onNavigate={navigate} onSearchKeyword={handleBrowseSearchKeyword} />;
+      case 'gravity':
+        return <GravityField active={isActive} onNavigate={navigate} onOpenSearch={handleOpenSearch} />;
       case 'rankings':
         return <Rankings active={isActive} onNavigate={navigate} liveQuery={activeLiveQuery} onClearLiveQuery={clearToolbarQuery} />;
       case 'recommend':
@@ -454,6 +459,7 @@ export default function App({ platformPages = {} }) {
   const PRIMARY_TABS = MENU.filter((item) => ['recommend', 'browse', 'rankings', 'history'].includes(item.id));
   const UTILITY_TABS = MENU.filter((item) => ['settings'].includes(item.id));
   const PAGE_SUBTITLES = {
+    gravity: '漫游 / 引力场',
     browse: '片库 / 精选剧场',
     rankings: '榜单 / 热播刻度',
     account: '账号 / 云端同步与观影画像',
@@ -539,6 +545,7 @@ export default function App({ platformPages = {} }) {
     <LazyMotion features={domAnimation}>
     <div className={`app-layout ${mobile ? 'platform-android' : ''} ${stealthMode ? 'stealth-mode' : ''} ${isMac ? 'platform-mac' : ''} ${isWin ? 'platform-win' : ''} layout-landscape ${page === 'player' ? 'player-focused' : ''} ${page === 'recommend' ? 'recommend-focused' : ''} ${glassDiscover ? 'glass-discover-mode' : ''}`} data-surface={page === 'player' || page === 'recommend' ? 'cinema' : 'workstation'}>
       {Boolean(pageEntering) && <div className="hg-nav-progress" aria-hidden="true" />}
+      {!mobile && isWin && <StudioWindowControls />}
       <div className="main-wrapper">
         {glassDiscover && (
           <>

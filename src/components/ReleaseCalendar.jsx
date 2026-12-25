@@ -72,7 +72,30 @@ export default function ReleaseCalendar({
     toastTimerRef.current = setTimeout(() => setToast(''), 2400);
   };
 
-  useEffect(() => () => clearTimeout(toastTimerRef.current), []);
+  const [confirmClearRes, setConfirmClearRes] = useState(false);
+  const confirmClearResTimerRef = useRef(null);
+  useEffect(() => () => {
+    clearTimeout(toastTimerRef.current);
+    clearTimeout(confirmClearResTimerRef.current);
+  }, []);
+
+  const handleClearReservations = async () => {
+    if (!window.electronAPI?.deleteAccountReservations) return;
+    if (!confirmClearRes) {
+      setConfirmClearRes(true);
+      clearTimeout(confirmClearResTimerRef.current);
+      confirmClearResTimerRef.current = setTimeout(() => setConfirmClearRes(false), 3000);
+      return;
+    }
+    setConfirmClearRes(false);
+    clearTimeout(confirmClearResTimerRef.current);
+    try {
+      const ids = filteredResItems.map(item => item.series_id).filter(Boolean);
+      const res = await window.electronAPI.deleteAccountReservations(ids);
+      if (res?.success === false) showToast(res.error || '取消预约失败');
+      else { showToast('已取消全部预约'); loadReservations(true); }
+    } catch (err) { showToast(err?.message || '取消预约失败'); }
+  };
 
   const loadReservations = async (refresh = false) => {
     if (!window.electronAPI?.getAccountReservations) return;
@@ -800,22 +823,19 @@ export default function ReleaseCalendar({
               {window.electronAPI?.deleteAccountReservations && filteredResItems.length > 0 && (
                 <button
                   type="button"
-                  className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.12] text-white/85 text-xs font-medium hover:bg-[#d80812] hover:border-[#d80812] hover:text-white transition-colors cursor-pointer"
-                  onClick={async () => {
-                    try {
-                      const ids = filteredResItems.map(item => item.series_id).filter(Boolean);
-                      const res = await window.electronAPI.deleteAccountReservations(ids);
-                      if (res?.success === false) showToast(res.error || '取消预约失败');
-                      else { showToast('已取消全部预约'); loadReservations(true); }
-                    } catch (err) { showToast(err?.message || '取消预约失败'); }
-                  }}
+                  className={`whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
+                    confirmClearRes
+                      ? 'bg-[var(--action-primary)] border-[var(--action-primary)] text-[var(--action-on-primary)]'
+                      : 'bg-white/[0.06] border-white/[0.12] text-white/85 hover:bg-[var(--danger-soft)] hover:border-[var(--danger-soft-border)] hover:text-[var(--text-danger)]'
+                  }`}
+                  onClick={handleClearReservations}
                 >
-                  {t('清空预约')}
+                  {t(confirmClearRes ? '再次点击确认清空' : '清空预约')}
                 </button>
               )}
               <button
                 type="button"
-                className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#141418] border border-white/[0.12] text-white/85 text-xs font-medium hover:bg-white/[0.10] hover:border-white/[0.20] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-white/85 text-xs font-medium hover:bg-white/[0.10] hover:border-white/[0.20] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
                 disabled={resState.loading}
                 onClick={() => loadReservations(true)}
               >
@@ -941,17 +961,14 @@ export default function ReleaseCalendar({
                   {window.electronAPI?.deleteAccountReservations && (
                     <button
                       type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={async () => {
-                        try {
-                          const ids = filteredResItems.map(item => item.series_id).filter(Boolean);
-                          const res = await window.electronAPI.deleteAccountReservations(ids);
-                          if (res?.success === false) showToast(res.error || '取消预约失败');
-                          else { showToast('已取消全部预约'); loadReservations(true); }
-                        } catch (err) { showToast(err?.message || '取消预约失败'); }
-                      }}
+                      className={`whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
+                        confirmClearRes
+                          ? 'bg-[var(--action-primary)] border-[var(--action-primary)] text-[var(--action-on-primary)]'
+                          : 'bg-white/[0.06] border-white/[0.12] text-white/85 hover:bg-[var(--danger-soft)] hover:border-[var(--danger-soft-border)] hover:text-[var(--text-danger)]'
+                      }`}
+                      onClick={handleClearReservations}
                     >
-                      {t('清空预约')}
+                      {t(confirmClearRes ? '再次点击确认清空' : '清空预约')}
                     </button>
                   )}
                 </div>

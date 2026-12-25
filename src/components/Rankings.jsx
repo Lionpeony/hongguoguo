@@ -9,28 +9,20 @@ import { PosterTilt } from './ui/PosterTilt';
 import { readLocalLibrary, saveLocalSeries, subscribeLocalLibrary } from '../localLibrary';
 import useDialogKeyboard from './useDialogKeyboard';
 import { withTimeout as baseWithTimeout } from '../lib/requestSignal.mjs';
+import {
+  RANK_BOARD_TYPES,
+  RANK_CHANNEL_LABELS,
+  RANK_GENRES,
+  RANK_HOT_SLUG_BY_GENRE,
+} from './rankings/rankingConfig.mjs';
 
 const withTimeout = (promise, ms = 12000, msg = '排行榜加载超时，请重试') => baseWithTimeout(promise, ms, msg);
 
-const DEFAULT_BOARDS = [
-  { slug: 'hot-drama', key: 'all', label: '全部' },
-  { slug: 'hot-real-drama', key: 'live', label: '真人剧' },
-  { slug: 'hot-comic-drama', key: 'comic', label: '漫剧' },
-  { slug: 'hot-ai-drama', key: 'ai', label: 'AI剧' },
-];
+const DEFAULT_BOARDS = RANK_GENRES;
 
-const RANK_TABS = [
-  { id: 'hot', label: '热播榜' },
-  { id: 'new', label: '新剧榜' },
-  { id: 'recommend', label: '推荐榜' },
-];
+const RANK_TABS = RANK_BOARD_TYPES;
 
-const BOARD_BY_GENRE = {
-  all: 'hot-drama',
-  live: 'hot-real-drama',
-  comic: 'hot-comic-drama',
-  ai: 'hot-ai-drama',
-};
+const BOARD_BY_GENRE = RANK_HOT_SLUG_BY_GENRE;
 
 const RECOMMEND_TAB_BY_GENRE = {
   all: '16',
@@ -39,12 +31,7 @@ const RECOMMEND_TAB_BY_GENRE = {
   ai: '',
 };
 
-const GENRE_LABEL_BY_BOARD = {
-  'hot-drama': '综合热播',
-  'hot-real-drama': '真人剧',
-  'hot-comic-drama': '漫剧',
-  'hot-ai-drama': 'AI剧',
-};
+const GENRE_LABEL_BY_BOARD = RANK_CHANNEL_LABELS;
 
 const RANKINGS_CACHE_KEY = 'hongguo.rankings.page.v1';
 const RANKINGS_DETAILS_KEY = 'hongguo.rankings.details.v1';
@@ -1041,7 +1028,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                       <button
                         type="button"
                         onClick={(e) => toggleFavoriteItem(top1, e)}
-                        className={`h-9 px-4 rounded-[10px] border text-xs sm:text-sm font-medium transition-colors active:scale-95 cursor-pointer ${
+                        className={`h-9 px-4 rounded-full border text-xs sm:text-sm font-medium transition-colors active:scale-95 cursor-pointer ${
                           favoriteIds.has(String(top1.series_id))
                             ? 'bg-white/[0.14] border-white/[0.24] text-white'
                             : 'bg-white/[0.08] hover:bg-white/[0.13] border-white/[0.14] text-white'
@@ -1052,7 +1039,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                       <button
                         type="button"
                         onClick={(e) => openDetail(top1, e)}
-                        className="h-9 px-3.5 rounded-[10px] bg-transparent hover:bg-white/[0.08] text-white/80 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                        className="h-9 px-3.5 rounded-full bg-transparent hover:bg-white/[0.08] text-white/80 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         <Film size={14} />
                         <span>{t('选集')}</span>
