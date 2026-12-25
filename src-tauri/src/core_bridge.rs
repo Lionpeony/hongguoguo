@@ -15,6 +15,7 @@ use crate::cover_cache;
 use crate::hongguo::app_catalog::AppCatalogService;
 use crate::hongguo::app_feed::AppFeedService;
 use crate::hongguo::app_playback::AppPlaybackService;
+use crate::hongguo::app_search::AppSearchService;
 use crate::hongguo::mp4_decrypt::parse_content_key;
 use crate::media_proxy::{MediaTarget, NativeMediaProxy};
 
@@ -24,6 +25,7 @@ struct CoreState {
     feed: AppFeedService,
     catalog: AppCatalogService,
     playback: AppPlaybackService,
+    search: AppSearchService,
     proxy: Arc<NativeMediaProxy>,
     rec_state_path: PathBuf,
 }
@@ -191,6 +193,27 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
             let res = state.catalog.browse_list(&state.feed, &category, &genre, page, false, &scope).await;
             write_json(&mut socket, 200, "OK", &res).await
         }
+        "/api/search" => {
+            let keyword = get_query_param(query, "q").unwrap_or_default();
+            let page = get_query_param(query, "page")
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(1);
+            if keyword.trim().is_empty() {
+                return write_json(&mut socket, 200, "OK", &json!({ "success": true, "results": [] })).await;
+            }
+            match state.search.search(keyword.trim(), page).await {
+                Ok(val) => write_json(&mut socket, 200, "OK", &val).await,
+                Err(err) => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err, "results": [] })).await,
+            }
+        }
+        "/api/episodes" => {
+            let series_id = get_query_param(query, "seriesId").unwrap_or_default();
+            let content_type = get_query_param(query, "contentType").filter(|s| !s.is_empty());
+            match state.playback.fetch_app_episode_list(&series_id, content_type.as_deref()).await {
+                Ok(val) => write_json(&mut socket, 200, "OK", &val).await,
+                Err(err) => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err })).await,
+            }
+        }
         "/api/cover" => {
             let Some(url) = get_query_param(query, "u") else {
                 return write_http(&mut socket, 400, "Bad Request", "text/plain", b"missing u").await;
@@ -347,6 +370,7 @@ pub fn run_blocking() {
             feed: AppFeedService::new(http.clone()),
             catalog: AppCatalogService::new(),
             playback: AppPlaybackService::new(http.clone()),
+            search: AppSearchService::new(http.clone()),
             http,
             proxy,
             rec_state_path: resolve_rec_state_path(),

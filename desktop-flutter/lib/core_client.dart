@@ -13,6 +13,7 @@ class DramaItem {
   final int total;
   final String contentType;
   final String heat;
+  final String categoryLabel;
 
   const DramaItem({
     required this.seriesId,
@@ -24,22 +25,42 @@ class DramaItem {
     required this.total,
     required this.contentType,
     required this.heat,
+    this.categoryLabel = '',
   });
 
   factory DramaItem.fromJson(Map<String, dynamic> json) {
     final ep = json['first_episode'] is Map<String, dynamic>
         ? json['first_episode'] as Map<String, dynamic>
         : const <String, dynamic>{};
+    final tags = json['tags'] is List ? json['tags'] as List : const [];
+    final cat = '${json['category_label'] ?? json['genre'] ?? (tags.isNotEmpty ? tags.first : '')}';
     return DramaItem(
       seriesId: '${json['series_id'] ?? json['id'] ?? ''}',
       title: '${json['series_title'] ?? json['title'] ?? '未命名短剧'}',
       cover: '${json['cover'] ?? json['series_cover'] ?? ''}',
-      description: '${json['description'] ?? json['intro'] ?? ''}'.trim(),
+      description: '${json['description'] ?? json['series_intro'] ?? json['intro'] ?? ''}'.trim(),
       firstVid: '${json['first_vid'] ?? ep['vid'] ?? ''}',
       firstVidIndex: int.tryParse('${json['first_vid_index'] ?? ep['vid_index'] ?? 1}') ?? 1,
       total: int.tryParse('${json['total'] ?? json['episode_count'] ?? 0}') ?? 0,
       contentType: '${json['content_type'] ?? 'short_drama'}',
-      heat: '${json['heat'] ?? json['hot_score'] ?? ''}',
+      heat: '${json['heat'] ?? json['hot_score'] ?? json['hot_value'] ?? ''}',
+      categoryLabel: cat,
+    );
+  }
+}
+
+class EpisodeItem {
+  final String vid;
+  final int index;
+  final String title;
+
+  const EpisodeItem({required this.vid, required this.index, this.title = ''});
+
+  factory EpisodeItem.fromJson(Map<String, dynamic> json) {
+    return EpisodeItem(
+      vid: '${json['vid'] ?? ''}',
+      index: int.tryParse('${json['vid_index'] ?? json['index'] ?? 1}') ?? 1,
+      title: '${json['title'] ?? ''}',
     );
   }
 }
@@ -118,7 +139,7 @@ class HongguoCoreClient {
     throw StateError('未找到 hongguo-drama.exe，请先完成 Rust release 构建');
   }
 
-  Future<List<DramaItem>> fetchRecommend({int count = 12, bool reset = false}) async {
+  Future<List<DramaItem>> fetchRecommend({int count = 14, bool reset = false}) async {
     final uri = Uri.parse(
       'http://127.0.0.1:$_port/api/recommend?count=$count&reset=$reset&token=$_token',
     );
@@ -133,11 +154,76 @@ class HongguoCoreClient {
         .toList();
   }
 
-  Future<PlayInfo?> resolvePlay(DramaItem item, {String quality = 'auto'}) async {
+  Future<List<DramaItem>> fetchBrowse({
+    String category = 'all',
+    String genre = '',
+    int page = 1,
+  }) async {
+    final q = Uri(queryParameters: {
+      'category': category,
+      'genre': genre,
+      'page': '$page',
+      'scope': 'default',
+      'token': '$_token',
+    });
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/browse?${q.query}');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final raw = data['results'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(DramaItem.fromJson)
+        .where((item) => item.seriesId.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<DramaItem>> searchSeries(String keyword, {int page = 1}) async {
+    final q = Uri(queryParameters: {
+      'q': keyword,
+      'page': '$page',
+      'token': '$_token',
+    });
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/search?${q.query}');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final raw = data['results'] ?? data['items'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(DramaItem.fromJson)
+        .where((item) => item.seriesId.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<EpisodeItem>> fetchEpisodes(DramaItem item) async {
     final q = Uri(queryParameters: {
       'seriesId': item.seriesId,
-      'vid': item.firstVid,
-      'vidIndex': '${item.firstVidIndex}',
+      'contentType': item.contentType,
+      'token': '$_token',
+    });
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/episodes?${q.query}');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final raw = data['episodes'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(EpisodeItem.fromJson)
+        .where((e) => e.vid.isNotEmpty)
+        .toList();
+  }
+
+  Future<PlayInfo?> resolvePlay(
+    DramaItem item, {
+    String? vidOverride,
+    int? vidIndexOverride,
+    String quality = 'auto',
+  }) async {
+    final q = Uri(queryParameters: {
+      'seriesId': item.seriesId,
+      'vid': vidOverride ?? item.firstVid,
+      'vidIndex': '${vidIndexOverride ?? item.firstVidIndex}',
       'quality': quality,
       'contentType': item.contentType,
       'token': '$_token',
