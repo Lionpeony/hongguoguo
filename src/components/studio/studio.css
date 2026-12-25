@@ -215,35 +215,44 @@
   .studio-press:active { transform: none; }
 }
 
-/* Windows 窗口控制键：与全站 56px 顶栏严格居中对齐（32×32 圆角 8px，垂直中心 y=28px） */
+/* Windows 窗口控制键：全站唯一定义（32×32 圆角 8px，11×11 统一 1.15px 线宽图标，垂直中心 y=28px） */
 .studio-win-controls {
   position: fixed;
   top: 0;
   right: 0;
   transform: none;
   height: 56px;
-  z-index: 60;
+  z-index: 90;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 0 12px 0 0;
+  box-sizing: border-box;
   -webkit-app-region: no-drag;
 }
 .studio-win-btn {
   width: 32px;
   height: 32px;
   min-width: 32px;
+  min-height: 32px;
   margin: 0;
   padding: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: rgba(245, 245, 247, .72);
+  color: rgba(245, 245, 247, .76);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  line-height: 0;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
+}
+.studio-win-btn .studio-win-glyph {
+  width: 11px;
+  height: 11px;
+  display: block;
+  flex: none;
 }
 .studio-win-btn:hover { background: rgba(255, 255, 255, .10); color: #f5f5f7; }
 .studio-win-btn:active { background: rgba(255, 255, 255, .16); }

@@ -30,15 +30,28 @@ export function StudioWindowControls() {
   return (
     <div className="studio-win-controls studio-no-drag" data-purpose="studio-window-controls">
       <button type="button" aria-label="最小化" title="最小化" className="studio-win-btn" onClick={() => control('minimize')}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        <svg className="studio-win-glyph" width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" aria-hidden="true">
+          <line x1="0.75" y1="5.5" x2="10.25" y2="5.5" />
+        </svg>
       </button>
       <button type="button" aria-label={maximized ? '还原' : '最大化'} title={maximized ? '还原' : '最大化'} className="studio-win-btn" onClick={toggleMaximize}>
         {maximized
-          ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="8" y="4" width="12" height="12" rx="1.5" /><path d="M16 20H5a1 1 0 0 1-1-1V8" /></svg>
-          : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" /></svg>}
+          ? (
+            <svg className="studio-win-glyph" width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinejoin="round" aria-hidden="true">
+              <rect x="0.75" y="2.75" width="7.5" height="7.5" rx="1" />
+              <path d="M2.75 2.75V1.75a1 1 0 0 1 1-1h5.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H8.25" />
+            </svg>
+          )
+          : (
+            <svg className="studio-win-glyph" width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinejoin="round" aria-hidden="true">
+              <rect x="0.75" y="0.75" width="9.5" height="9.5" rx="1.25" />
+            </svg>
+          )}
       </button>
       <button type="button" aria-label="关闭" title="关闭" className="studio-win-btn is-close" onClick={() => control('close')}>
-        <Msi className="material-symbols-outlined text-[16px]" aria-hidden="true">close</Msi>
+        <svg className="studio-win-glyph" width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" aria-hidden="true">
+          <path d="M1 1L10 10M10 1L1 10" />
+        </svg>
       </button>
     </div>
   );
