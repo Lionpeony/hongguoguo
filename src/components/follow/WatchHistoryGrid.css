@@ -42,16 +42,20 @@
   border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
 }
 
+.wh-grid-card:active {
+  transform: scale(0.98);
+}
+
 .wh-grid-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 260ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  transition: transform 200ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
 
 .wh-grid-card:hover .wh-grid-img {
-  transform: scale(1.04);
+  transform: scale(1.035);
 }
 
 .wh-grid-scrim {
@@ -178,4 +182,17 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wh-grid-card,
+  .wh-grid-img,
+  .wh-grid-remove,
+  .wh-grid-play {
+    transition: none;
+  }
+  .wh-grid-card:hover .wh-grid-img,
+  .wh-grid-card:active {
+    transform: none;
+  }
 }

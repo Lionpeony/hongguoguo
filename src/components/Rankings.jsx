@@ -981,7 +981,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                         alt={top1.series_title}
                         loading="eager"
                         fetchPriority="high"
-                        className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                        className="w-full h-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:transform-none"
                         fallback={<div className="grid h-full w-full place-items-center text-white/55"><Film size={28} /></div>}
                       />
                     )}
@@ -1077,7 +1077,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                           <CoverImage
                             src={item.cover}
                             alt={item.series_title}
-                            className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                            className="w-full h-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:transform-none"
                             thumbWidth={240}
                             fallback={<div className="grid h-full w-full place-items-center text-white/55"><Film size={16} /></div>}
                           />

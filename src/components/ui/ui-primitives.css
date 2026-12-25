@@ -123,8 +123,10 @@
   position: relative;
   transform: perspective(900px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) scale(var(--tilt-scale, 1));
   transform-style: preserve-3d;
-  transition: transform 220ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
-    box-shadow 220ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  transition: transform 220ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.hg-poster-tilt:hover {
   will-change: transform;
 }
 
@@ -144,20 +146,13 @@
   transition: opacity 220ms ease;
 }
 
-/* ===== 暖黑微光骨架底座（配合始终 opacity:1 的 <img>，杜绝黑框竞态） ===== */
+/* ===== GPU 合成 opacity 骨架底座（消除 background-position 每帧重绘） ===== */
 @keyframes hgCoverShimmer {
-  0% { background-position: 180% 0; }
-  100% { background-position: -80% 0; }
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
 }
 
 .hg-cover-skeleton {
   background-color: var(--surface-panel, #141418);
-  background-image: linear-gradient(
-    110deg,
-    rgba(20, 20, 24, 1) 25%,
-    rgba(42, 42, 50, 0.65) 48%,
-    rgba(20, 20, 24, 1) 70%
-  );
-  background-size: 220% 100%;
-  animation: hgCoverShimmer 2.4s ease-in-out infinite;
+  animation: hgCoverShimmer 1.4s ease-in-out infinite;
 }

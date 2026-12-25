@@ -256,11 +256,6 @@
   height: 100%;
   object-fit: cover;
   object-position: top center;
-  transition: transform 260ms var(--ease-out);
-}
-
-.hg-hero:hover .hg-hero-poster-img {
-  transform: scale(1.03);
 }
 
 .hg-hero-bottom-shade,

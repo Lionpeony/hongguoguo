@@ -3843,11 +3843,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background-image: var(--slot-cover);
-  background-size: cover;
-  background-position: center;
-  filter: blur(42px) brightness(0.28) saturate(1.15);
-  transform: scale(1.12);
+  background: radial-gradient(75% 70% at 50% 48%, rgba(28, 28, 34, 0.72) 0%, #0b0b0d 78%);
   pointer-events: none;
 }
 .layout-landscape.recommend-focused .feed-slide-slot::after {

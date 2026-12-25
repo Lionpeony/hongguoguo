@@ -757,12 +757,12 @@ export default function DiscoverSearchSheet({
                   }
                 }}
                 title={item.series_title}
-                className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-[var(--surface-panel)] border border-[var(--border-subtle)] hover:border-[var(--action-soft-border)] hover:scale-[1.02] transition-[transform,border-color] duration-200 cursor-pointer"
+                className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-[var(--surface-panel)] border border-[var(--border-subtle)] hover:border-[var(--action-soft-border)] active:scale-[0.985] transition-[transform,border-color] duration-150 motion-reduce:transition-none cursor-pointer"
               >
                 <CoverImage
                   src={item.cover || clusterCovers.get(String(item.series_id))}
                   alt={item.series_title}
-                  className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                  className="w-full h-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:transform-none"
                   fallback={<CoverFallback title={item.series_title} compact />}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" aria-hidden="true" />
@@ -782,8 +782,8 @@ export default function DiscoverSearchSheet({
                 )}
                 <span
                   aria-hidden="true"
-                  className={`absolute bottom-12 right-2.5 w-9 h-9 rounded-full bg-[var(--action-primary)] text-[var(--text-on-gold)] flex items-center justify-center shadow-lg transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 ${
-                    busy ? 'opacity-100 scale-100' : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0'
+                  className={`absolute bottom-12 right-2.5 w-9 h-9 rounded-full bg-[var(--action-primary)] text-[var(--text-on-gold)] flex items-center justify-center shadow-lg transition-[background-color,border-color,color,opacity,transform] duration-200 motion-reduce:transition-none ${
+                    busy ? 'opacity-100 scale-100' : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0'
                   }`}
                 >
                   {busy ? <RefreshCw size={15} className="spin" /> : <Play size={16} />}

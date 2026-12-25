@@ -459,7 +459,7 @@ export default function App({ platformPages = {} }) {
   const PRIMARY_TABS = MENU.filter((item) => ['recommend', 'browse', 'rankings', 'history'].includes(item.id));
   const UTILITY_TABS = MENU.filter((item) => ['settings'].includes(item.id));
   const PAGE_SUBTITLES = {
-    gravity: '漫游 / 引力场',
+    gravity: '漫游 / 翻卡发现',
     browse: '片库 / 精选剧场',
     rankings: '榜单 / 热播刻度',
     account: '账号 / 云端同步与观影画像',

@@ -704,7 +704,7 @@ export default function WatchHistory({
                 <CoverImage
                   src={heroCover}
                   alt={heroRow.series_title}
-                  className="w-full h-full object-cover group-hover/poster:scale-105 transition-transform duration-500"
+                  className="w-full h-full object-cover group-hover/poster:scale-[1.035] transition-transform duration-200 motion-reduce:transition-none motion-reduce:transform-none"
                   fallback={<CoverFallback title={heroRow?.series_title || ''} />}
                   onExhausted={heroCoverState.onCoverError}
                 />

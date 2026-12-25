@@ -1,23 +1,22 @@
-// 引力场 / 双星 随机发现视图：纯数据分层与槽位几何定义。
+// 漫游 · 翻卡发现：纯数据模式与无重复抽样工具。
 
-export const GRAVITY_MODES = [
-  { id: 'dual', label: '双星' },
+export const ROAM_MODES = [
+  { id: 'all', label: '全部' },
   { id: 'live', label: '真人剧' },
   { id: 'comic', label: '漫剧' },
   { id: 'watchlist', label: '追剧' },
 ];
 
-// 桌面宽屏 8 张无重叠放射槽位（相对于舞台容器中心百分比定位，中央保留搜索栏安全区）。
-export const GRAVITY_SLOTS = [
-  { id: 'left-anchor', role: 'anchor', badge: '真人剧', style: { left: '6%', top: '23%', width: '16.5%' } },
-  { id: 'top-left', role: 'satellite', style: { left: '26.5%', top: '5%', width: '13.5%' } },
-  { id: 'top-right', role: 'satellite', style: { left: '57.5%', top: '5%', width: '13.5%' } },
-  { id: 'right-anchor', role: 'anchor', badge: '漫剧', style: { right: '6%', top: '23%', width: '16.5%' } },
-  { id: 'bottom-1', role: 'satellite', style: { left: '12%', bottom: '5%', width: '13%' } },
-  { id: 'bottom-2', role: 'satellite', style: { left: '28.5%', bottom: '5%', width: '13%' } },
-  { id: 'bottom-3', role: 'satellite', style: { left: '57%', bottom: '5%', width: '13%' } },
-  { id: 'bottom-4', role: 'satellite', style: { right: '11.5%', bottom: '5%', width: '13%' } },
-];
+export const FAN_OFFSETS = [-2, -1, 0, 1, 2];
+
+/** 扇形 5 卡几何参数（中心卡为 0） */
+export const FAN_POSE = {
+  0: { x: 0, y: 0, rotate: 0, scale: 1, zIndex: 30, opacity: 1, brightness: 1 },
+  1: { x: 86, y: 10, rotate: 7, scale: 0.92, zIndex: 20, opacity: 0.88, brightness: 0.72 },
+  [-1]: { x: -86, y: 10, rotate: -7, scale: 0.92, zIndex: 20, opacity: 0.88, brightness: 0.72 },
+  2: { x: 162, y: 24, rotate: 14, scale: 0.83, zIndex: 10, opacity: 0.62, brightness: 0.50 },
+  [-2]: { x: -162, y: 24, rotate: -14, scale: 0.83, zIndex: 10, opacity: 0.62, brightness: 0.50 },
+};
 
 /** 去重并随机洗牌（不修改原数组） */
 export function pickBatch(pool = [], count = 8, excludeIds = new Set()) {
@@ -41,25 +40,19 @@ export function pickBatch(pool = [], count = 8, excludeIds = new Set()) {
   return copy.slice(0, count);
 }
 
-/** 构造「双星」混合展示数组（左右锚点优先放真人剧与漫剧） */
-export function arrangeDualStars(livePool = [], comicPool = [], fallbackPool = [], excludeIds = new Set()) {
-  const livePick = pickBatch(livePool, 4, excludeIds);
-  const comicPick = pickBatch(comicPool, 4, excludeIds);
-  if (livePick.length >= 1 && comicPick.length >= 1) {
-    const merged = [
-      livePick[0],
-      livePick[1],
-      comicPick[1],
-      comicPick[0],
-      livePick[2],
-      livePick[3],
-      comicPick[2],
-      comicPick[3],
-    ].filter(Boolean);
-    if (merged.length >= 8) return merged.slice(0, 8);
-    const used = new Set(merged.map((x) => String(x?.series_id || x?.id)));
-    const extra = pickBatch(fallbackPool, 8 - merged.length, used);
-    return [...merged, ...extra].slice(0, 8);
+/** 混合真人剧与漫剧作为「全部」翻卡池 */
+export function arrangeMixedDeck(livePool = [], comicPool = [], fallbackPool = [], count = 10, excludeIds = new Set()) {
+  const half = Math.ceil(count / 2);
+  const livePick = pickBatch(livePool, half, excludeIds);
+  const comicPick = pickBatch(comicPool, count - livePick.length, excludeIds);
+  const merged = [];
+  const maxLen = Math.max(livePick.length, comicPick.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    if (livePick[i]) merged.push(livePick[i]);
+    if (comicPick[i]) merged.push(comicPick[i]);
   }
-  return pickBatch(fallbackPool.length ? fallbackPool : [...livePool, ...comicPool], 8, excludeIds);
+  if (merged.length >= count) return merged.slice(0, count);
+  const used = new Set(merged.map((x) => String(x?.series_id || x?.id)));
+  const extra = pickBatch(fallbackPool, count - merged.length, used);
+  return [...merged, ...extra].slice(0, count);
 }
