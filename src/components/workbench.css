@@ -441,6 +441,7 @@
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail {
   width: 92px;
   padding: 56px 8px 24px;
+  box-sizing: border-box;
   background: transparent;
   border-right: 1px solid rgba(255, 255, 255, 0.07);
   zoom: 1;
@@ -534,7 +535,7 @@
   width: 22px;
   height: 1px;
   margin: 8px 0;
-  background: rgba(247, 243, 234, .10);
+  background: rgba(255, 255, 255, 0.10);
   flex: none;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-foot {

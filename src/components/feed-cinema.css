@@ -1612,16 +1612,16 @@
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   gap: 0;
-  height: 120px;
-  padding: 4px 24px 0 8px;
+  height: 56px;
+  padding: 0 24px;
 }
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-left {
   justify-self: start;
   display: flex;
   align-items: center;
-  height: 40px;
+  height: 56px;
   gap: 8px;
 }
 .layout-landscape.recommend-focused .feed-cinema-top.is-immersive .feed-cinema-back {
@@ -1894,7 +1894,6 @@
 
 /* 设计稿为 1920×1080，应用按 1280×720 画布整体缩放：推荐流与全集播放态取 2/3 */
 .layout-landscape.recommend-focused { --cinema-design-scale: .8; }
-.layout-landscape.recommend-focused .feed-cinema-top,
 .layout-landscape.recommend-focused .feed-copy,
 .layout-landscape.recommend-focused .feed-cinema-hotcomments,
 .layout-landscape.recommend-focused .feed-actions.feed-cinema-rail,
@@ -2289,6 +2288,7 @@
   height: 100%;
   width: 92px;
   padding: 56px 8px 24px;
+  gap: 4px;
   box-sizing: border-box;
   border-right: 1px solid rgba(255, 255, 255, 0.07);
 }
@@ -2343,7 +2343,7 @@
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item svg { width: 17px; height: 17px; flex: none; shape-rendering: geometricPrecision; }
 .layout-landscape.recommend-focused .feed-cinema-nav-text { font-size: 12px; font-weight: 500; white-space: nowrap; }
-.layout-landscape.recommend-focused .feed-cinema-nav-divider { width: 22px; margin: 8px 0; background: rgba(247, 243, 234, .10); }
+.layout-landscape.recommend-focused .feed-cinema-nav-divider { width: 22px; height: 1px; margin: 8px 0; flex: none; background: rgba(255, 255, 255, 0.10); }
 
 /* 右轨：26px 图标 / 12px 半粗计数 / gap 20 */
 .layout-landscape.recommend-focused .feed-cinema-rail-actions { gap: 20px; }
