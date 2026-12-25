@@ -81,7 +81,7 @@
   padding: 0;
   height: 100vh;
   overflow: hidden;
-  background: #000;
+  background: var(--surface-canvas, #0b0b0d);
 }
 
 /* 播放页：主舞台 + 右侧挤压侧栏横排，侧栏展开时舞台与底栏一起变窄。 */
@@ -215,23 +215,24 @@
   .studio-press:active { transform: none; }
 }
 
-/* Windows 窗口控制键：全播放器统一方案 A（34×28 圆角 8px 悬浮按钮，间距 4px，fixed 钉死右上角） */
+/* Windows 窗口控制键：与全站 56px 顶栏严格居中对齐（32×32 圆角 8px，垂直中心 y=28px） */
 .studio-win-controls {
   position: fixed;
   top: 0;
   right: 0;
   transform: none;
+  height: 56px;
   z-index: 60;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 8px 0 0;
+  padding: 0 12px 0 0;
   -webkit-app-region: no-drag;
 }
 .studio-win-btn {
-  width: 34px;
-  height: 28px;
-  min-width: 34px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
   margin: 0;
   padding: 0;
   border: 0;

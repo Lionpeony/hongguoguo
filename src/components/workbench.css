@@ -68,14 +68,15 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 30rem) minmax(0, 1fr);
   align-items: center;
   gap: 24px;
-  min-height: 60px;
-  padding: 10px 36px;
+  height: 56px;
+  min-height: 56px;
+  padding: 0 36px;
 }
-/* Windows 右上角：仅通知铃与窗口键贴顶部/右侧基准线，搜索框与左侧标题保持原布局 */
-.platform-win .discover-top-actions { align-self: start; margin-top: -10px; padding-right: 106px; }
+/* Windows 右上角：通知铃与窗口键统一 56px 顶栏垂直居中（y=28px） */
+.platform-win .discover-top-actions { align-self: center; margin-top: 0; padding-right: 108px; }
 .platform-win .discover-top-bar .studio-win-controls { top: 0; }
-@media (min-width: 768px) { .discover-top-bar-inner { padding: 10px 44px; } }
-@media (min-width: 1024px) { .discover-top-bar-inner { padding: 10px 48px; } }
+@media (min-width: 768px) { .discover-top-bar-inner { padding: 0 44px; } }
+@media (min-width: 1024px) { .discover-top-bar-inner { padding: 0 48px; } }
 /* 旧稿为右侧窗口按钮做的搜索位移补偿；现在搜索位于网格中列，必须归零。 */
 .layout-landscape .hg-header-search { transform: none; }
 .discover-top-meta {
@@ -268,11 +269,11 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: 8px;
   background: transparent;
   color: var(--ws-muted);
   cursor: pointer;
@@ -439,9 +440,9 @@
 /* ---------- 左栏：Fluent NavigationView × Linear Icon Rail（一体通透 + 金色发光指示条） ---------- */
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail {
   width: 92px;
-  padding: 64px 8px 24px;
+  padding: 56px 8px 24px;
   background: transparent;
-  border-right: 1px solid rgba(247, 243, 234, .06);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
   zoom: 1;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-nav {
@@ -468,12 +469,13 @@
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-label {
   align-self: flex-start;
-  padding: 6px 10px 2px;
-  margin-bottom: 0;
+  padding: 8px 10px 4px;
+  margin: 0;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: .05em;
-  color: rgba(184, 175, 160, .6);
+  line-height: 1.2;
+  color: rgba(245, 245, 247, 0.45);
   white-space: nowrap;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item {
@@ -485,10 +487,10 @@
   align-items: center;
   justify-content: flex-start;
   gap: 9px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
-  color: rgba(247, 243, 234, .58);
+  color: rgba(245, 245, 247, 0.62);
   cursor: pointer;
   transition: color .15s ease, background-color .15s ease, transform .12s cubic-bezier(.23, 1, .32, 1);
 }
@@ -543,7 +545,7 @@
   outline-offset: 2px;
 }
 @media (max-width: 1599px) {
-  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 56px; padding: 64px 8px 24px; }
+  .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail { width: 56px; padding: 56px 8px 24px; }
   .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item {
     width: 38px;
     height: 38px;

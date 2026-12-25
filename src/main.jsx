@@ -31,9 +31,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       closeButton={false}
       toastOptions={{
         style: {
-          background: '#17140f',
-          color: '#f7f3ea',
-          border: '1px solid #2e281f',
+          background: 'var(--surface-panel, #141418)',
+          color: 'var(--text-primary, #f5f5f7)',
+          border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.10))',
           borderRadius: '12px',
           fontFamily: 'var(--v4-font-ui, "Noto Sans SC", system-ui, sans-serif)',
         },

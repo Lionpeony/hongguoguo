@@ -821,7 +821,7 @@
   transform: translateX(0);
   transition: transform .16s cubic-bezier(.23, 1, .32, 1), background-color .16s ease;
 }
-.layout-landscape.recommend-focused .feed-dock-switch.is-on .feed-dock-switch-thumb { background: #17140f; transform: translateX(20px); }
+.layout-landscape.recommend-focused .feed-dock-switch.is-on .feed-dock-switch-thumb { background: var(--action-on-primary, #ffffff); transform: translateX(20px); }
 .layout-landscape.recommend-focused .feed-dock-switch:focus-visible { outline: 2px solid rgba(245, 50, 59, .55); outline-offset: 3px; }
 
 .layout-landscape.recommend-focused .feed-dock-comments { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -1021,7 +1021,7 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.layout-landscape.recommend-focused .player-cinema-dock .feed-composer-confirm .btn-primary { background: var(--dock-gold); border-color: transparent; color: #17140f; }
+.layout-landscape.recommend-focused .player-cinema-dock .feed-composer-confirm .btn-primary { background: var(--action-primary, #d80812); border-color: transparent; color: var(--action-on-primary, #ffffff); }
 .layout-landscape.recommend-focused .player-cinema-dock .feed-composer-confirm .btn-outline { border-color: #4a4030; color: var(--dock-paper); }
 
 /* ===== 放映厅交互下限（按压/缓动/焦点/减动效）===== */
@@ -1061,19 +1061,19 @@
 
 /* 顶栏：48px 品牌 + 居中频道 + 窗口控制 */
 .layout-landscape.recommend-focused .feed-cinema-top {
-  height: 120px;
-  align-items: flex-start;
+  height: 56px;
+  align-items: center;
   gap: 24px;
-  padding: 4px 24px 0;
+  padding: 0 24px;
   background: linear-gradient(180deg, rgba(11, 9, 6, .95) 0%, rgba(11, 9, 6, .6) 45%, rgba(11, 9, 6, 0) 100%);
 }
 .layout-landscape.recommend-focused .feed-cinema-top.is-home {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   padding-left: 8px;
 }
-.layout-landscape.recommend-focused .feed-cinema-brand { display: inline-flex; align-items: center; gap: 6px; height: 40px; user-select: none; }
+.layout-landscape.recommend-focused .feed-cinema-brand { display: inline-flex; align-items: center; gap: 6px; height: 56px; user-select: none; }
 .layout-landscape.recommend-focused .feed-cinema-brand-dots {
   width: 38px;
   height: 16px;
@@ -1123,8 +1123,8 @@
   border-radius: var(--r-pill);
   box-shadow: 0 0 8px rgba(245, 50, 59, .85);
 }
-.layout-landscape.recommend-focused .feed-cinema-actions { justify-self: end; height: 40px; gap: 4px; }
-.layout-landscape.recommend-focused .feed-cinema-actions .feed-cinema-icon { width: 32px; height: 32px; border-radius: 8px; color: #b8afa0; }
+.layout-landscape.recommend-focused .feed-cinema-actions { justify-self: end; height: 56px; display: flex; align-items: center; gap: 6px; }
+.layout-landscape.recommend-focused .feed-cinema-actions .feed-cinema-icon { width: 32px; height: 32px; border-radius: 8px; color: rgba(245, 245, 247, 0.66); }
 .layout-landscape.recommend-focused .feed-cinema-actions .feed-cinema-icon:hover { background: rgba(255, 255, 255, .1); color: #f7f3ea; }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] { gap: 4px; }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button {
@@ -2288,32 +2288,33 @@
   left: 0;
   height: 100%;
   width: 92px;
-  padding: 64px 8px 24px;
+  padding: 56px 8px 24px;
   box-sizing: border-box;
   border-right: 1px solid rgba(255, 255, 255, 0.07);
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-label {
   align-self: flex-start;
-  padding-left: 10px;
-  margin-bottom: 4px;
+  padding: 8px 10px 4px;
+  margin: 0;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: .05em;
-  color: var(--player-muted);
+  line-height: 1.2;
+  color: rgba(245, 245, 247, 0.45);
   white-space: nowrap;
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item {
   position: relative;
   width: 100%;
-  height: 40px;
+  height: 38px;
   padding: 0 10px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: 9px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 10px;
-  color: var(--cinema-text-secondary);
+  color: rgba(245, 245, 247, 0.62);
   transition: color .15s ease, background-color .15s ease, transform .12s cubic-bezier(.32, .72, 0, 1);
 }
 .layout-landscape.recommend-focused .feed-cinema-nav-item:hover {
@@ -2640,10 +2641,10 @@
 
 /* 断点：隐藏导航文字 / 收起导航 / 缩小标题 */
 @media (max-width: 1599px) {
-  .layout-landscape.recommend-focused .feed-cinema-nav { width: 56px; padding: 64px 8px 24px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav { width: 56px; padding: 56px 8px 24px; }
   .layout-landscape.recommend-focused .feed-cinema-nav-text,
   .layout-landscape.recommend-focused .feed-cinema-nav-label { display: none; }
-  .layout-landscape.recommend-focused .feed-cinema-nav-item { width: 44px; height: 44px; justify-content: center; padding: 0; border-radius: 12px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav-item { width: 38px; height: 38px; justify-content: center; padding: 0; border-radius: 10px; }
   .layout-landscape.recommend-focused .feed-cinema-nav-item.is-active::before { left: -8px; height: 18px; }
   .layout-landscape.recommend-focused .feed-copy { max-width: min(380px, 40vw); }
 }
@@ -3365,25 +3366,25 @@
 
 /* Windows 窗口控制键：全播放器统一方案 A（34×28 圆角 8px 悬浮按钮，间距 4px，fixed 钉死右上角）。
    让位改挂操作区 margin-right 而非顶栏 padding-right，三列网格的居中列（剧名/分类页签）才真正居中。 */
-.platform-win.layout-landscape.recommend-focused .feed-cinema-actions { margin-right: 126px; }
+.platform-win.layout-landscape.recommend-focused .feed-cinema-actions { margin-right: 120px; }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] {
   position: fixed;
   top: 0;
   right: 0;
   transform: none;
-  height: auto;
+  height: 56px;
   z-index: 60;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 8px 0 0;
+  padding: 0 12px 0 0;
   background: transparent;
   border-radius: 0;
 }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] button {
-  width: 34px;
-  height: 28px;
-  min-width: 34px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
   margin: 0;
   border-radius: 8px;
   color: rgba(245, 245, 247, .72);
@@ -4497,11 +4498,13 @@
   color: #f5f5f7;
 }
 
-/* 左侧窄导航当前项：去掉金底，改用极淡白底 + 绯红图标 */
+/* 左侧窄导航当前项：与工作站 .studio-rail-item 完全统一的微亮白底 + 细白边 + 绯红图标 */
 .layout-landscape.recommend-focused .feed-cinema-nav .feed-cinema-nav-item[aria-current="page"],
 .layout-landscape.recommend-focused .feed-cinema-nav .feed-cinema-nav-item.is-active {
-  background: rgba(255, 255, 255, 0.10);
-  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #ffffff;
 }
 .layout-landscape.recommend-focused .feed-cinema-nav .feed-cinema-nav-item[aria-current="page"] .material-symbols-outlined,
 .layout-landscape.recommend-focused .feed-cinema-nav .feed-cinema-nav-item.is-active .material-symbols-outlined {
@@ -4665,11 +4668,11 @@
   filter: none;
 }
 
-/* 图 2：收紧顶栏窗口控制按钮为 34×28 圆角 8px（与 studio.css 方案 A 统一） */
+/* 顶栏窗口控制按钮统一 32×32 圆角 8px（与 studio.css 垂直中心 y=28px 统一） */
 .layout-landscape.recommend-focused .feed-cinema-top .studio-win-btn {
-  width: 34px;
-  height: 28px;
-  min-width: 34px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
   border-radius: 8px;
 }
 .layout-landscape.recommend-focused .feed-cinema-top .studio-win-btn.is-close:hover {

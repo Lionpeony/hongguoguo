@@ -52,7 +52,7 @@
 }
 
 /* 追剧视图切换：金色滑块跟随当前 Tab，切换时只移动、不重绘整条。 */
-.studio-tab-track { position: relative; isolation: isolate; }
+.studio-tab-track { position: relative; isolation: isolate; border-radius: var(--r-pill); }
 .studio-tab-pill {
   position: absolute;
   top: 4px;
@@ -65,7 +65,7 @@
   transition: transform 260ms var(--studio-ease), width 260ms var(--studio-ease);
   will-change: transform, width;
 }
-.studio-tab { position: relative; z-index: 1; }
+.studio-tab { position: relative; z-index: 1; border-radius: var(--r-pill); }
 
 /* 进度条末端的一点高光，像放映机的指示灯。 */
 .studio-progress { position: relative; overflow: hidden; }

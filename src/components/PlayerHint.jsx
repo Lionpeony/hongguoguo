@@ -18,9 +18,9 @@ export default function PlayerHint({ label, shortcut = '', side = 'top', enabled
     <Tooltip.Root>
       <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content className="player-hint" side={side} sideOffset={8} collisionPadding={8}>
+        <Tooltip.Content className="hg-ui-tooltip player-hint" side={side} sideOffset={8} collisionPadding={8}>
           <span>{label}</span>
-          {shortcut ? <kbd>{shortcut}</kbd> : null}
+          {shortcut ? <kbd style={{ marginLeft: 6, opacity: 0.7, fontSize: 11 }}>{shortcut}</kbd> : null}
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>

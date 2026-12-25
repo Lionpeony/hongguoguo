@@ -322,8 +322,9 @@
 }
 
 .poster-badge.is-done {
-  background: rgba(216, 8, 18, 0.55);
-  color: #0a0a0a;
+  background: var(--action-soft, rgba(216, 8, 18, 0.14));
+  border: 1px solid var(--action-soft-border, rgba(245, 50, 59, 0.34));
+  color: var(--action-text, #f5323b);
 }
 
 .poster-badge.is-ongoing {
@@ -628,9 +629,9 @@
 }
 
 .inspector-actions .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #f7e2b8 0%, #d4a454 100%);
-  color: #070709;
-  box-shadow: 0 8px 22px rgba(240, 214, 163, 0.34);
+  background: var(--action-primary-hover, #e50914);
+  color: var(--action-on-primary, #ffffff);
+  box-shadow: 0 8px 22px rgba(216, 8, 18, 0.34);
 }
 
 .inspector-actions .btn-outline {
@@ -1226,7 +1227,7 @@
   padding: 3px 10px;
   border-radius: var(--r-pill);
   background: var(--cinema-accent);
-  color: var(--ws-on-gold, var(--surface-panel));
+  color: var(--action-on-primary, #ffffff);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -1285,7 +1286,7 @@
   border-radius: var(--r-pill);
   border: 0;
   background: var(--cinema-accent);
-  color: var(--ws-on-gold, var(--surface-panel));
+  color: var(--action-on-primary, #ffffff);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -1748,7 +1749,7 @@
   border: 0;
   border-radius: 12px;
   background: var(--cinema-accent);
-  color: var(--ws-on-gold, var(--surface-panel));
+  color: var(--action-on-primary, #ffffff);
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
@@ -1828,7 +1829,7 @@
 
 .stitch-btn-white:hover:not(:disabled) {
   background: var(--cinema-accent);
-  color: var(--ws-on-gold, var(--surface-panel));
+  color: var(--action-on-primary, #ffffff);
   transform: translateY(-1px);
 }
 
@@ -2047,7 +2048,7 @@
 .stitch-pill.active {
   background: var(--cinema-accent);
   border-color: var(--cinema-accent);
-  color: var(--ws-on-gold, var(--surface-panel));
+  color: var(--action-on-primary, #ffffff);
   box-shadow: 0 4px 14px color-mix(in srgb, var(--cinema-accent) 36%, transparent);
 }
 

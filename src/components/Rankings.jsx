@@ -1033,7 +1033,7 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                         type="button"
                         disabled={openingId === top1.series_id}
                         onClick={(e) => handleQuickPlay(top1, e)}
-                        className="h-9 px-5 rounded-[10px] bg-[#d80812] hover:bg-[#e50914] text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg shadow-[#d80812]/30 transition-colors active:scale-95 cursor-pointer disabled:opacity-50"
+                        className="h-9 px-5 rounded-full bg-[var(--action-primary)] hover:bg-[var(--action-primary-hover)] text-[var(--action-on-primary)] text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg shadow-[#d80812]/30 transition-colors active:scale-95 cursor-pointer disabled:opacity-50"
                       >
                         {openingId === top1.series_id ? <RefreshCw size={15} className="spin" /> : <Play size={15} style={{ fill: 'currentColor' }} />}
                         <span>{t('立即播放')}</span>

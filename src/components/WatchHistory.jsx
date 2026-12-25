@@ -549,9 +549,6 @@ export default function WatchHistory({
             <p className="text-label-sm font-label-sm text-white/60 tabular-nums truncate">
               {t(`第 ${String(row.vid_index || 1).padStart(2, '0')} 集`)} · {t(`已看 ${progressPct}%`)}{row.currentTime > 0 ? ` · ${clockText(row.currentTime)}` : ''}
             </p>
-            <div className="w-full h-[3px] rounded-full bg-white/[0.10] overflow-hidden" aria-hidden="true">
-              <div className="h-full rounded-full bg-[#f5323b]" style={{ width: `${progressPct}%` }} />
-            </div>
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0 pr-1">
@@ -569,8 +566,8 @@ export default function WatchHistory({
             type="button"
             className={`btn-play-card w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer ${
               isFirst
-                ? 'bg-[#d80812] text-[#17140f] hover:bg-[#f5323b] hover:text-[#17140f]'
-                : 'bg-white/[0.1] text-[var(--action-on-primary)] hover:bg-[var(--cinema-accent)] hover:text-[#17140f]'
+                ? 'bg-[var(--action-primary)] text-[var(--action-on-primary)] hover:bg-[var(--action-primary-hover)] hover:text-[var(--action-on-primary)]'
+                : 'bg-white/[0.1] text-[var(--action-on-primary)] hover:bg-[var(--action-primary)] hover:text-[var(--action-on-primary)]'
             }`}
             title={t('继续播放')}
             aria-label={t(`继续观看 ${row.series_title}`)}
@@ -856,7 +853,7 @@ export default function WatchHistory({
                       </span>
                     </div>
                   </div>
-                  <span className="w-7 h-7 rounded-full bg-white/[0.07] group-hover:bg-[var(--cinema-accent)] text-white/75 group-hover:text-[#17140f] flex items-center justify-center shrink-0 transition-colors">
+                  <span className="w-7 h-7 rounded-full bg-white/[0.07] group-hover:bg-[var(--action-primary)] text-white/75 group-hover:text-[var(--action-on-primary)] flex items-center justify-center shrink-0 transition-colors">
                     <Play size={13} style={{ fill: 'currentColor' }} />
                   </span>
                 </button>

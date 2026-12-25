@@ -91,7 +91,7 @@
       min-height: 64px;
       padding: 10px 32px;
       border-bottom: 1px solid var(--border-subtle);
-      background: rgba(11, 9, 6, 0.94);
+      background: var(--surface-topbar, rgba(11, 11, 13, 0.92));
     }
     .platform-win .sd-topbar { padding-right: 170px; }
     .platform-win .sd-topbar .studio-win-controls { top: 0; right: 0; transform: none; }

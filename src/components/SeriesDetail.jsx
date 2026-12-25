@@ -546,7 +546,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
             ) : (
               <main className="max-w-[1200px] mx-auto px-8 pb-14 pt-3 space-y-9">
                 {/* 1. 海报驱动的影院 Hero */}
-                <section className="flex flex-col md:flex-row items-start gap-8 rounded-[16px] border border-[#2E281F]/80 bg-gradient-to-br from-[#17140F]/85 via-[#13100B]/70 to-[#0B0906]/50 p-6 md:p-7">
+                <section className="flex flex-col md:flex-row items-start gap-8 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-6 md:p-7">
                   <div className="shrink-0 w-48">
                     <PosterTilt maxTilt={6} scale={1.02} className="sd-poster relative w-full aspect-[2/3] rounded-[14px] overflow-hidden ring-1 ring-[#f5323b]/20 shadow-[0_18px_40px_rgba(0,0,0,0.55)] hg-cover-skeleton">
                       {cover && !coverBroken
@@ -581,22 +581,22 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                     </h1>
 
                     {tags.length > 0 && (
-                      <p className="mt-2.5 text-xs text-[#B8AFA0] leading-relaxed">
+                      <p className="mt-2.5 text-xs text-[var(--text-secondary)] leading-relaxed">
                         {tags.join(' · ')}
                       </p>
                     )}
 
                     {(producer?.name || cast.length > 0) && (
-                      <dl className="mt-3 space-y-1.5 text-xs leading-relaxed text-[#B8AFA0]">
+                      <dl className="mt-3 space-y-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                         {producer?.name && (
                           <div className="flex gap-2">
-                            <dt className="shrink-0 text-[#B8AFA0]">{t('出品方')}</dt>
-                            <dd className="m-0 text-[#f5323b]">{producer.name}</dd>
+                            <dt className="shrink-0 text-[var(--text-secondary)]">{t('出品方')}</dt>
+                            <dd className="m-0 text-[var(--action-text)]">{producer.name}</dd>
                           </div>
                         )}
                         {cast.length > 0 && (
                           <div className="flex gap-2">
-                            <dt className="shrink-0 text-[#B8AFA0]">{t('演员')}</dt>
+                            <dt className="shrink-0 text-[var(--text-secondary)]">{t('演员')}</dt>
                             <dd className="m-0 text-white/80">
                               {cast.map(person => (person.role ? `${person.name}（${person.role}）` : person.name)).join('、')}
                             </dd>
@@ -613,7 +613,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
 
                     <div className="mt-5 flex flex-wrap items-center gap-3">
                       <button type="button" onClick={() => playEpisode(currentEpisode, true)}
-                        className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-[10px] bg-[var(--cinema-accent)] hover:bg-[var(--cinema-accent-hover)] text-xs font-semibold text-[var(--action-on-primary)] shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer">
+                        className="studio-press inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[var(--action-primary)] hover:bg-[var(--action-primary-hover)] text-xs font-semibold text-[var(--action-on-primary)] shadow-[0_6px_20px_var(--cinema-accent-glow)] cursor-pointer">
                         <Msi className="material-symbols-outlined text-[19px]" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</Msi>
                         <span>{currentEpisode > 1 ? `继续播放 第${pad(currentEpisode)}集` : `播放 第${pad(currentEpisode)}集`}</span>
                       </button>

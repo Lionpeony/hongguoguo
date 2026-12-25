@@ -351,12 +351,12 @@
 .hg-btn-primary {
   padding: 8px 20px;
   border: 0;
-  background: #d80812;
-  color: #17140f;
+  background: var(--action-primary, #d80812);
+  color: var(--action-on-primary, #ffffff);
 }
 
 .hg-btn-primary:hover:not(:disabled) {
-  background: #f5323b;
+  background: var(--action-primary-hover, #e50914);
 }
 
 .hg-btn-primary:active:not(:disabled),
@@ -725,10 +725,10 @@
   gap: 4px;
   height: 28px;
   padding: 0 12px;
-  border-radius: 8px;
-  border: 1px solid #2e281f;
-  background: #17140f;
-  color: #b8afa0;
+  border-radius: var(--r-pill, 9999px);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  background: var(--surface-panel, #141418);
+  color: var(--text-secondary, rgba(245, 245, 247, 0.68));
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;

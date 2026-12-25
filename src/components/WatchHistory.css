@@ -35,27 +35,23 @@
 .wh-history-row {
   min-width: 0;
   border-radius: 12px;
-  background-color: rgba(23, 20, 15, 0.68);
-  background-image: var(--v4-grain);
-  background-size: 160px 160px;
-  border-color: var(--v4-line, #2e281f);
-  box-shadow: inset 0 1px 0 rgba(247, 243, 234, 0.04);
+  background-color: var(--surface-panel, #141418);
+  border-color: var(--border-subtle, rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1), background-color 200ms ease, border-color 200ms ease;
 }
 
 .wh-history-row:hover {
   transform: translateX(3px);
-  background-color: rgba(29, 25, 19, 0.85);
+  background-color: var(--surface-raised, #1b1b21);
   border-color: rgba(245, 50, 59, 0.28);
 }
 
-/* 历史/追剧卡片与设置页保持同一暖黑哑光材质 */
+/* 历史/追剧卡片与工作站冷炭黑材质一致 */
 .wh-resume-card {
-  background-color: rgba(23, 20, 15, 0.78) !important;
-  background-image: var(--v4-grain);
-  background-size: 160px 160px;
-  border-color: var(--v4-line, #2e281f) !important;
-  box-shadow: var(--v4-elev-panel);
+  background-color: var(--surface-panel, #141418);
+  border-color: var(--border-subtle, rgba(255, 255, 255, 0.08));
+  box-shadow: var(--shadow-sm, 0 8px 24px rgba(0, 0, 0, 0.35));
 }
 
 /* 继续观看 Hero 的模糊封面缓慢漂移，避免整块画面像一张静止底图。 */
