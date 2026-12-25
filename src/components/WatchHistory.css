@@ -46,7 +46,7 @@
 .wh-history-row:hover {
   transform: translateX(3px);
   background-color: rgba(29, 25, 19, 0.85);
-  border-color: rgba(231, 195, 101, 0.28);
+  border-color: rgba(245, 50, 59, 0.28);
 }
 
 /* 历史/追剧卡片与设置页保持同一暖黑哑光材质 */

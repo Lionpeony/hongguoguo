@@ -241,7 +241,12 @@ pub fn hash_f13(query: &[u8; 32], body: &[u8; 16], ts: u32) -> Result<[u8; 20], 
     data.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0xa0]);
     let mut schedule = [0u32; 128];
     for i in 0..16 {
-        schedule[i] = u32::from_be_bytes(data[i * 4..i * 4 + 4].try_into().unwrap());
+        schedule[i] = u32::from_be_bytes([
+            data[i * 4],
+            data[i * 4 + 1],
+            data[i * 4 + 2],
+            data[i * 4 + 3],
+        ]);
     }
     for i in 0..112 {
         let x = schedule[i + 1];
@@ -655,11 +660,15 @@ pub fn helios_v5(ts: u32, nonce: u32) -> String {
     let ascii = hex_lower(&md5_bytes(&data));
     let ab = ascii.as_bytes();
     let mut words: VecDeque<u64> = (0..4)
-        .map(|i| u64::from_le_bytes(ab[i * 8..i * 8 + 8].try_into().unwrap()))
+        .map(|i| {
+            let mut chunk = [0u8; 8];
+            chunk.copy_from_slice(&ab[i * 8..i * 8 + 8]);
+            u64::from_le_bytes(chunk)
+        })
         .collect();
     let mut table = Vec::with_capacity(35);
-    let mut b0 = words.pop_front().unwrap();
-    let mut b8 = words.pop_front().unwrap();
+    let mut b0 = words.pop_front().unwrap_or(0);
+    let mut b8 = words.pop_front().unwrap_or(0);
     table.push(b0);
     for i in 0..34u64 {
         let value = (b8.rotate_right(8).wrapping_add(b0)) ^ i;
@@ -667,15 +676,19 @@ pub fn helios_v5(ts: u32, nonce: u32) -> String {
         let next = value ^ b0.rotate_right(61);
         table.push(next);
         b0 = next;
-        b8 = words.pop_front().unwrap();
+        b8 = words.pop_front().unwrap_or(0);
     }
     let mut buf = format!("{}-646637794-8662", ts).into_bytes();
     let padding = 16 - buf.len() % 16;
     buf.extend(std::iter::repeat(padding as u8).take(padding));
     let mut output = Vec::with_capacity(buf.len());
     for chunk in buf.chunks_exact(16) {
-        let mut a = u64::from_le_bytes(chunk[0..8].try_into().unwrap());
-        let mut b = u64::from_le_bytes(chunk[8..16].try_into().unwrap());
+        let mut ca = [0u8; 8];
+        let mut cb = [0u8; 8];
+        ca.copy_from_slice(&chunk[0..8]);
+        cb.copy_from_slice(&chunk[8..16]);
+        let mut a = u64::from_le_bytes(ca);
+        let mut b = u64::from_le_bytes(cb);
         for i in 0..34 {
             b = table[i] ^ a.wrapping_add(b.rotate_right(8));
             a = b ^ a.rotate_right(61);

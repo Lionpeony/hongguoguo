@@ -7,7 +7,7 @@
   background-color: var(--v4-surface, #17140f);
   background-image: var(--v4-grain);
   background-size: 160px 160px;
-  border: 1px solid rgba(231, 195, 101, 0.24);
+  border: 1px solid rgba(245, 50, 59, 0.24);
   color: var(--v4-paper, #f7f3ea);
   font-size: 12px;
   font-weight: 500;
@@ -56,16 +56,16 @@
 }
 
 .hg-ui-switch[data-state="checked"] {
-  background: var(--v4-gold-deep, #c9a74d);
-  border-color: var(--v4-gold, #e7c365);
+  background: var(--v4-gold-deep, #d80812);
+  border-color: var(--v4-gold, #f5323b);
 }
 
 .hg-ui-switch:hover:not(:disabled) {
-  border-color: rgba(231, 195, 101, 0.5);
+  border-color: rgba(245, 50, 59, 0.5);
 }
 
 .hg-ui-switch:focus-visible {
-  outline: 2px solid rgba(231, 195, 101, 0.65);
+  outline: 2px solid rgba(245, 50, 59, 0.65);
   outline-offset: 2px;
 }
 
@@ -137,7 +137,7 @@
   opacity: var(--glare-o, 0);
   background: radial-gradient(
     260px circle at var(--glare-x, 50%) var(--glare-y, 50%),
-    rgba(231, 195, 101, 0.16) 0%,
+    rgba(245, 50, 59, 0.16) 0%,
     rgba(247, 243, 234, 0.05) 35%,
     transparent 70%
   );

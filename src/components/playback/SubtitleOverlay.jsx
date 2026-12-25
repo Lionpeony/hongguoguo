@@ -39,7 +39,7 @@ export default function SubtitleOverlay({
           padding: '6px 14px',
           borderRadius: 10,
           background: 'rgba(11, 9, 6, 0.78)',
-          border: '1px solid rgba(231, 195, 101, 0.25)',
+          border: '1px solid rgba(245, 50, 59, 0.25)',
           color: '#F7F3EA',
           fontSize: 16,
           lineHeight: 1.5,

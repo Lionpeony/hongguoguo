@@ -109,7 +109,9 @@ fn sign_key_words() -> [u64; 4] {
     let bytes = hex_decode(SIGN_KEY_HEX).expect("SIGN_KEY_HEX 为合法 hex");
     let mut words = [0u64; 4];
     for (i, word) in words.iter_mut().enumerate() {
-        *word = u64::from_le_bytes(bytes[i * 8..i * 8 + 8].try_into().unwrap());
+        let mut chunk = [0u8; 8];
+        chunk.copy_from_slice(&bytes[i * 8..i * 8 + 8]);
+        *word = u64::from_le_bytes(chunk);
     }
     words
 }
@@ -162,13 +164,15 @@ fn query_param(query: &str, name: &str) -> Option<String> {
 }
 
 fn body_hash(stub_hex: &str) -> [u8; 6] {
-    if stub_hex.is_empty() {
-        let digest = sm3(&[0u8; 16]);
-        return digest[..6].try_into().unwrap();
-    }
-    let bytes = hex_decode(stub_hex).unwrap_or_default();
-    let digest = sm3(&bytes);
-    digest[..6].try_into().unwrap()
+    let digest = if stub_hex.is_empty() {
+        sm3(&[0u8; 16])
+    } else {
+        let bytes = hex_decode(stub_hex).unwrap_or_default();
+        sm3(&bytes)
+    };
+    let mut out = [0u8; 6];
+    out.copy_from_slice(&digest[..6]);
+    out
 }
 
 fn query_hash(query: &str) -> [u8; 6] {
@@ -177,7 +181,9 @@ fn query_hash(query: &str) -> [u8; 6] {
     } else {
         sm3(query.as_bytes())
     };
-    digest[..6].try_into().unwrap()
+    let mut out = [0u8; 6];
+    out.copy_from_slice(&digest[..6]);
+    out
 }
 
 /// 551 Argus（`x-argus`），对应 JS `Argus.sign`。
@@ -236,8 +242,12 @@ pub fn argus_sign(
     let key = sign_key_words();
     let mut blocks = Vec::with_capacity(protobuf.len());
     for chunk in protobuf.chunks_exact(16) {
-        let left = u64::from_le_bytes(chunk[..8].try_into().unwrap());
-        let right = u64::from_le_bytes(chunk[8..].try_into().unwrap());
+        let mut lb = [0u8; 8];
+        let mut rb = [0u8; 8];
+        lb.copy_from_slice(&chunk[..8]);
+        rb.copy_from_slice(&chunk[8..]);
+        let left = u64::from_le_bytes(lb);
+        let right = u64::from_le_bytes(rb);
         let (x, y) = simon_encrypt(left, right, key);
         blocks.extend_from_slice(&x.to_le_bytes());
         blocks.extend_from_slice(&y.to_le_bytes());
@@ -272,7 +282,11 @@ pub fn ladon_encrypt(ts: u64, license_id: u64, aid: i64, random4: [u8; 4]) -> St
     digest_input.extend_from_slice(aid_text.as_bytes());
     let digest = md5_hex(&digest_input);
     let ascii = digest.as_bytes();
-    let word = |i: usize| u64::from_le_bytes(ascii[i * 8..i * 8 + 8].try_into().unwrap());
+    let word = |i: usize| {
+        let mut chunk = [0u8; 8];
+        chunk.copy_from_slice(&ascii[i * 8..i * 8 + 8]);
+        u64::from_le_bytes(chunk)
+    };
     let words = [word(0), word(1), word(2), word(3)];
 
     let mut table = vec![words[0]];
@@ -292,8 +306,12 @@ pub fn ladon_encrypt(ts: u64, license_id: u64, aid: i64, random4: [u8; 4]) -> St
     let input = pad16(input_text.as_bytes());
     let mut out = vec![0u8; input.len()];
     for (chunk_index, chunk) in input.chunks_exact(16).enumerate() {
-        let mut a = u64::from_le_bytes(chunk[..8].try_into().unwrap());
-        let mut b = u64::from_le_bytes(chunk[8..].try_into().unwrap());
+        let mut ca = [0u8; 8];
+        let mut cb = [0u8; 8];
+        ca.copy_from_slice(&chunk[..8]);
+        cb.copy_from_slice(&chunk[8..]);
+        let mut a = u64::from_le_bytes(ca);
+        let mut b = u64::from_le_bytes(cb);
         for &rk in &table[..34] {
             b = rk ^ a.wrapping_add(ror64(b, 8));
             a = b ^ rol64(a, 3);

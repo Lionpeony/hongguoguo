@@ -1054,7 +1054,10 @@ impl AccountService {
             .as_ref()
             .map_or(false, |e| ![Some(404u16), Some(405u16)].contains(&e.status));
         let warning = if folder_degraded {
-            safe_message(folder_error.as_ref().unwrap(), "账号操作失败，请稍后重试")
+            folder_error
+                .as_ref()
+                .map(|e| safe_message(e, "账号操作失败，请稍后重试"))
+                .unwrap_or_default()
         } else {
             String::new()
         };

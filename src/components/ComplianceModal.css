@@ -82,16 +82,16 @@
   min-height: 40px;
   padding: 0 20px;
   border-radius: 10px;
-  background: #c9a74d;
+  background: #d80812;
   color: #17140f;
-  border: 1px solid #c9a74d;
+  border: 1px solid #d80812;
   font-weight: 600;
   cursor: pointer;
 }
 
 .compliance-modal-foot .btn-primary:hover {
-  background: #e7c365;
-  border-color: #e7c365;
+  background: #f5323b;
+  border-color: #f5323b;
 }
 
 @media (max-width: 768px) {

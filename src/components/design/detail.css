@@ -94,7 +94,7 @@
       background: rgba(11, 9, 6, 0.94);
     }
     .platform-win .sd-topbar { padding-right: 170px; }
-    .platform-win .sd-topbar .studio-win-controls { top: 50%; transform: translateY(-50%); }
+    .platform-win .sd-topbar .studio-win-controls { top: 0; right: 0; transform: none; }
     .sd-topbar-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
     .sd-topbar-back {
       display: grid; place-items: center;

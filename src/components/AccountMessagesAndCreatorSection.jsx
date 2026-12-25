@@ -109,7 +109,7 @@ export default function AccountMessagesAndCreatorSection({ active = true, signed
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold text-[#F7F3EA] m-0">{t('账号消息通知')}</h3>
             {unread > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[11px] bg-[rgba(201,167,77,0.16)] border border-[rgba(201,167,77,0.45)] text-[#E7C365]">
+              <span className="px-2 py-0.5 rounded-full text-[11px] bg-[rgba(216, 8, 18, 0.16)] border border-[rgba(216, 8, 18, 0.45)] text-[#f5323b]">
                 {unread}
               </span>
             )}
@@ -183,7 +183,7 @@ export default function AccountMessagesAndCreatorSection({ active = true, signed
                 key={w.series_id || idx}
                 type="button"
                 onClick={() => w.series_id && onNavigate?.('detail', { seriesId: w.series_id, title: w.series_title || '', cover: w.cover || '' })}
-                className="text-left px-2.5 py-2 rounded-[8px] bg-[#17140F] border border-[#2E281F] hover:border-[rgba(201,167,77,0.45)] text-xs text-[#F7F3EA] truncate cursor-pointer"
+                className="text-left px-2.5 py-2 rounded-[8px] bg-[#17140F] border border-[#2E281F] hover:border-[rgba(216, 8, 18, 0.45)] text-xs text-[#F7F3EA] truncate cursor-pointer"
               >
                 {w.series_title || w.title || t('剧集')}
               </button>

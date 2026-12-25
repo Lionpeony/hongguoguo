@@ -15,7 +15,7 @@
 .studio-cover-ambient {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 70% 50% at 25% 15%, rgba(201, 167, 77, 0.12), transparent 65%),
+  background: radial-gradient(ellipse 70% 50% at 25% 15%, rgba(216, 8, 18, 0.12), transparent 65%),
     radial-gradient(ellipse 60% 45% at 85% 20%, rgba(155, 35, 43, 0.08), transparent 60%);
   opacity: 0.7;
   pointer-events: none;
@@ -322,7 +322,7 @@
 }
 
 .poster-badge.is-done {
-  background: rgba(245, 158, 11, 0.92);
+  background: rgba(216, 8, 18, 0.55);
   color: #0a0a0a;
 }
 
@@ -390,7 +390,7 @@
 }
 
 .poster-heat {
-  color: #fbbf24;
+  color: #f5323b;
   font-weight: 600;
   flex-shrink: 0;
 }

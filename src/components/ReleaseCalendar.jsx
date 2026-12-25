@@ -38,9 +38,10 @@ export default function ReleaseCalendar({
   const hasReservationsApi = typeof window !== 'undefined' && typeof window.electronAPI?.getAccountReservations === 'function';
   const hasNewReleasesApi = typeof window !== 'undefined' && typeof window.electronAPI?.getNewReleases === 'function';
   const [library, setLibrary] = useState(readLocalLibrary);
-  const [viewMode, setViewMode] = useState(hasCloudApi ? 'favorites' : 'new'); // 'favorites' | 'new'
+  const [viewMode, setViewMode] = useState(hasCloudApi ? 'favorites' : 'new'); // 'favorites' | 'new' | 'reservations'
   useEffect(() => {
-    if (followTab === 'new' || followTab === 'reservations') setViewMode('new');
+    if (followTab === 'reservations') setViewMode('reservations');
+    else if (followTab === 'new') setViewMode('new');
     else if (followTab === 'favorites' && hasCloudApi) setViewMode('favorites');
   }, [followTab, hasCloudApi]);
   const [genreFilter, setGenreFilter] = useState('all');
@@ -581,7 +582,7 @@ export default function ReleaseCalendar({
               {viewMode === 'favorites' && cloudState.signedIn && (
                 <button
                   type="button"
-                  className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full border font-label-md text-label-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#c9a74d]/45 text-[#e7c365]' : 'bg-[#17140f] border-[#2e281f] text-white/85 hover:border-white/20 hover:text-white'}`}
+                  className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full border font-label-md text-label-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${batchManage ? 'bg-[#d80812]/[0.14] border-[#d80812]/45 text-[#f5323b]' : 'bg-[#17140f] border-[#2e281f] text-white/85 hover:border-white/20 hover:text-white'}`}
                   aria-pressed={batchManage}
                   onClick={() => {
                     if (batchManage) { exitBatch(); return; }
@@ -610,7 +611,7 @@ export default function ReleaseCalendar({
           {viewMode === 'favorites' && cloudState.signedIn && (
             <button
               type="button"
-              className={`whitespace-nowrap inline-flex items-center gap-1.5 h-9 px-4 rounded-full border font-label-md text-label-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#c9a74d]/45 text-[#e7c365]' : 'bg-[#17140f] border-[#2e281f] text-white/85 hover:border-white/20 hover:text-white'}`}
+              className={`whitespace-nowrap inline-flex items-center gap-1.5 h-9 px-4 rounded-full border font-label-md text-label-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${batchManage ? 'bg-[#d80812]/[0.14] border-[#d80812]/45 text-[#f5323b]' : 'bg-[#17140f] border-[#2e281f] text-white/85 hover:border-white/20 hover:text-white'}`}
               aria-pressed={batchManage}
               onClick={() => {
                 if (batchManage) { exitBatch(); return; }
@@ -785,6 +786,90 @@ export default function ReleaseCalendar({
               </>
             )}
           </section>
+      ) : viewMode === 'reservations' ? (
+        <section className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="w-1 h-4 rounded-full bg-[#f5323b]" />
+              <h2 className="font-headline-sm text-headline-sm text-[#f5f5f7] m-0">{t('我的预约')}</h2>
+              <span className="font-label-sm text-label-sm text-white/50 tabular-nums">
+                {t(`共 ${filteredResItems.length} 部`)}
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              {window.electronAPI?.deleteAccountReservations && filteredResItems.length > 0 && (
+                <button
+                  type="button"
+                  className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.12] text-white/85 text-xs font-medium hover:bg-[#d80812] hover:border-[#d80812] hover:text-white transition-colors cursor-pointer"
+                  onClick={async () => {
+                    try {
+                      const ids = filteredResItems.map(item => item.series_id).filter(Boolean);
+                      const res = await window.electronAPI.deleteAccountReservations(ids);
+                      if (res?.success === false) showToast(res.error || '取消预约失败');
+                      else { showToast('已取消全部预约'); loadReservations(true); }
+                    } catch (err) { showToast(err?.message || '取消预约失败'); }
+                  }}
+                >
+                  {t('清空预约')}
+                </button>
+              )}
+              <button
+                type="button"
+                className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#141418] border border-white/[0.12] text-white/85 text-xs font-medium hover:bg-white/[0.10] hover:border-white/[0.20] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                disabled={resState.loading}
+                onClick={() => loadReservations(true)}
+              >
+                <RefreshCw size={14} className={resState.loading ? 'spin' : ''} />
+                <span>{t(resState.loading ? '刷新中…' : '刷新同步')}</span>
+              </button>
+            </div>
+          </div>
+          {hasReservationsApi && resState.error && renderAlert(resState.error, () => loadReservations(true))}
+          {!resState.signedIn && hasReservationsApi && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-white/75">
+              <span>{t('登录红果账号后可同步你在 App 里的预约片单。')}</span>
+              {onNavigate && (
+                <button
+                  type="button"
+                  className="px-3.5 py-1 rounded-full bg-[#d80812] hover:bg-[#e50914] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                  onClick={() => onNavigate('account')}
+                >
+                  {t('去登录同步')}
+                </button>
+              )}
+            </div>
+          )}
+          {resState.loading && !filteredResItems.length ? (
+            skeletonGrid(14, 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-4')
+          ) : !filteredResItems.length ? (
+            resState.error ? null :
+            emptyState(
+              t(resState.items.length ? '没有找到匹配的预约' : '暂无预约短剧'),
+              t(resState.items.length ? '尝试更换搜索关键词' : '在「新剧」或剧集详情里点击预约，上线后会出现在这里。'),
+              onNavigate ? (
+                <button
+                  type="button"
+                  className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs cursor-pointer"
+                  onClick={() => onNavigate('new')}
+                >
+                  {t('去逛新剧')}
+                </button>
+              ) : null,
+            )
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-4">
+              {filteredResItems.map(item => {
+                const badge = item.online
+                  ? t('已上线')
+                  : (item.publishAt > 0 ? new Date(item.publishAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) : t('预约'));
+                return renderPosterCard(item, {
+                  badge,
+                  meta: item.online ? t('已上线可播放') : t('待播预约'),
+                });
+              })}
+            </div>
+          )}
+        </section>
       ) : hasNewReleasesApi ? (
         <>
           <section className="flex flex-col gap-4">

@@ -210,7 +210,7 @@ pub fn build_medusa(p: &MedusaParams<'_>) -> String {
 
     let mut out = Vec::with_capacity(24 + encrypted.len());
     for chunk in MEDUSA_VERSION_PREFIX.chunks_exact(4) {
-        let w = u32::from_le_bytes(chunk.try_into().unwrap()) ^ p.khronos;
+        let w = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) ^ p.khronos;
         out.extend_from_slice(&w.to_le_bytes());
     }
     out.push((p.random & 255) as u8);

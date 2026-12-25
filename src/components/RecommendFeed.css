@@ -94,7 +94,7 @@
   font-weight: 600;
   letter-spacing: .08em;
   text-transform: uppercase;
-  color: #e7c365;
+  color: #f5323b;
 }
 .feed-eyebrow-dot {
   width: 7px;
@@ -155,7 +155,7 @@
   transition: background-color .15s ease, border-color .15s ease, transform .15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .feed-cta-secondary:hover:not(:disabled) { background: rgba(38, 37, 37, .95); border-color: rgba(255, 255, 255, .22); transform: scale(1.03); }
-.feed-cta-secondary.is-active { border-color: color-mix(in srgb, var(--cinema-accent) 50%, transparent); color: #e7c365; background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); }
+.feed-cta-secondary.is-active { border-color: color-mix(in srgb, var(--cinema-accent) 50%, transparent); color: #f5323b; background: color-mix(in srgb, var(--cinema-accent) 18%, transparent); }
 .feed-cta-secondary:active:not(:disabled) { transform: scale(0.97); }
 .feed-inline-btn {
   display: inline-flex;
@@ -507,11 +507,11 @@
 /* 鎏金放映光圈：静态底环 + 金色转弧 + 方印中心 */
 .feed-preparing-orb .track,
 .feed-preparing-orb .arc { position: absolute; inset: 0; border-radius: 50%; }
-.feed-preparing-orb .track { border: 1px solid rgba(201, 167, 77, .18); }
+.feed-preparing-orb .track { border: 1px solid rgba(216, 8, 18, 0.18); }
 .feed-preparing-orb .arc {
   border: 2px solid transparent;
-  border-top-color: #E7C365;
-  border-right-color: rgba(231, 195, 101, .5);
+  border-top-color: #f5323b;
+  border-right-color: rgba(245, 50, 59, 0.5);
   /* 高刷屏（240Hz）上连续的合成层动画会让 WebView2 逐帧 Present，单个小动画也会吃满约半个核心；
      用 steps 把无限循环动画降到 ~20–25fps，观感几乎不变，CPU 降一个数量级。 */
   animation: feedSpin 1.2s steps(30) infinite;
@@ -527,7 +527,7 @@
   height: 52px;
   margin: -26px 0 0 -26px;
   border-radius: 18px;
-  background: radial-gradient(closest-side, rgba(231, 195, 101, .55) 0%, rgba(231, 195, 101, .22) 45%, rgba(231, 195, 101, 0) 100%);
+  background: radial-gradient(closest-side, rgba(245, 50, 59, 0.55) 0%, rgba(245, 50, 59, 0.22) 45%, rgba(245, 50, 59, 0) 100%);
   opacity: .6;
   animation: feedCoreGlow 2.4s steps(24) infinite;
   will-change: opacity;
@@ -538,8 +538,8 @@
   width: 16px;
   height: 16px;
   border-radius: 5px;
-  background: linear-gradient(150deg, #F3D98A, #E7C365 52%, #A9822F);
-  box-shadow: 0 0 18px rgba(201, 167, 77, .45), inset 0 0 0 1px rgba(11, 9, 6, .55);
+  background: linear-gradient(150deg, #F3D98A, #f5323b 52%, #A9822F);
+  box-shadow: 0 0 18px rgba(216, 8, 18, 0.45), inset 0 0 0 1px rgba(11, 9, 6, .55);
 }
 @keyframes feedSpin { to { transform: rotate(360deg); } }
 @keyframes feedCoreGlow {

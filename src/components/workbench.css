@@ -1,7 +1,7 @@
 /* ===== 红果 · STUDIO 工作站：播放页之外各页的统一语言 =====
    2026-12 改版：顶栏页名、面板、筛选、分段控件、图标与焦点环一次对齐。
    视觉基准 = 放映厅 v4（暖黑 × 金色）：画布 var(--surface-canvas)、面板 var(--surface-panel)、
-   发丝边 var(--border-subtle)、纸白 var(--text-primary)、次字 var(--text-secondary)、金 #E7C365 / 深金 #C9A74D。
+   发丝边 var(--border-subtle)、纸白 var(--text-primary)、次字 var(--text-secondary)、金 #f5323b / 深金 #d80812。
    只在此处定义跨页样式，页面自身的局部规则仍留在各自的 CSS 里。 */
 
 .layout-landscape {
@@ -313,8 +313,8 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-.layout-landscape .stitch-page .glass-panel.border-amber-400\/25 {
-  border-color: rgba(251, 191, 36, 0.26);
+.layout-landscape .stitch-page .glass-panel.border-white/15\/25 {
+  border-color: rgba(245, 50, 59, 0.26);
 }
 
 /* ---------- 视图页签：金色软底 + 金色描边，表示“已选” ---------- */
@@ -539,7 +539,7 @@
   margin-top: auto;
 }
 .app-layout.layout-landscape:not(.player-focused):not(.recommend-focused) .studio-rail-item:focus-visible {
-  outline: 2px solid rgba(231, 195, 101, .6);
+  outline: 2px solid rgba(245, 50, 59, 0.6);
   outline-offset: 2px;
 }
 @media (max-width: 1599px) {

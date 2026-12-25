@@ -627,7 +627,7 @@ export default function DiscoverSearchSheet({
         <section className="rounded-[14px] bg-[#17140F] border border-[#2E281F] p-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="px-2 py-0.5 rounded-[6px] bg-[#C9A74D]/[0.14] text-[#E7C365] text-[10px] font-semibold shrink-0">
+              <span className="px-2 py-0.5 rounded-[6px] bg-[#d80812]/[0.14] text-[#f5323b] text-[10px] font-semibold shrink-0">
                 {t('系列剧')}
               </span>
               <h4 className="text-xs font-semibold text-[#F7F3EA] truncate m-0">{seriesCluster.title}</h4>
@@ -637,7 +637,7 @@ export default function DiscoverSearchSheet({
                 type="button"
                 onClick={() => setClusterTab('seasons')}
                 className={`px-3 py-1 rounded-[6px] text-[11px] font-medium transition-colors cursor-pointer ${
-                  clusterTab === 'seasons' ? 'bg-[#C9A74D]/[0.16] text-[#E7C365] font-semibold' : 'text-[#B8AFA0] hover:text-[#F7F3EA]'
+                  clusterTab === 'seasons' ? 'bg-[#d80812]/[0.16] text-[#f5323b] font-semibold' : 'text-[#B8AFA0] hover:text-[#F7F3EA]'
                 }`}
               >
                 {t('正统系列')} ({seriesCluster.seasons.length})
@@ -647,7 +647,7 @@ export default function DiscoverSearchSheet({
                   type="button"
                   onClick={() => setClusterTab('sameIp')}
                   className={`px-3 py-1 rounded-[6px] text-[11px] font-medium transition-colors cursor-pointer ${
-                    clusterTab === 'sameIp' ? 'bg-[#C9A74D]/[0.16] text-[#E7C365] font-semibold' : 'text-[#B8AFA0] hover:text-[#F7F3EA]'
+                    clusterTab === 'sameIp' ? 'bg-[#d80812]/[0.16] text-[#f5323b] font-semibold' : 'text-[#B8AFA0] hover:text-[#F7F3EA]'
                   }`}
                 >
                   {t('其他版本')} ({seriesCluster.sameIpWorks.length})
@@ -680,7 +680,7 @@ export default function DiscoverSearchSheet({
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" aria-hidden="true" />
                     {(work.upcoming || work.seasonBadge) && (
                       <span className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
-                        work.upcoming ? 'bg-amber-500/85 text-black font-semibold' : 'bg-black/65 text-white/90'
+                        work.upcoming ? 'bg-white/[0.08] text-black font-semibold' : 'bg-black/65 text-white/90'
                       }`}>
                         {work.upcoming ? t('待上线') : work.seasonBadge}
                       </span>

@@ -59,7 +59,7 @@
 
 /* 音量条：白色填充、无可见滑块，贴合原型。 */
 .studio-volume { appearance: none; outline: none; }
-.studio-volume:focus-visible { outline: 2px solid rgba(231, 195, 101, 0.65); outline-offset: 4px; border-radius: var(--r-pill); }
+.studio-volume:focus-visible { outline: 2px solid rgba(245, 50, 59, 0.65); outline-offset: 4px; border-radius: var(--r-pill); }
 .studio-volume::-webkit-slider-thumb {
   appearance: none;
   width: 12px;
@@ -137,7 +137,7 @@
   padding: 8px 16px;
   border-radius: var(--r-pill);
   background: rgba(23, 20, 15, .94);
-  border: 1px solid rgba(231, 195, 101, .2);
+  border: 1px solid rgba(245, 50, 59, 0.2);
   color: #fff;
   font-size: 12px;
   font-weight: 500;
@@ -215,12 +215,13 @@
   .studio-press:active { transform: none; }
 }
 
-/* Windows 窗口控制键：全播放器统一方案 A（34×28 圆角 8px 悬浮按钮，间距 4px） */
+/* Windows 窗口控制键：全播放器统一方案 A（34×28 圆角 8px 悬浮按钮，间距 4px，fixed 钉死右上角） */
 .studio-win-controls {
-  position: absolute;
+  position: fixed;
   top: 0;
   right: 0;
-  z-index: 30;
+  transform: none;
+  z-index: 60;
   display: inline-flex;
   align-items: center;
   gap: 4px;

@@ -99,8 +99,10 @@ pub fn decrypt_spade_url(encoded: &str, seed: &[u8]) -> Result<String, String> {
     h2_hasher.update(SPADE_CONSTANTS);
     let h2 = h2_hasher.finalize();
 
-    let key: [u8; 16] = h2[0..16].try_into().unwrap();
-    let iv: [u8; 16] = h2[16..32].try_into().unwrap();
+    let mut key = [0u8; 16];
+    key.copy_from_slice(&h2[0..16]);
+    let mut iv = [0u8; 16];
+    iv.copy_from_slice(&h2[16..32]);
 
     let mut buf = raw[4..4 + cipher_len].to_vec();
     let decrypted = Aes128CbcDec::new(&key.into(), &iv.into())

@@ -412,10 +412,10 @@ fn normalize_color(v: &Value) -> String {
                 return t.to_ascii_uppercase();
             }
             if t.len() == 4 && t.starts_with('#') && t[1..].bytes().all(|b| b.is_ascii_hexdigit()) {
-                let mut chars = t[1..].chars();
-                let r = chars.next().unwrap();
-                let g = chars.next().unwrap();
-                let b = chars.next().unwrap();
+                let bytes = t.as_bytes();
+                let r = bytes[1] as char;
+                let g = bytes[2] as char;
+                let b = bytes[3] as char;
                 return format!("#{}{}{}{}{}{}", r, r, g, g, b, b).to_ascii_uppercase();
             }
             if let Ok(u) = t.parse::<u64>() {

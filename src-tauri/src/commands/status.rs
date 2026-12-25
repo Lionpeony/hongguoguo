@@ -2333,7 +2333,8 @@ pub async fn hg_native_merge_series(
     let out_bg = out_path.clone();
     let cancel_bg = cancelled.clone();
     let holder_bg = child_holder.clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
+    let tid_watch = task_id.clone();
+    let merge_handle = tauri::async_runtime::spawn_blocking(move || {
         let start_instant = std::time::Instant::now();
         let mut cmd = std::process::Command::new("ffmpeg");
         cmd.arg("-y")
@@ -2586,6 +2587,11 @@ pub async fn hg_native_merge_series(
             .unwrap_or_else(|e| e.into_inner())
             .remove(&tid_bg);
     });
+    drop(tauri::async_runtime::spawn(async move {
+        if let Err(err) = merge_handle.await {
+            eprintln!("[merge] task {tid_watch} panicked or aborted: {err}");
+        }
+    }));
     Ok(json!({
         "success": true,
         "id": task_id,
@@ -2925,7 +2931,8 @@ pub async fn hg_native_transcode_for_playback(
     let part_bg = part_path.clone();
     let cancel_bg = cancelled.clone();
     let holder_bg = holder.clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
+    let req_watch = request_id.clone();
+    let transcode_handle = tauri::async_runtime::spawn_blocking(move || {
         let duration = probe_file_duration(&input_path);
         let mut cmd = std::process::Command::new("ffmpeg");
         cmd.args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
@@ -3087,6 +3094,11 @@ pub async fn hg_native_transcode_for_playback(
             }),
         );
     });
+    drop(tauri::async_runtime::spawn(async move {
+        if let Err(err) = transcode_handle.await {
+            eprintln!("[transcode] request {req_watch} panicked or aborted: {err}");
+        }
+    }));
     Ok(json!({
         "success": true,
         "requestId": request_id,

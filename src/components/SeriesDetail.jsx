@@ -548,7 +548,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                 {/* 1. 海报驱动的影院 Hero */}
                 <section className="flex flex-col md:flex-row items-start gap-8 rounded-[16px] border border-[#2E281F]/80 bg-gradient-to-br from-[#17140F]/85 via-[#13100B]/70 to-[#0B0906]/50 p-6 md:p-7">
                   <div className="shrink-0 w-48">
-                    <PosterTilt maxTilt={6} scale={1.02} className="sd-poster relative w-full aspect-[2/3] rounded-[14px] overflow-hidden ring-1 ring-[#E7C365]/20 shadow-[0_18px_40px_rgba(0,0,0,0.55)] hg-cover-skeleton">
+                    <PosterTilt maxTilt={6} scale={1.02} className="sd-poster relative w-full aspect-[2/3] rounded-[14px] overflow-hidden ring-1 ring-[#f5323b]/20 shadow-[0_18px_40px_rgba(0,0,0,0.55)] hg-cover-skeleton">
                       {cover && !coverBroken
                         ? (
                           <CoverImage
@@ -568,7 +568,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                   <div className="flex-1 min-w-0 pt-1">
                     <div className="flex flex-wrap items-center gap-2 mb-2.5 text-xs font-display">
                       {rating > 0 && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-amber-400/15 text-amber-300 font-semibold border border-amber-400/20">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-white/[0.08] text-[#f5323b] font-semibold border border-white/15">
                           <Msi className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</Msi>
                           <span>{rating} 分</span>
                         </span>
@@ -591,7 +591,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                         {producer?.name && (
                           <div className="flex gap-2">
                             <dt className="shrink-0 text-[#B8AFA0]">{t('出品方')}</dt>
-                            <dd className="m-0 text-[#E7C365]">{producer.name}</dd>
+                            <dd className="m-0 text-[#f5323b]">{producer.name}</dd>
                           </div>
                         )}
                         {cast.length > 0 && (
@@ -822,7 +822,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                         <button key={ep.vid || ep.vid_index} type="button" onClick={() => selectEpisode(ep)}
                           disabled={!canPlay}
                           className={`sd-ep ${isCurrent ? 'is-current' : ''} relative h-10 rounded-[10px] text-xs font-display flex items-center justify-center ${isCurrent
-                            ? 'bg-[#C9A74D]/[0.15] border border-[#E7C365]/50 text-[#E7C365] font-semibold shadow-[inset_0_-2px_0_#c9a74d] cursor-pointer'
+                            ? 'bg-[#d80812]/[0.15] border border-[#f5323b]/50 text-[#f5323b] font-semibold shadow-[inset_0_-2px_0_#d80812] cursor-pointer'
                             : `bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] ${isWatched ? 'text-white/45' : 'text-white/80'} ${canPlay ? 'cursor-pointer' : 'opacity-40'}`}`}>
                           {pad(ep.vid_index)}
                         </button>

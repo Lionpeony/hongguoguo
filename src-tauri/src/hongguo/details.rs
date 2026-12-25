@@ -271,7 +271,9 @@ pub fn parse_public_details(
         })
         .ok_or_else(|| "来源页面未返回公开剧集信息".to_string())?;
 
-    let detail = data.get("seriesDetail").unwrap();
+    let detail = data
+        .get("seriesDetail")
+        .ok_or_else(|| "来源页面未返回公开剧集信息".to_string())?;
     let got_sid = detail
         .get("series_id")
         .and_then(|v| {

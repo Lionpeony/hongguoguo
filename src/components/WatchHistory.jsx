@@ -569,7 +569,7 @@ export default function WatchHistory({
             type="button"
             className={`btn-play-card w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] active:scale-95 cursor-pointer ${
               isFirst
-                ? 'bg-[#c9a74d] text-[#17140f] hover:bg-[#e7c365] hover:text-[#17140f]'
+                ? 'bg-[#d80812] text-[#17140f] hover:bg-[#f5323b] hover:text-[#17140f]'
                 : 'bg-white/[0.1] text-[var(--action-on-primary)] hover:bg-[var(--cinema-accent)] hover:text-[#17140f]'
             }`}
             title={t('继续播放')}

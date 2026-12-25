@@ -129,12 +129,13 @@ pub fn helios_with_random(khronos: u32, random: u32) -> String {
 
     let mut words = std::collections::VecDeque::with_capacity(4);
     for i in 0..4 {
-        let chunk: [u8; 8] = ab[i * 8..i * 8 + 8].try_into().unwrap();
+        let mut chunk = [0u8; 8];
+        chunk.copy_from_slice(&ab[i * 8..i * 8 + 8]);
         words.push_back(u64::from_le_bytes(chunk));
     }
     let mut table = Vec::with_capacity(35);
-    let mut b0 = words.pop_front().unwrap();
-    let mut b8 = words.pop_front().unwrap();
+    let mut b0 = words.pop_front().unwrap_or(0);
+    let mut b8 = words.pop_front().unwrap_or(0);
     table.push(b0);
     for i in 0u64..34 {
         let mut x8 = b8.rotate_right(8).wrapping_add(b0);
@@ -143,7 +144,7 @@ pub fn helios_with_random(khronos: u32, random: u32) -> String {
         x8 ^= b0.rotate_right(61);
         table.push(x8);
         b0 = x8;
-        b8 = words.pop_front().unwrap();
+        b8 = words.pop_front().unwrap_or(0);
     }
 
     let plain = format!("{}-1588093228-8662", khronos);
@@ -156,8 +157,12 @@ pub fn helios_with_random(khronos: u32, random: u32) -> String {
     let mut out = Vec::with_capacity(4 + padded.len());
     out.extend_from_slice(&random.to_le_bytes());
     for chunk in padded.chunks_exact(16) {
-        let mut a = u64::from_le_bytes(chunk[0..8].try_into().unwrap());
-        let mut b = u64::from_le_bytes(chunk[8..16].try_into().unwrap());
+        let mut ca = [0u8; 8];
+        let mut cb = [0u8; 8];
+        ca.copy_from_slice(&chunk[0..8]);
+        cb.copy_from_slice(&chunk[8..16]);
+        let mut a = u64::from_le_bytes(ca);
+        let mut b = u64::from_le_bytes(cb);
         for &t in &table[..34] {
             b = t ^ a.wrapping_add(b.rotate_right(8));
             a = b ^ a.rotate_right(61);

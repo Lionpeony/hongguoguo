@@ -7,7 +7,7 @@
   /* 金色放映厅：本舞台内 accent 收敛为暖金，不影响全站其它页面 */
   --cinema-accent: #d80812;
   --cinema-accent-hover: #f5323b;
-  --cinema-accent-deep: #8a6d2c;
+  --cinema-accent-deep: #9b0b13;
   --cinema-accent-soft: rgba(229, 9, 20, .14);
   --cinema-accent-text: #f5323b;
   --cinema-accent-glow: rgba(229, 9, 20, .28);
@@ -2282,7 +2282,16 @@
 
 /* 左侧导航：取消 zoom: .8 的亚像素缩放改用整数像素，避免设置齿轮等精细 SVG 模糊；同时抬高 bottom 避开进度线。
    纵向 padding 归零：组盒顶=top 64、底距窗口 36，与其它页 .studio-rail（workbench.css padding: 64px x 36px）完全一致。 */
-.layout-landscape.recommend-focused .feed-cinema-nav { top: 64px; bottom: 24px; width: 92px; padding: 0 8px; }
+.layout-landscape.recommend-focused .feed-cinema-nav {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  height: 100%;
+  width: 92px;
+  padding: 64px 8px 24px;
+  box-sizing: border-box;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+}
 .layout-landscape.recommend-focused .feed-cinema-nav-label {
   align-self: flex-start;
   padding-left: 10px;
@@ -2631,7 +2640,7 @@
 
 /* 断点：隐藏导航文字 / 收起导航 / 缩小标题 */
 @media (max-width: 1599px) {
-  .layout-landscape.recommend-focused .feed-cinema-nav { width: 60px; padding: 0 8px; }
+  .layout-landscape.recommend-focused .feed-cinema-nav { width: 56px; padding: 64px 8px 24px; }
   .layout-landscape.recommend-focused .feed-cinema-nav-text,
   .layout-landscape.recommend-focused .feed-cinema-nav-label { display: none; }
   .layout-landscape.recommend-focused .feed-cinema-nav-item { width: 44px; height: 44px; justify-content: center; padding: 0; border-radius: 12px; }
@@ -3354,19 +3363,20 @@
   word-break: break-word;
 }
 
-/* Windows 窗口控制键：全播放器统一方案 A（34×28 圆角 8px 悬浮按钮，间距 4px）。
+/* Windows 窗口控制键：全播放器统一方案 A（34×28 圆角 8px 悬浮按钮，间距 4px，fixed 钉死右上角）。
    让位改挂操作区 margin-right 而非顶栏 padding-right，三列网格的居中列（剧名/分类页签）才真正居中。 */
 .platform-win.layout-landscape.recommend-focused .feed-cinema-actions { margin-right: 126px; }
 .layout-landscape.recommend-focused .feed-cinema-actions [data-purpose="studio-window-controls"] {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  transform: translateY(-50%);
+  position: fixed;
+  top: 0;
+  right: 0;
+  transform: none;
   height: auto;
+  z-index: 60;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0;
+  padding: 6px 8px 0 0;
   background: transparent;
   border-radius: 0;
 }

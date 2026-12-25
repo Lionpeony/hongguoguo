@@ -245,12 +245,14 @@ pub fn comment_ladon(aid: &str, timestamp: u64, prefix: &[u8]) -> String {
     let hex_digest = md5_hex(&input);
     let d = hex_digest.as_bytes();
 
-    let mut left = u64::from_le_bytes(d[0..8].try_into().unwrap());
-    let mut right = u64::from_le_bytes(d[8..16].try_into().unwrap());
-    let mut queue = std::collections::VecDeque::from([
-        u64::from_le_bytes(d[16..24].try_into().unwrap()),
-        u64::from_le_bytes(d[24..32].try_into().unwrap()),
-    ]);
+    let read_u64 = |bytes: &[u8], off: usize| {
+        let mut chunk = [0u8; 8];
+        chunk.copy_from_slice(&bytes[off..off + 8]);
+        u64::from_le_bytes(chunk)
+    };
+    let mut left = read_u64(d, 0);
+    let mut right = read_u64(d, 8);
+    let mut queue = std::collections::VecDeque::from([read_u64(d, 16), read_u64(d, 24)]);
 
     let mut keys = Vec::with_capacity(34);
     for i in 0..34u64 {
@@ -258,14 +260,14 @@ pub fn comment_ladon(aid: &str, timestamp: u64, prefix: &[u8]) -> String {
         let mixed = right.rotate_right(8).wrapping_add(left) ^ i;
         queue.push_back(mixed);
         left = mixed ^ left.rotate_left(3);
-        right = queue.pop_front().unwrap();
+        right = queue.pop_front().unwrap_or(0);
     }
 
     let plain = format!("{}-1611921764-3019", timestamp);
     let mut data = pad_pkcs7(plain.as_bytes());
     for block in data.chunks_exact_mut(16) {
-        let mut bl = u64::from_le_bytes(block[0..8].try_into().unwrap());
-        let mut br = u64::from_le_bytes(block[8..16].try_into().unwrap());
+        let mut bl = read_u64(block, 0);
+        let mut br = read_u64(block, 8);
         for &key in &keys {
             br = key ^ bl.wrapping_add(br.rotate_right(8));
             bl = br ^ bl.rotate_left(3);
@@ -294,7 +296,7 @@ pub fn comment_argus(raw_query: &str, timestamp: u64, nonce: &[u8]) -> String {
 
     varint(1, 0x20200929u64 * 2, &mut parts);
     varint(2, 2, &mut parts);
-    let f3 = u32::from_le_bytes(nonce[6..10].try_into().unwrap()) as u64;
+    let f3 = u32::from_le_bytes([nonce[6], nonce[7], nonce[8], nonce[9]]) as u64;
     varint(3, f3, &mut parts);
     bytes_field(4, b"3019", &mut parts);
     bytes_field(6, b"1611921764", &mut parts);
@@ -328,7 +330,9 @@ pub fn comment_argus(raw_query: &str, timestamp: u64, nonce: &[u8]) -> String {
 
     let mut rounds = [0u64; 72];
     for i in 0..4 {
-        rounds[i] = u64::from_le_bytes(derived[i * 8..i * 8 + 8].try_into().unwrap());
+        let mut chunk = [0u8; 8];
+        chunk.copy_from_slice(&derived[i * 8..i * 8 + 8]);
+        rounds[i] = u64::from_le_bytes(chunk);
     }
     for i in 4..72 {
         let mut mixed = rounds[i - 1].rotate_right(3) ^ rounds[i - 3];
@@ -338,8 +342,12 @@ pub fn comment_argus(raw_query: &str, timestamp: u64, nonce: &[u8]) -> String {
     }
 
     for block in data.chunks_exact_mut(16) {
-        let mut left = u64::from_le_bytes(block[0..8].try_into().unwrap());
-        let mut right = u64::from_le_bytes(block[8..16].try_into().unwrap());
+        let mut lb = [0u8; 8];
+        let mut rb = [0u8; 8];
+        lb.copy_from_slice(&block[0..8]);
+        rb.copy_from_slice(&block[8..16]);
+        let mut left = u64::from_le_bytes(lb);
+        let mut right = u64::from_le_bytes(rb);
         for &round in &rounds {
             let next = left ^ (right.rotate_left(1) & right.rotate_left(8)) ^ right.rotate_left(2) ^ round;
             left = right;

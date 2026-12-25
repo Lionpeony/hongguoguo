@@ -62,7 +62,7 @@ export default function PlayerStatsOverlay({
     >
       <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#F7F3EA]/[0.08]">
         <div className="flex items-center gap-1.5 font-medium text-[#F7F3EA]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#E7C365]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#f5323b]" />
           <span>{t('媒体诊断 (Stats)')}</span>
         </div>
         {onClose && (

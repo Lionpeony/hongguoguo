@@ -3401,9 +3401,6 @@ function readWatchedVids() {
                 <circle cx="4" cy="12.5" r="2" fill="#d80812" fillOpacity="0.7" />
                 <circle cx="13" cy="8" r="2.5" fill="#f5323b" />
               </svg>
-              <span className="feed-cinema-brand-name">{t('红果短剧')}</span>
-              <i className="feed-cinema-brand-sep" aria-hidden="true" />
-              <span className="feed-cinema-brand-sub">CINE</span>
             </div>
           )}
 

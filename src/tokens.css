@@ -39,14 +39,14 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* 放映厅 v4：暖黑 × 金色。新样式优先引用这一组，不再散落裸色值。 */
-  --v4-canvas: #0B0906;
-  --v4-surface: #17140F;
+  --v4-canvas: #0b0b0d;
+  --v4-surface: #141418;
   --v4-surface-raised: #0E0C08;
   --v4-line: #2E281F;
   --v4-paper: #F7F3EA;
   --v4-muted: #B8AFA0;
-  --v4-gold: #E7C365;
-  --v4-gold-deep: #C9A74D;
+  --v4-gold: #f5323b;
+  --v4-gold-deep: #d80812;
   --v4-red: #E50914;
   --v4-font-ui: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   /* 全站 UI 字体与放映厅 v4 对齐；工作台页在 workbench.css 里再补金色 token。 */

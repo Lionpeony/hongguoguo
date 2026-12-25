@@ -81,7 +81,12 @@ fn md5_sum_v3(message: &[u8], count_v2: u32, orders: &[u8], count_v1: u32) -> Ve
     ];
     let mut m = [0u32; 16];
     for i in 0..16 {
-        m[i] = u32::from_le_bytes(message[i * 4..i * 4 + 4].try_into().unwrap());
+        m[i] = u32::from_le_bytes([
+            message[i * 4],
+            message[i * 4 + 1],
+            message[i * 4 + 2],
+            message[i * 4 + 3],
+        ]);
     }
     let (mut a, mut b, mut c, mut d) = (start[0], start[1], start[2], start[3]);
     let rounds: [(u8, [u32; 16], usize); 4] = [
@@ -173,7 +178,7 @@ pub fn hash_f13(query_sm3: &[u8], body_md5: &[u8], ts_bytes: &[u8], khronos: u32
 
     let mut di = Vec::with_capacity(128);
     for chunk in data.chunks_exact(4) {
-        di.push(u32::from_be_bytes(chunk.try_into().unwrap()));
+        di.push(u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
     }
     let mut di0 = di[0];
     for i in 0..112 {

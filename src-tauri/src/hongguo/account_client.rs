@@ -548,21 +548,35 @@ fn strip_urls(text: &str) -> String {
         let rest = &text[i..];
         if rest.len() >= 7 && rest.as_bytes()[..7].eq_ignore_ascii_case(b"http://") {
             i += 7;
-            while i < bytes.len() && !text[i..].chars().next().map_or(true, |c| c.is_whitespace()) {
-                i += text[i..].chars().next().unwrap().len_utf8();
+            while i < bytes.len() {
+                let Some(c) = text[i..].chars().next() else {
+                    break;
+                };
+                if c.is_whitespace() {
+                    break;
+                }
+                i += c.len_utf8();
             }
             out.push_str("[地址]");
             continue;
         }
         if rest.len() >= 8 && rest.as_bytes()[..8].eq_ignore_ascii_case(b"https://") {
             i += 8;
-            while i < bytes.len() && !text[i..].chars().next().map_or(true, |c| c.is_whitespace()) {
-                i += text[i..].chars().next().unwrap().len_utf8();
+            while i < bytes.len() {
+                let Some(c) = text[i..].chars().next() else {
+                    break;
+                };
+                if c.is_whitespace() {
+                    break;
+                }
+                i += c.len_utf8();
             }
             out.push_str("[地址]");
             continue;
         }
-        let ch = rest.chars().next().unwrap();
+        let Some(ch) = rest.chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -607,7 +621,9 @@ fn redact_cookie_assignments(text: &str) -> String {
             out.push_str("=[已隐藏]");
             i += name.len() + 1;
             while i < bytes.len() {
-                let c = text[i..].chars().next().unwrap();
+                let Some(c) = text[i..].chars().next() else {
+                    break;
+                };
                 if c == ';' || c.is_whitespace() {
                     break;
                 }
@@ -615,7 +631,9 @@ fn redact_cookie_assignments(text: &str) -> String {
             }
             continue;
         }
-        let ch = rest.chars().next().unwrap();
+        let Some(ch) = rest.chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -639,13 +657,25 @@ fn redact_auth_headers(text: &str) -> String {
                     let mut j = key.len();
                     // \s*:\s*
                     let mut k = j;
-                    while k < rest.len() && rest[k..].chars().next().map_or(false, |c| c.is_whitespace()) {
-                        k += rest[k..].chars().next().unwrap().len_utf8();
+                    while k < rest.len() {
+                        let Some(c) = rest[k..].chars().next() else {
+                            break;
+                        };
+                        if !c.is_whitespace() {
+                            break;
+                        }
+                        k += c.len_utf8();
                     }
                     if k < rest.len() && rest[k..].starts_with(':') {
                         k += 1;
-                        while k < rest.len() && rest[k..].chars().next().map_or(false, |c| c.is_whitespace()) {
-                            k += rest[k..].chars().next().unwrap().len_utf8();
+                        while k < rest.len() {
+                            let Some(c) = rest[k..].chars().next() else {
+                                break;
+                            };
+                            if !c.is_whitespace() {
+                                break;
+                            }
+                            k += c.len_utf8();
                         }
                         j = k;
                         matched = Some(j);
@@ -655,7 +685,9 @@ fn redact_auth_headers(text: &str) -> String {
         }
         if let Some(mut j) = matched {
             while j < rest.len() {
-                let c = rest[j..].chars().next().unwrap();
+                let Some(c) = rest[j..].chars().next() else {
+                    break;
+                };
                 if c == '\r' || c == '\n' {
                     break;
                 }
@@ -665,7 +697,9 @@ fn redact_auth_headers(text: &str) -> String {
             i += j;
             continue;
         }
-        let ch = rest.chars().next().unwrap();
+        let Some(ch) = rest.chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -1300,9 +1334,9 @@ pub fn signed_account_request(
         }
         headers.push((k.clone(), v.clone()));
     }
-    if body.is_some() {
+    if let Some(body_bytes) = body.as_ref() {
         headers.push(("Content-Type".into(), "application/json; charset=utf-8".into()));
-        headers.push(("x-ss-stub".into(), md5_upper(body.as_ref().unwrap())));
+        headers.push(("x-ss-stub".into(), md5_upper(body_bytes)));
         if opts.gzip {
             headers.push(("Content-Encoding".into(), "gzip".into()));
         }
@@ -1595,7 +1629,9 @@ pub fn preserve_large_json_integers(raw: &str, fields: &[&str]) -> String {
     let mut i = 0usize;
     while i < bytes.len() {
         if bytes[i] != b'"' {
-            let ch = raw[i..].chars().next().unwrap();
+            let Some(ch) = raw[i..].chars().next() else {
+                break;
+            };
             out.push(ch);
             i += ch.len_utf8();
             continue;
@@ -1847,12 +1883,11 @@ pub async fn account_json(
         {
             Ok(o) => o,
             Err(err) => {
-                last_error = Some(err);
                 let last = index + 1 >= hosts.len();
-                let cur = last_error.as_ref().unwrap();
-                if !retryable || last || !is_retryable_account_error(cur) {
-                    return Err(last_error.unwrap());
+                if !retryable || last || !is_retryable_account_error(&err) {
+                    return Err(err);
                 }
+                last_error = Some(err);
                 continue;
             }
         };
@@ -1868,10 +1903,10 @@ pub async fn account_json(
                 let retry = retryable
                     && index + 1 < hosts.len()
                     && is_retryable_account_error(&err);
-                last_error = Some(err);
                 if !retry {
-                    return Err(last_error.unwrap());
+                    return Err(err);
                 }
+                last_error = Some(err);
             }
         }
     }
@@ -4285,8 +4320,10 @@ pub async fn registered_playback_device(client: &Client) -> AResult<Identity> {
     h2.update(&h1);
     h2.update(KDF_SALT);
     let derived = h2.finalize();
-    let key: [u8; 16] = derived[0..16].try_into().unwrap();
-    let iv: [u8; 16] = derived[16..32].try_into().unwrap();
+    let mut key = [0u8; 16];
+    key.copy_from_slice(&derived[0..16]);
+    let mut iv = [0u8; 16];
+    iv.copy_from_slice(&derived[16..32]);
     let compressed_hash = Sha512::digest(&compressed);
     let mut plaintext = Vec::with_capacity(64 + compressed.len());
     plaintext.extend_from_slice(&compressed_hash);

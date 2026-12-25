@@ -193,7 +193,7 @@ fn build_stsd(data: &[u8], b: &Mp4Box) -> Result<Vec<u8>, String> {
         if esize < 8 || entry_end > data.len() {
             return Err(invalid_mp4());
         }
-        let etyp: [u8; 4] = data[p + 4..p + 8].try_into().unwrap();
+        let etyp: [u8; 4] = [data[p + 4], data[p + 5], data[p + 6], data[p + 7]];
         if typ_eq(&etyp, b"encv") || typ_eq(&etyp, b"enca") {
             let hdr_size = if typ_eq(&etyp, b"encv") { 78usize } else { 28usize };
             if esize < 8 + hdr_size {
