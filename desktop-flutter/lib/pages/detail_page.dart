@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core_client.dart';
 import '../local_store.dart';
 
@@ -33,8 +34,13 @@ class _DetailPageState extends State<DetailPage> {
   List<EpisodeItem> _episodes = const [];
   List<SeasonItem> _seasons = const [];
   List<DramaItem> _related = const [];
+  List<CommentItem> _comments = const [];
+  int _commentTotal = 0;
+  bool _loadingComments = false;
   bool _gridView = true;
   int _rangePage = 0;
+  String _notice = '';
+  Timer? _noticeTimer;
   final TextEditingController _jumpCtrl = TextEditingController();
 
   @override
@@ -56,9 +62,19 @@ class _DetailPageState extends State<DetailPage> {
 
   @override
   void dispose() {
+    _noticeTimer?.cancel();
     widget.store.removeListener(_onStoreChanged);
     _jumpCtrl.dispose();
     super.dispose();
+  }
+
+  void _showMsg(String text) {
+    _noticeTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _notice = text);
+    _noticeTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => _notice = '');
+    });
   }
 
   void _onStoreChanged() {
@@ -88,12 +104,34 @@ class _DetailPageState extends State<DetailPage> {
         _loading = false;
         _rangePage = targetPage;
       });
+      final commentVid = (last != null && last.vid.isNotEmpty)
+          ? last.vid
+          : (list.isNotEmpty ? list.first.vid : target.firstVid);
+      if (commentVid.isNotEmpty) {
+        unawaited(_loadComments(target.seriesId, commentVid));
+      }
     } catch (e) {
       if (!mounted || _current.seriesId != target.seriesId) return;
       setState(() {
         _loading = false;
         _error = '分集加载失败：$e';
       });
+    }
+  }
+
+  Future<void> _loadComments(String seriesId, String vid) async {
+    setState(() => _loadingComments = true);
+    try {
+      final res = await widget.core.fetchComments(seriesId: seriesId, vid: vid, count: 10);
+      if (!mounted || _current.seriesId != seriesId) return;
+      setState(() {
+        _comments = res.success ? res.items : const [];
+        _commentTotal = res.success ? res.total : 0;
+        _loadingComments = false;
+      });
+    } catch (_) {
+      if (!mounted || _current.seriesId != seriesId) return;
+      setState(() => _loadingComments = false);
     }
   }
 
@@ -198,13 +236,18 @@ class _DetailPageState extends State<DetailPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Hero 卡片
+                    // Hero 卡片（含柔和电影氛围光晕）
                     Container(
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
                         color: const Color(0xFF141418),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: const Color(0x14FFFFFF)),
+                        gradient: const RadialGradient(
+                          center: Alignment(-0.75, -0.35),
+                          radius: 1.05,
+                          colors: [Color(0x26C41E27), Color(0xFF141418)],
+                        ),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -285,6 +328,21 @@ class _DetailPageState extends State<DetailPage> {
                                         shape: const StadiumBorder(),
                                       ),
                                     ),
+                                    if (activeEpIndex > 1 && _episodes.isNotEmpty)
+                                      OutlinedButton.icon(
+                                        onPressed: () {
+                                          final first = _episodes.first;
+                                          widget.onPlay(d, vid: first.vid, vidIndex: first.index);
+                                        },
+                                        icon: const Icon(Icons.replay_rounded, size: 17),
+                                        label: const Text('从头播放'),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: const Color(0xFFD4D4D8),
+                                          side: const BorderSide(color: Color(0x22FFFFFF)),
+                                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                          shape: const StadiumBorder(),
+                                        ),
+                                      ),
                                     OutlinedButton.icon(
                                       onPressed: () {
                                         widget.store.toggleFollow(d);
@@ -300,12 +358,72 @@ class _DetailPageState extends State<DetailPage> {
                                       style: OutlinedButton.styleFrom(
                                         foregroundColor: const Color(0xFFF5F5F7),
                                         side: const BorderSide(color: Color(0x28FFFFFF)),
-                                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: () {
+                                        final wasReserved = widget.store.isReserved(d.seriesId);
+                                        widget.store.toggleReservation(d);
+                                        _showMsg(wasReserved ? '已取消预约' : '已加入新剧预约');
+                                      },
+                                      icon: Icon(
+                                        widget.store.isReserved(d.seriesId)
+                                            ? Icons.notifications_active_rounded
+                                            : Icons.notifications_none_rounded,
+                                        size: 17,
+                                      ),
+                                      label: Text(widget.store.isReserved(d.seriesId) ? '已预约' : '预约'),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFFD4D4D8),
+                                        side: const BorderSide(color: Color(0x22FFFFFF)),
+                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: () async {
+                                        final targetVid = (last != null && last.vid.isNotEmpty)
+                                            ? last.vid
+                                            : (_episodes.isNotEmpty ? _episodes.first.vid : d.firstVid);
+                                        final targetIdx = last?.episodeIndex ?? (_episodes.isNotEmpty ? _episodes.first.index : d.firstVidIndex);
+                                        final ok = await widget.core.enqueueDownload(
+                                          drama: d,
+                                          vid: targetVid,
+                                          vidIndex: targetIdx,
+                                        );
+                                        _showMsg(ok ? '已加入离线下载队列：第 $targetIdx 集' : '加入下载队列失败');
+                                      },
+                                      icon: const Icon(Icons.download_rounded, size: 17),
+                                      label: const Text('下载'),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFFD4D4D8),
+                                        side: const BorderSide(color: Color(0x22FFFFFF)),
+                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: () {
+                                        Clipboard.setData(ClipboardData(text: d.title));
+                                        _showMsg('已复制剧名：${d.title}');
+                                      },
+                                      icon: const Icon(Icons.share_outlined, size: 16),
+                                      label: const Text('分享'),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFFA1A1AA),
+                                        side: const BorderSide(color: Color(0x1FFFFFFF)),
+                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                                         shape: const StadiumBorder(),
                                       ),
                                     ),
                                   ],
                                 ),
+                                if (_notice.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  Text(_notice, style: const TextStyle(fontSize: 12, color: Color(0xFF6EE7A8))),
+                                ],
                               ],
                             ),
                           ),
@@ -651,6 +769,115 @@ class _DetailPageState extends State<DetailPage> {
                         ),
                       ),
                     ],
+
+                    // 热门评论区（直接复用公开热评接口）
+                    const SizedBox(height: 30),
+                    Row(
+                      children: [
+                        const Text(
+                          '热门评论',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFFF5F5F7)),
+                        ),
+                        if (_commentTotal > 0) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            '$_commentTotal 条',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF71717A)),
+                          ),
+                        ],
+                        const Spacer(),
+                        IconButton(
+                          onPressed: () {
+                            final cv = (last != null && last.vid.isNotEmpty)
+                                ? last.vid
+                                : (_episodes.isNotEmpty ? _episodes.first.vid : d.firstVid);
+                            if (cv.isNotEmpty) _loadComments(d.seriesId, cv);
+                          },
+                          icon: const Icon(Icons.refresh_rounded, size: 17, color: Color(0xFFA1A1AA)),
+                          tooltip: '刷新评论',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141418),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0x14FFFFFF)),
+                      ),
+                      child: _loadingComments
+                          ? const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 20),
+                              child: Center(
+                                child: CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2),
+                              ),
+                            )
+                          : _comments.isEmpty
+                              ? const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Center(
+                                    child: Text('本剧暂无公开热评', style: TextStyle(fontSize: 12.5, color: Color(0xFF71717A))),
+                                  ),
+                                )
+                              : ListView.separated(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  itemCount: _comments.length,
+                                  separatorBuilder: (_, _) => const Divider(color: Color(0x12FFFFFF), height: 22),
+                                  itemBuilder: (_, i) {
+                                    final c = _comments[i];
+                                    return Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 14,
+                                          backgroundColor: const Color(0xFF1F1F26),
+                                          backgroundImage: c.avatar.isNotEmpty
+                                              ? NetworkImage(widget.core.coverUrl(c.avatar))
+                                              : null,
+                                          child: c.avatar.isEmpty
+                                              ? Text(
+                                                  c.author.isNotEmpty ? c.author[0] : '红',
+                                                  style: const TextStyle(fontSize: 11, color: Color(0xFFD4D4D8)),
+                                                )
+                                              : null,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Text(
+                                                    c.author,
+                                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFD4D4D8)),
+                                                  ),
+                                                  const Spacer(),
+                                                  if (c.likes > 0) ...[
+                                                    const Icon(Icons.thumb_up_alt_outlined, size: 12, color: Color(0xFF71717A)),
+                                                    const SizedBox(width: 3),
+                                                    Text(
+                                                      '${c.likes}',
+                                                      style: const TextStyle(fontSize: 11, color: Color(0xFFA1A1AA)),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                c.content,
+                                                style: const TextStyle(fontSize: 13.5, height: 1.55, color: Color(0xFFF5F5F7)),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                    ),
                   ],
                 ),
               ),

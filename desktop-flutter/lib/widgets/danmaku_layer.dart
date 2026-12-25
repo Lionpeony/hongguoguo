@@ -138,17 +138,17 @@ class _DanmakuPainter extends CustomPainter {
       double y;
       if (item.mode == 'top') {
         x = (size.width - tp.width) / 2;
-        y = 76 + (topLane % 3) * laneHeight;
+        y = 88 + (topLane % 3) * laneHeight;
         topLane++;
       } else if (item.mode == 'bottom') {
         x = (size.width - tp.width) / 2;
-        y = size.height - 130 - (bottomLane % 3) * laneHeight;
+        y = size.height - 138 - (bottomLane % 3) * laneHeight;
         bottomLane++;
       } else {
         final progress = elapsed / _scrollDuration;
         x = size.width - progress * (size.width + tp.width + 24);
         final lane = i % _lanes;
-        y = 74 + lane * laneHeight;
+        y = 88 + lane * laneHeight;
       }
 
       if (x + tp.width < 0 || x > size.width) continue;

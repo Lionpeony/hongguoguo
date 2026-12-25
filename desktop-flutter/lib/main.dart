@@ -80,6 +80,8 @@ class _WorkstationShellState extends State<WorkstationShell> {
   DramaItem? _playingDrama;
   String? _playingVid;
   int? _playingVidIndex;
+  Duration? _playingPosition;
+  bool? _playingMuted;
   DramaItem? _pendingPlay;
   int _playNonce = 0;
 
@@ -119,11 +121,19 @@ class _WorkstationShellState extends State<WorkstationShell> {
     }
   }
 
-  void _playDrama(DramaItem item, {String? vid, int? vidIndex}) {
+  void _playDrama(
+    DramaItem item, {
+    String? vid,
+    int? vidIndex,
+    Duration? position,
+    bool? muted,
+  }) {
     setState(() {
       _playingDrama = item;
       _playingVid = (vid != null && vid.isNotEmpty) ? vid : item.firstVid;
       _playingVidIndex = vidIndex ?? item.firstVidIndex;
+      _playingPosition = position;
+      _playingMuted = muted;
     });
   }
 
@@ -203,41 +213,44 @@ class _WorkstationShellState extends State<WorkstationShell> {
       },
       child: Scaffold(
         backgroundColor: bg,
-        body: Row(
+        body: Stack(
           children: [
-            StudioRail(
-              activeTab: _detailDrama != null ? -1 : _tab,
-              onSelectTab: (id) => setState(() {
-                _detailDrama = null;
-                _tab = id;
-              }),
-            ),
-            Expanded(
-              child: Stack(
-                children: [
-                  Column(
+            Row(
+              children: [
+                StudioRail(
+                  activeTab: _detailDrama != null ? -1 : _tab,
+                  onSelectTab: (id) => setState(() {
+                    _detailDrama = null;
+                    _tab = id;
+                  }),
+                ),
+                Expanded(
+                  child: Stack(
                     children: [
-                      if (_tab != 0)
-                        StudioTopBar(
-                          title: pageMeta.$1,
-                          subtitle: pageMeta.$2,
-                          onOpenSearch: _openSearch,
-                        ),
-                      Expanded(
-                        child: StudioPageFade(
-                          pageKey: _tab,
-                          child: IndexedStack(
-                          index: _tab,
-                          children: [
-                            FeedPage(
-                              core: _core,
-                              store: _store,
-                              active: _detailDrama == null && _playingDrama == null && _tab == 0,
-                              externalDrama: _pendingPlay,
-                              externalNonce: _playNonce,
-                              onOpenDetail: _openDetail,
+                      Column(
+                        children: [
+                          if (_tab != 0)
+                            StudioTopBar(
+                              title: pageMeta.$1,
+                              subtitle: pageMeta.$2,
                               onOpenSearch: _openSearch,
                             ),
+                          Expanded(
+                            child: StudioPageFade(
+                              pageKey: _tab,
+                              child: IndexedStack(
+                                index: _tab,
+                                children: [
+                                  FeedPage(
+                                    core: _core,
+                                    store: _store,
+                                    active: _detailDrama == null && _playingDrama == null && _tab == 0,
+                                    externalDrama: _pendingPlay,
+                                    externalNonce: _playNonce,
+                                    onOpenDetail: _openDetail,
+                                    onPlayFull: _playDrama,
+                                    onOpenSearch: _openSearch,
+                                  ),
                             RoamPage(
                               core: _core,
                               onPlay: _playDrama,
@@ -311,32 +324,37 @@ class _WorkstationShellState extends State<WorkstationShell> {
                         ),
                       ),
                     ),
-                  if (_playingDrama != null)
-                    Positioned.fill(
-                      child: StudioPageFade(
-                        pageKey: 'player-${_playingDrama!.seriesId}-${_playingVidIndex ?? 1}',
-                        child: Stack(
-                          children: [
-                            PlayerPage(
-                              core: _core,
-                              store: _store,
-                              drama: _playingDrama!,
-                              initialVid: _playingVid,
-                              initialVidIndex: _playingVidIndex,
-                              onClose: () => setState(() => _playingDrama = null),
-                            ),
-                            const Positioned(
-                              top: 13,
-                              right: 12,
-                              child: StudioWindowControls(),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
+          ],
+        ),
+            // 独立沉浸播放页覆盖全窗（隐藏左栏）
+            if (_playingDrama != null)
+              Positioned.fill(
+                child: StudioPageFade(
+                  pageKey: 'player-${_playingDrama!.seriesId}-${_playingVidIndex ?? 1}',
+                  child: Stack(
+                    children: [
+                      PlayerPage(
+                        core: _core,
+                        store: _store,
+                        drama: _playingDrama!,
+                        initialVid: _playingVid,
+                        initialVidIndex: _playingVidIndex,
+                        initialPosition: _playingPosition,
+                        initialMuted: _playingMuted,
+                        onClose: () => setState(() => _playingDrama = null),
+                      ),
+                      const Positioned(
+                        top: 13,
+                        right: 12,
+                        child: StudioWindowControls(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),

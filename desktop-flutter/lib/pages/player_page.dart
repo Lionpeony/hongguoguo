@@ -17,6 +17,8 @@ class PlayerPage extends StatefulWidget {
   final DramaItem drama;
   final String? initialVid;
   final int? initialVidIndex;
+  final Duration? initialPosition;
+  final bool? initialMuted;
   final VoidCallback onClose;
 
   const PlayerPage({
@@ -26,6 +28,8 @@ class PlayerPage extends StatefulWidget {
     required this.drama,
     this.initialVid,
     this.initialVidIndex,
+    this.initialPosition,
+    this.initialMuted,
     required this.onClose,
   });
 
@@ -79,6 +83,7 @@ class _PlayerPageState extends State<PlayerPage> {
     super.initState();
     _currentIndex = widget.initialVidIndex ?? widget.drama.firstVidIndex;
     _currentVid = widget.initialVid ?? widget.drama.firstVid;
+    _muted = widget.initialMuted ?? true;
 
     _player = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn));
     _ctrl = VideoController(
@@ -88,7 +93,7 @@ class _PlayerPageState extends State<PlayerPage> {
         enableHardwareAcceleration: true,
       ),
     );
-    _player.setVolume(0);
+    _player.setVolume(_muted ? 0 : 100);
 
     _subs.addAll([
       _player.stream.playing.listen((v) {
@@ -141,7 +146,12 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _loadEpisodesAndPlay() async {
     unawaited(_loadEpisodes());
-    await _resolveAndPlay(vid: _currentVid, index: _currentIndex, quality: _selectedQuality);
+    await _resolveAndPlay(
+      vid: _currentVid,
+      index: _currentIndex,
+      quality: _selectedQuality,
+      seekTo: widget.initialPosition,
+    );
   }
 
   Future<void> _loadEpisodes() async {
@@ -433,18 +443,62 @@ class _PlayerPageState extends State<PlayerPage> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
+                    // 柔和电影氛围背景（消除竖屏播放两侧死黑）
+                    if (widget.drama.cover.isNotEmpty)
+                      IgnorePointer(
+                        child: Opacity(
+                          opacity: 0.22,
+                          child: Image.network(
+                            widget.core.coverUrl(widget.drama.cover),
+                            fit: BoxFit.cover,
+                            cacheWidth: 160,
+                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                    const IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            radius: 1.15,
+                            colors: [
+                              Color(0x550B0B0D),
+                              Color(0xEB070709),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
                     GestureDetector(
                       onTap: () {
                         _showChrome();
                         _player.playOrPause();
                       },
                       onDoubleTap: _toggleFullscreen,
-                      child: ColoredBox(
-                        color: Colors.black,
-                        child: Video(
-                          controller: _ctrl,
-                          controls: NoVideoControls,
-                          fit: BoxFit.contain,
+                      child: Center(
+                        child: AspectRatio(
+                          aspectRatio: 9 / 16,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.65),
+                                  blurRadius: 48,
+                                  spreadRadius: 6,
+                                ),
+                              ],
+                              border: const Border.symmetric(
+                                vertical: BorderSide(color: Color(0x16FFFFFF)),
+                              ),
+                            ),
+                            child: Video(
+                              controller: _ctrl,
+                              controls: NoVideoControls,
+                              fit: BoxFit.contain,
+                              fill: Colors.transparent,
+                            ),
+                          ),
                         ),
                       ),
                     ),

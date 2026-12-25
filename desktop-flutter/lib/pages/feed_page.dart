@@ -15,6 +15,13 @@ class FeedPage extends StatefulWidget {
   final int externalNonce;
   final bool active;
   final ValueChanged<DramaItem> onOpenDetail;
+  final void Function(
+    DramaItem drama, {
+    String? vid,
+    int? vidIndex,
+    Duration? position,
+    bool? muted,
+  })? onPlayFull;
   final VoidCallback onOpenSearch;
 
   const FeedPage({
@@ -23,6 +30,7 @@ class FeedPage extends StatefulWidget {
     required this.store,
     required this.active,
     required this.onOpenDetail,
+    this.onPlayFull,
     required this.onOpenSearch,
     this.externalDrama,
     this.externalNonce = 0,
@@ -55,6 +63,7 @@ class _FeedPageState extends State<FeedPage> {
   bool _loading = true;
   bool _muted = true;
   bool _playing = false;
+  bool _wasPlayingBeforeHide = false;
   bool _buffering = false;
   bool _expanded = false;
   bool _showComments = false;
@@ -128,8 +137,10 @@ class _FeedPageState extends State<FeedPage> {
   void didUpdateWidget(covariant FeedPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.active && widget.active && _items.isNotEmpty) {
-      if (_playing) _activePlayer.play();
+      if (_wasPlayingBeforeHide) _activePlayer.play();
     } else if (oldWidget.active && !widget.active) {
+      _wasPlayingBeforeHide = _playing;
+      if (_showComments && mounted) setState(() => _showComments = false);
       _activePlayer.pause();
       _standbyPlayer.pause();
     }
@@ -377,8 +388,11 @@ class _FeedPageState extends State<FeedPage> {
                       ],
                     ),
                   )
-                : Stack(
+                : Row(
                     children: [
+                      Expanded(
+                        child: Stack(
+                          children: [
                       // 垂直 120Hz 原生推荐流
                       PageView.builder(
                         controller: _pageController,
@@ -544,7 +558,19 @@ class _FeedPageState extends State<FeedPage> {
                                       borderRadius: BorderRadius.circular(999),
                                       child: InkWell(
                                         borderRadius: BorderRadius.circular(999),
-                                        onTap: () => widget.onOpenDetail(item),
+                                        onTap: () {
+                                          if (widget.onPlayFull != null) {
+                                            widget.onPlayFull!(
+                                              item,
+                                              vid: _currentPlay?.vid ?? item.firstVid,
+                                              vidIndex: item.firstVidIndex,
+                                              position: _position,
+                                              muted: _muted,
+                                            );
+                                          } else {
+                                            widget.onOpenDetail(item);
+                                          }
+                                        },
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
                                           child: Row(
@@ -677,7 +703,7 @@ class _FeedPageState extends State<FeedPage> {
                               ],
                             ),
                             Positioned(
-                              right: 172,
+                              right: _showComments ? 16 : 172,
                               child: Row(
                                 children: [
                                   IconButton(
@@ -803,18 +829,15 @@ class _FeedPageState extends State<FeedPage> {
                           ],
                         ),
                       ),
-
+                    ],
+                  ),
+                      ),
                       if (_showComments && _items.isNotEmpty)
-                        Positioned(
-                          top: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: CommentsDrawer(
-                            core: widget.core,
-                            seriesId: _items[_index].seriesId,
-                            vid: _currentPlay?.vid ?? _items[_index].firstVid,
-                            onClose: () => setState(() => _showComments = false),
-                          ),
+                        CommentsDrawer(
+                          core: widget.core,
+                          seriesId: _items[_index].seriesId,
+                          vid: _currentPlay?.vid ?? _items[_index].firstVid,
+                          onClose: () => setState(() => _showComments = false),
                         ),
                     ],
                   ),
