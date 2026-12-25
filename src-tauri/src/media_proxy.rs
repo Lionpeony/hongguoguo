@@ -4,14 +4,14 @@
 use std::collections::HashMap;
 use std::io::SeekFrom;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, Semaphore};
 
 #[allow(dead_code)]
 #[derive(Clone)]
@@ -33,8 +33,14 @@ pub enum MediaTarget {
 }
 
 const FIRST_CHUNK_BYTES: usize = 512 * 1024;
-const FIRST_CHUNK_MAX_ENTRIES: usize = 6;
+const FIRST_CHUNK_MAX_ENTRIES: usize = 8;
 const FIRST_CHUNK_TTL: Duration = Duration::from_secs(5 * 60);
+const PREFETCH_CONCURRENCY: usize = 2;
+
+struct RegisteredTarget {
+    target: MediaTarget,
+    cancelled: Arc<AtomicBool>,
+}
 
 #[derive(Clone)]
 struct CachedFirstChunk {
@@ -78,8 +84,9 @@ pub struct NativeMediaProxy {
     port: u16,
     token: String,
     client: reqwest::Client,
-    targets: Arc<RwLock<HashMap<String, MediaTarget>>>,
+    targets: Arc<RwLock<HashMap<String, RegisteredTarget>>>,
     first_chunks: Arc<RwLock<HashMap<String, CachedFirstChunk>>>,
+    prefetch_sem: Arc<Semaphore>,
     next_id: AtomicU64,
 }
 
@@ -111,6 +118,7 @@ impl NativeMediaProxy {
             client,
             targets: Arc::new(RwLock::new(HashMap::new())),
             first_chunks: Arc::new(RwLock::new(HashMap::new())),
+            prefetch_sem: Arc::new(Semaphore::new(PREFETCH_CONCURRENCY)),
             next_id: AtomicU64::new(1),
         });
 
@@ -151,14 +159,21 @@ impl NativeMediaProxy {
     #[allow(dead_code)]
     pub async fn register(&self, target: MediaTarget) -> String {
         let id = format!("m{}", self.next_id.fetch_add(1, Ordering::Relaxed));
+        let cancelled = Arc::new(AtomicBool::new(false));
         match target {
             MediaTarget::Remote { ref url, ref headers } => {
                 let client = self.client.clone();
                 let cache = Arc::clone(&self.first_chunks);
+                let sem = Arc::clone(&self.prefetch_sem);
+                let cancel = Arc::clone(&cancelled);
                 let cache_id = id.clone();
                 let prefetch_url = url.clone();
                 let prefetch_headers = headers.clone();
                 tauri::async_runtime::spawn(async move {
+                    let Ok(_permit) = sem.acquire_owned().await else { return };
+                    if cancel.load(Ordering::Relaxed) {
+                        return;
+                    }
                     let mut req = client
                         .get(&prefetch_url)
                         .timeout(Duration::from_secs(6))
@@ -167,6 +182,9 @@ impl NativeMediaProxy {
                         req = req.header(k.as_str(), v.as_str());
                     }
                     let Ok(resp) = req.send().await else { return };
+                    if cancel.load(Ordering::Relaxed) {
+                        return;
+                    }
                     let status = resp.status().as_u16();
                     if status != 206 && status != 200 {
                         return;
@@ -190,7 +208,7 @@ impl NativeMediaProxy {
                             }
                         });
                     let Ok(data) = resp.bytes().await else { return };
-                    if data.is_empty() || data.len() > FIRST_CHUNK_BYTES {
+                    if cancel.load(Ordering::Relaxed) || data.is_empty() || data.len() > FIRST_CHUNK_BYTES {
                         return;
                     }
                     store_first_chunk(&cache, cache_id, data.to_vec(), total_size, content_type).await;
@@ -203,11 +221,17 @@ impl NativeMediaProxy {
             } => {
                 let client = self.client.clone();
                 let cache = Arc::clone(&self.first_chunks);
+                let sem = Arc::clone(&self.prefetch_sem);
+                let cancel = Arc::clone(&cancelled);
                 let cache_id = id.clone();
                 let prefetch_url = url.clone();
                 let prefetch_headers = headers.clone();
                 let decryptor = Arc::clone(decryptor);
                 tauri::async_runtime::spawn(async move {
+                    let Ok(_permit) = sem.acquire_owned().await else { return };
+                    if cancel.load(Ordering::Relaxed) {
+                        return;
+                    }
                     if let Some(chunk) = fetch_encrypted_first_chunk(
                         &client,
                         &prefetch_url,
@@ -216,20 +240,28 @@ impl NativeMediaProxy {
                     )
                     .await
                     {
-                        store_first_chunk(
-                            &cache,
-                            cache_id,
-                            chunk,
-                            Some(decryptor.total_out_size),
-                            "video/mp4".to_string(),
-                        )
-                        .await;
+                        if !cancel.load(Ordering::Relaxed) {
+                            store_first_chunk(
+                                &cache,
+                                cache_id,
+                                chunk,
+                                Some(decryptor.total_out_size),
+                                "video/mp4".to_string(),
+                            )
+                            .await;
+                        }
                     }
                 });
             }
             MediaTarget::LocalFile { .. } => {}
         }
-        self.targets.write().await.insert(id.clone(), target);
+        self.targets.write().await.insert(
+            id.clone(),
+            RegisteredTarget {
+                target,
+                cancelled,
+            },
+        );
         format!(
             "http://127.0.0.1:{}/media/{}?token={}",
             self.port, id, self.token
@@ -238,7 +270,9 @@ impl NativeMediaProxy {
 
     #[allow(dead_code)]
     pub async fn unregister(&self, id: &str) {
-        self.targets.write().await.remove(id);
+        if let Some(removed) = self.targets.write().await.remove(id) {
+            removed.cancelled.store(true, Ordering::Relaxed);
+        }
         self.first_chunks.write().await.remove(id);
     }
 
@@ -382,9 +416,12 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
     let Some(id) = path.strip_prefix("/media/") else {
         return write_simple(&mut socket, 404, "Not Found", "not found").await;
     };
-    let target = proxy.targets.read().await.get(id).cloned();
-    let Some(target) = target else {
-        return write_simple(&mut socket, 404, "Not Found", "media not found").await;
+    let (target, cancelled) = {
+        let map = proxy.targets.read().await;
+        let Some(entry) = map.get(id) else {
+            return write_simple(&mut socket, 404, "Not Found", "media not found").await;
+        };
+        (entry.target.clone(), Arc::clone(&entry.cancelled))
     };
 
     match target {
@@ -423,6 +460,9 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
                                         if st == 206 || (st == 200 && next_offset == 0) {
                                             let mut stream = resp.bytes_stream();
                                             while let Some(chunk) = stream.next().await {
+                                                if cancelled.load(Ordering::Relaxed) {
+                                                    break;
+                                                }
                                                 match chunk {
                                                     Ok(data) => {
                                                         if socket.write_all(&data).await.is_err() {
@@ -499,6 +539,7 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
                                         &decryptor,
                                         next_offset,
                                         total - 1,
+                                        &cancelled,
                                     )
                                     .await?;
                                 }
@@ -532,6 +573,7 @@ async fn handle_connection(proxy: Arc<NativeMediaProxy>, stream: TcpStream) -> s
                 &headers,
                 decryptor,
                 range_header.as_deref(),
+                &cancelled,
             )
             .await
         }
@@ -693,108 +735,182 @@ async fn fetch_encrypted_first_chunk(
     if out.is_empty() { None } else { Some(out) }
 }
 
+fn next_encrypted_chunk_end(cursor: u64, start: u64, end: u64) -> u64 {
+    const FIRST_CHUNK_SIZE: u64 = 256 * 1024;
+    const CHUNK_SIZE: u64 = 2 * 1024 * 1024;
+    let active_chunk = if cursor == start || cursor < FIRST_CHUNK_SIZE {
+        FIRST_CHUNK_SIZE
+    } else {
+        CHUNK_SIZE
+    };
+    end.min(cursor.saturating_add(active_chunk).saturating_sub(1))
+}
+
+async fn fetch_and_decrypt_chunk(
+    client: reqwest::Client,
+    url: String,
+    headers: Vec<(String, String)>,
+    ctx: Arc<crate::hongguo::mp4_decrypt::StreamingMp4Decryptor>,
+    cursor: u64,
+    chunk_end: u64,
+    cancelled: Arc<AtomicBool>,
+) -> Option<Vec<u8>> {
+    if cancelled.load(Ordering::Relaxed) {
+        return None;
+    }
+    let header_out_len = ctx.header_out.len() as u64;
+    if cursor < header_out_len {
+        let hdr_end = chunk_end.min(header_out_len - 1);
+        let s = cursor as usize;
+        let e = (hdr_end + 1) as usize;
+        return Some(ctx.header_out[s..e].to_vec());
+    }
+    let moov_end_orig = ctx.moov_end_orig;
+    let tail_end_orig = ctx.moov_end_orig.saturating_add(ctx.initial_tail.len() as u64);
+    let orig_start_i = cursor as i128 - ctx.delta as i128;
+    let orig_end_i = chunk_end as i128 - ctx.delta as i128;
+    if orig_start_i < 0 || orig_end_i < 0 || orig_end_i > u64::MAX as i128 {
+        return None;
+    }
+    let orig_start = orig_start_i as u64;
+    let orig_end = orig_end_i as u64;
+    if orig_end < orig_start {
+        return None;
+    }
+    let (fetch_start, fetch_end) = ctx.expand_orig_range(orig_start, orig_end);
+    let mut slice: Vec<u8>;
+    if fetch_start >= moov_end_orig && fetch_end < tail_end_orig {
+        let s = (fetch_start - moov_end_orig) as usize;
+        let e = (fetch_end - moov_end_orig + 1) as usize;
+        if e > ctx.initial_tail.len() || s > e {
+            return None;
+        }
+        slice = ctx.initial_tail[s..e].to_vec();
+    } else {
+        let mut req = client.get(&url);
+        for (k, v) in &headers {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        req = req.header("Range", format!("bytes={}-{}", fetch_start, fetch_end));
+        let resp = req.send().await.ok()?;
+        if cancelled.load(Ordering::Relaxed) {
+            return None;
+        }
+        let code = resp.status().as_u16();
+        if code != 200 && code != 206 {
+            return None;
+        }
+        let raw = resp.bytes().await.ok()?;
+        if cancelled.load(Ordering::Relaxed) {
+            return None;
+        }
+        if code == 200 {
+            let s = usize::try_from(fetch_start).ok()?;
+            let e = usize::try_from(fetch_end + 1).ok()?;
+            if e > raw.len() || s > e {
+                return None;
+            }
+            slice = raw[s..e].to_vec();
+        } else {
+            slice = raw.to_vec();
+        }
+    }
+    ctx.decrypt_range_in_place(&mut slice, fetch_start);
+    let cut_start = usize::try_from(orig_start - fetch_start).ok()?;
+    let cut_end_excl = usize::try_from(orig_end - fetch_start + 1).ok()?;
+    if cut_start > cut_end_excl || cut_end_excl > slice.len() {
+        return None;
+    }
+    Some(slice[cut_start..cut_end_excl].to_vec())
+}
+
+/// 双缓冲流水线加密流转发：写回块 N 的同时异步预取并解密块 N+1，
+/// 断开或 `unregister()` 时立即 `abort` 在途任务，消除每块停等一个 RTT 的周期卡顿。
 async fn stream_encrypted_body(
     client: &reqwest::Client,
     socket: &mut TcpStream,
     url: &str,
     headers: &[(String, String)],
-    ctx: &crate::hongguo::mp4_decrypt::StreamingMp4Decryptor,
+    ctx: &Arc<crate::hongguo::mp4_decrypt::StreamingMp4Decryptor>,
     start: u64,
     end: u64,
+    cancelled: &Arc<AtomicBool>,
 ) -> std::io::Result<()> {
-    const FIRST_CHUNK_SIZE: u64 = 256 * 1024;
-    const CHUNK_SIZE: u64 = 1024 * 1024;
-    let moov_end_orig = ctx.moov_end_orig;
-    let tail_end_orig = ctx.moov_end_orig.saturating_add(ctx.initial_tail.len() as u64);
     let header_out_len = ctx.header_out.len() as u64;
     let mut cursor = start;
 
-    while cursor <= end {
-        if cursor < header_out_len {
-            let hdr_end = end.min(header_out_len - 1);
-            let s = cursor as usize;
-            let e = (hdr_end + 1) as usize;
-            if socket.write_all(&ctx.header_out[s..e]).await.is_err() {
-                break;
-            }
-            cursor = hdr_end + 1;
-            continue;
+    // 头部字节直接命中内存，零异步开销写回。
+    while cursor <= end && cursor < header_out_len {
+        if cancelled.load(Ordering::Relaxed) {
+            return Ok(());
         }
-        let active_chunk = if cursor == start || cursor < FIRST_CHUNK_SIZE {
-            FIRST_CHUNK_SIZE
+        let hdr_end = end.min(header_out_len - 1);
+        let s = cursor as usize;
+        let e = (hdr_end + 1) as usize;
+        if socket.write_all(&ctx.header_out[s..e]).await.is_err() {
+            return Ok(());
+        }
+        cursor = hdr_end + 1;
+    }
+    if cursor > end {
+        return Ok(());
+    }
+
+    let first_end = next_encrypted_chunk_end(cursor, start, end);
+    let mut inflight = Some(tokio::spawn(fetch_and_decrypt_chunk(
+        client.clone(),
+        url.to_string(),
+        headers.to_vec(),
+        Arc::clone(ctx),
+        cursor,
+        first_end,
+        Arc::clone(cancelled),
+    )));
+    let mut current_end = first_end;
+
+    while let Some(task) = inflight.take() {
+        if cancelled.load(Ordering::Relaxed) {
+            task.abort();
+            break;
+        }
+        let next_cursor = current_end + 1;
+        let next_task = if next_cursor <= end {
+            let next_end = next_encrypted_chunk_end(next_cursor, start, end);
+            let spawned = tokio::spawn(fetch_and_decrypt_chunk(
+                client.clone(),
+                url.to_string(),
+                headers.to_vec(),
+                Arc::clone(ctx),
+                next_cursor,
+                next_end,
+                Arc::clone(cancelled),
+            ));
+            Some((next_end, spawned))
         } else {
-            CHUNK_SIZE
+            None
         };
-        let chunk_end = end.min(cursor.saturating_add(active_chunk).saturating_sub(1));
-        let orig_start_i = cursor as i128 - ctx.delta as i128;
-        let orig_end_i = chunk_end as i128 - ctx.delta as i128;
-        if orig_start_i < 0 || orig_end_i < 0 || orig_end_i > u64::MAX as i128 {
-            break;
-        }
-        let orig_start = orig_start_i as u64;
-        let orig_end = orig_end_i as u64;
-        if orig_end < orig_start {
-            break;
-        }
-        let (fetch_start, fetch_end) = ctx.expand_orig_range(orig_start, orig_end);
-        let mut slice: Vec<u8>;
-        if fetch_start >= moov_end_orig && fetch_end < tail_end_orig {
-            let s = (fetch_start - moov_end_orig) as usize;
-            let e = (fetch_end - moov_end_orig + 1) as usize;
-            if e > ctx.initial_tail.len() || s > e {
-                break;
-            }
-            slice = ctx.initial_tail[s..e].to_vec();
-        } else {
-            let mut req = client.get(url);
-            for (k, v) in headers {
-                req = req.header(k.as_str(), v.as_str());
-            }
-            req = req.header(
-                "Range",
-                format!("bytes={}-{}", fetch_start, fetch_end),
-            );
-            let resp = match req.send().await {
-                Ok(r) => r,
-                Err(_) => break,
-            };
-            let code = resp.status().as_u16();
-            if code != 200 && code != 206 {
-                break;
-            }
-            let raw = match resp.bytes().await {
-                Ok(b) => b,
-                Err(_) => break,
-            };
-            if code == 200 {
-                let Ok(s) = usize::try_from(fetch_start) else {
-                    break;
-                };
-                let Ok(e) = usize::try_from(fetch_end + 1) else {
-                    break;
-                };
-                if e > raw.len() || s > e {
-                    break;
+
+        let chunk = match task.await {
+            Ok(Some(data)) => data,
+            _ => {
+                if let Some((_, nt)) = next_task {
+                    nt.abort();
                 }
-                slice = raw[s..e].to_vec();
-            } else {
-                slice = raw.to_vec();
+                break;
             }
-        }
-        ctx.decrypt_range_in_place(&mut slice, fetch_start);
-        let Ok(cut_start) = usize::try_from(orig_start - fetch_start) else {
-            break;
         };
-        let Ok(cut_end_excl) = usize::try_from(orig_end - fetch_start + 1) else {
-            break;
-        };
-        if cut_start > cut_end_excl || cut_end_excl > slice.len() {
-            break;
-        }
-        if socket.write_all(&slice[cut_start..cut_end_excl]).await.is_err() {
+
+        if cancelled.load(Ordering::Relaxed) || socket.write_all(&chunk).await.is_err() {
+            if let Some((_, nt)) = next_task {
+                nt.abort();
+            }
             break;
         }
-        cursor = chunk_end + 1;
+
+        if let Some((ne, nt)) = next_task {
+            current_end = ne;
+            inflight = Some(nt);
+        }
     }
     Ok(())
 }
@@ -807,6 +923,7 @@ async fn serve_encrypted_remote(
     headers: &[(String, String)],
     decryptor: Arc<crate::hongguo::mp4_decrypt::StreamingMp4Decryptor>,
     range: Option<&str>,
+    cancelled: &Arc<AtomicBool>,
 ) -> std::io::Result<()> {
     let ctx = decryptor;
     let total = ctx.total_out_size;
@@ -847,7 +964,7 @@ async fn serve_encrypted_remote(
     head.push_str("\r\n");
     socket.write_all(head.as_bytes()).await?;
 
-    stream_encrypted_body(client, socket, url, headers, &ctx, start, end).await
+    stream_encrypted_body(client, socket, url, headers, &ctx, start, end, cancelled).await
 }
 
 async fn serve_local_file(

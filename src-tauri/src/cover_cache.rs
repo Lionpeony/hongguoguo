@@ -1,18 +1,25 @@
 //! 红果封面自定义协议（`hgimg://`）：
-//! 通过 Rust `reqwest`（强制 `.no_proxy()`）直连拉取白名单 CDN 封面，并附带小容量内存 LRU 缓存，
-//! 让 WebView2 `<img>` 自动绕开系统代理且二次展示零网络开销（< 1ms）。
+//! 通过 Rust `reqwest`（强制 `.no_proxy()`）直连拉取白名单 CDN 封面，
+//! 配备并发限流信号量（最多 6 路）、24 MiB 内存 LRU + 64 MiB 本地磁盘 LRU（`ring::digest::SHA256`），
+//! 让 WebView2 `<img>` 自动绕开系统代理且二次展示/重启后零网络开销。
 
 use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use reqwest::Client;
+use ring::digest::{digest, SHA256};
 use tauri::http::{header, Response, StatusCode};
 use tauri::UriSchemeResponder;
+use tokio::sync::Semaphore;
 
-const MAX_ENTRIES: usize = 240;
-const MAX_TOTAL_BYTES: usize = 16 * 1024 * 1024;
+const MAX_ENTRIES: usize = 320;
+const MAX_TOTAL_BYTES: usize = 24 * 1024 * 1024;
 const MAX_SINGLE_BYTES: usize = 2 * 1024 * 1024;
+const FETCH_CONCURRENCY: usize = 6;
+const DISK_MAX_FILES: usize = 600;
+const DISK_MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone)]
 struct CachedCover {
@@ -65,6 +72,91 @@ impl LruInner {
 struct CoverStore {
     client: Client,
     lru: Mutex<LruInner>,
+    fetch_sem: Arc<Semaphore>,
+    disk_dir: Option<PathBuf>,
+}
+
+fn resolve_disk_cache_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("hongguo-drama").join("cover-cache");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+fn cache_key_hash(url: &str) -> String {
+    let d = digest(&SHA256, url.as_bytes());
+    let mut out = String::with_capacity(d.as_ref().len() * 2);
+    for b in d.as_ref() {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{:02x}", b);
+    }
+    out
+}
+
+fn detect_image_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.starts_with(b"GIF8") {
+        "image/gif"
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    }
+}
+
+fn read_disk_cover(dir: &PathBuf, key: &str) -> Option<(Vec<u8>, String)> {
+    let path = dir.join(format!("{}.img", cache_key_hash(key)));
+    let bytes = std::fs::read(&path).ok()?;
+    if bytes.is_empty() || bytes.len() > MAX_SINGLE_BYTES {
+        return None;
+    }
+    let mime = detect_image_mime(&bytes).to_string();
+    Some((bytes, mime))
+}
+
+fn write_disk_cover(dir: &PathBuf, key: &str, bytes: &[u8]) {
+    if bytes.is_empty() || bytes.len() > MAX_SINGLE_BYTES {
+        return;
+    }
+    let hash = cache_key_hash(key);
+    let final_path = dir.join(format!("{}.img", hash));
+    let tmp_path = dir.join(format!("{}.tmp", hash));
+    if std::fs::write(&tmp_path, bytes).is_ok() {
+        let _ = std::fs::rename(&tmp_path, &final_path);
+    }
+    // 轻量按修改时间淘汰磁盘旧缓存（仅在超限时清理）。
+    let Ok(read_dir) = std::fs::read_dir(dir) else { return };
+    let mut entries: Vec<(PathBuf, u64, SystemTime)> = Vec::new();
+    let mut total = 0u64;
+    for item in read_dir.flatten() {
+        let p = item.path();
+        if p.extension().and_then(|s| s.to_str()) != Some("img") {
+            continue;
+        }
+        if let Ok(meta) = item.metadata() {
+            let len = meta.len();
+            let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            total = total.saturating_add(len);
+            entries.push((p, len, modified));
+        }
+    }
+    if entries.len() <= DISK_MAX_FILES && total <= DISK_MAX_BYTES {
+        return;
+    }
+    entries.sort_by_key(|(_, _, t)| *t);
+    let mut count = entries.len();
+    for (p, len, _) in entries {
+        if count <= DISK_MAX_FILES && total <= DISK_MAX_BYTES {
+            break;
+        }
+        if std::fs::remove_file(&p).is_ok() {
+            count = count.saturating_sub(1);
+            total = total.saturating_sub(len);
+        }
+    }
 }
 
 fn cover_store() -> &'static CoverStore {
@@ -83,6 +175,8 @@ fn cover_store() -> &'static CoverStore {
         CoverStore {
             client,
             lru: Mutex::new(LruInner::default()),
+            fetch_sem: Arc::new(Semaphore::new(FETCH_CONCURRENCY)),
+            disk_dir: resolve_disk_cache_dir(),
         }
     })
 }
@@ -145,8 +239,33 @@ pub fn handle_protocol_request(uri: &tauri::http::Uri, responder: UriSchemeRespo
             return;
         }
     }
+    let disk_dir = store.disk_dir.clone();
+    let sem = Arc::clone(&store.fetch_sem);
     tauri::async_runtime::spawn(async move {
         let store = cover_store();
+        // 先查本地磁盘 LRU，重启后零网络秒出封面。
+        if let Some(ref dir) = disk_dir {
+            let dir_c = dir.clone();
+            let key_c = target.clone();
+            if let Ok(Some((bytes, mime))) = tokio::task::spawn_blocking(move || read_disk_cover(&dir_c, &key_c)).await {
+                if let Ok(mut lru) = store.lru.lock() {
+                    lru.insert(
+                        target,
+                        CachedCover {
+                            bytes: Arc::new(bytes.clone()),
+                            content_type: mime.clone(),
+                        },
+                    );
+                }
+                responder.respond(build_response(StatusCode::OK, &mime, bytes));
+                return;
+            }
+        }
+        // 限制同时回源 CDN 的封面请求最多 6 路（对齐 MyDouyin）。
+        let Ok(_permit) = sem.acquire_owned().await else {
+            responder.respond(build_response(StatusCode::SERVICE_UNAVAILABLE, "text/plain", Vec::new()));
+            return;
+        };
         let resp = match store
             .client
             .get(&target)
@@ -172,14 +291,20 @@ pub fn handle_protocol_request(uri: &tauri::http::Uri, responder: UriSchemeRespo
             return;
         };
         let vec = bytes.to_vec();
+        let arc_bytes = Arc::new(vec.clone());
         if let Ok(mut lru) = store.lru.lock() {
             lru.insert(
-                target,
+                target.clone(),
                 CachedCover {
-                    bytes: Arc::new(vec.clone()),
+                    bytes: Arc::clone(&arc_bytes),
                     content_type: content_type.clone(),
                 },
             );
+        }
+        if let Some(ref dir) = disk_dir {
+            let dir_c = dir.clone();
+            let key_c = target;
+            tokio::task::spawn_blocking(move || write_disk_cover(&dir_c, &key_c, &arc_bytes));
         }
         responder.respond(build_response(StatusCode::OK, &content_type, vec));
     });

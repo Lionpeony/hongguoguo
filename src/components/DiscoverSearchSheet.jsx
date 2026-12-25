@@ -727,6 +727,7 @@ export default function DiscoverSearchSheet({
                     <CoverImage
                       src={work.cover || clusterCovers.get(String(work.series_id))}
                       alt={work.series_title}
+                      thumbWidth={240}
                       loading={idx < 12 ? 'eager' : 'lazy'}
                       className="w-full h-full object-cover object-top"
                       fallback={<CoverFallback title={work.series_title} compact />}
@@ -820,6 +821,7 @@ export default function DiscoverSearchSheet({
                   <CoverImage
                     src={item.cover || clusterCovers.get(String(item.series_id))}
                     alt={item.series_title}
+                    thumbWidth={320}
                     className="w-full h-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:transform-none"
                     fallback={<CoverFallback title={item.series_title} compact />}
                   />

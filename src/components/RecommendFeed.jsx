@@ -1854,38 +1854,56 @@ function readWatchedVids() {
           else applyNative();
         }
         loadPublic(current, prepared.episode);
-        // 剧院模式播放的是当前剧的分集，不是推荐流条目：预取下一集而不是下一部剧。
+        // 剧院模式播放的是当前剧的分集：等当前集进入可播放态后再预热下一集，避免抢占首帧带宽。
         const theaterEpisodes = theaterMode ? (prepared.detail?.episodes || []) : [];
         const theaterPos = theaterEpisodes.findIndex(item => String(item.vid) === String(prepared.episode.vid));
         const theaterQueue = theaterPos >= 0 ? theaterEpisodes.slice(theaterPos + 1).filter(playable) : [];
         const theaterNext = theaterQueue[0] || null;
         if (theaterNext) {
-          prepare(current, { vid: theaterNext.vid, quality: qualityRef.current, prefetch: true,
-            batchVids: theaterQueue.slice(1, 4).map(item => String(item.vid)) })
-            .then(res => { if (!cancelled && res?.entry?.url && !res.entry.stream) warmVideoUrl(res.entry.url); })
-            .catch(() => {});
-        }
-        const nextThree = theaterMode ? [] : [items[index + 1], items[index + 2], items[index + 3]].filter(Boolean);
-        // 顺带预热后 3 部封面，滑动时海报不再等图片请求。
-        nextThree.forEach(item => {
-          const src = normalizeCover(item.cover);
-          if (!src) return;
-          const image = new Image();
-          image.decoding = 'async';
-          image.src = src;
-        });
-        nextThree.forEach((upcoming, offset) => {
-          if (offset === 0) {
-            const cachedEntry = streamCache.current.get(`${itemKey(upcoming)}:${firstPlayable(detailCache.current.get(itemKey(upcoming)) || { episodes: [] })?.vid || ''}:${qualityRef.current}`);
-            if (cachedEntry?.url) warmVideoUrl(cachedEntry.url);
+          const runTheaterPrefetch = () => {
+            if (cancelled || bufferingRef.current) return;
+            prepare(current, { vid: theaterNext.vid, quality: qualityRef.current, prefetch: true,
+              batchVids: theaterQueue.slice(1, 3).map(item => String(item.vid)) })
+              .then(res => { if (!cancelled && res?.entry?.url && !res.entry.stream) warmVideoUrl(res.entry.url); })
+              .catch(() => {});
+          };
+          if (videoRef.current && videoRef.current.readyState < 3) {
+            const el = videoRef.current;
+            const onTheaterReady = () => {
+              el.removeEventListener('canplay', onTheaterReady);
+              el.removeEventListener('playing', onTheaterReady);
+              runTheaterPrefetch();
+            };
+            const prevCleanup = cleanupListeners;
+            cleanupListeners = () => {
+              prevCleanup?.();
+              el.removeEventListener('canplay', onTheaterReady);
+              el.removeEventListener('playing', onTheaterReady);
+            };
+            el.addEventListener('canplay', onTheaterReady, { once: true });
+            el.addEventListener('playing', onTheaterReady, { once: true });
+          } else {
+            runTheaterPrefetch();
           }
-        });
-        // 三阶梯预取：
-        // +1 延后 250ms 预取首段流并喂给 standby <video> 槽位预解码；
-        // +2/+3 在 +1 完成后仅做轻量取址 + Rust 代理 512 KB 首块预热，不占解码器。
+        }
+        // 只即时预热紧邻 +1 封面；避免起播阶段多张封面与视频流争抢带宽（对齐 MyDouyin 单路优先策略）。
+        const nextOne = theaterMode ? null : items[index + 1];
+        if (nextOne) {
+          const src = normalizeCover(nextOne.cover);
+          if (src) {
+            const image = new Image();
+            image.decoding = 'async';
+            image.src = src;
+          }
+          const cachedEntry = streamCache.current.get(`${itemKey(nextOne)}:${firstPlayable(detailCache.current.get(itemKey(nextOne)) || { episodes: [] })?.vid || ''}:${qualityRef.current}`);
+          if (cachedEntry?.url && (!videoRef.current || videoRef.current.readyState >= 3)) warmVideoUrl(cachedEntry.url);
+        }
+        // 收紧预取阶梯（对齐 MyDouyin）：
+        // +1 仅在当前视频 readyState >= 3 后才预取并喂给 standby 槽位；
+        // +2 仅预取轻量公开元数据，不再后台无条件创建视频流争抢带宽。
         if (!theaterMode && items[index + 1]) {
           const nextItem = items[index + 1];
-          const tailItems = [items[index + 2], items[index + 3]].filter(Boolean);
+          const secondItem = items[index + 2] || null;
           let prefetched = false;
           const runPrefetch = () => {
             if (cancelled || prefetched || bufferingRef.current) return;
@@ -1894,19 +1912,7 @@ function readWatchedVids() {
             prepare(nextItem, { quality: qualityRef.current, prefetch: true, hintVid: nextItem.first_vid, hintVidIndex: nextItem.first_vid_index })
               .then(res => {
                 if (!cancelled && res?.entry?.url && !res.entry.stream) warmVideoUrl(res.entry.url);
-                if (cancelled || bufferingRef.current) return;
-                // 错峰轻量预热 +2 / +3 的 URL 与首块 512 KB（不调用 warmVideoUrl，避免额外占用解码器）
-                tailItems.reduce((chain, upcoming, idx) => chain.then(() => {
-                  if (cancelled || bufferingRef.current) return undefined;
-                  if (idx === 0) prefetchPublic(upcoming);
-                  if (!upcoming?.first_vid) return undefined;
-                  return prepare(upcoming, {
-                    quality: qualityRef.current,
-                    prefetch: true,
-                    hintVid: upcoming.first_vid,
-                    hintVidIndex: upcoming.first_vid_index,
-                  }).catch(() => {});
-                }), Promise.resolve());
+                if (!cancelled && !bufferingRef.current && secondItem) prefetchPublic(secondItem);
               })
               .catch(() => {});
           };
