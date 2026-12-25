@@ -19,6 +19,44 @@ const PAGE_SIZE = 50;
 
 const pad = (n) => (n < 10 ? '0' + n : String(n));
 const playableEp = (ep) => ep && ep.vid && Number.isSafeInteger(ep.vid_index) && ep.vid_index > 0 && !ep.locked;
+const REVIEW_PAGE_SIZE = 6;
+const isHttpAvatar = (val) => typeof val === 'string' && /^https?:\/\//i.test(val.trim());
+const formatReviewTime = (val) => {
+  if (!val) return '';
+  const ts = Number(val) || Date.parse(val);
+  if (!Number.isFinite(ts) || ts <= 0) return '';
+  const diff = Date.now() - ts;
+  if (diff >= 0 && diff < 60e3) return '刚刚';
+  if (diff >= 60e3 && diff < 3600e3) return `${Math.floor(diff / 60e3)} 分钟前`;
+  if (diff >= 3600e3 && diff < 86400e3) return `${Math.floor(diff / 3600e3)} 小时前`;
+  if (diff >= 86400e3 && diff < 7 * 86400e3) return `${Math.floor(diff / 86400e3)} 天前`;
+  try {
+    return new Date(ts).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+  } catch { return ''; }
+};
+
+function DetailReviewAvatar({ name, src }) {
+  const [failed, setFailed] = useState(false);
+  const label = Array.from(String(name || '红'))[0] || '红';
+  const showImg = !failed && isHttpAvatar(src);
+  return (
+    <span className="shrink-0 w-9 h-9 rounded-full overflow-hidden bg-white/[0.08] border border-white/[0.1] flex items-center justify-center text-[13px] font-semibold text-white/80" aria-hidden="true">
+      {showImg ? (
+        <img
+          src={src.trim()}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        label
+      )}
+    </span>
+  );
+}
 
 const readFollowing = () => {
   try {
@@ -69,6 +107,10 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
   const [jump, setJump] = useState('');
   const [guess, setGuess] = useState([]);
   const [guessOfficial, setGuessOfficial] = useState(false);
+  const [sameIpWorks, setSameIpWorks] = useState([]);
+  const [moreHot, setMoreHot] = useState([]);
+  const [reviews, setReviews] = useState({ items: [], total: 0, hasMore: false, nextOffset: 0, loading: false, loadingMore: false, error: '', loaded: false });
+  const reviewReqRef = useRef(0);
   const [favorite, setFavorite] = useState(false);
   const [following, setFollowing] = useState(readFollowing);
   const [toast, setToast] = useState('');
@@ -196,32 +238,105 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
         // 优先调用官方真实关联接口（同系列其他季 + 同 IP 作品）
         const rel = await window.electronAPI.findSeriesSequels?.(seriesId).catch(() => null);
         if (!alive || version !== reqRef.current) return;
+        const rawSameIp = Array.isArray(rel?.sameIpWorks) ? rel.sameIpWorks : [];
+        setSameIpWorks(rawSameIp);
         if (rel?.officialRelated) {
           const seen = new Set([String(seriesId)]);
           const merged = [];
-          for (const item of [...(rel.results || []), ...(rel.sameIpWorks || [])]) {
+          for (const item of [...(rel.results || []), ...rawSameIp]) {
             const id = String(item?.series_id || '');
             if (!id || seen.has(id)) continue;
             seen.add(id);
             merged.push(item);
-            if (merged.length >= 6) break;
+            if (merged.length >= 12) break;
           }
           if (merged.length) {
             setGuessOfficial(true);
             setGuess(merged);
+            // 官方关联已有内容时，再补一行全站热播作为“猜你还想看 / 同类型推荐”
+            const g = await window.electronAPI.browseList?.({ source: 'hongguo', category: 'hot-drama', page: 1, forceRefresh: false }).catch(() => null);
+            if (alive && version === reqRef.current) {
+              setMoreHot(Array.isArray(g?.results) ? g.results : []);
+            }
             return;
           }
         }
         // 官方关联为空时诚实兜底为全站热播榜，并由标题区分“热播推荐”
+        setMoreHot([]);
         const g = await window.electronAPI.browseList?.({ source: 'hongguo', category: 'hot-drama', page: 1, forceRefresh: false });
         if (!alive || version !== reqRef.current) return;
         setGuessOfficial(false);
-        setGuess((g?.results || []).filter((it) => String(it.series_id) !== seriesId).slice(0, 4));
+        setGuess((g?.results || []).filter((it) => String(it.series_id) !== seriesId).slice(0, 6));
       } catch {}
     })();
 
     return () => { alive = false; };
   }, [seriesId, reloadTick, syncPublicInfo]);
+
+  const loadSeriesReviews = useCallback(async (offset = 0, append = false) => {
+    if (!seriesId || typeof window.electronAPI?.getPcComments !== 'function') {
+      setReviews({ items: [], total: 0, hasMore: false, nextOffset: 0, loading: false, loadingMore: false, error: '', loaded: true });
+      return;
+    }
+    const token = ++reviewReqRef.current;
+    setReviews((prev) => ({
+      ...prev,
+      loading: !append,
+      loadingMore: append,
+      error: '',
+    }));
+    try {
+      const res = await window.electronAPI.getPcComments({
+        seriesId,
+        groupId: seriesId,
+        scope: 'series',
+        offset,
+        count: REVIEW_PAGE_SIZE,
+      });
+      if (token !== reviewReqRef.current) return;
+      if (!res?.success) {
+        setReviews((prev) => ({
+          ...prev,
+          loading: false,
+          loadingMore: false,
+          loaded: true,
+          error: res?.source_limited ? '' : (res?.error || '剧评加载失败，请重试'),
+        }));
+        return;
+      }
+      const incoming = Array.isArray(res.items) ? res.items.filter(Boolean) : [];
+      setReviews((prev) => {
+        const base = append ? prev.items : [];
+        const seen = new Set(base.map((x) => String(x.id)));
+        const merged = [...base, ...incoming.filter((x) => !seen.has(String(x.id)))];
+        return {
+          items: merged,
+          total: Number(res.total) || merged.length,
+          hasMore: res.has_more === true,
+          nextOffset: res.next_offset ?? (offset + incoming.length),
+          loading: false,
+          loadingMore: false,
+          error: '',
+          loaded: true,
+        };
+      });
+    } catch {
+      if (token !== reviewReqRef.current) return;
+      setReviews((prev) => ({
+        ...prev,
+        loading: false,
+        loadingMore: false,
+        loaded: true,
+        error: '剧评加载失败，请重试',
+      }));
+    }
+  }, [seriesId]);
+
+  useEffect(() => {
+    if (!seriesId) return undefined;
+    loadSeriesReviews(0, false);
+    return undefined;
+  }, [seriesId, reloadTick, loadSeriesReviews]);
 
   // 分集单独加载：失败只影响选集区，可原地重试，且不会清空已显示的公开信息。
   useEffect(() => {
@@ -360,6 +475,36 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
     const self = seasonTabs.find((s) => String(s?.series_id) === String(seriesId));
     return Number(self?.seasonNumber) || extractSeasonNumber(title) || 0;
   }, [seasonTabs, seriesId, title]);
+
+  // 过滤掉季切换栏已展示的同系列季，避免“相关推荐”里重复出现第2/3/4季
+  const seasonIdSet = useMemo(() => new Set(seasonTabs.map((s) => String(s.series_id))), [seasonTabs]);
+  const dedupedRelated = useMemo(() => {
+    const seen = new Set([String(seriesId)]);
+    return sameIpWorks.filter((item) => {
+      const id = String(item?.series_id || '');
+      if (!id || seen.has(id) || seasonIdSet.has(id)) return false;
+      seen.add(id);
+      return true;
+    }).slice(0, 8);
+  }, [sameIpWorks, seasonIdSet, seriesId]);
+  const filteredGuess = useMemo(() => {
+    const list = guessOfficial
+      ? guess.filter((item) => !seasonIdSet.has(String(item?.series_id || '')))
+      : guess;
+    return list.slice(0, 6);
+  }, [guess, guessOfficial, seasonIdSet]);
+  const sameTypeRecommendations = useMemo(() => {
+    if (!guessOfficial || !moreHot.length) return [];
+    const excluded = new Set([
+      String(seriesId),
+      ...seasonIdSet,
+      ...filteredGuess.map((it) => String(it?.series_id || '')),
+    ]);
+    return moreHot.filter((it) => {
+      const id = String(it?.series_id || '');
+      return id && !excluded.has(id);
+    }).slice(0, 6);
+  }, [filteredGuess, guessOfficial, moreHot, seasonIdSet, seriesId]);
 
   const heroMeta = [
     seasonNumber > 0 ? `第${seasonNumber}季` : '',
@@ -579,9 +724,16 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                     </h1>
 
                     {tags.length > 0 && (
-                      <p className="mt-2.5 text-xs text-[var(--text-secondary)] leading-relaxed">
-                        {tags.join(' · ')}
-                      </p>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        {tags.slice(0, 6).map((tag) => (
+                          <span
+                            key={tag}
+                            className="px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[11px] font-medium text-white/75"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
                     )}
 
                     {(producer?.name || cast.length > 0) && (
@@ -708,9 +860,8 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                   </div>
                 </section>
 
-                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-8 items-start">
-                  <div className="min-w-0 space-y-9">
-                {/* 2. 选集 */}
+                <div className="space-y-9">
+                {/* 2. 选集（全宽） */}
                 <section className="w-full space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-white/[0.07]">
                     <div className="flex min-w-0 flex-1 items-center gap-4">
@@ -795,8 +946,8 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                   )}
 
                   {episodes.length === 0 && episodesLoading ? (
-                    <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 xl:grid-cols-10 gap-2" aria-hidden="true">
-                      {Array.from({ length: 20 }, (_, i) => (
+                    <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-10 xl:grid-cols-12 gap-2" aria-hidden="true">
+                      {Array.from({ length: 24 }, (_, i) => (
                         <div key={i} className="h-10 rounded-[10px] border border-white/[0.05] bg-white/[0.04] animate-pulse" />
                       ))}
                     </div>
@@ -809,7 +960,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                     </div>
                   ) : (
                     <>
-                  <div className={`grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 xl:grid-cols-10 gap-2 ${view === 'grid' ? '' : 'hidden'}`}>
+                  <div className={`grid grid-cols-5 sm:grid-cols-6 md:grid-cols-10 xl:grid-cols-12 gap-2 ${view === 'grid' ? '' : 'hidden'}`}>
                     {pageEps.map((ep) => {
                       const isCurrent = ep.vid_index === currentEpisode;
                       const isWatched = ep.vid_index < currentEpisode;
@@ -849,59 +1000,223 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                   )}
                 </section>
 
-                  </div>
-
-                  <aside className="space-y-6 xl:sticky xl:top-24 xl:self-start">
-                    <section className="rounded-2xl border border-[var(--v4-line,#2e281f)] bg-[var(--v4-surface,#17140f)] p-5 shadow-[var(--v4-elev-panel)]" aria-label="剧集信息">
-                      <h2 className="font-display text-sm font-bold tracking-wide text-white">剧集信息</h2>
-                      <dl className="mt-3 divide-y divide-white/[0.06] text-xs">
-                        <div className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0">
-                          <dt className="text-white/55">更新</dt>
-                          <dd className="text-right text-white/80">{heroMeta || '—'}</dd>
-                        </div>
-                        <div className="flex items-baseline justify-between gap-4 py-2.5">
-                          <dt className="text-white/55">总集数</dt>
-                          <dd className="text-right text-white/80 tabular-nums">{total > 0 ? `${total} 集` : '—'}</dd>
-                        </div>
-                        <div className="flex items-baseline justify-between gap-4 py-2.5">
-                          <dt className="text-white/55">评分</dt>
-                          <dd className="text-right text-white/80 tabular-nums">{rating > 0 ? `${rating} 分` : '暂无评分'}</dd>
-                        </div>
-                        <div className="flex items-baseline justify-between gap-4 py-2.5 last:pb-0">
-                          <dt className="text-white/55">状态</dt>
-                          <dd className="text-right text-white/80">
-                            {[isFollowed ? '已追更' : '', favorite ? '已收藏' : ''].filter(Boolean).join(' · ') || '未追剧'}
-                          </dd>
-                        </div>
-                      </dl>
+                  {/* 3. 同源 / 系列改编作品（全宽紧凑列表，不与季切换重复） */}
+                  {dedupedRelated.length > 0 && (
+                    <section className="space-y-3" aria-label={t('同源与系列作品')}>
+                      <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/[0.07]">
+                        <h2 className="font-display text-lg font-bold text-white">{t('同源与系列作品')}</h2>
+                        <span className="text-xs text-white/50 tabular-nums">{t('{0} 部', [dedupedRelated.length])}</span>
+                      </div>
+                      <div className="space-y-2">
+                        {dedupedRelated.map((item) => {
+                          const epCount = Number(item.episode_count) || 0;
+                          const itemRating = Number(item.rating) || 0;
+                          return (
+                            <button
+                              key={item.series_id}
+                              type="button"
+                              onClick={() => openGuess(item)}
+                              className="w-full flex items-center gap-3.5 p-2.5 rounded-[12px] bg-[var(--surface-panel)] hover:bg-white/[0.06] border border-[var(--border-subtle)] hover:border-white/15 transition-colors text-left cursor-pointer"
+                            >
+                              <div className="shrink-0 w-11 aspect-[3/4] rounded-[8px] overflow-hidden bg-white/[0.05]">
+                                <CoverImage
+                                  src={item.cover}
+                                  alt={item.series_title}
+                                  thumbWidth={120}
+                                  className="w-full h-full object-cover"
+                                  fallback={<div className="w-full h-full flex items-center justify-center text-white/35"><Msi className="material-symbols-outlined text-[18px]">movie</Msi></div>}
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-[13px] font-semibold text-white truncate">{item.series_title}</span>
+                                  {item.seasonBadge && (
+                                    <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[11px] font-medium text-white/80">
+                                      {item.seasonBadge}
+                                    </span>
+                                  )}
+                                  {item.upcoming && (
+                                    <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[11px] text-white/65">
+                                      {t('待上线')}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-white/50 tabular-nums">
+                                  {epCount > 0 && <span>{t('全{0}集', [epCount])}</span>}
+                                  {itemRating > 0 && <span className="text-[#f5323b]">{itemRating} {t('分')}</span>}
+                                  {item.description && <span className="truncate max-w-[460px]">{item.description}</span>}
+                                </div>
+                              </div>
+                              <span className="shrink-0 px-3 py-1 rounded-full bg-white/[0.06] text-[12px] font-medium text-white/80">
+                                {t('查看')}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </section>
+                  )}
 
-                    {/* 3. 相关推荐 / 热播推荐 */}
-                    {guess.length > 0 && (
-                      <section className="space-y-4" aria-label={guessOfficial ? '相关推荐' : '热播推荐'}>
-                        <div className="flex items-center justify-between gap-3">
-                          <h2 className="font-display text-sm font-bold tracking-wide text-white">{guessOfficial ? '相关推荐' : '热播推荐'}</h2>
-                          <span className="text-[11px] text-white/55 tabular-nums">{guess.length} 部</span>
+                  {/* 4. 相关推荐 / 热播推荐（全宽横排，消除左下大面积留白） */}
+                  {filteredGuess.length > 0 && (
+                    <section className="space-y-4" aria-label={guessOfficial ? '相关推荐' : '热播推荐'}>
+                      <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/[0.07]">
+                        <h2 className="font-display text-lg font-bold text-white">{guessOfficial ? '相关推荐' : '热播推荐'}</h2>
+                        <span className="text-xs text-white/50 tabular-nums">{filteredGuess.length} 部</span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-4">
+                        {filteredGuess.map((item) => {
+                          const category = (Array.isArray(item.tags) && item.tags[0]) || item.category || item.content_type || '';
+                          return (
+                            <PosterCard
+                              key={item.series_id}
+                              src={item.cover}
+                              title={item.series_title}
+                              subtitle={category}
+                              thumbWidth={240}
+                              ariaLabel={`查看《${item.series_title}》`}
+                              onClick={() => openGuess(item)}
+                            />
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* 5. 同类型 / 猜你还想看（仅当已有官方关联推荐时补充，避免与热播兜底重复） */}
+                  {sameTypeRecommendations.length > 0 && (
+                    <section className="space-y-4" aria-label={t('同类型推荐')}>
+                      <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/[0.07]">
+                        <div className="flex items-center gap-2.5">
+                          <h2 className="font-display text-lg font-bold text-white">{t('同类型推荐')}</h2>
+                          {tags[0] && (
+                            <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[11px] text-white/65">
+                              {tags[0]}
+                            </span>
+                          )}
                         </div>
-                        <div className="grid grid-cols-2 gap-4">
-                          {guess.map((item) => {
-                            const category = (Array.isArray(item.tags) && item.tags[0]) || item.category || item.content_type || '';
-                            return (
-                              <PosterCard
-                                key={item.series_id}
-                                src={item.cover}
-                                title={item.series_title}
-                                subtitle={category}
-                                thumbWidth={240}
-                                ariaLabel={`查看《${item.series_title}》`}
-                                onClick={() => openGuess(item)}
-                              />
-                            );
-                          })}
-                        </div>
-                      </section>
+                        <span className="text-xs text-white/50 tabular-nums">{sameTypeRecommendations.length} 部</span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-4">
+                        {sameTypeRecommendations.map((item) => {
+                          const category = (Array.isArray(item.tags) && item.tags[0]) || item.category || item.content_type || '';
+                          return (
+                            <PosterCard
+                              key={item.series_id}
+                              src={item.cover}
+                              title={item.series_title}
+                              subtitle={category}
+                              thumbWidth={240}
+                              ariaLabel={`查看《${item.series_title}》`}
+                              onClick={() => openGuess(item)}
+                            />
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* 6. 剧评 / 热评（对接真实 getPcComments 公开剧评接口） */}
+                  <section className="space-y-4" aria-label={t('剧评')}>
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-white/[0.07]">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="font-display text-lg font-bold text-white">{t('剧评')}</h2>
+                        {rating > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.08] text-[#f5323b] text-[11px] font-semibold tabular-nums">
+                            <Msi className="material-symbols-outlined text-[12px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</Msi>
+                            <span>{rating} {t('分')}</span>
+                          </span>
+                        )}
+                        {reviews.loaded && reviews.total > 0 && (
+                          <span className="text-xs text-white/50 tabular-nums">{t('{0} 条剧评', [reviews.total])}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {reviews.loading && reviews.items.length === 0 ? (
+                      <div className="space-y-3" aria-busy="true" aria-label={t('正在加载剧评')}>
+                        {Array.from({ length: 3 }, (_, idx) => (
+                          <div key={idx} className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-4 flex gap-3.5">
+                            <div className="w-9 h-9 rounded-full bg-white/[0.06] animate-pulse shrink-0" />
+                            <div className="flex-1 space-y-2">
+                              <div className="h-3.5 w-28 rounded bg-white/[0.06] animate-pulse" />
+                              <div className="h-3 w-full rounded bg-white/[0.05] animate-pulse" />
+                              <div className="h-3 w-4/5 rounded bg-white/[0.05] animate-pulse" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : reviews.error && reviews.items.length === 0 ? (
+                      <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-white/[0.08] bg-[var(--surface-panel)] px-4 py-3.5">
+                        <span className="flex-1 min-w-0 text-xs text-white/65">{reviews.error}</span>
+                        <button
+                          type="button"
+                          onClick={() => loadSeriesReviews(0, false)}
+                          className="studio-press shrink-0 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-xs font-medium text-white/85 cursor-pointer"
+                        >
+                          {t('重试')}
+                        </button>
+                      </div>
+                    ) : reviews.items.length === 0 ? (
+                      <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-4 py-8 text-center text-xs text-white/50">
+                        {t('暂无公开剧评，看完来推荐流或播放页聊聊吧')}
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {reviews.items.map((item, idx) => {
+                          const author = item.author || item.user_name || t('红果用户');
+                          const timeText = formatReviewTime(item.create_time || item.created_at || item.time);
+                          const likes = Number(item.likes ?? item.digg_count) || 0;
+                          const itemScore = Number(item.score || item.rating) || 0;
+                          return (
+                            <article
+                              key={item.id || `${author}-${idx}`}
+                              className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-4 flex items-start gap-3.5"
+                            >
+                              <DetailReviewAvatar name={author} src={item.avatar} />
+                              <div className="flex-1 min-w-0 space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-[13px] font-semibold text-white/90">{author}</span>
+                                  {itemScore > 0 && (
+                                    <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[11px] font-medium text-[#f5323b] tabular-nums">
+                                      {itemScore} {t('分')}
+                                    </span>
+                                  )}
+                                  {timeText && <span className="text-[11px] text-white/45">{timeText}</span>}
+                                </div>
+                                <p className="text-[13px] leading-relaxed text-white/75 whitespace-pre-line break-words m-0">
+                                  {item.content}
+                                </p>
+                                <div className="flex items-center gap-4 pt-0.5 text-[11px] text-white/45 tabular-nums">
+                                  {likes > 0 && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Msi className="material-symbols-outlined text-[13px]">thumb_up</Msi>
+                                      <span>{likes}</span>
+                                    </span>
+                                  )}
+                                  {Number(item.reply_count) > 0 && (
+                                    <span>{t('{0} 条回复', [item.reply_count])}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </article>
+                          );
+                        })}
+                        {reviews.hasMore && (
+                          <div className="pt-1 flex justify-center">
+                            <button
+                              type="button"
+                              disabled={reviews.loadingMore}
+                              onClick={() => loadSeriesReviews(reviews.nextOffset, true)}
+                              className="studio-press px-5 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-medium text-white/85 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {reviews.loadingMore ? t('正在加载…') : t('加载更多剧评')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     )}
-                  </aside>
+                  </section>
                 </div>
               </main>
             )}

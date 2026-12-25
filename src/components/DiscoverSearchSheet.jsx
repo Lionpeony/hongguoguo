@@ -42,6 +42,7 @@ export default function DiscoverSearchSheet({
   useLanguage();
   const { sources: mediaSources, loading: sourcesLoading } = useMediaSources();
   const [sourceFilter, setSourceFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [loading, setLoading] = useState(false);
   const [moreLoading, setMoreLoading] = useState(false);
   const [error, setError] = useState('');
@@ -81,6 +82,7 @@ export default function DiscoverSearchSheet({
     if (activeSearchKey.current === key && results && results.length > 0 && !error) return;
     activeSearchKey.current = key;
     setSourceFilter('all');
+    setTypeFilter('all');
 
     const cached = searchMemoryCache.get(key);
     if (cached && Date.now() - cached.ts < SEARCH_CACHE_TTL_MS) {
@@ -412,11 +414,41 @@ export default function DiscoverSearchSheet({
     onNavigate?.('detail', { seriesId, title: item.series_title || item.title || '', cover: item.cover || '' });
   };
 
+  const inferResultType = useCallback((item) => {
+    const rawType = String(item?.content_type || '').toLowerCase();
+    const tagText = Array.isArray(item?.tags) ? item.tags.join(' ') : '';
+    const titleText = String(item?.series_title || '');
+    if (/ai|aigc|人工智能/.test(rawType) || /ai剧|ai短剧|ai漫/.test(tagText.toLowerCase())) return 'ai';
+    if (/comic|anime|漫剧|动漫/.test(rawType) || /漫剧|动漫|动画|二次元/.test(tagText)) return 'comic';
+    if (/short|drama|live|真人|短剧/.test(rawType)) return 'live';
+    if (/漫剧|动画/.test(titleText)) return 'comic';
+    return 'live';
+  }, []);
+
+  const availableTypes = useMemo(() => {
+    if (!Array.isArray(results) || !results.length) return [];
+    const counts = { live: 0, comic: 0, ai: 0 };
+    for (const item of results) {
+      if (sourceFilter !== 'all' && item.source !== sourceFilter) continue;
+      const k = inferResultType(item);
+      counts[k] = (counts[k] || 0) + 1;
+    }
+    return [
+      { id: 'all', label: t('全部') },
+      counts.live > 0 ? { id: 'live', label: t('真人剧'), count: counts.live } : null,
+      counts.comic > 0 ? { id: 'comic', label: t('漫剧'), count: counts.comic } : null,
+      counts.ai > 0 ? { id: 'ai', label: t('AI剧'), count: counts.ai } : null,
+    ].filter(Boolean);
+  }, [inferResultType, results, sourceFilter]);
+
   const visibleResults = useMemo(() => {
     if (!Array.isArray(results)) return null;
-    if (sourceFilter === 'all') return results;
-    return results.filter(item => item.source === sourceFilter);
-  }, [results, sourceFilter]);
+    return results.filter(item => {
+      if (sourceFilter !== 'all' && item.source !== sourceFilter) return false;
+      if (typeFilter !== 'all' && inferResultType(item) !== typeFilter) return false;
+      return true;
+    });
+  }, [inferResultType, results, sourceFilter, typeFilter]);
 
   // 「系列/其他版本」可能很多：增量渲染，先出 24 个，点“显示更多”再追加，避免一次渲染撑爆。
   const clusterList = seriesCluster
@@ -499,20 +531,42 @@ export default function DiscoverSearchSheet({
 
   return (
     <div className="flex flex-col gap-4 min-h-[320px]">
-      {/* 顶部极简状态与来源筛选胶囊 */}
+      {/* 顶部极简状态、体裁筛选与来源筛选胶囊 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-white/65">
-          {searchedKeyword ? (
-            <>
-              <span>{t('“{0}” 搜索结果', [searchedKeyword])}</span>
-              {visibleResults && (
-                <span className="px-2 py-0.5 rounded-full bg-[var(--surface-inset)] text-[var(--text-primary)] tabular-nums">
-                  {t('共 {0} 部', [visibleResults.length])}
-                </span>
-              )}
-            </>
-          ) : (
-            <span>{t('输入剧名关键词开始全网检索，点击卡片直接播放')}</span>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 text-xs text-white/65">
+            {searchedKeyword ? (
+              <>
+                <span>{t('“{0}” 搜索结果', [searchedKeyword])}</span>
+                {visibleResults && (
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--surface-inset)] text-[var(--text-primary)] tabular-nums">
+                    {t('共 {0} 部', [visibleResults.length])}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span>{t('输入剧名关键词开始全网检索，点击卡片直接播放')}</span>
+            )}
+          </div>
+          {searchedKeyword && availableTypes.length > 2 && (
+            <div className="flex items-center gap-1.5 flex-wrap pl-1" role="tablist" aria-label={t('体裁筛选')}>
+              {availableTypes.map(typeItem => (
+                <button
+                  key={typeItem.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={typeFilter === typeItem.id}
+                  onClick={() => setTypeFilter(typeItem.id)}
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                    typeFilter === typeItem.id
+                      ? 'bg-[var(--action-primary)] text-[var(--action-on-primary)]'
+                      : 'bg-[var(--surface-inset)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
+                  }`}
+                >
+                  {typeItem.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
         {availableSources.length > 1 && (
@@ -736,12 +790,15 @@ export default function DiscoverSearchSheet({
         </section>
       )}
 
-      {/* 3:4 海报墙网格：点击任意卡片直接进播放页 */}
+      {/* 3:4 海报墙网格：上方干净封面 + 下方剧名与一行简介，点击卡片直接播放 */}
       {visibleResults && visibleResults.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-5 gap-x-4 gap-y-6">
           {visibleResults.map((item) => {
             const busy = pickingId === String(item.series_id);
-            const srcName = mediaSourceLabel(item.source || 'hongguo', mediaSources);
+            const showSourceBadge = availableSources.length > 1;
+            const srcName = showSourceBadge ? mediaSourceLabel(item.source || 'hongguo', mediaSources) : '';
+            const introText = String(item.series_intro || item.description || '').trim();
+            const fallbackSub = Array.isArray(item.tags) && item.tags.length ? item.tags.slice(0, 3).join(' · ') : '';
             return (
               <article
                 key={`${item.source || ''}:${item.series_id}`}
@@ -757,42 +814,53 @@ export default function DiscoverSearchSheet({
                   }
                 }}
                 title={item.series_title}
-                className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-[var(--surface-panel)] border border-[var(--border-subtle)] hover:border-[var(--action-soft-border)] active:scale-[0.985] transition-[transform,border-color] duration-150 motion-reduce:transition-none cursor-pointer"
+                className="group flex flex-col gap-2 min-w-0 cursor-pointer active:scale-[0.985] transition-transform duration-150 motion-reduce:transition-none"
               >
-                <CoverImage
-                  src={item.cover || clusterCovers.get(String(item.series_id))}
-                  alt={item.series_title}
-                  className="w-full h-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:transform-none"
-                  fallback={<CoverFallback title={item.series_title} compact />}
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" aria-hidden="true" />
-                <button
-                  type="button"
-                  onClick={(event) => { event.stopPropagation(); openDetail(item); }}
-                  aria-label={t('查看《{0}》详情', [item.series_title])}
-                  title={t('查看《{0}》详情', [item.series_title])}
-                  className="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-full bg-black/65 text-[10px] text-white/85 border border-white/15 hover:bg-black/80 hover:text-white transition-colors cursor-pointer"
-                >
-                  {t('详情')}
-                </button>
-                {srcName && (
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/60 text-[10px] text-white/80 border border-white/[0.08]">
-                    {srcName}
+                <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-[var(--surface-panel)] border border-[var(--border-subtle)] group-hover:border-[var(--action-soft-border)] transition-colors duration-200">
+                  <CoverImage
+                    src={item.cover || clusterCovers.get(String(item.series_id))}
+                    alt={item.series_title}
+                    className="w-full h-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:transform-none"
+                    fallback={<CoverFallback title={item.series_title} compact />}
+                  />
+                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 to-transparent pointer-events-none" aria-hidden="true" />
+                  {item.episode_count > 0 && (
+                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-black/70 text-[11px] font-medium text-white/95 tabular-nums">
+                      {t('全{0}集', [item.episode_count])}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(event) => { event.stopPropagation(); openDetail(item); }}
+                    aria-label={t('查看《{0}》详情', [item.series_title])}
+                    title={t('查看《{0}》详情', [item.series_title])}
+                    className="absolute top-2 right-2 z-10 px-2.5 py-0.5 rounded-full bg-black/70 text-[11px] text-white/90 border border-white/15 hover:bg-black/85 hover:text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 cursor-pointer"
+                  >
+                    {t('详情')}
+                  </button>
+                  {srcName && (
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/65 text-[11px] text-white/85 border border-white/[0.08]">
+                      {srcName}
+                    </span>
+                  )}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute bottom-2 right-2 w-8 h-8 rounded-full bg-[var(--action-primary)] text-[var(--action-on-primary)] flex items-center justify-center shadow-lg transition-[background-color,border-color,color,opacity,transform] duration-200 motion-reduce:transition-none ${
+                      busy ? 'opacity-100 scale-100' : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0'
+                    }`}
+                  >
+                    {busy ? <RefreshCw size={14} className="spin" /> : <Play size={14} />}
                   </span>
-                )}
-                <span
-                  aria-hidden="true"
-                  className={`absolute bottom-12 right-2.5 w-9 h-9 rounded-full bg-[var(--action-primary)] text-[var(--text-on-gold)] flex items-center justify-center shadow-lg transition-[background-color,border-color,color,opacity,transform] duration-200 motion-reduce:transition-none ${
-                    busy ? 'opacity-100 scale-100' : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0'
-                  }`}
-                >
-                  {busy ? <RefreshCw size={15} className="spin" /> : <Play size={16} />}
-                </span>
-                <div className="absolute bottom-0 inset-x-0 px-3 py-2.5 flex flex-col gap-0.5">
-                  <h3 className="text-[13px] font-semibold text-white whitespace-normal break-words m-0 leading-snug">{item.series_title}</h3>
-                  <span className="text-[11px] text-white/55 truncate">
-                    {item.episode_count > 0 ? t('全 {0} 集', [item.episode_count]) : (item.tags?.[0] || t('点击播放'))}
-                  </span>
+                </div>
+                <div className="px-0.5 flex flex-col gap-0.5 min-w-0">
+                  <h3 className="text-[13px] font-semibold text-white/95 truncate m-0 leading-snug group-hover:text-white transition-colors">
+                    {item.series_title}
+                  </h3>
+                  {(introText || fallbackSub) && (
+                    <p className="text-[12px] text-white/50 truncate m-0 leading-snug">
+                      {introText || fallbackSub}
+                    </p>
+                  )}
                 </div>
               </article>
             );
