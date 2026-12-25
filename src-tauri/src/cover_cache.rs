@@ -219,6 +219,70 @@ fn extract_target_url(uri: &tauri::http::Uri) -> Option<String> {
         .map(|(_, v)| v.into_owned())
 }
 
+/// 无 Tauri 依赖的纯 Rust 封面拉取接口（供 Tauri `hgimg://` 与 Flutter 共享）。
+/// 返回 `(字节, MIME)`；失败返回 HTTP 语义状态码（403 / 502 / 503）。
+pub async fn fetch_cover_bytes(target: &str) -> Result<(Vec<u8>, String), u16> {
+    if !is_allowed_cover_url(target) {
+        return Err(403);
+    }
+    let store = cover_store();
+    if let Ok(mut lru) = store.lru.lock() {
+        if let Some(hit) = lru.get(target) {
+            return Ok(((*hit.bytes).clone(), hit.content_type));
+        }
+    }
+    if let Some(ref dir) = store.disk_dir {
+        let dir_c = dir.clone();
+        let key_c = target.to_string();
+        if let Ok(Some((bytes, mime))) = tokio::task::spawn_blocking(move || read_disk_cover(&dir_c, &key_c)).await {
+            if let Ok(mut lru) = store.lru.lock() {
+                lru.insert(
+                    target.to_string(),
+                    CachedCover {
+                        bytes: Arc::new(bytes.clone()),
+                        content_type: mime.clone(),
+                    },
+                );
+            }
+            return Ok((bytes, mime));
+        }
+    }
+    let _permit = store.fetch_sem.clone().acquire_owned().await.map_err(|_| 503u16)?;
+    let resp = store
+        .client
+        .get(target)
+        .header(reqwest::header::REFERER, "https://hongguoduanju.com/")
+        .send()
+        .await
+        .ok()
+        .filter(|r| r.status().is_success())
+        .ok_or(502u16)?;
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| s.starts_with("image/"))
+        .unwrap_or("image/jpeg")
+        .to_string();
+    let bytes = resp.bytes().await.map_err(|_| 502u16)?.to_vec();
+    let arc_bytes = Arc::new(bytes.clone());
+    if let Ok(mut lru) = store.lru.lock() {
+        lru.insert(
+            target.to_string(),
+            CachedCover {
+                bytes: Arc::clone(&arc_bytes),
+                content_type: content_type.clone(),
+            },
+        );
+    }
+    if let Some(ref dir) = store.disk_dir {
+        let dir_c = dir.clone();
+        let key_c = target.to_string();
+        tokio::task::spawn_blocking(move || write_disk_cover(&dir_c, &key_c, &arc_bytes));
+    }
+    Ok((bytes, content_type))
+}
+
 pub fn handle_protocol_request(uri: &tauri::http::Uri, responder: UriSchemeResponder) {
     let Some(target) = extract_target_url(uri) else {
         responder.respond(build_response(StatusCode::BAD_REQUEST, "text/plain", Vec::new()));
@@ -239,73 +303,15 @@ pub fn handle_protocol_request(uri: &tauri::http::Uri, responder: UriSchemeRespo
             return;
         }
     }
-    let disk_dir = store.disk_dir.clone();
-    let sem = Arc::clone(&store.fetch_sem);
     tauri::async_runtime::spawn(async move {
-        let store = cover_store();
-        // 先查本地磁盘 LRU，重启后零网络秒出封面。
-        if let Some(ref dir) = disk_dir {
-            let dir_c = dir.clone();
-            let key_c = target.clone();
-            if let Ok(Some((bytes, mime))) = tokio::task::spawn_blocking(move || read_disk_cover(&dir_c, &key_c)).await {
-                if let Ok(mut lru) = store.lru.lock() {
-                    lru.insert(
-                        target,
-                        CachedCover {
-                            bytes: Arc::new(bytes.clone()),
-                            content_type: mime.clone(),
-                        },
-                    );
-                }
-                responder.respond(build_response(StatusCode::OK, &mime, bytes));
-                return;
+        match fetch_cover_bytes(&target).await {
+            Ok((bytes, content_type)) => {
+                responder.respond(build_response(StatusCode::OK, &content_type, bytes));
+            }
+            Err(code) => {
+                let status = StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY);
+                responder.respond(build_response(status, "text/plain", Vec::new()));
             }
         }
-        // 限制同时回源 CDN 的封面请求最多 6 路（对齐 MyDouyin）。
-        let Ok(_permit) = sem.acquire_owned().await else {
-            responder.respond(build_response(StatusCode::SERVICE_UNAVAILABLE, "text/plain", Vec::new()));
-            return;
-        };
-        let resp = match store
-            .client
-            .get(&target)
-            .header(reqwest::header::REFERER, "https://hongguoduanju.com/")
-            .send()
-            .await
-        {
-            Ok(r) if r.status().is_success() => r,
-            _ => {
-                responder.respond(build_response(StatusCode::BAD_GATEWAY, "text/plain", Vec::new()));
-                return;
-            }
-        };
-        let content_type = resp
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .filter(|s| s.starts_with("image/"))
-            .unwrap_or("image/jpeg")
-            .to_string();
-        let Ok(bytes) = resp.bytes().await else {
-            responder.respond(build_response(StatusCode::BAD_GATEWAY, "text/plain", Vec::new()));
-            return;
-        };
-        let vec = bytes.to_vec();
-        let arc_bytes = Arc::new(vec.clone());
-        if let Ok(mut lru) = store.lru.lock() {
-            lru.insert(
-                target.clone(),
-                CachedCover {
-                    bytes: Arc::clone(&arc_bytes),
-                    content_type: content_type.clone(),
-                },
-            );
-        }
-        if let Some(ref dir) = disk_dir {
-            let dir_c = dir.clone();
-            let key_c = target;
-            tokio::task::spawn_blocking(move || write_disk_cover(&dir_c, &key_c, &arc_bytes));
-        }
-        responder.respond(build_response(StatusCode::OK, &content_type, vec));
     });
 }

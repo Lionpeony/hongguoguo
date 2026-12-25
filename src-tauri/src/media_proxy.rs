@@ -123,7 +123,7 @@ impl NativeMediaProxy {
         });
 
         let proxy_loop = Arc::clone(&proxy);
-        tauri::async_runtime::spawn(async move {
+        tokio::spawn(async move {
             let Ok(listener) = TcpListener::from_std(std_listener) else {
                 eprintln!("[rust-media-proxy] failed to convert TcpListener");
                 return;
@@ -169,7 +169,7 @@ impl NativeMediaProxy {
                 let cache_id = id.clone();
                 let prefetch_url = url.clone();
                 let prefetch_headers = headers.clone();
-                tauri::async_runtime::spawn(async move {
+                tokio::spawn(async move {
                     let Ok(_permit) = sem.acquire_owned().await else { return };
                     if cancel.load(Ordering::Relaxed) {
                         return;
@@ -227,7 +227,7 @@ impl NativeMediaProxy {
                 let prefetch_url = url.clone();
                 let prefetch_headers = headers.clone();
                 let decryptor = Arc::clone(decryptor);
-                tauri::async_runtime::spawn(async move {
+                tokio::spawn(async move {
                     let Ok(_permit) = sem.acquire_owned().await else { return };
                     if cancel.load(Ordering::Relaxed) {
                         return;

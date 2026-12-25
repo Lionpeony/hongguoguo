@@ -809,7 +809,7 @@ pub async fn hg_native_search_resolve(
 }
 
 const ONLINE_MAX_BYTES: u64 = 300 * 1024 * 1024;
-const ONLINE_UA: &str = "com.phoenix.read/72232 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)";
+pub(crate) const ONLINE_UA: &str = "com.phoenix.read/72232 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)";
 
 fn online_cancels(
 ) -> &'static std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>> {
@@ -937,7 +937,7 @@ fn emit_online_progress(
     let _ = ctx.app.emit("online-play-progress", payload);
 }
 
-async fn prepare_streaming_encrypted(
+pub(crate) async fn prepare_streaming_encrypted(
     client: &reqwest::Client,
     url: &str,
     key: &[u8; 16],

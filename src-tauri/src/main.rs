@@ -3,6 +3,7 @@
 #![recursion_limit = "512"]
 
 mod commands;
+mod core_bridge;
 mod cover_cache;
 mod dpapi;
 mod fs_utils;
@@ -169,6 +170,10 @@ fn acquire_single_instance_guard() -> Option<isize> {
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--core-server") {
+        core_bridge::run_blocking();
+        return;
+    }
     #[cfg(windows)]
     {
         // 让 WebView2 所有原生 <img> / new Image() / CSS 背景图 / 直链媒体跳过代理访问红果国内域名。
