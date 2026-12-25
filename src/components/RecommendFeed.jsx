@@ -1940,7 +1940,7 @@ function readWatchedVids() {
         }
         const keep = [`${currentId}:${prepared.episode.vid}:${prepared.entry.quality}`];
         if (theaterNext) keep.push(`${currentId}:${theaterNext.vid}:${qualityRef.current}`);
-        const neighborItems = theaterMode ? [] : [items[index - 1], ...nextThree].filter(Boolean);
+        const neighborItems = theaterMode ? [] : [items[index - 1], nextOne].filter(Boolean);
         for (const neighbor of neighborItems) {
           const nKey = itemKey(neighbor);
           const nextDetail = detailCache.current.get(nKey);
@@ -1953,11 +1953,17 @@ function readWatchedVids() {
         if (!cancelled && cause?.name !== 'AbortError') {
           internalSwitchRef.current = false;
           hideHoldFrame();
-          setActiveState({ status: 'error', error: cause.message || '准备失败' });
-          // 该剧取不到流：记入坏剧名单（24h）并立即跳下一条，避免每次冷启动都卡在同一部。
+          const isCodeBug = cause instanceof ReferenceError || cause instanceof TypeError || cause instanceof SyntaxError;
+          setActiveState({ status: 'error', error: cause?.message || '准备失败' });
+          if (isCodeBug) {
+            console.error('[RecommendFeed] prepare runtime error:', cause);
+            showNotice(`播放初始化异常：${cause.message}`);
+            return;
+          }
+          // 仅对真实来源失败记入坏剧名单（24h），且最多连续自动跳过 3 条，避免断网时无限循环。
           const failedId = String(current?.series_id || currentId || '');
           if (failedId) { recordSeenId(failedId); markBadFeedId(failedId); }
-          if (!theaterMode && index + 1 < items.length && indexRef.current === index) {
+          if (!theaterMode && index + 1 < items.length && indexRef.current === index && autoSkipCountRef.current < 3) {
             autoSkipCountRef.current += 1;
             showNotice('该剧来源不可用，已自动跳过');
             const el = scrollRef.current;
@@ -1967,6 +1973,8 @@ function readWatchedVids() {
               setIndex(index + 1);
               indexRef.current = index + 1;
             }
+          } else if (autoSkipCountRef.current >= 3) {
+            showNotice('连续多部来源不可用，请检查网络或切换频道后重试');
           }
         }
       }

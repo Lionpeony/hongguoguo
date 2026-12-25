@@ -9,13 +9,13 @@ export const ROAM_MODES = [
 
 export const FAN_OFFSETS = [-2, -1, 0, 1, 2];
 
-/** 扇形 5 卡几何参数（中心卡为 0） */
+/** 扇形 5 卡几何参数（中心卡为 0，展幅更舒展、景深层次更分明） */
 export const FAN_POSE = {
   0: { x: 0, y: 0, rotate: 0, scale: 1, zIndex: 30, opacity: 1, brightness: 1 },
-  1: { x: 86, y: 10, rotate: 7, scale: 0.92, zIndex: 20, opacity: 0.88, brightness: 0.72 },
-  [-1]: { x: -86, y: 10, rotate: -7, scale: 0.92, zIndex: 20, opacity: 0.88, brightness: 0.72 },
-  2: { x: 162, y: 24, rotate: 14, scale: 0.83, zIndex: 10, opacity: 0.62, brightness: 0.50 },
-  [-2]: { x: -162, y: 24, rotate: -14, scale: 0.83, zIndex: 10, opacity: 0.62, brightness: 0.50 },
+  1: { x: 108, y: 14, rotate: 7.5, scale: 0.91, zIndex: 20, opacity: 0.92, brightness: 0.76 },
+  [-1]: { x: -108, y: 14, rotate: -7.5, scale: 0.91, zIndex: 20, opacity: 0.92, brightness: 0.76 },
+  2: { x: 198, y: 34, rotate: 14, scale: 0.81, zIndex: 10, opacity: 0.56, brightness: 0.52 },
+  [-2]: { x: -198, y: 34, rotate: -14, scale: 0.81, zIndex: 10, opacity: 0.56, brightness: 0.52 },
 };
 
 /** 去重并随机洗牌（不修改原数组） */

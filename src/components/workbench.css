@@ -128,23 +128,23 @@
   --text-primary: #f5f5f7;
   --text-secondary: rgba(245, 245, 247, 0.66);
   --text-tertiary: rgba(245, 245, 247, 0.46);
-  --action-primary: #d80812;
-  --action-primary-strong: #b80710;
-  --action-primary-hover: #e50914;
-  --action-text: #f5323b;
-  --action-soft: rgba(229, 9, 20, 0.14);
-  --action-soft-border: rgba(245, 50, 59, 0.36);
+  --action-primary: #c41e27;
+  --action-primary-strong: #991820;
+  --action-primary-hover: #d93840;
+  --action-text: #f5f5f7;
+  --action-soft: rgba(255, 255, 255, 0.10);
+  --action-soft-border: rgba(255, 255, 255, 0.20);
   --action-on-primary: #ffffff;
   --text-on-gold: #ffffff;
-  --cinema-accent: #d80812;
-  --cinema-accent-hover: #e50914;
-  --cinema-accent-text: #f5323b;
-  --cinema-accent-glow: rgba(216, 8, 18, 0.38);
-  --studio-accent: #d80812;
+  --cinema-accent: #c41e27;
+  --cinema-accent-hover: #d93840;
+  --cinema-accent-text: #f5f5f7;
+  --cinema-accent-glow: rgba(0, 0, 0, 0.42);
+  --studio-accent: #c41e27;
   --v4-surface: #141418;
-  --v4-line: rgba(255, 255, 255, 0.09);
-  --v4-gold: #f5323b;
-  --v4-gold-deep: #d80812;
+  --v4-line: rgba(255, 255, 255, 0.08);
+  --v4-gold: #c41e27;
+  --v4-gold-deep: #991820;
   --v4-elev-panel: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 16px 36px rgba(0, 0, 0, 0.42);
   --ws-canvas: #0b0b0d;
   --ws-panel: #141418;
@@ -829,13 +829,13 @@ html[data-backdrop="none"] .app-layout {
 
 /* ---------- 详情页：季切换退成安静视图页签 ---------- */
 .layout-landscape .main-content[data-page="detail"] .sd-season-tab.is-active {
-  background: var(--action-primary) !important;
-  color: var(--text-on-gold) !important;
+  background: #f5f5f7 !important;
+  color: #0b0b0d !important;
 }
 .layout-landscape .main-content[data-page="detail"] .sd-range-pill.is-active {
-  background: var(--action-soft) !important;
-  border: 1px solid var(--action-soft-border);
-  color: var(--action-text) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f5f5f7 !important;
 }
 
 /* ---------- 动效收尾 ---------- */

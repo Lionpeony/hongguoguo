@@ -112,6 +112,12 @@
 }
 
 /* 进度贴住卡片下沿，像播放器底部的时间轴。 */
+.wh-resume-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+  contain: layout style paint;
+}
+
 .wh-card-progress {
   position: absolute;
   left: 0;

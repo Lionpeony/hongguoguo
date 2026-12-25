@@ -38,16 +38,16 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
-  /* 放映厅 v4：暖黑 × 金色。新样式优先引用这一组，不再散落裸色值。 */
+  /* 放映厅统一冷炭黑语义 token。 */
   --v4-canvas: #0b0b0d;
   --v4-surface: #141418;
-  --v4-surface-raised: #0E0C08;
-  --v4-line: #2E281F;
-  --v4-paper: #F7F3EA;
-  --v4-muted: #B8AFA0;
-  --v4-gold: #f5323b;
-  --v4-gold-deep: #d80812;
-  --v4-red: #E50914;
+  --v4-surface-raised: #18181d;
+  --v4-line: rgba(255, 255, 255, 0.08);
+  --v4-paper: #f5f5f7;
+  --v4-muted: #a1a1aa;
+  --v4-gold: #c41e27;
+  --v4-gold-deep: #991820;
+  --v4-red: #d93840;
   --v4-font-ui: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   /* 全站 UI 字体与放映厅 v4 对齐；工作台页在 workbench.css 里再补金色 token。 */
   --font-sans: var(--v4-font-ui);

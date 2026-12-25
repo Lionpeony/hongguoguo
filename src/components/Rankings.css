@@ -210,6 +210,9 @@
 }
 
 .ranking-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+  contain: layout style paint;
   display: flex;
   align-items: center;
   gap: 14px;

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { m, AnimatePresence, useMotionValue, useSpring, useTransform } from 'motion/react';
+import { m, AnimatePresence, animate, useMotionValue, useTransform } from 'motion/react';
 import { useDrag } from '@use-gesture/react';
 import { ChevronLeft, ChevronRight, Play, RefreshCw, SkipForward, Sparkles } from 'lucide-react';
 import CoverImage from '../CoverImage';
@@ -44,14 +44,14 @@ export default function GravityField({ active = true, onNavigate }) {
   const wheelLockRef = useRef(0);
   const cardRef = useRef(null);
 
-  // 顶部主卡物理拖拽状态（GPU transform 合成，60fps 零卡顿）
-  const rawX = useMotionValue(0);
-  const rawY = useMotionValue(0);
-  const dragX = useSpring(rawX, { stiffness: 360, damping: 32, mass: 0.7 });
-  const dragY = useSpring(rawY, { stiffness: 360, damping: 32, mass: 0.7 });
-  const dragRotate = useTransform(dragX, [-260, 0, 260], [-16, 0, 16]);
-  const prevHintOpacity = useTransform(dragX, [24, 120], [0, 1]);
-  const nextHintOpacity = useTransform(dragX, [-120, -24], [1, 0]);
+  // 顶部主卡 1:1 跟手拖拽状态（拖动时零弹簧延迟，松手才触发物理回弹/甩出）
+  const dragX = useMotionValue(0);
+  const dragY = useMotionValue(0);
+  const dragRotate = useTransform(dragX, [-260, 0, 260], [-14, 0, 14]);
+  const dragScale = useTransform(dragX, [-220, 0, 220], [0.97, 1, 0.97]);
+  const prevHintOpacity = useTransform(dragX, [24, 110], [0, 1]);
+  const nextHintOpacity = useTransform(dragX, [-110, -24], [1, 0]);
+  const swipeLockRef = useRef(false);
 
   const loadPools = useCallback(async (forceRefresh = false) => {
     setLoading(true);
@@ -108,25 +108,34 @@ export default function GravityField({ active = true, onNavigate }) {
     shownIdsRef.current = new Set(next.map((x) => x.series_id));
     setDeck(next);
     setActiveIndex(0);
-    rawX.set(0);
-    rawY.set(0);
-  }, [mode, pools, buildDeck, rawX, rawY]);
+    dragX.set(0);
+    dragY.set(0);
+  }, [mode, pools, buildDeck, dragX, dragY]);
 
   const handleShuffle = useCallback(() => {
     const next = buildDeck(mode, pools, shownIdsRef.current);
     shownIdsRef.current = new Set(next.map((x) => x.series_id));
     setDeck(next);
     setActiveIndex(0);
-    rawX.set(0);
-    rawY.set(0);
-  }, [mode, pools, buildDeck, rawX, rawY]);
+    dragX.set(0);
+    dragY.set(0);
+  }, [mode, pools, buildDeck, dragX, dragY]);
 
   const stepCard = useCallback((delta) => {
     if (deck.length <= 1) return;
     setActiveIndex((prev) => (prev + delta + deck.length) % deck.length);
-    rawX.set(0);
-    rawY.set(0);
-  }, [deck.length, rawX, rawY]);
+    dragX.set(0);
+    dragY.set(0);
+    swipeLockRef.current = false;
+  }, [deck.length, dragX, dragY]);
+
+  const goToCard = useCallback((targetIdx) => {
+    if (deck.length <= 1 || targetIdx === activeIndex) return;
+    setActiveIndex((targetIdx + deck.length) % deck.length);
+    dragX.set(0);
+    dragY.set(0);
+    swipeLockRef.current = false;
+  }, [activeIndex, deck.length, dragX, dragY]);
 
   const currentItem = deck.length > 0 ? deck[activeIndex % deck.length] : null;
 
@@ -194,37 +203,46 @@ export default function GravityField({ active = true, onNavigate }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [active, deck.length, stepCard, currentItem, openDetail]);
 
-  // 顶部主卡拖拽手势
+  // 顶部主卡拖拽手势：拖动时 1:1 跟手；松手根据速度/位移物理甩出或弹簧回弹
   const bindDrag = useDrag(
     ({ down, movement: [mx, my], velocity: [vx], direction: [dx], tap }) => {
+      if (swipeLockRef.current) return;
       if (tap && currentItem) {
         openDetail(currentItem);
         return;
       }
       if (down) {
-        rawX.set(mx);
-        rawY.set(my * 0.25);
+        // 1:1 跟手位移，Y 轴轻微阻尼防跑偏
+        dragX.set(mx);
+        dragY.set(my * 0.16);
         return;
       }
-      const triggered = Math.abs(mx) > 88 || vx > 0.42;
+      const triggered = Math.abs(mx) > 72 || vx > 0.36;
       if (triggered && deck.length > 1) {
-        const goNext = mx < 0 || (Math.abs(mx) <= 88 && dx < 0);
-        stepCard(goNext ? 1 : -1);
+        const goNext = mx < 0 || (Math.abs(mx) <= 72 && dx < 0);
+        swipeLockRef.current = true;
+        const exitX = goNext ? -280 : 280;
+        animate(dragY, 0, { duration: 0.14, ease: [0.23, 1, 0.32, 1] });
+        animate(dragX, exitX, {
+          duration: 0.14,
+          ease: [0.23, 1, 0.32, 1],
+          onComplete: () => stepCard(goNext ? 1 : -1),
+        });
       } else {
-        rawX.set(0);
-        rawY.set(0);
+        animate(dragX, 0, { type: 'spring', stiffness: 460, damping: 34, mass: 0.6 });
+        animate(dragY, 0, { type: 'spring', stiffness: 460, damping: 34, mass: 0.6 });
       }
     },
     { filterTaps: true, axis: 'lock' },
   );
 
-  // 滚轮切卡
+  // 滚轮切卡（更跟手的 170ms 节流）
   const handleWheel = useCallback((event) => {
-    if (deck.length <= 1) return;
+    if (deck.length <= 1 || swipeLockRef.current) return;
     const dy = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-    if (Math.abs(dy) < 16) return;
+    if (Math.abs(dy) < 12) return;
     const now = Date.now();
-    if (now - wheelLockRef.current < 260) return;
+    if (now - wheelLockRef.current < 170) return;
     wheelLockRef.current = now;
     stepCard(dy > 0 ? 1 : -1);
   }, [deck.length, stepCard]);
@@ -247,7 +265,29 @@ export default function GravityField({ active = true, onNavigate }) {
 
   return (
     <section className="roam-root" aria-label={t('漫游翻卡发现')} onWheel={handleWheel}>
-      <div className="roam-ambient" aria-hidden="true" />
+      {/* 动态随焦点剧切换的电影氛围背景（低开销淡入淡出，无常驻全屏 blur） */}
+      <div className="roam-ambient" aria-hidden="true">
+        <AnimatePresence mode="sync">
+          {active && currentItem?.cover && (
+            <m.div
+              key={currentItem.series_id}
+              className="roam-ambient-art"
+              initial={{ opacity: 0, scale: 1.12 }}
+              animate={{ opacity: 0.22, scale: 1.06 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
+            >
+              <CoverImage
+                src={currentItem.cover}
+                alt=""
+                thumbWidth={240}
+                className="roam-ambient-img"
+              />
+            </m.div>
+          )}
+        </AnimatePresence>
+        <div className="roam-ambient-vignette" />
+      </div>
 
       {loading && deck.length === 0 ? (
         <div className="roam-state" role="status">
@@ -293,18 +333,18 @@ export default function GravityField({ active = true, onNavigate }) {
                     className={`roam-card ${isFront ? 'is-front' : 'is-back'}`}
                     style={
                       isFront
-                        ? { zIndex: pose.zIndex, x: dragX, y: dragY, rotate: dragRotate }
+                        ? { zIndex: pose.zIndex, x: dragX, y: dragY, rotate: dragRotate, scale: dragScale }
                         : { zIndex: isHovered ? 26 : pose.zIndex }
                     }
                     initial={false}
                     animate={{
                       x: isFront ? undefined : pose.x,
-                      y: isFront ? undefined : (isHovered ? pose.y - 16 : pose.y),
-                      rotate: isFront ? undefined : (isHovered ? pose.rotate * 0.65 : pose.rotate),
-                      scale: isFront ? 1 : (isHovered ? pose.scale + 0.045 : pose.scale),
+                      y: isFront ? undefined : (isHovered ? pose.y - 18 : pose.y),
+                      rotate: isFront ? undefined : (isHovered ? pose.rotate * 0.6 : pose.rotate),
+                      scale: isFront ? undefined : (isHovered ? pose.scale + 0.045 : pose.scale),
                       opacity: isHovered ? 1 : pose.opacity,
                     }}
-                    transition={{ type: 'spring', stiffness: 280, damping: 26, mass: 0.9 }}
+                    transition={{ type: 'spring', stiffness: 320, damping: 30, mass: 0.75 }}
                     onMouseEnter={() => { if (!isFront) setHoveredOffset(offset); }}
                     onMouseLeave={() => { if (!isFront) setHoveredOffset(null); }}
                     onPointerMove={isFront ? handlePointerMove : undefined}
@@ -366,9 +406,19 @@ export default function GravityField({ active = true, onNavigate }) {
               >
                 <ChevronLeft size={18} aria-hidden="true" />
               </button>
-              <span className="roam-counter">
-                {String(activeIndex + 1).padStart(2, '0')} / {String(deck.length).padStart(2, '0')}
-              </span>
+              <div className="roam-dots" role="tablist" aria-label={t('当前卡位')}>
+                {deck.map((item, idx) => (
+                  <button
+                    key={item.series_id}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === activeIndex}
+                    aria-label={t('切换到第 {0} 部：{1}', [idx + 1, item.series_title])}
+                    className={`roam-dot ${idx === activeIndex ? 'is-active' : ''}`}
+                    onClick={() => goToCard(idx)}
+                  />
+                ))}
+              </div>
               <button
                 type="button"
                 className="roam-nav-circle"
@@ -379,7 +429,10 @@ export default function GravityField({ active = true, onNavigate }) {
                 <ChevronRight size={18} aria-hidden="true" />
               </button>
             </div>
-            <p className="roam-gesture-tip">{t('支持拖拽甩卡 · 滚轮 · 方向键 ← →')}</p>
+            <p className="roam-gesture-tip">
+              <span className="roam-counter-inline">{String(activeIndex + 1).padStart(2, '0')} / {String(deck.length).padStart(2, '0')}</span>
+              <span>· {t('拖拽甩卡 · 滚轮 · 方向键 ← →')}</span>
+            </p>
           </div>
 
           {/* 右侧：当前焦点剧信息与动作台 */}
@@ -389,15 +442,16 @@ export default function GravityField({ active = true, onNavigate }) {
                 <m.div
                   key={currentItem.series_id}
                   className="roam-info-inner"
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
                 >
-                  <div className="roam-meta-row">
+                  <div className="roam-eyebrow">
+                    <span className="roam-index-num">{String(activeIndex + 1).padStart(2, '0')}</span>
                     <span className="roam-badge-primary">{currentItem.genreLabel || t('短剧')}</span>
-                    {currentItem.total > 0 && <span>{t(`全 ${currentItem.total} 集`)}</span>}
-                    {currentItem.heatLabel && <span>· {currentItem.heatLabel}</span>}
+                    {currentItem.total > 0 && <span className="roam-meta-sep">{t(`全 ${currentItem.total} 集`)}</span>}
+                    {currentItem.heatLabel && <span className="roam-meta-sep">· {currentItem.heatLabel}</span>}
                   </div>
 
                   <h2 className="roam-title">{currentItem.series_title}</h2>

@@ -24,6 +24,9 @@
   gap: 8px;
   min-width: 0;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+  contain: layout style paint;
   transition: opacity 180ms ease, transform 180ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
 

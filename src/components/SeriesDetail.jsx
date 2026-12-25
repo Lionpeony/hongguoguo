@@ -691,7 +691,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                 {/* 1. 海报驱动的影院 Hero */}
                 <section className="flex flex-col md:flex-row items-start gap-8 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-6 md:p-7">
                   <div className="shrink-0 w-48">
-                    <PosterTilt maxTilt={6} scale={1.02} className="sd-poster relative w-full aspect-[2/3] rounded-[14px] overflow-hidden ring-1 ring-[#f5323b]/20 shadow-[0_18px_40px_rgba(0,0,0,0.55)] hg-cover-skeleton">
+                    <PosterTilt maxTilt={6} scale={1.02} className="sd-poster relative w-full aspect-[2/3] rounded-[14px] overflow-hidden ring-1 ring-white/15 shadow-[0_18px_40px_rgba(0,0,0,0.55)] hg-cover-skeleton">
                       {cover && !coverBroken
                         ? (
                           <CoverImage
@@ -711,7 +711,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                   <div className="flex-1 min-w-0 pt-1">
                     <div className="flex flex-wrap items-center gap-2 mb-2.5 text-xs font-display">
                       {rating > 0 && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-white/[0.08] text-[#f5323b] font-semibold border border-white/15">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-white/[0.08] text-[#d4a056] font-semibold border border-white/12">
                           <Msi className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</Msi>
                           <span>{rating} 分</span>
                         </span>
@@ -969,7 +969,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                         <button key={ep.vid || ep.vid_index} type="button" onClick={() => selectEpisode(ep)}
                           disabled={!canPlay}
                           className={`sd-ep ${isCurrent ? 'is-current' : ''} relative h-10 rounded-[10px] text-xs font-display flex items-center justify-center ${isCurrent
-                            ? 'bg-[#d80812]/[0.15] border border-[#f5323b]/50 text-[#f5323b] font-semibold shadow-[inset_0_-2px_0_#d80812] cursor-pointer'
+                            ? 'bg-white/[0.14] border border-white/35 text-white font-semibold shadow-[inset_0_-2px_0_rgba(255,255,255,0.85)] cursor-pointer'
                             : `bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] ${isWatched ? 'text-white/45' : 'text-white/80'} ${canPlay ? 'cursor-pointer' : 'opacity-40'}`}`}>
                           {pad(ep.vid_index)}
                         </button>
@@ -1043,7 +1043,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                                 </div>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-white/50 tabular-nums">
                                   {epCount > 0 && <span>{t('全{0}集', [epCount])}</span>}
-                                  {itemRating > 0 && <span className="text-[#f5323b]">{itemRating} {t('分')}</span>}
+                                  {itemRating > 0 && <span className="text-[#d4a056]">{itemRating} {t('分')}</span>}
                                   {item.description && <span className="truncate max-w-[460px]">{item.description}</span>}
                                 </div>
                               </div>
@@ -1122,7 +1122,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                       <div className="flex flex-wrap items-center gap-2.5">
                         <h2 className="font-display text-lg font-bold text-white">{t('剧评')}</h2>
                         {rating > 0 && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.08] text-[#f5323b] text-[11px] font-semibold tabular-nums">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.08] text-[#d4a056] text-[11px] font-semibold tabular-nums">
                             <Msi className="material-symbols-outlined text-[12px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</Msi>
                             <span>{rating} {t('分')}</span>
                           </span>
@@ -1178,7 +1178,7 @@ export default function SeriesDetail({ onNavigate, target, backTo = 'recommend',
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-[13px] font-semibold text-white/90">{author}</span>
                                   {itemScore > 0 && (
-                                    <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[11px] font-medium text-[#f5323b] tabular-nums">
+                                    <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[11px] font-medium text-[#d4a056] tabular-nums">
                                       {itemScore} {t('分')}
                                     </span>
                                   )}
