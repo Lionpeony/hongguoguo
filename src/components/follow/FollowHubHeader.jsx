@@ -46,20 +46,10 @@ export default function FollowHubHeader({ active, onSelect, actions = null, subt
   };
 
   return (
-    <header className="flex flex-col gap-5">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-[28px] leading-none font-bold text-white tracking-[-0.02em] m-0">{t(title)}</h1>
-          <p className="text-[13px] leading-relaxed text-white/55 mt-2 m-0 max-w-[54ch]">
-            {subtitle || t('继续观看、收藏与预约，都在这里。')}
-          </p>
-        </div>
-        {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
-      </div>
-
+    <header className="flex flex-wrap items-center justify-between gap-3">
       <div
         ref={trackRef}
-        className="studio-tab-track inline-flex self-start items-center p-1 rounded-full border border-white/[0.08] bg-[var(--surface-recessed)] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_10px_30px_rgba(0,0,0,0.28)]"
+        className="studio-tab-track inline-flex self-start items-center p-1 rounded-full border border-white/[0.09] bg-[#141418]"
         role="tablist"
         aria-label={t('追剧视图')}
         aria-orientation="horizontal"
@@ -82,8 +72,8 @@ export default function FollowHubHeader({ active, onSelect, actions = null, subt
               role="tab"
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
-              className={`studio-tab h-9 min-w-[84px] px-5 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors duration-200 cursor-pointer ${
-                selected ? 'text-[#e7c365]' : 'text-white/55 hover:text-white/85'
+              className={`studio-tab h-8 min-w-[80px] px-4 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors duration-200 cursor-pointer ${
+                selected ? 'text-white font-semibold' : 'text-white/55 hover:text-white/85'
               }`}
               onClick={() => onSelect?.(tab.id)}
             >
@@ -92,6 +82,7 @@ export default function FollowHubHeader({ active, onSelect, actions = null, subt
           );
         })}
       </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
     </header>
   );
 }

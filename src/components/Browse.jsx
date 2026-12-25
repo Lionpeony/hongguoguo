@@ -1346,6 +1346,7 @@ function Browse({ onNavigate, onSearchKeyword, active = true, liveQuery = '', on
                         src={item.cover}
                         alt={item.series_title}
                         className="hg-poster-img"
+                        loading={index < 7 ? 'eager' : 'lazy'}
                         thumbWidth={320}
                         fallback={<CoverFallback title={item.series_title} />}
                       />

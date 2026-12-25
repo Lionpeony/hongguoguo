@@ -763,67 +763,77 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
         key={item.series_id}
         role="button"
         tabIndex={0}
-        className="group grid grid-cols-[44px_40px_minmax(0,1fr)_168px_138px] items-center gap-3.5 px-4 py-3 hover:bg-white/[0.045] transition-colors cursor-pointer"
+        className="group glass-panel flex items-center gap-4 p-3.5 hover:bg-[#1b1b21] hover:border-white/[0.16] transition-colors cursor-pointer"
         onClick={(e) => handleQuickPlay(item, e)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleQuickPlay(item, e); } }}
       >
-        <div className="text-center font-display text-[14px] font-semibold text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)] tabular-nums">{displayRank}</div>
-        <div className="w-9 h-[50px] rounded-md overflow-hidden shrink-0 border border-white/[0.08] bg-white/[0.05]">
+        <div className="w-7 text-center font-display text-[17px] font-bold text-white/45 group-hover:text-[#f5323b] tabular-nums shrink-0 transition-colors">
+          {displayRank}
+        </div>
+        <div className="w-[68px] h-[96px] rounded-[10px] overflow-hidden shrink-0 border border-white/[0.10] bg-[#0b0b0d]">
           {item.cover && (
             <CoverImage
               src={item.cover}
               alt={item.series_title}
               className="w-full h-full object-cover object-top"
+              loading={idx < 9 ? 'eager' : 'lazy'}
               thumbWidth={240}
-              fallback={<div className="grid h-full w-full place-items-center text-white/55"><Film size={13} /></div>}
+              fallback={<div className="grid h-full w-full place-items-center text-white/55"><Film size={18} /></div>}
             />
           )}
         </div>
-        <div className="min-w-0">
-          <h4 className="font-sans text-sm font-semibold text-[#f5f5f7]/95 group-hover:text-white truncate">{item.series_title}</h4>
-          <p className="text-xs text-white/50 truncate mt-0.5">{rowGenreText(item)}</p>
-        </div>
-        <div className="flex items-center justify-end gap-2.5">
-          {heatPct > 0 && (
-            <span className="hidden sm:block w-[72px] h-1 rounded-full bg-white/[0.09] overflow-hidden shrink-0" aria-hidden="true">
-              <span className="block h-full rounded-full bg-[#f5323b]" style={{ width: `${heatPct}%` }} />
-            </span>
-          )}
-          <span className="w-[68px] text-right font-display text-[13px] font-semibold text-white/85 group-hover:text-white tabular-nums shrink-0">
-            {heatLabel(item, idx + 1)}
-          </span>
-        </div>
-        <div className="flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            aria-label={t(followed ? `取消追剧 ${item.series_title}` : `追剧 ${item.series_title}`)}
-            onClick={(e) => toggleFavoriteItem(item, e)}
-            className={`h-7 px-2 rounded-full border text-[11px] font-medium transition-colors shrink-0 cursor-pointer ${
-              followed
-                ? 'bg-white/[0.14] border-white/[0.24] text-white'
-                : 'bg-white/[0.04] hover:bg-white/[0.10] border-white/[0.08] text-white/65 hover:text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'
-            }`}
-          >
-            {followed ? t('已追') : t('+ 追剧')}
-          </button>
-          <button
-            type="button"
-            aria-label={t(`选集 ${item.series_title}`)}
-            title={t('选集与下载')}
-            className="w-7 h-7 rounded-full bg-white/[0.04] hover:bg-white/[0.12] text-white/55 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
-            onClick={(e) => { e.stopPropagation(); openDetail(item, e); }}
-          >
-            <Film size={12} />
-          </button>
-          <button
-            type="button"
-            aria-label={t(`播放 ${item.series_title}`)}
-            disabled={isOpening}
-            className="w-7 h-7 rounded-full bg-white/[0.08] group-hover:bg-[#d80812] text-white/80 group-hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:opacity-50"
-            onClick={(e) => handleQuickPlay(item, e)}
-          >
-            {isOpening ? <RefreshCw size={13} className="spin" /> : <Play size={13} style={{ fill: 'currentColor' }} />}
-          </button>
+        <div className="min-w-0 flex-1 flex flex-col justify-between self-stretch py-0.5 gap-1.5">
+          <div className="min-w-0">
+            <h4 className="font-sans text-[15px] font-semibold text-[#f5f5f7] group-hover:text-white truncate">
+              {item.series_title}
+            </h4>
+            <p className="text-xs text-white/50 truncate mt-1">{rowGenreText(item)}</p>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {heatPct > 0 && (
+                <span className="hidden sm:block w-[64px] h-1 rounded-full bg-white/[0.09] overflow-hidden shrink-0" aria-hidden="true">
+                  <span className="block h-full rounded-full bg-[#f5323b]" style={{ width: `${heatPct}%` }} />
+                </span>
+              )}
+              <span className="font-display text-[13px] font-semibold text-white/85 tabular-nums whitespace-nowrap">
+                {heatLabel(item, idx + 1)}{' '}
+                <span className="font-sans text-[11px] font-normal text-white/45">{t('热度')}</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                aria-label={t(followed ? `取消追剧 ${item.series_title}` : `追剧 ${item.series_title}`)}
+                onClick={(e) => toggleFavoriteItem(item, e)}
+                className={`h-7 px-2.5 rounded-full border text-[11px] font-medium transition-colors cursor-pointer ${
+                  followed
+                    ? 'bg-white/[0.14] border-white/[0.24] text-white'
+                    : 'bg-white/[0.05] hover:bg-white/[0.12] border-white/[0.10] text-white/75 hover:text-white'
+                }`}
+              >
+                {followed ? t('已追') : t('+ 追剧')}
+              </button>
+              <button
+                type="button"
+                aria-label={t(`选集 ${item.series_title}`)}
+                title={t('选集与下载')}
+                className="w-7 h-7 rounded-full bg-white/[0.05] hover:bg-white/[0.14] text-white/65 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                onClick={(e) => { e.stopPropagation(); openDetail(item, e); }}
+              >
+                <Film size={12} />
+              </button>
+              <button
+                type="button"
+                aria-label={t(`播放 ${item.series_title}`)}
+                disabled={isOpening}
+                className="w-8 h-8 rounded-full bg-white/[0.10] group-hover:bg-[#d80812] text-white/85 group-hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                onClick={(e) => handleQuickPlay(item, e)}
+              >
+                {isOpening ? <RefreshCw size={13} className="spin" /> : <Play size={13} style={{ fill: 'currentColor' }} />}
+              </button>
+            </div>
+          </div>
         </div>
       </article>
     );
@@ -1151,17 +1161,8 @@ function Rankings({ onNavigate, active = true, liveQuery = '', onClearLiveQuery 
                   </button>
                 </div>
               </div>
-              <div className="glass-panel overflow-hidden">
-                <div className="grid grid-cols-[44px_40px_minmax(0,1fr)_168px_138px] items-center gap-3.5 px-4 py-2 border-b border-white/[0.06] text-[11px] tracking-wide text-[var(--text-tertiary)]">
-                  <span className="text-center">{t('名次')}</span>
-                  <span />
-                  <span>{t('剧集')}</span>
-                  <span className="text-right">{t('热度')}</span>
-                  <span className="text-right">{t('操作')}</span>
-                </div>
-                <div className="divide-y divide-white/[0.06]">
-                  {previewRows.map((item, offset) => renderRow(item, offset + 3))}
-                </div>
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
+                {previewRows.map((item, offset) => renderRow(item, offset + 3))}
               </div>
               {rankTab === 'hot' && meta.hasMore && (
                 <div className="pt-2 flex justify-center">

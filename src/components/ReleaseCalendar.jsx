@@ -633,19 +633,19 @@ export default function ReleaseCalendar({
           </button>
         </div>
       ) : followTab === 'new' ? (
-      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-[28px] leading-none font-bold text-white tracking-[-0.02em] m-0">{t('新剧')}</h1>
-          <p className="text-[13px] leading-relaxed text-white/55 mt-2 m-0">{t('近 7 天首发短剧与近期上新剧单。')}</p>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-baseline gap-3 min-w-0">
+          <h1 className="font-display text-[22px] leading-none font-bold text-[#f5f5f7] tracking-[-0.02em] m-0">{t('新剧')}</h1>
+          <p className="text-xs text-white/50 m-0 truncate">{t('近 7 天首发短剧与近期上新剧单。')}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#17140f] border border-[#2e281f] text-white/85 font-label-md text-label-md hover:border-white/20 hover:text-white transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#141418] border border-white/[0.12] text-white/85 font-label-md text-label-md hover:bg-white/[0.10] hover:border-white/[0.20] hover:text-white transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             disabled={refreshBusy}
             onClick={refreshCurrent}
           >
-            <RefreshCw size={15} className={refreshBusy ? 'spin' : ''} />
+            <RefreshCw size={14} className={refreshBusy ? 'spin' : ''} />
             <span>{t(refreshBusy ? '同步中…' : '刷新同步')}</span>
           </button>
         </div>
@@ -660,7 +660,7 @@ export default function ReleaseCalendar({
           <div className="inline-flex p-1 rounded-full bg-white/[0.04] border border-white/[0.08]" role="group" aria-label={t('视图切换')}>
             <button
               type="button"
-              className={`whitespace-nowrap px-5 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 tabular-nums ${viewMode === 'favorites' ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] shadow-sm' : 'bg-transparent text-white/55 hover:text-[var(--text-primary)]'}`}
+              className={`whitespace-nowrap px-5 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 tabular-nums ${viewMode === 'favorites' ? 'bg-white/[0.14] text-white shadow-sm' : 'bg-transparent text-white/55 hover:text-[var(--text-primary)]'}`}
               aria-pressed={viewMode === 'favorites'}
               onClick={() => switchView('favorites')}
             >
@@ -668,7 +668,7 @@ export default function ReleaseCalendar({
             </button>
             <button
               type="button"
-              className={`whitespace-nowrap px-5 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 tabular-nums ${viewMode === 'new' ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] shadow-sm' : 'bg-transparent text-white/55 hover:text-[var(--text-primary)]'}`}
+              className={`whitespace-nowrap px-5 py-1.5 rounded-full font-label-md text-label-md border-0 cursor-pointer transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 tabular-nums ${viewMode === 'new' ? 'bg-white/[0.14] text-white shadow-sm' : 'bg-transparent text-white/55 hover:text-[var(--text-primary)]'}`}
               aria-pressed={viewMode === 'new'}
               onClick={() => switchView('new')}
             >
@@ -678,7 +678,7 @@ export default function ReleaseCalendar({
           {viewMode === 'favorites' && cloudState.signedIn && (
             <button
               type="button"
-              className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full border font-label-md text-label-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${batchManage ? 'bg-[#c9a74d]/[0.14] border-[#c9a74d]/45 text-[#e7c365]' : 'bg-[#17140f] border-[#2e281f] text-white/85 hover:border-white/20 hover:text-white'}`}
+              className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full border font-label-md text-label-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${batchManage ? 'bg-white/[0.14] border-white/[0.24] text-white' : 'bg-[#141418] border-white/[0.12] text-white/85 hover:border-white/20 hover:text-white'}`}
               aria-pressed={batchManage}
               onClick={() => {
                 if (batchManage) { exitBatch(); return; }
@@ -707,8 +707,8 @@ export default function ReleaseCalendar({
           <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
-                <span className="w-1 h-4 rounded-full bg-[#c9a74d]" />
-                <h2 className="font-headline-sm text-headline-sm text-white m-0">{t('我的收藏片单')}</h2>
+                <span className="w-1 h-4 rounded-full bg-[#f5323b]" />
+                <h2 className="font-headline-sm text-headline-sm text-[#f5f5f7] m-0">{t('我的收藏片单')}</h2>
                 <span className="font-label-sm text-label-sm text-white/50 tabular-nums ml-1">
                   {t(`共 ${filteredFavItems.length} 部精选`)}
                 </span>
@@ -720,8 +720,8 @@ export default function ReleaseCalendar({
                     onClick={() => setGenreFilter('all')}
                     className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                       genreFilter === 'all'
-                        ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] border-[#c9a74d]/45 font-semibold'
-                        : 'text-white/60 hover:text-white bg-[#17140f] border-[#2e281f] hover:border-white/20'
+                        ? 'bg-white/[0.14] text-white border-white/[0.24] font-semibold'
+                        : 'text-white/60 hover:text-white bg-[#141418] border-white/[0.10] hover:border-white/20'
                     }`}
                   >
                     {t('全部')}
@@ -733,8 +733,8 @@ export default function ReleaseCalendar({
                       onClick={() => setGenreFilter(genre)}
                       className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                         genreFilter === genre
-                          ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] border-[#c9a74d]/45 font-semibold'
-                          : 'text-white/60 hover:text-white bg-[#17140f] border-[#2e281f] hover:border-white/20'
+                          ? 'bg-white/[0.14] text-white border-white/[0.24] font-semibold'
+                          : 'text-white/60 hover:text-white bg-[#141418] border-white/[0.10] hover:border-white/20'
                       }`}
                     >
                       {genre}
@@ -778,7 +778,7 @@ export default function ReleaseCalendar({
               )
             ) : (
               <>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6" id="poster-grid">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-4" id="poster-grid">
                   {visibleFavItems.map(item => renderPosterCard(item, { batchCapable: true, meta: posterMeta(item) }))}
                 </div>
                 {favVisible < filteredFavItems.length && <div ref={sentinelRef} className="h-px w-full" aria-hidden="true" />}
@@ -790,8 +790,8 @@ export default function ReleaseCalendar({
           <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
-                <span className="w-1 h-4 rounded-full bg-[#c9a74d]" />
-                <h2 className="font-headline-sm text-headline-sm text-white m-0">{t('近 7 天上新剧单')}</h2>
+                <span className="w-1 h-4 rounded-full bg-[#f5323b]" />
+                <h2 className="font-headline-sm text-headline-sm text-[#f5f5f7] m-0">{t('近 7 天上新剧单')}</h2>
                 <span className="font-label-sm text-label-sm text-white/50 tabular-nums">
                   {t(`共 ${newItems.length} 部`)}{todayNew.length > 0 ? ` · ${t(`今日 ${todayNew.length} 部`)}` : ''}
                 </span>
@@ -803,8 +803,8 @@ export default function ReleaseCalendar({
                     onClick={() => setNewGenreFilter('all')}
                     className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                       newGenreFilter === 'all'
-                        ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] border-[#c9a74d]/45 font-semibold'
-                        : 'text-white/60 hover:text-white bg-[#17140f] border-[#2e281f] hover:border-white/20'
+                        ? 'bg-white/[0.14] text-white border-white/[0.24] font-semibold'
+                        : 'text-white/60 hover:text-white bg-[#141418] border-white/[0.10] hover:border-white/20'
                     }`}
                   >
                     {t('全部')}
@@ -816,8 +816,8 @@ export default function ReleaseCalendar({
                       onClick={() => setNewGenreFilter(genre)}
                       className={`px-3 py-1 rounded-full text-[12px] font-medium border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                         newGenreFilter === genre
-                          ? 'bg-[#c9a74d]/[0.14] text-[#e7c365] border-[#c9a74d]/45 font-semibold'
-                          : 'text-white/60 hover:text-white bg-[#17140f] border-[#2e281f] hover:border-white/20'
+                          ? 'bg-white/[0.14] text-white border-white/[0.24] font-semibold'
+                          : 'text-white/60 hover:text-white bg-[#141418] border-white/[0.10] hover:border-white/20'
                       }`}
                     >
                       {genre}
@@ -828,14 +828,14 @@ export default function ReleaseCalendar({
             </div>
             {newReleases.error && renderAlert(newReleases.error, () => loadNewReleases(true))}
             {hasReservationsApi && resState.error && renderAlert(resState.error, () => loadReservations(true))}
-            {newReleases.loading && !newItems.length ? skeletonGrid(10, 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6') : !newItems.length ? (
+            {newReleases.loading && !newItems.length ? skeletonGrid(14, 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-4') : !newItems.length ? (
               newReleases.error ? null :
               emptyState(
                 t(newReleases.items.length ? '没有找到匹配的短剧' : '暂无近 7 天上新数据'),
                 t(newReleases.items.length ? '尝试更换搜索关键词' : '稍后点击「刷新同步」重新拉取红果最新上线片单。'),
               )
             ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-4">
                 {newItems.map(item => renderPosterCard(item, {
                   badge: item.released_today ? t('今日上架') : (item.episode_count > 0 ? `EP.${item.episode_count}` : ''),
                   meta: posterMeta(item),

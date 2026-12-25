@@ -549,12 +549,15 @@ export default function WatchHistory({
             <p className="text-label-sm font-label-sm text-white/60 tabular-nums truncate">
               {t(`第 ${String(row.vid_index || 1).padStart(2, '0')} 集`)} · {t(`已看 ${progressPct}%`)}{row.currentTime > 0 ? ` · ${clockText(row.currentTime)}` : ''}
             </p>
+            <div className="w-full h-[3px] rounded-full bg-white/[0.10] overflow-hidden" aria-hidden="true">
+              <div className="h-full rounded-full bg-[#f5323b]" style={{ width: `${progressPct}%` }} />
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0 pr-1">
           <button
             type="button"
-            className="btn-remove-card opacity-0 group-hover:opacity-100 w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-[#17140f] hover:bg-[var(--cinema-accent)] flex items-center justify-center transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer"
+            className="btn-remove-card opacity-0 group-hover:opacity-100 w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-[#d80812] flex items-center justify-center transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] cursor-pointer"
             title={t('移出观看中')}
             aria-label={t(`移出 ${row.series_title}`)}
             disabled={!!removing || !!opening}
@@ -593,13 +596,13 @@ export default function WatchHistory({
     const go = () => { if (active && !opening && !removing) resume(row); };
     return (
       <div key={row.series_id} className="flex flex-col gap-1">
-        <div className="wh-history-row group flex items-center justify-between gap-4 rounded-2xl bg-white/[0.045] border border-white/[0.06] hover:bg-white/[0.07] hover:border-white/15 px-3 py-2.5">
+        <div className="wh-history-row group flex items-center justify-between gap-3.5 rounded-2xl bg-[#141418] border border-white/[0.07] hover:bg-[#1b1b21] hover:border-white/[0.16] px-3 py-2.5">
           <div className="flex items-center min-w-0 flex-1 gap-3">
             <div
               role="button"
               tabIndex={0}
               aria-label={t('继续观看《{0}》', [row.series_title])}
-              className="relative w-32 aspect-video rounded-xl overflow-hidden shrink-0 border border-[var(--border-subtle)] cursor-pointer"
+              className="relative w-12 h-[68px] rounded-lg overflow-hidden shrink-0 border border-white/[0.10] bg-[#0b0b0d] cursor-pointer"
               onClick={go}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); go(); }
@@ -608,37 +611,37 @@ export default function WatchHistory({
               <CoverImage
                 src={activeCover}
                 alt={row.series_title}
-                className="wh-cover-img w-full h-full object-cover"
+                className="wh-cover-img w-full h-full object-cover object-top"
+                loading="lazy"
                 fallback={<CoverFallback title={row.series_title} compact />}
                 onExhausted={onCoverError}
               />
-              <div className="absolute bottom-0 inset-x-0 h-[2px] bg-white/15"><div className="h-full bg-[var(--cinema-accent)]" style={{ width: `${progressPct}%` }} /></div>
+              <div className="absolute bottom-0 inset-x-0 h-[2px] bg-white/15"><div className="h-full bg-[#f5323b]" style={{ width: `${progressPct}%` }} /></div>
             </div>
-            <div className="flex flex-col min-w-0">
-              <h3 title={row.series_title} className="text-title-md font-title-md text-white leading-snug flex items-start gap-1.5 min-w-0">
-                {hasUpdate && <span className="w-1.5 h-1.5 rounded-full bg-[var(--cinema-accent)] shrink-0 mt-1.5" aria-hidden="true" />}
-                <span className="line-clamp-2 min-w-0">{row.series_title}</span>
+            <div className="flex flex-col min-w-0 flex-1">
+              <h3 title={row.series_title} className="text-[14px] font-semibold text-[#f5f5f7] leading-snug flex items-start gap-1.5 min-w-0 m-0">
+                {hasUpdate && <span className="w-1.5 h-1.5 rounded-full bg-[#f5323b] shrink-0 mt-1.5" aria-hidden="true" />}
+                <span className="line-clamp-1 min-w-0">{row.series_title}</span>
               </h3>
-              <div className="flex items-center flex-wrap gap-x-3 gap-y-1 mt-1 text-label-sm font-label-sm text-white/55 tabular-nums">
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-1.5 text-label-sm font-label-sm text-white/50 tabular-nums">
                 <span>{t(`第 ${String(row.vid_index || 1).padStart(2, '0')} 集`)} · {clockText(row.currentTime)}</span>
                 <span className="w-1 h-1 rounded-full bg-white/20" />
                 <span>{watchedAtLabel(row.updatedAt)}</span>
-                {row.cloudSync === 'cloud' && <span className="px-1.5 py-0.5 rounded bg-[rgba(201,167,77,0.14)] text-[#e7c365]">{t('云端')}</span>}
-                {row.cloudSync === 'merged' && <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-white/65">{t('已同步')}</span>}
+                {row.cloudSync === 'cloud' && <span className="px-1.5 py-0.5 rounded bg-white/[0.10] text-white/80">{t('云端')}</span>}
                 {group.length > 1 && <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-white/55">{t(`系列 ${group.length} 部`)}</span>}
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              className="btn-resume-history px-4 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] text-label-sm font-label-sm font-bold flex items-center gap-1 hover:bg-[#e7c365] transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
+              className="btn-resume-history h-8 px-3.5 rounded-full bg-[#d80812] text-white text-label-sm font-label-sm font-semibold flex items-center gap-1 hover:bg-[#e50914] transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
               onClick={go}
               disabled={!active || !!opening || !!removing}
-            >{isOpening ? <RefreshCw size={15} className="spin" /> : <Play size={15} style={{ fill: 'currentColor' }} />}<span>{t(isOpening ? '打开中…' : '继续观看')}</span></button>
+            >{isOpening ? <RefreshCw size={14} className="spin" /> : <Play size={14} style={{ fill: 'currentColor' }} />}<span>{t(isOpening ? '打开中…' : '继续')}</span></button>
             <button
               type="button"
-              className="btn-delete-history w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-[#17140f] hover:bg-[var(--cinema-accent)] flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer"
+              className="btn-delete-history w-8 h-8 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-[#d80812] flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer"
               title={t(row.cloudOnly ? '云端记录不支持从桌面端移除' : '移除本机记录')}
               aria-label={t(row.cloudOnly ? `${row.series_title} 为云端记录` : `移除 ${row.series_title}`)}
               disabled={!!removing || !!opening || !!row.cloudOnly}
@@ -693,7 +696,7 @@ export default function WatchHistory({
               saturate={60}
             />
           )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0906]/92 via-[#0b0906]/65 to-[#0b0906]/85" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0b0d]/92 via-[#0b0b0d]/68 to-[#0b0b0d]/86" />
           <div className="relative z-10 flex flex-col sm:flex-row items-stretch gap-4 w-full">
             {heroRow && (
               <div className="w-24 sm:w-28 aspect-[2/3] rounded-xl overflow-hidden shrink-0 shadow-2xl relative group/poster">
@@ -735,7 +738,7 @@ export default function WatchHistory({
                   </div>
                   <div className="pt-0.5 flex items-center gap-2.5 flex-wrap">
                     <button
-                      className="studio-press px-5 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[#e7c365] hover:text-[#17140f] shadow-[0_8px_24px_rgba(0,0,0,0.45)] disabled:opacity-50 cursor-pointer"
+                      className="studio-press px-5 py-1.5 rounded-full bg-[#d80812] text-white font-label-md text-label-md font-semibold inline-flex items-center gap-1.5 hover:bg-[#e50914] shadow-[0_8px_24px_rgba(0,0,0,0.45)] disabled:opacity-50 cursor-pointer"
                       id="hero-play-btn"
                       type="button"
                       disabled={!active || !!opening || !!removing}
@@ -765,7 +768,7 @@ export default function WatchHistory({
                   <div className="pt-1">
                     {error ? (
                       <button
-                        className="px-5 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[#e7c365] hover:text-[#17140f] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 cursor-pointer"
+                        className="px-5 py-1.5 rounded-full bg-[#d80812] text-white font-label-md text-label-md font-semibold inline-flex items-center gap-1.5 hover:bg-[#e50914] transition-colors shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 cursor-pointer"
                         type="button"
                         onClick={() => load()}
                       >
@@ -774,7 +777,7 @@ export default function WatchHistory({
                       </button>
                     ) : (
                       <button
-                        className="px-5 py-1.5 rounded-full bg-[#c9a74d] text-[#17140f] font-label-md text-label-md font-bold inline-flex items-center gap-1.5 hover:bg-[#e7c365] hover:text-[#17140f] transition-[background-color,border-color,color,opacity,transform,box-shadow,filter] duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 cursor-pointer"
+                        className="px-5 py-1.5 rounded-full bg-[#d80812] text-white font-label-md text-label-md font-semibold inline-flex items-center gap-1.5 hover:bg-[#e50914] transition-colors shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-95 cursor-pointer"
                         type="button"
                         onClick={() => onNavigate?.('browse')}
                       >
@@ -799,11 +802,11 @@ export default function WatchHistory({
                     <Play size={11} style={{ fill: 'currentColor' }} />
                     {hasNextEp ? t(`第 ${String(heroEp + 1).padStart(2, '0')} 集`) : t(`第 ${String(heroEp).padStart(2, '0')} 集`)}
                   </span>
-                  <p className="text-[13px] font-medium leading-relaxed text-white/80 line-clamp-3 m-0">
+                  <p className="text-[13px] font-medium leading-relaxed text-white/75 line-clamp-2 m-0">
                     {heroRow.sequels?.[0]?.series_title
                       ? t(`续作：《${heroRow.sequels[0].series_title}》`)
                       : hasNextEp
-                        ? t('点击左侧「下一集」即可连播')
+                        ? t(`可继续连播第 ${heroEp + 1} 集`)
                         : t('当前已追至最新一集')}
                   </p>
                 </div>
@@ -907,7 +910,7 @@ export default function WatchHistory({
           <button
             type="button"
             onClick={() => onNavigate?.('calendar')}
-            className="flex items-center gap-1.5 h-9 px-4 rounded-full text-label-sm font-label-sm bg-[#17140f] border border-[#2e281f] text-white/80 hover:text-white hover:border-white/20 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 h-9 px-4 rounded-full text-label-sm font-label-sm bg-[#141418] border border-white/[0.12] text-white/80 hover:text-white hover:border-white/20 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Clock size={15} />
             <span>{t('收藏与预约')}</span>
@@ -929,7 +932,7 @@ export default function WatchHistory({
           <div className="relative" ref={toolsRef}>
             <button
               type="button"
-              className={`flex items-center gap-1.5 h-9 px-4 rounded-full text-label-sm font-label-sm bg-[#17140f] border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${toolsOpen ? 'text-[#e7c365] border-[#c9a74d]/45' : 'text-white/80 hover:text-white border-[#2e281f] hover:border-white/20'}`}
+              className={`flex items-center gap-1.5 h-9 px-4 rounded-full text-label-sm font-label-sm bg-[#141418] border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${toolsOpen ? 'text-white border-white/[0.24] bg-white/[0.12]' : 'text-white/80 hover:text-white border-white/[0.12] hover:border-white/20'}`}
               aria-haspopup="dialog"
               aria-expanded={toolsOpen}
               onClick={() => setToolsOpen(value => !value)}
@@ -1059,7 +1062,7 @@ export default function WatchHistory({
       ) : viewMode === 'following' ? (
         visibleRows.length ? (
           <section className="grid grid-cols-1 lg:grid-cols-2 gap-3" id="view-following">
-            {visibleRows.map((row, idx) => renderResumeDeckCard(row, idx))}
+            {(heroRow && visibleRows.length > 1 ? visibleRows.filter((item) => item.series_id !== heroRow.series_id) : visibleRows).map((row, idx) => renderResumeDeckCard(row, idx))}
           </section>
         ) : (
           <div className="py-12 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] text-[#B8AFA0]" role="status">
@@ -1080,7 +1083,7 @@ export default function WatchHistory({
                 <span className={`w-1 h-4 rounded-full ${group.dot}`} />
                 {t(group.label)}
               </h2>
-              <div className="flex flex-col gap-2.5">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
                 {group.items.map(row => renderTimelineRow(row))}
               </div>
             </div>

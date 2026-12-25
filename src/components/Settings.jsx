@@ -36,7 +36,7 @@ function SettingSwitchRow({ label, desc, checked, onChange, ariaLabel, disabled 
 const BACKDROP_KEY = 'hg_window_backdrop_v1';
 const MICA_ALPHA_KEY = 'hg_mica_alpha_v1';
 const BACKDROP_OPTIONS = [
-  { id: 'none', label: '纯色', desc: '纯暖黑实体底板' },
+  { id: 'none', label: '纯色', desc: '纯黑实体底板' },
   { id: 'mica', label: 'Mica', desc: 'Win11 标准云母' },
   { id: 'mica-alt', label: 'Mica Alt', desc: 'Win11 深色云母（推荐）' },
 ];
@@ -117,7 +117,7 @@ function WindowMaterialCard() {
       const res = await window.electronAPI?.setWindowBackdrop?.(next);
       if (res?.supported === false) {
         setSupported(false);
-        setMsg('当前系统不支持 Mica 材质，已保持纯暖黑底板');
+        setMsg('当前系统不支持 Mica 材质，已保持纯黑底板');
       } else if (res?.success === false) {
         setMsg(res.error || '切换材质失败');
       }
@@ -133,7 +133,7 @@ function WindowMaterialCard() {
       <div className="settings-group">
         <div className="settings-row-head">
           <span className="settings-label">{t('窗口效果')}</span>
-          <span className="settings-hint">{supported ? t('点击立即生效，播放页始终保持纯暖黑沉浸') : t('仅 Windows 11 Build 22523+ 支持 Mica 材质')}</span>
+          <span className="settings-hint">{supported ? t('点击立即生效，播放页始终保持纯黑沉浸') : t('仅 Windows 11 Build 22523+ 支持 Mica 材质')}</span>
         </div>
         <div className="backdrop-grid" role="radiogroup" aria-label={t('窗口材质选择')}>
           {BACKDROP_OPTIONS.map((opt) => {
@@ -688,7 +688,7 @@ function SettingsPage({ active = true, preview = false, appInfo = null, wakeRegi
             <div className="settings-section-meta">
               <span className="settings-section-icon"><Sparkles size={16} /></span>
               <h3>{t('外观与材质')}</h3>
-              <p>{t('控制窗口材质、暖黑压色透光度与界面缩放比例。')}</p>
+              <p>{t('控制窗口材质、暗黑压色透光度与界面缩放比例。')}</p>
             </div>
             <div className="settings-section-body">
               <WindowMaterialCard />

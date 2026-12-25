@@ -987,12 +987,12 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: contrast(1.05) saturate(0.94);
-  transition: filter 200ms ease-out, transform 260ms var(--ease-out);
+  filter: none;
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .hg-poster-card:hover .hg-poster-img {
-  filter: contrast(1.05) saturate(0.96) brightness(1.06);
+  filter: none;
 }
 
 .hg-poster-vignette {
@@ -2102,8 +2102,9 @@
     radial-gradient(ellipse 42% 72% at 72% 48%, rgba(216, 8, 18, 0.14) 0%, rgba(11, 11, 13, 0) 70%);
 }
 .hg-bento.is-spotlight-e.is-no-continue .hg-hero-backdrop {
-  -webkit-mask-image: radial-gradient(ellipse 78% 82% at 62% 46%, #000 0%, rgba(0, 0, 0, 0.45) 48%, transparent 82%);
-  mask-image: radial-gradient(ellipse 78% 82% at 62% 46%, #000 0%, rgba(0, 0, 0, 0.45) 48%, transparent 82%);
+  -webkit-mask-image: none;
+  mask-image: none;
+  opacity: 0.12 !important;
 }
 .hg-bento.is-spotlight-e.is-no-continue .hg-hero-inner {
   min-height: 344px;
@@ -2264,4 +2265,89 @@
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 22px 14px;
   }
+}
+
+/* ============================================================
+   V26 · WebView2 滚动性能专项优化（消除下拉卡顿与鼠标延迟）
+   - 全站海报禁用实时 CSS filter 与悬停大面积 box-shadow 动画
+   - 屏外海报卡片启用 content-visibility: auto 跳过布局与绘制
+   - 滚动容器开启独立合成边界 overscroll-behavior: contain
+   ============================================================ */
+.hg-discover {
+  overscroll-behavior: contain;
+}
+.hg-poster-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+  contain: layout style paint;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.hg-poster-media {
+  box-shadow: none;
+  transition: border-color 140ms ease;
+}
+.hg-poster-card:hover .hg-poster-media {
+  box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.hg-poster-img {
+  filter: none;
+  transform: translateZ(0);
+}
+.hg-poster-card:hover .hg-poster-img {
+  filter: none;
+  transform: scale(1.03) translateZ(0);
+}
+.hg-poster-enter {
+  animation: none;
+}
+
+/* ============================================================
+   V27 · 比例聚拢与首屏完整剧名精修（零性能开销纯 CSS 调整）
+   - 消灭左右中间“黑河”，左文与右三叠海报紧凑呼应
+   - Hero 垂直瘦身 ~36px，把第 1 排 7 张海报的完整剧名稳稳拉进 1600×900 首屏
+   - 增强纯 CSS 暗绯红径向氛围晕，柔化大面积死黑
+   ============================================================ */
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero {
+  min-height: 308px;
+  background-image:
+    radial-gradient(ellipse 46% 86% at 68% 50%, rgba(216, 8, 18, 0.19) 0%, rgba(11, 11, 13, 0) 72%),
+    radial-gradient(ellipse 36% 70% at 28% 45%, rgba(255, 255, 255, 0.035) 0%, rgba(11, 11, 13, 0) 70%);
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-inner {
+  min-height: 308px;
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 2px 12px 6px;
+  justify-content: center;
+  gap: 68px;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-content {
+  max-width: 600px;
+  gap: 12px;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-content h1 {
+  font-size: 38px;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-stage-media {
+  width: 392px;
+  height: 304px;
+}
+.hg-hero-depth.is-front {
+  width: 198px;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-depth.is-depth-1 {
+  left: 132px;
+  width: 198px;
+}
+.hg-bento.is-spotlight-e.is-no-continue .hg-hero-depth.is-depth-2 {
+  left: 206px;
+  width: 198px;
+}
+.hg-filters {
+  padding: 2px 0 6px;
+}
+.hg-library-head {
+  margin-top: 2px;
+  margin-bottom: 8px;
 }
