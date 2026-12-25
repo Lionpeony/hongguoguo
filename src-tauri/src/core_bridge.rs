@@ -8,16 +8,113 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::cover_cache;
+use crate::hongguo::account_client::{
+    finish_web_redirect, now_ms, parse_passport_profile, parse_qr, random_uuid_v4, response_data,
+    web_json, CookieJar, Profile, WEB_BASE,
+};
 use crate::hongguo::app_catalog::AppCatalogService;
 use crate::hongguo::app_feed::AppFeedService;
 use crate::hongguo::app_playback::AppPlaybackService;
 use crate::hongguo::app_search::AppSearchService;
+use crate::hongguo::comments::AppCommentsService;
+use crate::hongguo::danmaku::DanmakuService;
 use crate::hongguo::mp4_decrypt::parse_content_key;
 use crate::media_proxy::{MediaTarget, NativeMediaProxy};
+
+struct QrLoginSession {
+    id: String,
+    token: String,
+    jar: CookieJar,
+    expires_at_ms: u64,
+}
+
+struct CoreAccountState {
+    cookie: String,
+    profile: Option<Profile>,
+    last_sync_at_ms: Option<u64>,
+    login: Option<QrLoginSession>,
+    session_path: PathBuf,
+}
+
+impl CoreAccountState {
+    fn open(session_path: PathBuf) -> Self {
+        let mut state = Self {
+            cookie: String::new(),
+            profile: None,
+            last_sync_at_ms: None,
+            login: None,
+            session_path,
+        };
+        state.try_restore();
+        state
+    }
+
+    fn try_restore(&mut self) {
+        if !crate::dpapi::is_available() {
+            return;
+        }
+        let Ok(bytes) = std::fs::read(&self.session_path) else {
+            return;
+        };
+        let Ok(plain) = crate::dpapi::unprotect(&bytes) else {
+            return;
+        };
+        let Ok(val) = serde_json::from_slice::<Value>(&plain) else {
+            return;
+        };
+        let cookie = val.get("cookie").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let uid = val.get("id").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let nickname = val.get("nickname").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        if !cookie.is_empty() && !uid.is_empty() {
+            self.cookie = cookie;
+            self.profile = Some(Profile { id: uid, nickname });
+            self.last_sync_at_ms = val.get("lastSyncAt").and_then(Value::as_u64);
+        }
+    }
+
+    fn persist(&self) -> Result<(), String> {
+        if !crate::dpapi::is_available() {
+            return Err("当前环境不支持 DPAPI 加密，登录态仅本次运行有效".to_string());
+        }
+        let Some(p) = &self.profile else {
+            return Ok(());
+        };
+        let payload = json!({
+            "cookie": self.cookie,
+            "id": p.id,
+            "nickname": p.nickname,
+            "lastSyncAt": self.last_sync_at_ms,
+        });
+        let raw = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
+        let cipher = crate::dpapi::protect(&raw).map_err(|e| format!("会话加密失败：{}", e))?;
+        std::fs::write(&self.session_path, cipher).map_err(|e| e.to_string())
+    }
+
+    fn public_status(&self) -> Value {
+        let profile_json = self.profile.as_ref().map(|p| {
+            let masked = if p.id.len() > 6 {
+                format!("{}****{}", &p.id[..3], &p.id[p.id.len() - 3..])
+            } else {
+                "****".to_string()
+            };
+            json!({
+                "nickname": if p.nickname.is_empty() { "红果用户" } else { &p.nickname },
+                "uidMasked": masked,
+            })
+        });
+        json!({
+            "success": true,
+            "signedIn": self.profile.is_some() && !self.cookie.is_empty(),
+            "profile": profile_json,
+            "lastSyncAt": self.last_sync_at_ms,
+            "dpapiAvailable": crate::dpapi::is_available(),
+        })
+    }
+}
 
 struct CoreState {
     token: String,
@@ -26,8 +123,12 @@ struct CoreState {
     catalog: AppCatalogService,
     playback: AppPlaybackService,
     search: AppSearchService,
+    comments: AppCommentsService,
+    danmaku: DanmakuService,
+    account: tokio::sync::Mutex<CoreAccountState>,
     proxy: Arc<NativeMediaProxy>,
     rec_state_path: PathBuf,
+    prefs_path: PathBuf,
 }
 
 fn generate_token() -> String {
@@ -46,6 +147,37 @@ fn resolve_rec_state_path() -> PathBuf {
     let dir = base.join("hongguo-drama").join("flutter-core");
     let _ = std::fs::create_dir_all(&dir);
     dir.join("recommend-state.json")
+}
+
+fn resolve_prefs_path() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("hongguo-drama").join("flutter-core");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("prefs.json")
+}
+
+fn resolve_account_session_path() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("hongguo-drama").join("flutter-core");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("account-session.bin")
+}
+
+fn read_prefs_file(path: &PathBuf) -> Value {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| json!({}))
+}
+
+fn write_prefs_file(path: &PathBuf, value: &Value) -> Result<(), String> {
+    let serialized = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    std::fs::write(path, serialized).map_err(|e| e.to_string())
 }
 
 fn decode_query_value(raw: &str) -> String {
@@ -124,6 +256,7 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
     let method = parts.next().unwrap_or("").to_string();
     let target = parts.next().unwrap_or("").to_string();
 
+    let mut content_length: usize = 0;
     loop {
         let mut line = String::new();
         let read_n = tokio::time::timeout(Duration::from_secs(10), reader.read_line(&mut line))
@@ -132,6 +265,19 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
         if read_n == 0 || line == "\r\n" || line == "\n" {
             break;
         }
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("content-length") {
+                content_length = v.trim().parse::<usize>().unwrap_or(0).min(128 * 1024);
+            }
+        }
+    }
+
+    let mut req_body = Vec::new();
+    if content_length > 0 {
+        req_body.resize(content_length, 0);
+        tokio::time::timeout(Duration::from_secs(10), reader.read_exact(&mut req_body))
+            .await
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout"))??;
     }
 
     let mut socket = reader.into_inner();
@@ -150,6 +296,258 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
     }
 
     match path {
+        "/api/account/status" => {
+            let guard = state.account.lock().await;
+            write_json(&mut socket, 200, "OK", &guard.public_status()).await
+        }
+        "/api/account/qr/start" => {
+            let mut jar = CookieJar::default();
+            let next_param = format!("{}/", WEB_BASE);
+            let res = web_json(
+                &state.http,
+                "/passport/web/get_qrcode/",
+                &[("next".into(), next_param.clone())],
+                &mut jar,
+                &next_param,
+            )
+            .await;
+            let payload = match res {
+                Ok(p) => p,
+                Err(err) => {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await;
+                }
+            };
+            let qr = match parse_qr(&payload) {
+                Ok(q) => q,
+                Err(err) => {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await;
+                }
+            };
+            let expires_in = qr.get("expiresIn").and_then(Value::as_i64).unwrap_or(180);
+            let id = random_uuid_v4();
+            let token = qr.get("token").and_then(Value::as_str).unwrap_or("").to_string();
+            let mut guard = state.account.lock().await;
+            guard.login = Some(QrLoginSession {
+                id: id.clone(),
+                token,
+                jar,
+                expires_at_ms: now_ms() + (expires_in.max(0) as u64) * 1000,
+            });
+            write_json(
+                &mut socket,
+                200,
+                "OK",
+                &json!({
+                    "success": true,
+                    "sessionId": id,
+                    "image": qr.get("image").cloned().unwrap_or(Value::Null),
+                    "expiresIn": expires_in,
+                }),
+            )
+            .await
+        }
+        "/api/account/qr/poll" => {
+            let session_id = get_query_param(query, "sessionId").unwrap_or_default();
+            let mut current = {
+                let mut guard = state.account.lock().await;
+                let Some(s) = guard.login.take() else {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "status": "expired", "error": "扫码会话已失效" })).await;
+                };
+                if s.id != session_id {
+                    guard.login = Some(s);
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "status": "expired", "error": "扫码会话不匹配" })).await;
+                }
+                if now_ms() >= s.expires_at_ms {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": true, "status": "expired" })).await;
+                }
+                s
+            };
+            let next_param = format!("{}/", WEB_BASE);
+            let payload = match web_json(
+                &state.http,
+                "/passport/web/check_qrconnect/",
+                &[
+                    ("next".into(), next_param.clone()),
+                    ("token".into(), current.token.clone()),
+                ],
+                &mut current.jar,
+                &next_param,
+            )
+            .await
+            {
+                Ok(p) => p,
+                Err(err) => {
+                    let mut guard = state.account.lock().await;
+                    guard.login = Some(current);
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "status": "pending", "error": err.message })).await;
+                }
+            };
+            let data = match response_data(&payload) {
+                Ok(d) => d,
+                Err(err) => {
+                    let mut guard = state.account.lock().await;
+                    guard.login = Some(current);
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "status": "pending", "error": err.message })).await;
+                }
+            };
+            let status_str = data
+                .get("status")
+                .map(|v| match v {
+                    Value::String(s) => s.trim().to_string(),
+                    Value::Number(n) => n.to_string(),
+                    _ => String::new(),
+                })
+                .unwrap_or_default();
+            if status_str == "5" || status_str == "expired" {
+                return write_json(&mut socket, 200, "OK", &json!({ "success": true, "status": "expired" })).await;
+            }
+            if status_str != "3" && status_str != "confirmed" {
+                let mut guard = state.account.lock().await;
+                guard.login = Some(current);
+                return write_json(&mut socket, 200, "OK", &json!({ "success": true, "status": "pending" })).await;
+            }
+            if let Some(redirect) = data.get("redirect_url").and_then(Value::as_str) {
+                if !redirect.is_empty() {
+                    if let Err(err) = finish_web_redirect(&state.http, redirect, &mut current.jar).await {
+                        let mut guard = state.account.lock().await;
+                        guard.login = Some(current);
+                        return write_json(&mut socket, 200, "OK", &json!({ "success": false, "status": "pending", "error": err.message })).await;
+                    }
+                }
+            }
+            if !current.jar.has_session() {
+                let mut guard = state.account.lock().await;
+                guard.login = Some(current);
+                return write_json(&mut socket, 200, "OK", &json!({ "success": true, "status": "pending" })).await;
+            }
+            let cookie = current.jar.header();
+            let mut verify_jar = CookieJar::new(&cookie);
+            let profile_payload = match web_json(
+                &state.http,
+                "/passport/account/info/v2/",
+                &[],
+                &mut verify_jar,
+                &format!("{}/", WEB_BASE),
+            )
+            .await
+            {
+                Ok(p) => p,
+                Err(err) => {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await;
+                }
+            };
+            let profile = match parse_passport_profile(&profile_payload) {
+                Ok(p) => p,
+                Err(err) => {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await;
+                }
+            };
+            let mut guard = state.account.lock().await;
+            guard.cookie = cookie;
+            guard.profile = Some(profile);
+            guard.last_sync_at_ms = Some(now_ms());
+            let storage_warning = guard.persist().err().unwrap_or_default();
+            let mut resp = guard.public_status();
+            resp["status"] = json!("signed-in");
+            if !storage_warning.is_empty() {
+                resp["storageWarning"] = json!(storage_warning);
+            }
+            write_json(&mut socket, 200, "OK", &resp).await
+        }
+        "/api/account/sync" => {
+            let cookie = {
+                let guard = state.account.lock().await;
+                if guard.cookie.is_empty() || guard.profile.is_none() {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "请先扫码登录红果账号" })).await;
+                }
+                guard.cookie.clone()
+            };
+            let mut jar = CookieJar::new(&cookie);
+            let verified = web_json(
+                &state.http,
+                "/passport/account/info/v2/",
+                &[],
+                &mut jar,
+                &format!("{}/", WEB_BASE),
+            )
+            .await;
+            match verified.and_then(|p| parse_passport_profile(&p)) {
+                Ok(profile) => {
+                    let mut guard = state.account.lock().await;
+                    guard.profile = Some(profile);
+                    guard.last_sync_at_ms = Some(now_ms());
+                    let _ = guard.persist();
+                    let mut resp = guard.public_status();
+                    resp["message"] = json!("账号状态已校验并完成同步");
+                    write_json(&mut socket, 200, "OK", &resp).await
+                }
+                Err(err) => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await,
+            }
+        }
+        "/api/account/logout" => {
+            let mut guard = state.account.lock().await;
+            guard.cookie.clear();
+            guard.profile = None;
+            guard.last_sync_at_ms = None;
+            guard.login = None;
+            let _ = std::fs::remove_file(&guard.session_path);
+            write_json(&mut socket, 200, "OK", &guard.public_status()).await
+        }
+        "/api/account/messages" => {
+            let guard = state.account.lock().await;
+            if guard.profile.is_none() {
+                return write_json(
+                    &mut socket,
+                    200,
+                    "OK",
+                    &json!({ "success": false, "error": "请先扫码登录查看消息", "items": [] }),
+                )
+                .await;
+            }
+            write_json(
+                &mut socket,
+                200,
+                "OK",
+                &json!({ "success": true, "items": [], "unread": 0 }),
+            )
+            .await
+        }
+        "/api/prefs" => {
+            if method == "PUT" || method == "POST" {
+                let incoming: Value = match serde_json::from_slice::<Value>(&req_body) {
+                    Ok(v) if v.is_object() => v,
+                    _ => {
+                        return write_json(
+                            &mut socket,
+                            400,
+                            "Bad Request",
+                            &json!({ "success": false, "error": "invalid json object" }),
+                        )
+                        .await;
+                    }
+                };
+                let mut current = read_prefs_file(&state.prefs_path);
+                if let (Some(dst), Some(src)) = (current.as_object_mut(), incoming.as_object()) {
+                    for (k, v) in src {
+                        // 不落盘明文密码字段
+                        if k.to_ascii_lowercase().contains("password") {
+                            continue;
+                        }
+                        dst.insert(k.clone(), v.clone());
+                    }
+                }
+                match write_prefs_file(&state.prefs_path, &current) {
+                    Ok(()) => {
+                        return write_json(&mut socket, 200, "OK", &json!({ "success": true, "prefs": current })).await;
+                    }
+                    Err(err) => {
+                        return write_json(&mut socket, 500, "Internal Server Error", &json!({ "success": false, "error": err })).await;
+                    }
+                }
+            }
+            let current = read_prefs_file(&state.prefs_path);
+            write_json(&mut socket, 200, "OK", &json!({ "success": true, "prefs": current })).await
+        }
         "/api/recommend" => {
             let count = get_query_param(query, "count")
                 .and_then(|s| s.parse::<usize>().ok())
@@ -214,6 +612,61 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                 Err(err) => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err })).await,
             }
         }
+        "/api/series/detail" => {
+            let series_id = get_query_param(query, "seriesId").unwrap_or_default();
+            match state.feed.fetch_related_bundle(&series_id).await {
+                Ok(bundle) => {
+                    let seasons = bundle.get("seasons").cloned().unwrap_or_else(|| json!([]));
+                    let related = bundle.get("sameIpWorks").cloned().unwrap_or_else(|| json!([]));
+                    write_json(
+                        &mut socket,
+                        200,
+                        "OK",
+                        &json!({
+                            "success": true,
+                            "series_id": series_id,
+                            "seasons": seasons,
+                            "related": related,
+                        }),
+                    )
+                    .await
+                }
+                Err(err) => write_json(
+                    &mut socket,
+                    200,
+                    "OK",
+                    &json!({
+                        "success": false,
+                        "series_id": series_id,
+                        "seasons": [],
+                        "related": [],
+                        "error": err,
+                    }),
+                )
+                .await,
+            }
+        }
+        "/api/comments" => {
+            let series_id = get_query_param(query, "seriesId").unwrap_or_default();
+            let vid = get_query_param(query, "vid").unwrap_or_default();
+            let offset = get_query_param(query, "offset")
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(0);
+            let count = get_query_param(query, "count")
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(20);
+            let val = state.comments.fetch(&series_id, &vid, offset, count).await;
+            write_json(&mut socket, 200, "OK", &val).await
+        }
+        "/api/danmaku" => {
+            let series_id = get_query_param(query, "seriesId").unwrap_or_default();
+            let vid = get_query_param(query, "vid").unwrap_or_default();
+            let limit = get_query_param(query, "limit")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(600);
+            let val = state.danmaku.fetch(&series_id, &vid, limit).await;
+            write_json(&mut socket, 200, "OK", &val).await
+        }
         "/api/cover" => {
             let Some(url) = get_query_param(query, "u") else {
                 return write_http(&mut socket, 400, "Bad Request", "text/plain", b"missing u").await;
@@ -273,6 +726,29 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| vec![resolved.clone()]);
 
+            // 提取去重并按清晰度降序排列的可用清晰度列表
+            let mut qualities: Vec<String> = Vec::new();
+            for v in &variants {
+                let raw_q = v.get("quality").and_then(Value::as_str).unwrap_or("").trim();
+                let h = v.get("height").and_then(Value::as_u64).unwrap_or(0);
+                let w = v.get("width").and_then(Value::as_u64).unwrap_or(0);
+                let norm = if !raw_q.is_empty() {
+                    raw_q.to_ascii_lowercase()
+                } else if w > 0 && h > 0 {
+                    format!("{}p", w.min(h))
+                } else {
+                    String::new()
+                };
+                if !norm.is_empty() && !qualities.contains(&norm) {
+                    qualities.push(norm);
+                }
+            }
+            qualities.sort_by(|a, b| {
+                let na = a.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<u64>().unwrap_or(0);
+                let nb = b.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<u64>().unwrap_or(0);
+                nb.cmp(&na)
+            });
+
             for variant in variants {
                 let remote_url = variant.get("url").and_then(Value::as_str).unwrap_or("").trim().to_string();
                 if remote_url.is_empty() {
@@ -283,6 +759,10 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                 let v_quality = variant.get("quality").and_then(Value::as_str).unwrap_or("").to_string();
                 let width = variant.get("width").and_then(Value::as_u64).unwrap_or(0);
                 let height = variant.get("height").and_then(Value::as_u64).unwrap_or(0);
+                let mut out_qualities = qualities.clone();
+                if out_qualities.is_empty() && !v_quality.is_empty() {
+                    out_qualities.push(v_quality.to_ascii_lowercase());
+                }
 
                 if raw_key.is_empty() {
                     let proxy_url = state
@@ -302,6 +782,7 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                             "vid": vid,
                             "codec": codec,
                             "quality": v_quality,
+                            "qualities": out_qualities,
                             "width": width,
                             "height": height,
                             "encrypted": false,
@@ -329,6 +810,7 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                                 "vid": vid,
                                 "codec": codec,
                                 "quality": v_quality,
+                                "qualities": out_qualities,
                                 "width": width,
                                 "height": height,
                                 "encrypted": true,
@@ -371,9 +853,13 @@ pub fn run_blocking() {
             catalog: AppCatalogService::new(),
             playback: AppPlaybackService::new(http.clone()),
             search: AppSearchService::new(http.clone()),
+            comments: AppCommentsService::new(http.clone()),
+            danmaku: DanmakuService::new(http.clone()),
+            account: tokio::sync::Mutex::new(CoreAccountState::open(resolve_account_session_path())),
             http,
             proxy,
             rec_state_path: resolve_rec_state_path(),
+            prefs_path: resolve_prefs_path(),
         });
 
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind core bridge");

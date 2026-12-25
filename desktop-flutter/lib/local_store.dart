@@ -62,10 +62,12 @@ class HistoryEntry {
 class LocalLibraryStore extends ChangeNotifier {
   final List<HistoryEntry> _history = [];
   final List<DramaItem> _following = [];
+  final List<DramaItem> _reservations = [];
   bool _loaded = false;
 
   List<HistoryEntry> get history => List.unmodifiable(_history);
   List<DramaItem> get following => List.unmodifiable(_following);
+  List<DramaItem> get reservations => List.unmodifiable(_reservations);
 
   File _storeFile() {
     final base = Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path;
@@ -93,6 +95,12 @@ class LocalLibraryStore extends ChangeNotifier {
           ..clear()
           ..addAll(rawF.whereType<Map<String, dynamic>>().map(DramaItem.fromJson));
       }
+      final rawR = data['reservations'];
+      if (rawR is List) {
+        _reservations
+          ..clear()
+          ..addAll(rawR.whereType<Map<String, dynamic>>().map(DramaItem.fromJson));
+      }
     } catch (_) {
       // 忽略损坏缓存，保持空状态可继续使用
     }
@@ -103,6 +111,20 @@ class LocalLibraryStore extends ChangeNotifier {
       final payload = {
         'history': _history.take(120).map((e) => e.toJson()).toList(),
         'following': _following
+            .take(200)
+            .map((d) => {
+                  'series_id': d.seriesId,
+                  'series_title': d.title,
+                  'cover': d.cover,
+                  'description': d.description,
+                  'first_vid': d.firstVid,
+                  'first_vid_index': d.firstVidIndex,
+                  'total': d.total,
+                  'content_type': d.contentType,
+                  'category_label': d.categoryLabel,
+                })
+            .toList(),
+        'reservations': _reservations
             .take(200)
             .map((d) => {
                   'series_id': d.seriesId,
@@ -161,6 +183,26 @@ class LocalLibraryStore extends ChangeNotifier {
 
   void removeHistory(String seriesId) {
     _history.removeWhere((e) => e.drama.seriesId == seriesId);
+    _save();
+    notifyListeners();
+  }
+
+  void clearHistory() {
+    if (_history.isEmpty) return;
+    _history.clear();
+    _save();
+    notifyListeners();
+  }
+
+  bool isReserved(String seriesId) => _reservations.any((d) => d.seriesId == seriesId);
+
+  void toggleReservation(DramaItem drama) {
+    final idx = _reservations.indexWhere((d) => d.seriesId == drama.seriesId);
+    if (idx >= 0) {
+      _reservations.removeAt(idx);
+    } else {
+      _reservations.insert(0, drama);
+    }
     _save();
     notifyListeners();
   }

@@ -22,7 +22,7 @@ class FollowPage extends StatefulWidget {
 }
 
 class _FollowPageState extends State<FollowPage> {
-  int _tab = 0; // 0: 继续观看, 1: 我的追剧
+  int _tab = 0; // 0: 继续观看, 1: 观看历史, 2: 我的收藏, 3: 新剧预约
 
   @override
   void initState() {
@@ -46,10 +46,32 @@ class _FollowPageState extends State<FollowPage> {
     return '$m:$s';
   }
 
+  Future<void> _confirmClearHistory() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF16161B),
+        title: const Text('清空观看历史', style: TextStyle(fontSize: 16, color: Color(0xFFF5F5F7))),
+        content: const Text('确定清空全部本机观看记录吗？此操作不可撤销。', style: TextStyle(fontSize: 13, color: Color(0xFFA1A1AA))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFC41E27)),
+            child: const Text('清空'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) widget.store.clearHistory();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final history = widget.store.history;
+    final allHistory = widget.store.history;
+    final continueList = allHistory.where((e) => e.progress < 0.95).toList();
     final following = widget.store.following;
+    final reservations = widget.store.reservations;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -64,8 +86,10 @@ class _FollowPageState extends State<FollowPage> {
               ),
               const SizedBox(width: 20),
               for (final (idx, label) in [
-                (0, '继续观看 (${history.length})'),
-                (1, '我的追剧 (${following.length})'),
+                (0, '继续观看 (${continueList.length})'),
+                (1, '观看历史 (${allHistory.length})'),
+                (2, '我的收藏 (${following.length})'),
+                (3, '新剧预约 (${reservations.length})'),
               ])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -93,20 +117,40 @@ class _FollowPageState extends State<FollowPage> {
                     ),
                   ),
                 ),
+              const Spacer(),
+              if ((_tab == 0 || _tab == 1) && allHistory.isNotEmpty)
+                TextButton.icon(
+                  onPressed: _confirmClearHistory,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Color(0xFFA1A1AA)),
+                  label: const Text('清空历史', style: TextStyle(fontSize: 12, color: Color(0xFFA1A1AA))),
+                ),
             ],
           ),
         ),
         Expanded(
-          child: _tab == 0 ? _buildHistory(history) : _buildFollowing(following),
+          child: switch (_tab) {
+            0 => _buildHistory(continueList, emptyText: '暂无待续播剧集，去推荐流刷一部吧'),
+            1 => _buildHistory(allHistory, emptyText: '还没有观看记录，去推荐流刷一部吧'),
+            2 => _buildPosterGrid(
+                following,
+                emptyText: '收藏清单还是空的，在详情页点击「加入追剧」即可收藏',
+                onRemove: (d) => widget.store.toggleFollow(d),
+              ),
+            _ => _buildPosterGrid(
+                reservations,
+                emptyText: '暂无新剧预约，可在新剧页关注即将上线的短剧',
+                onRemove: (d) => widget.store.toggleReservation(d),
+              ),
+          },
         ),
       ],
     );
   }
 
-  Widget _buildHistory(List<HistoryEntry> list) {
+  Widget _buildHistory(List<HistoryEntry> list, {required String emptyText}) {
     if (list.isEmpty) {
-      return const Center(
-        child: Text('还没有观看记录，去推荐流刷一部吧', style: TextStyle(fontSize: 13, color: Color(0xFF71717A))),
+      return Center(
+        child: Text(emptyText, style: const TextStyle(fontSize: 13, color: Color(0xFF71717A))),
       );
     }
     return LayoutBuilder(
@@ -212,10 +256,14 @@ class _FollowPageState extends State<FollowPage> {
     );
   }
 
-  Widget _buildFollowing(List<DramaItem> list) {
+  Widget _buildPosterGrid(
+    List<DramaItem> list, {
+    required String emptyText,
+    required ValueChanged<DramaItem> onRemove,
+  }) {
     if (list.isEmpty) {
-      return const Center(
-        child: Text('追剧清单还是空的，在详情页点击「+ 追剧」收藏吧', style: TextStyle(fontSize: 13, color: Color(0xFF71717A))),
+      return Center(
+        child: Text(emptyText, style: const TextStyle(fontSize: 13, color: Color(0xFF71717A))),
       );
     }
     return LayoutBuilder(
@@ -232,12 +280,32 @@ class _FollowPageState extends State<FollowPage> {
           itemCount: list.length,
           itemBuilder: (context, index) {
             final item = list[index];
-            return StudioPosterCard(
-              coverUrl: widget.core.coverUrl(item.cover),
-              title: item.title,
-              subtitle: item.total > 0 ? '全 ${item.total} 集' : '',
-              cacheWidth: 320,
-              onTap: () => widget.onOpenDetail(item),
+            return Stack(
+              children: [
+                StudioPosterCard(
+                  coverUrl: widget.core.coverUrl(item.cover),
+                  title: item.title,
+                  subtitle: item.total > 0 ? '全 ${item.total} 集' : '',
+                  cacheWidth: 320,
+                  onTap: () => widget.onOpenDetail(item),
+                ),
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Material(
+                    color: const Color(0xAA0B0B0D),
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => onRemove(item),
+                      child: const Padding(
+                        padding: EdgeInsets.all(5),
+                        child: Icon(Icons.close_rounded, size: 14, color: Color(0xFFE4E4E7)),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             );
           },
         );

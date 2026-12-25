@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../local_store.dart';
@@ -24,21 +25,27 @@ class LibraryPage extends StatefulWidget {
 class _LibraryPageState extends State<LibraryPage> {
   static const _categories = [
     ('all', '全部'),
-    ('hot-real-drama', '真人剧'),
-    ('hot-comic-drama', '漫剧'),
+    ('real-drama', '真人剧'),
+    ('comic-drama', '漫剧'),
+    ('ai-drama', 'AI剧'),
   ];
 
   String _category = 'all';
+  String _genre = '';
+  int _page = 1;
   bool _loading = true;
+  bool _loadingMore = false;
   String _error = '';
   List<DramaItem> _items = const [];
+  List<GenreTag> _genres = const [];
   int _heroIndex = 0;
+  final Random _rng = Random();
 
   @override
   void initState() {
     super.initState();
     widget.store.addListener(_onStoreChanged);
-    _load();
+    _load(reset: true);
   }
 
   @override
@@ -51,26 +58,53 @@ class _LibraryPageState extends State<LibraryPage> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = '';
-    });
+  Future<void> _load({bool reset = true}) async {
+    if (reset) {
+      setState(() {
+        _loading = true;
+        _error = '';
+        _page = 1;
+      });
+    } else {
+      if (_loadingMore) return;
+      setState(() => _loadingMore = true);
+    }
     try {
-      final list = await widget.core.fetchBrowse(category: _category, page: 1);
+      final targetPage = reset ? 1 : _page + 1;
+      final res = await widget.core.fetchBrowseWithGenres(
+        category: _category,
+        genre: _genre,
+        page: targetPage,
+        scope: 'browse',
+      );
       if (!mounted) return;
       setState(() {
-        _items = list;
-        _heroIndex = 0;
+        if (reset) {
+          _items = res.items;
+          _heroIndex = 0;
+        } else {
+          final seen = _items.map((e) => e.seriesId).toSet();
+          _items = [..._items, ...res.items.where((e) => seen.add(e.seriesId))];
+          _page = targetPage;
+        }
+        if (res.genres.isNotEmpty) _genres = res.genres;
         _loading = false;
+        _loadingMore = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
+        _loadingMore = false;
         _error = '加载片库失败：$e';
       });
     }
+  }
+
+  void _pickRandom() {
+    if (_items.isEmpty) return;
+    final picked = _items[_rng.nextInt(_items.length)];
+    widget.onOpenDetail(picked);
   }
 
   void _stepHero(int delta, int count) {
@@ -256,55 +290,120 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           ),
 
-        // 2. 统一柔白筛选条（对齐榜单/追剧）
+        // 2. 体裁 + 题材多维筛选条 + 随机抽剧
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(28, 2, 28, 12),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (slug, label) in _categories)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Material(
-                      color: _category == slug ? const Color(0x1FFFFFFF) : Colors.transparent,
-                      shape: StadiumBorder(
-                        side: BorderSide(
-                          color: _category == slug ? const Color(0x38FFFFFF) : Colors.transparent,
-                        ),
-                      ),
-                      child: InkWell(
-                        customBorder: const StadiumBorder(),
-                        onTap: () {
-                          if (_category == slug) return;
-                          setState(() => _category = slug);
-                          _load();
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: _category == slug ? FontWeight.w600 : FontWeight.w500,
-                              color: _category == slug ? const Color(0xFFF5F5F7) : const Color(0xFFA1A1AA),
+                Row(
+                  children: [
+                    for (final (slug, label) in _categories)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Material(
+                          color: _category == slug ? const Color(0x1FFFFFFF) : Colors.transparent,
+                          shape: StadiumBorder(
+                            side: BorderSide(
+                              color: _category == slug ? const Color(0x38FFFFFF) : Colors.transparent,
+                            ),
+                          ),
+                          child: InkWell(
+                            customBorder: const StadiumBorder(),
+                            onTap: () {
+                              if (_category == slug) return;
+                              setState(() {
+                                _category = slug;
+                                _genre = '';
+                              });
+                              _load(reset: true);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: _category == slug ? FontWeight.w600 : FontWeight.w500,
+                                  color: _category == slug ? const Color(0xFFF5F5F7) : const Color(0xFFA1A1AA),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
+                    const Spacer(),
+                    OutlinedButton.icon(
+                      onPressed: _items.isEmpty ? null : _pickRandom,
+                      icon: const Icon(Icons.casino_outlined, size: 15),
+                      label: const Text('随机抽剧', style: TextStyle(fontSize: 12)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFE4E4E7),
+                        side: const BorderSide(color: Color(0x22FFFFFF)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        shape: const StadiumBorder(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '片库精选  共 ${_items.length} 部',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF71717A)),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      onPressed: () => _load(reset: true),
+                      icon: const Icon(Icons.refresh_rounded, size: 17, color: Color(0xFF9CA3AF)),
+                      tooltip: '刷新片库',
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+                if (_genres.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 30,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final g in [
+                          const GenreTag(slug: '', label: '全部题材'),
+                          ..._genres.take(24),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () {
+                                if (_genre == g.slug) return;
+                                setState(() => _genre = g.slug);
+                                _load(reset: true);
+                              },
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(horizontal: 11),
+                                decoration: BoxDecoration(
+                                  color: _genre == g.slug ? const Color(0x2EC41E27) : const Color(0xFF141418),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: _genre == g.slug ? const Color(0xAAC41E27) : const Color(0x14FFFFFF),
+                                  ),
+                                ),
+                                child: Text(
+                                  g.label,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: _genre == g.slug ? Colors.white : const Color(0xFFA1A1AA),
+                                    fontWeight: _genre == g.slug ? FontWeight.w600 : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                const Spacer(),
-                Text(
-                  '片库精选  共 ${_items.length} 部',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF71717A)),
-                ),
-                const SizedBox(width: 6),
-                IconButton(
-                  onPressed: _load,
-                  icon: const Icon(Icons.refresh_rounded, size: 17, color: Color(0xFF9CA3AF)),
-                  tooltip: '刷新片库',
-                  visualDensity: VisualDensity.compact,
-                ),
+                ],
               ],
             ),
           ),
@@ -344,6 +443,26 @@ class _LibraryPageState extends State<LibraryPage> {
             },
           ),
         ),
+
+        // 4. 分页加载更多
+        if (_items.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 32),
+              child: Center(
+                child: OutlinedButton(
+                  onPressed: _loadingMore ? null : () => _load(reset: false),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFD4D4D8),
+                    side: const BorderSide(color: Color(0x1FFFFFFF)),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Text(_loadingMore ? '正在加载更多…' : '加载更多剧集', style: const TextStyle(fontSize: 12)),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

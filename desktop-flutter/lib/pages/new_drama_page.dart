@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import '../core_client.dart';
+import '../local_store.dart';
 import '../widgets/studio_motion.dart';
 
 class NewDramaPage extends StatefulWidget {
   final HongguoCoreClient core;
+  final LocalLibraryStore store;
   final ValueChanged<DramaItem> onOpenDetail;
 
   const NewDramaPage({
     super.key,
     required this.core,
+    required this.store,
     required this.onOpenDetail,
   });
 
@@ -25,7 +28,18 @@ class _NewDramaPageState extends State<NewDramaPage> {
   @override
   void initState() {
     super.initState();
+    widget.store.addListener(_onStoreChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -78,8 +92,9 @@ class _NewDramaPageState extends State<NewDramaPage> {
               children: [
                 for (final (slug, label) in const [
                   ('all', '全部上新'),
-                  ('hot-real-drama', '真人剧'),
-                  ('hot-comic-drama', '漫剧'),
+                  ('real-drama', '真人剧'),
+                  ('comic-drama', '漫剧'),
+                  ('ai-drama', 'AI剧'),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -143,16 +158,44 @@ class _NewDramaPageState extends State<NewDramaPage> {
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     final item = _items[index];
-                    return StudioPosterCard(
-                      coverUrl: widget.core.coverUrl(item.cover),
-                      title: item.title,
-                      subtitle: [
-                        if (item.total > 0) '全 ${item.total} 集',
-                        if (item.categoryLabel.isNotEmpty) item.categoryLabel,
-                      ].join(' · '),
-                      badge: '新剧',
-                      cacheWidth: 300,
-                      onTap: () => widget.onOpenDetail(item),
+                    final reserved = widget.store.isReserved(item.seriesId);
+                    return Stack(
+                      children: [
+                        StudioPosterCard(
+                          coverUrl: widget.core.coverUrl(item.cover),
+                          title: item.title,
+                          subtitle: [
+                            if (item.total > 0) '全 ${item.total} 集',
+                            if (item.categoryLabel.isNotEmpty) item.categoryLabel,
+                          ].join(' · '),
+                          badge: '新剧',
+                          cacheWidth: 300,
+                          onTap: () => widget.onOpenDetail(item),
+                        ),
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Material(
+                            color: reserved ? const Color(0xE6C41E27) : const Color(0xB80B0B0D),
+                            shape: const StadiumBorder(),
+                            child: InkWell(
+                              customBorder: const StadiumBorder(),
+                              onTap: () => widget.store.toggleReservation(item),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                child: Text(
+                                  reserved ? '已预约' : '+ 预约',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     );
                   },
                   childCount: _items.length,

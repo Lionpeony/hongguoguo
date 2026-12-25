@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../local_store.dart';
@@ -8,6 +9,7 @@ class DetailPage extends StatefulWidget {
   final DramaItem drama;
   final VoidCallback onBack;
   final void Function(DramaItem drama, {String? vid, int? vidIndex}) onPlay;
+  final ValueChanged<DramaItem>? onSelectDrama;
 
   const DetailPage({
     super.key,
@@ -16,6 +18,7 @@ class DetailPage extends StatefulWidget {
     required this.drama,
     required this.onBack,
     required this.onPlay,
+    this.onSelectDrama,
   });
 
   @override
@@ -24,43 +27,111 @@ class DetailPage extends StatefulWidget {
 
 class _DetailPageState extends State<DetailPage> {
   static const int _pageSize = 50;
+  late DramaItem _current;
   bool _loading = true;
   String _error = '';
   List<EpisodeItem> _episodes = const [];
+  List<SeasonItem> _seasons = const [];
+  List<DramaItem> _related = const [];
+  bool _gridView = true;
   int _rangePage = 0;
   final TextEditingController _jumpCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _loadEpisodes();
+    _current = widget.drama;
+    widget.store.addListener(_onStoreChanged);
+    _loadAll(_current);
+  }
+
+  @override
+  void didUpdateWidget(covariant DetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.drama.seriesId != widget.drama.seriesId) {
+      _current = widget.drama;
+      _loadAll(_current);
+    }
   }
 
   @override
   void dispose() {
+    widget.store.removeListener(_onStoreChanged);
     _jumpCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadEpisodes() async {
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadAll(DramaItem target) async {
+    unawaited(_loadEpisodes(target));
+    unawaited(_loadBundle(target.seriesId));
+  }
+
+  Future<void> _loadEpisodes(DramaItem target) async {
     setState(() {
       _loading = true;
       _error = '';
+      _rangePage = 0;
     });
     try {
-      final list = await widget.core.fetchEpisodes(widget.drama);
-      if (!mounted) return;
+      final list = await widget.core.fetchEpisodes(target);
+      if (!mounted || _current.seriesId != target.seriesId) return;
+      final last = _historyEntryFor(target.seriesId);
+      final targetPage = (last != null && last.episodeIndex > 0)
+          ? ((last.episodeIndex - 1) ~/ _pageSize)
+          : 0;
       setState(() {
         _episodes = list;
         _loading = false;
+        _rangePage = targetPage;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _current.seriesId != target.seriesId) return;
       setState(() {
         _loading = false;
-        _error = '分集加载失败：$e（若提示 not found，请先关闭旧 hongguo-drama.exe 后重编）';
+        _error = '分集加载失败：$e';
       });
     }
+  }
+
+  Future<void> _loadBundle(String seriesId) async {
+    try {
+      final bundle = await widget.core.fetchSeriesDetail(seriesId);
+      if (!mounted || _current.seriesId != seriesId) return;
+      setState(() {
+        _seasons = bundle.seasons;
+        _related = bundle.related;
+      });
+    } catch (_) {
+      if (!mounted || _current.seriesId != seriesId) return;
+      setState(() {
+        _seasons = const [];
+        _related = const [];
+      });
+    }
+  }
+
+  void _switchDrama(DramaItem target) {
+    if (target.seriesId == _current.seriesId) return;
+    if (widget.onSelectDrama != null) {
+      widget.onSelectDrama!(target);
+      return;
+    }
+    setState(() {
+      _current = target;
+      _episodes = const [];
+    });
+    _loadAll(target);
+  }
+
+  HistoryEntry? _historyEntryFor(String seriesId) {
+    for (final h in widget.store.history) {
+      if (h.drama.seriesId == seriesId) return h;
+    }
+    return null;
   }
 
   void _handleJump() {
@@ -68,24 +139,28 @@ class _DetailPageState extends State<DetailPage> {
     if (target == null || target < 1 || target > _episodes.length) return;
     setState(() => _rangePage = (target - 1) ~/ _pageSize);
     final ep = _episodes[target - 1];
-    widget.onPlay(widget.drama, vid: ep.vid, vidIndex: ep.index);
+    widget.onPlay(_current, vid: ep.vid, vidIndex: ep.index);
   }
 
   @override
   Widget build(BuildContext context) {
-    final d = widget.drama;
+    final d = _current;
     final total = _episodes.isNotEmpty ? _episodes.length : d.total;
     final pageCount = total > 0 ? ((total - 1) ~/ _pageSize) + 1 : 1;
     final start = _rangePage * _pageSize;
     final end = (start + _pageSize).clamp(0, _episodes.length);
-    final slice = _episodes.isNotEmpty ? _episodes.sublist(start, end) : const <EpisodeItem>[];
+    final slice = _episodes.isNotEmpty && start < _episodes.length
+        ? _episodes.sublist(start, end)
+        : const <EpisodeItem>[];
+    final last = _historyEntryFor(d.seriesId);
+    final activeEpIndex = last?.episodeIndex ?? 0;
 
     return Column(
       children: [
         // 顶栏
         Container(
           height: 56,
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.fromLTRB(24, 0, 176, 0),
           decoration: const BoxDecoration(
             color: Color(0xFF0F0F12),
             border: Border(bottom: BorderSide(color: Color(0x14FFFFFF))),
@@ -162,6 +237,7 @@ class _DetailPageState extends State<DetailPage> {
                                       _MetaChip(label: d.categoryLabel),
                                     if (total > 0) _MetaChip(label: '全 $total 集'),
                                     if (d.heat.isNotEmpty) _MetaChip(label: d.heat),
+                                    if (activeEpIndex > 0) _MetaChip(label: '已看到第 $activeEpIndex 集'),
                                   ],
                                 ),
                                 const SizedBox(height: 12),
@@ -191,7 +267,9 @@ class _DetailPageState extends State<DetailPage> {
                                   children: [
                                     FilledButton.icon(
                                       onPressed: () {
-                                        if (_episodes.isNotEmpty) {
+                                        if (last != null) {
+                                          widget.onPlay(d, vid: last.vid, vidIndex: last.episodeIndex);
+                                        } else if (_episodes.isNotEmpty) {
                                           final first = _episodes.first;
                                           widget.onPlay(d, vid: first.vid, vidIndex: first.index);
                                         } else {
@@ -199,7 +277,7 @@ class _DetailPageState extends State<DetailPage> {
                                         }
                                       },
                                       icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                                      label: const Text('立即播放'),
+                                      label: Text(activeEpIndex > 0 ? '继续第 $activeEpIndex 集' : '立即播放'),
                                       style: FilledButton.styleFrom(
                                         backgroundColor: const Color(0xFFC41E27),
                                         foregroundColor: Colors.white,
@@ -235,9 +313,58 @@ class _DetailPageState extends State<DetailPage> {
                       ),
                     ),
 
+                    // 多季切换胶囊
+                    if (_seasons.length > 1) ...[
+                      const SizedBox(height: 22),
+                      Row(
+                        children: [
+                          const Text(
+                            '系列分季',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFFF5F5F7)),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '共 ${_seasons.length} 季',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF71717A)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _seasons.map((s) {
+                          final active = s.drama.seriesId == d.seriesId;
+                          return Material(
+                            color: active ? const Color(0x2EC41E27) : const Color(0xFF141418),
+                            shape: StadiumBorder(
+                              side: BorderSide(
+                                color: active ? const Color(0xFFC41E27) : const Color(0x1FFFFFFF),
+                              ),
+                            ),
+                            child: InkWell(
+                              customBorder: const StadiumBorder(),
+                              onTap: () => _switchDrama(s.drama),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                child: Text(
+                                  s.seasonBadge.isNotEmpty ? s.seasonBadge : s.drama.title,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                                    color: active ? Colors.white : const Color(0xFFD4D4D8),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+
                     const SizedBox(height: 28),
 
-                    // 选集区（全宽紧凑数字格）
+                    // 选集区（支持网格 / 列表视图切换与当前集高亮）
                     Row(
                       children: [
                         const Text(
@@ -245,6 +372,27 @@ class _DetailPageState extends State<DetailPage> {
                           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFFF5F5F7)),
                         ),
                         const Spacer(),
+                        IconButton(
+                          onPressed: () => setState(() => _gridView = true),
+                          icon: Icon(
+                            Icons.grid_view_rounded,
+                            size: 18,
+                            color: _gridView ? const Color(0xFFC41E27) : const Color(0xFF71717A),
+                          ),
+                          tooltip: '网格视图',
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        IconButton(
+                          onPressed: () => setState(() => _gridView = false),
+                          icon: Icon(
+                            Icons.view_list_rounded,
+                            size: 20,
+                            color: !_gridView ? const Color(0xFFC41E27) : const Color(0xFF71717A),
+                          ),
+                          tooltip: '列表视图',
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        const SizedBox(width: 8),
                         SizedBox(
                           width: 100,
                           height: 34,
@@ -331,11 +479,11 @@ class _DetailPageState extends State<DetailPage> {
                             Expanded(
                               child: Text(_error, style: const TextStyle(fontSize: 12, color: Color(0xFFA1A1AA))),
                             ),
-                            TextButton(onPressed: _loadEpisodes, child: const Text('重试')),
+                            TextButton(onPressed: () => _loadEpisodes(d), child: const Text('重试')),
                           ],
                         ),
                       )
-                    else
+                    else if (_gridView)
                       GridView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
@@ -348,9 +496,10 @@ class _DetailPageState extends State<DetailPage> {
                         itemCount: slice.length,
                         itemBuilder: (context, idx) {
                           final ep = slice[idx];
+                          final active = ep.index == activeEpIndex;
                           final label = ep.index < 10 ? '0${ep.index}' : '${ep.index}';
                           return Material(
-                            color: const Color(0xFF141418),
+                            color: active ? const Color(0x2EC41E27) : const Color(0xFF141418),
                             borderRadius: BorderRadius.circular(10),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(10),
@@ -359,21 +508,149 @@ class _DetailPageState extends State<DetailPage> {
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: const Color(0x14FFFFFF)),
+                                  border: Border.all(
+                                    color: active ? const Color(0xFFC41E27) : const Color(0x14FFFFFF),
+                                  ),
                                 ),
                                 child: Text(
                                   label,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: Color(0xFFF5F5F7),
-                                    fontFeatures: [FontFeature.tabularFigures()],
+                                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                                    color: active ? Colors.white : const Color(0xFFF5F5F7),
+                                    fontFeatures: const [FontFeature.tabularFigures()],
                                   ),
                                 ),
                               ),
                             ),
                           );
                         },
+                      )
+                    else
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: slice.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (_, idx) {
+                          final ep = slice[idx];
+                          final active = ep.index == activeEpIndex;
+                          return Material(
+                            color: active ? const Color(0x22C41E27) : const Color(0xFF141418),
+                            borderRadius: BorderRadius.circular(10),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => widget.onPlay(d, vid: ep.vid, vidIndex: ep.index),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: active ? const Color(0xFFC41E27) : const Color(0x14FFFFFF),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      active ? Icons.play_circle_filled_rounded : Icons.play_circle_outline_rounded,
+                                      size: 18,
+                                      color: active ? const Color(0xFFC41E27) : const Color(0xFFA1A1AA),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      '第 ${ep.index} 集',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                                        color: const Color(0xFFF5F5F7),
+                                        fontFeatures: const [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                    if (ep.title.isNotEmpty) ...[
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          ep.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 12, color: Color(0xFFA1A1AA)),
+                                        ),
+                                      ),
+                                    ],
+                                    if (active) ...[
+                                      const Spacer(),
+                                      const Text(
+                                        '上次观看',
+                                        style: TextStyle(fontSize: 11, color: Color(0xFFE57379)),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
+
+                    // 同源 / 系列作品海报行
+                    if (_related.isNotEmpty) ...[
+                      const SizedBox(height: 30),
+                      const Text(
+                        '同源系列作品',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFFF5F5F7)),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 214,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _related.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 12),
+                          itemBuilder: (_, i) {
+                            final item = _related[i];
+                            return SizedBox(
+                              width: 124,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => _switchDrama(item),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: SizedBox(
+                                        width: 124,
+                                        height: 168,
+                                        child: item.cover.isNotEmpty
+                                            ? Image.network(
+                                                widget.core.coverUrl(item.cover),
+                                                fit: BoxFit.cover,
+                                                cacheWidth: 260,
+                                                errorBuilder: (_, __, ___) =>
+                                                    const ColoredBox(color: Color(0xFF1C1C22)),
+                                              )
+                                            : const ColoredBox(color: Color(0xFF1C1C22)),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 7),
+                                    Text(
+                                      item.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        height: 1.3,
+                                        color: Color(0xFFE4E4E7),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

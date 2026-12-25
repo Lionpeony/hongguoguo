@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../local_store.dart';
@@ -21,11 +23,15 @@ class AccountPage extends StatefulWidget {
 class _AccountPageState extends State<AccountPage> {
   String _defaultQuality = '自动';
   bool _preloadNext = true;
+  AccountStatus _status = const AccountStatus(signedIn: false);
+  bool _busy = false;
+  String _notice = '';
 
   @override
   void initState() {
     super.initState();
     widget.store.addListener(_onChanged);
+    _refreshStatus();
   }
 
   @override
@@ -36,6 +42,62 @@ class _AccountPageState extends State<AccountPage> {
 
   void _onChanged() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> _refreshStatus() async {
+    try {
+      final st = await widget.core.fetchAccountStatus();
+      if (mounted) setState(() => _status = st);
+    } catch (_) {}
+  }
+
+  void _showMsg(String text) {
+    if (!mounted) return;
+    setState(() => _notice = text);
+    Future.delayed(const Duration(milliseconds: 2600), () {
+      if (mounted && _notice == text) setState(() => _notice = '');
+    });
+  }
+
+  Future<void> _openQrDialog() async {
+    final signed = await showDialog<AccountStatus>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => _QrLoginDialog(core: widget.core),
+    );
+    if (signed != null && mounted) {
+      setState(() => _status = signed);
+      _showMsg('登录成功：${signed.nickname.isNotEmpty ? signed.nickname : '红果用户'}');
+    }
+  }
+
+  Future<void> _handleSync() async {
+    setState(() => _busy = true);
+    try {
+      final next = await widget.core.syncAccount();
+      if (!mounted) return;
+      if (next != null) {
+        setState(() => _status = next);
+        _showMsg('账号状态已校验并完成同步');
+      } else {
+        _showMsg('同步失败，请检查登录状态');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _handleLogout() async {
+    setState(() => _busy = true);
+    try {
+      final next = await widget.core.logoutAccount();
+      if (mounted) {
+        setState(() => _status = next);
+        _showMsg('已退出登录');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -88,9 +150,11 @@ class _AccountPageState extends State<AccountPage> {
                         children: [
                           Row(
                             children: [
-                              const Text(
-                                '本机工作站',
-                                style: TextStyle(
+                              Text(
+                                _status.signedIn
+                                    ? (_status.nickname.isNotEmpty ? _status.nickname : '红果用户')
+                                    : '未登录 · 本机工作站',
+                                style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w700,
                                   color: Color(0xFFF5F5F7),
@@ -100,18 +164,28 @@ class _AccountPageState extends State<AccountPage> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: const Color(0x182F9E66),
+                                  color: _status.signedIn ? const Color(0x182F9E66) : const Color(0x18FFFFFF),
                                   borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: const Color(0x406EE7A8)),
+                                  border: Border.all(
+                                    color: _status.signedIn ? const Color(0x406EE7A8) : const Color(0x28FFFFFF),
+                                  ),
                                 ),
-                                child: const Row(
+                                child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.circle, size: 6, color: Color(0xFF6EE7A8)),
-                                    SizedBox(width: 5),
+                                    Icon(
+                                      Icons.circle,
+                                      size: 6,
+                                      color: _status.signedIn ? const Color(0xFF6EE7A8) : const Color(0xFFA1A1AA),
+                                    ),
+                                    const SizedBox(width: 5),
                                     Text(
-                                      'hongguo-core 已连接',
-                                      style: TextStyle(fontSize: 11, color: Color(0xFF6EE7A8), fontWeight: FontWeight.w500),
+                                      _status.signedIn ? '已连接红果账号' : '访客模式',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: _status.signedIn ? const Color(0xFF6EE7A8) : const Color(0xFFA1A1AA),
+                                        fontWeight: FontWeight.w500,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -119,21 +193,64 @@ class _AccountPageState extends State<AccountPage> {
                             ],
                           ),
                           const SizedBox(height: 5),
-                          const Text(
-                            'Windows 原生 Flutter + libmpv 硬解模式 · 观看记录与追剧保存在本机',
-                            style: TextStyle(fontSize: 12, color: Color(0xFFA1A1AA)),
+                          Text(
+                            _status.signedIn
+                                ? 'ID ${_status.uidMasked} · ${_status.dpapiAvailable ? 'DPAPI 安全加密存储' : '仅本次运行有效'}'
+                                : '扫码登录红果官方账号，开启跨端会话校验与同步',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFFA1A1AA)),
                           ),
+                          if (_notice.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(_notice, style: const TextStyle(fontSize: 12, color: Color(0xFF6EE7A8))),
+                          ],
                         ],
                       ),
                     ),
+                    if (_status.signedIn) ...[
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _handleSync,
+                        icon: const Icon(Icons.sync_rounded, size: 15),
+                        label: const Text('立即同步', style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFF5F5F7),
+                          side: const BorderSide(color: Color(0x22FFFFFF)),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                          shape: const StadiumBorder(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: _busy ? null : _handleLogout,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFF87171),
+                          side: const BorderSide(color: Color(0x38F87171)),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text('退出', style: TextStyle(fontSize: 12)),
+                      ),
+                    ] else ...[
+                      FilledButton.icon(
+                        onPressed: _openQrDialog,
+                        icon: const Icon(Icons.qr_code_2_rounded, size: 16),
+                        label: const Text('扫码登录', style: TextStyle(fontSize: 12)),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFC41E27),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                          shape: const StadiumBorder(),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
                     OutlinedButton.icon(
                       onPressed: widget.onOpenSettings,
                       icon: const Icon(Icons.settings_outlined, size: 15),
-                      label: const Text('前往设置', style: TextStyle(fontSize: 12)),
+                      label: const Text('设置', style: TextStyle(fontSize: 12)),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFFF5F5F7),
                         side: const BorderSide(color: Color(0x22FFFFFF)),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                         shape: const StadiumBorder(),
                       ),
                     ),
@@ -440,6 +557,165 @@ class _StatMini extends StatelessWidget {
           const SizedBox(height: 2),
           Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF71717A))),
         ],
+      ),
+    );
+  }
+}
+
+class _QrLoginDialog extends StatefulWidget {
+  final HongguoCoreClient core;
+  const _QrLoginDialog({required this.core});
+
+  @override
+  State<_QrLoginDialog> createState() => _QrLoginDialogState();
+}
+
+class _QrLoginDialogState extends State<_QrLoginDialog> {
+  bool _loading = true;
+  bool _expired = false;
+  String _error = '';
+  String _sessionId = '';
+  String _imageDataUrl = '';
+  String _hint = '请使用红果短剧 App 扫码登录';
+  Timer? _pollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _startQr();
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _startQr() async {
+    _pollTimer?.cancel();
+    setState(() {
+      _loading = true;
+      _expired = false;
+      _error = '';
+      _hint = '正在获取官方登录二维码…';
+    });
+    try {
+      final res = await widget.core.startAccountQrLogin();
+      if (!mounted) return;
+      if (!res.success || res.sessionId.isEmpty || res.imageDataUrl.isEmpty) {
+        setState(() {
+          _loading = false;
+          _error = res.error.isNotEmpty ? res.error : '获取二维码失败，请重试';
+        });
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _sessionId = res.sessionId;
+        _imageDataUrl = res.imageDataUrl;
+        _hint = '请使用红果短剧 App 扫码并确认登录';
+      });
+      _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '获取二维码失败：$e';
+      });
+    }
+  }
+
+  Future<void> _poll() async {
+    if (_sessionId.isEmpty || !mounted) return;
+    try {
+      final res = await widget.core.pollAccountQrLogin(_sessionId);
+      if (!mounted) return;
+      if (res.status == 'signed-in' && res.account != null) {
+        _pollTimer?.cancel();
+        Navigator.pop(context, res.account);
+      } else if (res.status == 'expired') {
+        _pollTimer?.cancel();
+        setState(() {
+          _expired = true;
+          _hint = '二维码已过期，请点击刷新';
+        });
+      }
+    } catch (_) {}
+  }
+
+  Widget _buildQrImage() {
+    final idx = _imageDataUrl.indexOf('base64,');
+    if (idx < 0) return const SizedBox.shrink();
+    try {
+      final bytes = base64Decode(_imageDataUrl.substring(idx + 7));
+      return Image.memory(bytes, width: 196, height: 196, fit: BoxFit.contain);
+    } catch (_) {
+      return const Text('二维码解码失败', style: TextStyle(fontSize: 12, color: Color(0xFFF87171)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF141418),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0x1FFFFFFF)),
+      ),
+      title: Row(
+        children: [
+          const Text('扫码登录红果账号', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFFF5F5F7))),
+          const Spacer(),
+          IconButton(
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFA1A1AA)),
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 280,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 216,
+              height: 216,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              alignment: Alignment.center,
+              child: _loading
+                  ? const CircularProgressIndicator(color: Color(0xFFC41E27), strokeWidth: 2.2)
+                  : _error.isNotEmpty
+                      ? Text(_error, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C)))
+                      : Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            _buildQrImage(),
+                            if (_expired)
+                              Container(
+                                color: const Color(0xDDFFFFFF),
+                                alignment: Alignment.center,
+                                child: FilledButton(
+                                  onPressed: _startQr,
+                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFC41E27)),
+                                  child: const Text('刷新二维码', style: TextStyle(fontSize: 12)),
+                                ),
+                              ),
+                          ],
+                        ),
+            ),
+            const SizedBox(height: 14),
+            Text(_hint, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: Color(0xFFA1A1AA))),
+            if (_error.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              OutlinedButton(onPressed: _startQr, child: const Text('重试', style: TextStyle(fontSize: 12))),
+            ],
+          ],
+        ),
       ),
     );
   }

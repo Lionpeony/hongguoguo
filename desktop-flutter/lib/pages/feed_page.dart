@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../widgets/comments_drawer.dart';
 
 class FeedPage extends StatefulWidget {
   final HongguoCoreClient core;
@@ -56,6 +57,8 @@ class _FeedPageState extends State<FeedPage> {
   bool _playing = false;
   bool _buffering = false;
   bool _expanded = false;
+  bool _showComments = false;
+  bool _preloadNext = true;
   String _error = '';
   String _notice = '';
   Timer? _noticeTimer;
@@ -95,7 +98,17 @@ class _FeedPageState extends State<FeedPage> {
     _playerB.setVolume(0);
     widget.store.addListener(_onStoreChanged);
     _bindActiveListeners();
+    _loadPrefs();
     _loadChannel(_channel);
+  }
+
+  Future<void> _loadPrefs() async {
+    try {
+      final prefs = await widget.core.fetchPrefs();
+      if (mounted && prefs.containsKey('preloadNext')) {
+        _preloadNext = prefs['preloadNext'] != false;
+      }
+    } catch (_) {}
   }
 
   void _onStoreChanged() {
@@ -260,7 +273,7 @@ class _FeedPageState extends State<FeedPage> {
         }
       }
 
-      if (idx + 1 < _items.length && gen == _reqGen && widget.active) {
+      if (_preloadNext && idx + 1 < _items.length && gen == _reqGen && widget.active) {
         unawaited(_preloadIndex(idx + 1, gen));
       }
     } catch (_) {
@@ -583,6 +596,13 @@ class _FeedPageState extends State<FeedPage> {
                                     ),
                                     const SizedBox(height: 18),
                                     _RailAction(
+                                      icon: Icons.chat_bubble_outline_rounded,
+                                      label: '评论',
+                                      active: _showComments,
+                                      onTap: () => setState(() => _showComments = !_showComments),
+                                    ),
+                                    const SizedBox(height: 18),
+                                    _RailAction(
                                       icon: Icons.format_list_bulleted_rounded,
                                       label: item.total > 0 ? '${item.total}集' : '选集',
                                       onTap: () => widget.onOpenDetail(item),
@@ -783,6 +803,19 @@ class _FeedPageState extends State<FeedPage> {
                           ],
                         ),
                       ),
+
+                      if (_showComments && _items.isNotEmpty)
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: CommentsDrawer(
+                            core: widget.core,
+                            seriesId: _items[_index].seriesId,
+                            vid: _currentPlay?.vid ?? _items[_index].firstVid,
+                            onClose: () => setState(() => _showComments = false),
+                          ),
+                        ),
                     ],
                   ),
       ),

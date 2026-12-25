@@ -70,6 +70,7 @@ class PlayInfo {
   final String vid;
   final String codec;
   final String quality;
+  final List<String> qualities;
   final int width;
   final int height;
   final bool encrypted;
@@ -79,9 +80,182 @@ class PlayInfo {
     required this.vid,
     required this.codec,
     required this.quality,
+    this.qualities = const [],
     required this.width,
     required this.height,
     required this.encrypted,
+  });
+}
+
+class CommentItem {
+  final String id;
+  final String author;
+  final String avatar;
+  final String content;
+  final int likes;
+  final int replies;
+  final int? createdAtMs;
+
+  const CommentItem({
+    required this.id,
+    required this.author,
+    required this.avatar,
+    required this.content,
+    required this.likes,
+    required this.replies,
+    this.createdAtMs,
+  });
+
+  factory CommentItem.fromJson(Map<String, dynamic> j) => CommentItem(
+        id: '${j['id'] ?? ''}',
+        author: '${j['author'] ?? '红果用户'}',
+        avatar: '${j['avatar'] ?? ''}',
+        content: '${j['content'] ?? ''}',
+        likes: int.tryParse('${j['likes'] ?? 0}') ?? 0,
+        replies: int.tryParse('${j['replies'] ?? 0}') ?? 0,
+        createdAtMs: int.tryParse('${j['createdAt'] ?? ''}'),
+      );
+}
+
+class CommentsResult {
+  final bool success;
+  final String error;
+  final int total;
+  final bool hasMore;
+  final int? nextOffset;
+  final List<CommentItem> items;
+
+  const CommentsResult({
+    required this.success,
+    this.error = '',
+    this.total = 0,
+    this.hasMore = false,
+    this.nextOffset,
+    this.items = const [],
+  });
+}
+
+class DanmakuItem {
+  final double timeSec;
+  final String text;
+  final String colorHex;
+  final String mode; // scroll | top | bottom
+
+  const DanmakuItem({
+    required this.timeSec,
+    required this.text,
+    required this.colorHex,
+    required this.mode,
+  });
+
+  factory DanmakuItem.fromJson(Map<String, dynamic> j) => DanmakuItem(
+        timeSec: double.tryParse('${j['time'] ?? 0}') ?? 0,
+        text: '${j['text'] ?? ''}',
+        colorHex: '${j['color'] ?? '#FFFFFF'}',
+        mode: '${j['mode'] ?? 'scroll'}',
+      );
+}
+
+class SeasonItem {
+  final DramaItem drama;
+  final int seasonNumber;
+  final String seasonBadge;
+
+  const SeasonItem({
+    required this.drama,
+    required this.seasonNumber,
+    required this.seasonBadge,
+  });
+
+  factory SeasonItem.fromJson(Map<String, dynamic> j) {
+    final drama = DramaItem.fromJson(j);
+    final numVal = int.tryParse('${j['seasonNumber'] ?? j['season_number'] ?? 0}') ?? 0;
+    final badge = '${j['seasonBadge'] ?? j['season_badge'] ?? (numVal > 0 ? '第 $numVal 季' : drama.title)}';
+    return SeasonItem(drama: drama, seasonNumber: numVal, seasonBadge: badge);
+  }
+}
+
+class SeriesDetailBundle {
+  final List<SeasonItem> seasons;
+  final List<DramaItem> related;
+
+  const SeriesDetailBundle({
+    this.seasons = const [],
+    this.related = const [],
+  });
+}
+
+class GenreTag {
+  final String slug;
+  final String label;
+
+  const GenreTag({required this.slug, required this.label});
+}
+
+class BrowseResult {
+  final List<DramaItem> items;
+  final List<GenreTag> genres;
+
+  const BrowseResult({
+    this.items = const [],
+    this.genres = const [],
+  });
+}
+
+class AccountStatus {
+  final bool signedIn;
+  final String nickname;
+  final String uidMasked;
+  final int? lastSyncAtMs;
+  final bool dpapiAvailable;
+
+  const AccountStatus({
+    required this.signedIn,
+    this.nickname = '',
+    this.uidMasked = '',
+    this.lastSyncAtMs,
+    this.dpapiAvailable = true,
+  });
+
+  factory AccountStatus.fromJson(Map<String, dynamic> data) {
+    final p = data['profile'] is Map<String, dynamic>
+        ? data['profile'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    return AccountStatus(
+      signedIn: data['signedIn'] == true,
+      nickname: '${p['nickname'] ?? ''}',
+      uidMasked: '${p['uidMasked'] ?? ''}',
+      lastSyncAtMs: int.tryParse('${data['lastSyncAt'] ?? ''}'),
+      dpapiAvailable: data['dpapiAvailable'] != false,
+    );
+  }
+}
+
+class QrStartResult {
+  final bool success;
+  final String sessionId;
+  final String imageDataUrl;
+  final int expiresIn;
+  final String error;
+
+  const QrStartResult({
+    required this.success,
+    this.sessionId = '',
+    this.imageDataUrl = '',
+    this.expiresIn = 180,
+    this.error = '',
+  });
+}
+
+class QrPollResult {
+  final String status; // pending | expired | signed-in
+  final String error;
+  final AccountStatus? account;
+
+  const QrPollResult({
+    required this.status,
+    this.error = '',
+    this.account,
   });
 }
 
@@ -134,8 +308,15 @@ class HongguoCoreClient {
   String _resolveCoreExe() {
     final sibling = File('${File(Platform.resolvedExecutable).parent.path}\\hongguo-drama.exe');
     if (sibling.existsSync()) return sibling.path;
-    const devPath = r'F:\AI\红果电脑端\hongguo-drama-二创\src-tauri\target\release\hongguo-drama.exe';
-    if (File(devPath).existsSync()) return devPath;
+    final candidates = [
+      '${Directory.current.path}\\src-tauri\\target\\release\\hongguo-drama.exe',
+      '${Directory.current.parent.path}\\src-tauri\\target\\release\\hongguo-drama.exe',
+      r'd:\AI\hongguoguo\src-tauri\target\release\hongguo-drama.exe',
+      r'F:\AI\红果电脑端\hongguo-drama-二创\src-tauri\target\release\hongguo-drama.exe',
+    ];
+    for (final p in candidates) {
+      if (File(p).existsSync()) return p;
+    }
     throw StateError('未找到 hongguo-drama.exe，请先完成 Rust release 构建');
   }
 
@@ -154,28 +335,51 @@ class HongguoCoreClient {
         .toList();
   }
 
-  Future<List<DramaItem>> fetchBrowse({
+  Future<BrowseResult> fetchBrowseWithGenres({
     String category = 'all',
     String genre = '',
     int page = 1,
+    String scope = 'default',
   }) async {
     final q = Uri(queryParameters: {
       'category': category,
       'genre': genre,
       'page': '$page',
-      'scope': 'default',
+      'scope': scope,
       'token': '$_token',
     });
     final uri = Uri.parse('http://127.0.0.1:$_port/api/browse?${q.query}');
     final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
     final raw = data['results'];
-    if (raw is! List) return const [];
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(DramaItem.fromJson)
-        .where((item) => item.seriesId.isNotEmpty)
-        .toList();
+    final items = raw is List
+        ? raw
+            .whereType<Map<String, dynamic>>()
+            .map(DramaItem.fromJson)
+            .where((item) => item.seriesId.isNotEmpty)
+            .toList()
+        : const <DramaItem>[];
+    final rawGenres = data['genres'];
+    final genres = rawGenres is List
+        ? rawGenres
+            .whereType<Map<String, dynamic>>()
+            .map((g) => GenreTag(
+                  slug: '${g['slug'] ?? ''}',
+                  label: '${g['label'] ?? ''}',
+                ))
+            .where((g) => g.slug.isNotEmpty && g.label.isNotEmpty)
+            .toList()
+        : const <GenreTag>[];
+    return BrowseResult(items: items, genres: genres);
+  }
+
+  Future<List<DramaItem>> fetchBrowse({
+    String category = 'all',
+    String genre = '',
+    int page = 1,
+  }) async {
+    final res = await fetchBrowseWithGenres(category: category, genre: genre, page: page);
+    return res.items;
   }
 
   Future<List<DramaItem>> searchSeries(String keyword, {int page = 1}) async {
@@ -232,15 +436,174 @@ class HongguoCoreClient {
     final resp = await _http.get(uri).timeout(const Duration(seconds: 20));
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
     if (data['success'] != true || '${data['url'] ?? ''}'.isEmpty) return null;
+    final rawQualities = data['qualities'];
+    final qualities = rawQualities is List
+        ? rawQualities.map((e) => '$e').where((e) => e.isNotEmpty).toList()
+        : const <String>[];
     return PlayInfo(
       url: '${data['url']}',
       vid: '${data['vid'] ?? ''}',
       codec: '${data['codec'] ?? ''}',
       quality: '${data['quality'] ?? ''}',
+      qualities: qualities,
       width: int.tryParse('${data['width'] ?? 0}') ?? 0,
       height: int.tryParse('${data['height'] ?? 0}') ?? 0,
       encrypted: data['encrypted'] == true,
     );
+  }
+
+  Future<CommentsResult> fetchComments({
+    required String seriesId,
+    required String vid,
+    int offset = 0,
+    int count = 20,
+  }) async {
+    final q = Uri(queryParameters: {
+      'seriesId': seriesId,
+      'vid': vid,
+      'offset': '$offset',
+      'count': '$count',
+      'token': '$_token',
+    });
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/comments?${q.query}');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (data['success'] != true) {
+      return CommentsResult(success: false, error: '${data['error'] ?? '评论加载失败'}');
+    }
+    final raw = data['items'];
+    final items = raw is List
+        ? raw.whereType<Map<String, dynamic>>().map(CommentItem.fromJson).toList()
+        : const <CommentItem>[];
+    return CommentsResult(
+      success: true,
+      total: int.tryParse('${data['total'] ?? items.length}') ?? items.length,
+      hasMore: data['has_more'] == true,
+      nextOffset: int.tryParse('${data['next_offset'] ?? ''}'),
+      items: items,
+    );
+  }
+
+  Future<List<DanmakuItem>> fetchDanmaku({
+    required String seriesId,
+    required String vid,
+    int limit = 600,
+  }) async {
+    final q = Uri(queryParameters: {
+      'seriesId': seriesId,
+      'vid': vid,
+      'limit': '$limit',
+      'token': '$_token',
+    });
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/danmaku?${q.query}');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 20));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final raw = data['items'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(DanmakuItem.fromJson)
+        .where((e) => e.text.isNotEmpty)
+        .toList();
+  }
+
+  Future<SeriesDetailBundle> fetchSeriesDetail(String seriesId) async {
+    final q = Uri(queryParameters: {
+      'seriesId': seriesId,
+      'token': '$_token',
+    });
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/series/detail?${q.query}');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final rawSeasons = data['seasons'];
+    final rawRelated = data['related'];
+    final seasons = rawSeasons is List
+        ? rawSeasons
+            .whereType<Map<String, dynamic>>()
+            .map(SeasonItem.fromJson)
+            .where((s) => s.drama.seriesId.isNotEmpty)
+            .toList()
+        : const <SeasonItem>[];
+    final related = rawRelated is List
+        ? rawRelated
+            .whereType<Map<String, dynamic>>()
+            .map(DramaItem.fromJson)
+            .where((d) => d.seriesId.isNotEmpty)
+            .toList()
+        : const <DramaItem>[];
+    return SeriesDetailBundle(seasons: seasons, related: related);
+  }
+
+  Future<Map<String, dynamic>> fetchPrefs() async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/prefs?token=$_token');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 10));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final raw = data['prefs'];
+    return raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> savePrefs(Map<String, dynamic> patch) async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/prefs?token=$_token');
+    final resp = await _http
+        .put(
+          uri,
+          headers: const {'Content-Type': 'application/json; charset=utf-8'},
+          body: jsonEncode(patch),
+        )
+        .timeout(const Duration(seconds: 10));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final raw = data['prefs'];
+    return raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+  }
+
+  Future<AccountStatus> fetchAccountStatus() async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/account/status?token=$_token');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 12));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    return AccountStatus.fromJson(data);
+  }
+
+  Future<QrStartResult> startAccountQrLogin() async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/account/qr/start?token=$_token');
+    final resp = await _http.post(uri).timeout(const Duration(seconds: 18));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (data['success'] != true) {
+      return QrStartResult(success: false, error: '${data['error'] ?? '获取二维码失败'}');
+    }
+    return QrStartResult(
+      success: true,
+      sessionId: '${data['sessionId'] ?? ''}',
+      imageDataUrl: '${data['image'] ?? ''}',
+      expiresIn: int.tryParse('${data['expiresIn'] ?? 180}') ?? 180,
+    );
+  }
+
+  Future<QrPollResult> pollAccountQrLogin(String sessionId) async {
+    final q = Uri(queryParameters: {'sessionId': sessionId, 'token': '$_token'});
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/account/qr/poll?${q.query}');
+    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final status = '${data['status'] ?? 'pending'}';
+    return QrPollResult(
+      status: status,
+      error: '${data['error'] ?? ''}',
+      account: status == 'signed-in' ? AccountStatus.fromJson(data) : null,
+    );
+  }
+
+  Future<AccountStatus?> syncAccount() async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/account/sync?token=$_token');
+    final resp = await _http.post(uri).timeout(const Duration(seconds: 18));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (data['success'] != true) return null;
+    return AccountStatus.fromJson(data);
+  }
+
+  Future<AccountStatus> logoutAccount() async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/account/logout?token=$_token');
+    final resp = await _http.post(uri).timeout(const Duration(seconds: 12));
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    return AccountStatus.fromJson(data);
   }
 
   void dispose() {

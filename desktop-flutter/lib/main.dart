@@ -10,6 +10,7 @@ import 'pages/feed_page.dart';
 import 'pages/follow_page.dart';
 import 'pages/library_page.dart';
 import 'pages/new_drama_page.dart';
+import 'pages/player_page.dart';
 import 'pages/rankings_page.dart';
 import 'pages/roam_page.dart';
 import 'pages/search_page.dart';
@@ -75,6 +76,9 @@ class _WorkstationShellState extends State<WorkstationShell> {
   String _error = '';
   int _tab = 0; // 0: 推荐, 1: 漫游, 2: 片库, 3: 榜单, 4: 追剧, 5: 搜索, 6: 新剧, 7: 账号, 8: 设置
   DramaItem? _detailDrama;
+  DramaItem? _playingDrama;
+  String? _playingVid;
+  int? _playingVidIndex;
   DramaItem? _pendingPlay;
   int _playNonce = 0;
 
@@ -111,25 +115,10 @@ class _WorkstationShellState extends State<WorkstationShell> {
   }
 
   void _playDrama(DramaItem item, {String? vid, int? vidIndex}) {
-    final target = (vid != null && vid.isNotEmpty)
-        ? DramaItem(
-            seriesId: item.seriesId,
-            title: item.title,
-            cover: item.cover,
-            description: item.description,
-            firstVid: vid,
-            firstVidIndex: vidIndex ?? item.firstVidIndex,
-            total: item.total,
-            contentType: item.contentType,
-            heat: item.heat,
-            categoryLabel: item.categoryLabel,
-          )
-        : item;
     setState(() {
-      _detailDrama = null;
-      _pendingPlay = target;
-      _playNonce += 1;
-      _tab = 0;
+      _playingDrama = item;
+      _playingVid = (vid != null && vid.isNotEmpty) ? vid : item.firstVid;
+      _playingVidIndex = vidIndex ?? item.firstVidIndex;
     });
   }
 
@@ -219,7 +208,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
                             FeedPage(
                               core: _core,
                               store: _store,
-                              active: _detailDrama == null && _tab == 0,
+                              active: _detailDrama == null && _playingDrama == null && _tab == 0,
                               externalDrama: _pendingPlay,
                               externalNonce: _playNonce,
                               onOpenDetail: _openDetail,
@@ -249,7 +238,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
                               onOpenDetail: _openDetail,
                             ),
                             SearchPage(core: _core, onPlay: _openDetail),
-                            NewDramaPage(core: _core, onOpenDetail: _openDetail),
+                            NewDramaPage(core: _core, store: _store, onOpenDetail: _openDetail),
                             AccountPage(
                               core: _core,
                               store: _store,
@@ -262,7 +251,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
                       ),
                     ],
                   ),
-                  if (_tab == 0 && _detailDrama == null)
+                  if (_tab == 0 && _detailDrama == null && _playingDrama == null)
                     const Positioned(
                       top: 13,
                       right: 12,
@@ -282,6 +271,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
                                 drama: _detailDrama!,
                                 onBack: () => setState(() => _detailDrama = null),
                                 onPlay: _playDrama,
+                                onSelectDrama: _openDetail,
                               ),
                               const Positioned(
                                 top: 13,
@@ -290,6 +280,29 @@ class _WorkstationShellState extends State<WorkstationShell> {
                               ),
                             ],
                           ),
+                        ),
+                      ),
+                    ),
+                  if (_playingDrama != null)
+                    Positioned.fill(
+                      child: StudioPageFade(
+                        pageKey: 'player-${_playingDrama!.seriesId}-${_playingVidIndex ?? 1}',
+                        child: Stack(
+                          children: [
+                            PlayerPage(
+                              core: _core,
+                              store: _store,
+                              drama: _playingDrama!,
+                              initialVid: _playingVid,
+                              initialVidIndex: _playingVidIndex,
+                              onClose: () => setState(() => _playingDrama = null),
+                            ),
+                            const Positioned(
+                              top: 13,
+                              right: 12,
+                              child: StudioWindowControls(),
+                            ),
+                          ],
                         ),
                       ),
                     ),

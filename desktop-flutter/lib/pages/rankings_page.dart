@@ -51,7 +51,21 @@ class _RankingsPageState extends State<RankingsPage> {
       _error = '';
     });
     try {
-      final list = await widget.core.fetchBrowse(category: _category, page: 1);
+      List<DramaItem> list;
+      if (_board == 'rec') {
+        list = await widget.core.fetchRecommend(count: 20);
+      } else if (_board == 'new') {
+        final slug = switch (_category) {
+          'hot-real-drama' => 'real-drama',
+          'hot-comic-drama' => 'comic-drama',
+          'hot-ai-drama' => 'ai-drama',
+          _ => 'all',
+        };
+        list = await widget.core.fetchBrowse(category: slug, page: 1);
+      } else {
+        final slug = _category == 'all' ? 'hot-drama' : _category;
+        list = await widget.core.fetchBrowse(category: slug, page: 1);
+      }
       if (!mounted) return;
       setState(() {
         _items = list;
@@ -157,6 +171,7 @@ class _RankingsPageState extends State<RankingsPage> {
                       ('all', '全部'),
                       ('hot-real-drama', '真人剧'),
                       ('hot-comic-drama', '漫剧'),
+                      ('hot-ai-drama', 'AI剧'),
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
