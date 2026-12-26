@@ -1,0 +1,443 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'player_chrome.dart';
+
+class PlayerControlsBar extends StatelessWidget {
+  final bool visible;
+  final bool playing;
+  final bool hasPrev;
+  final bool hasNext;
+  final bool danmakuEnabled;
+  final bool danmakuPopoverOpen;
+  final bool timerPopoverOpen;
+  final int sleepMode;
+  final bool episodesPopoverOpen;
+  final bool autoNext;
+  final String qualityLabel;
+  final bool qualityPopoverOpen;
+  final double rate;
+  final bool speedPopoverOpen;
+  final bool muted;
+  final double volume;
+  final bool fullscreen;
+  final Duration duration;
+  final ValueListenable<Duration> positionNotifier;
+  final bool draggingSeek;
+  final double dragValue;
+  final bool scrubHover;
+  final double scrubHoverRatio;
+  final String Function(Duration) fmt;
+  final VoidCallback onCancelHideTimer;
+  final VoidCallback onScheduleHide;
+  final ValueChanged<bool> onScrubHoverChanged;
+  final ValueChanged<double> onScrubHoverRatioChanged;
+  final ValueChanged<double> onSeekDragUpdate;
+  final ValueChanged<double> onSeekCommit;
+  final VoidCallback onPlayOrPause;
+  final VoidCallback onPrev;
+  final VoidCallback onNext;
+  final VoidCallback onToggleDanmaku;
+  final VoidCallback onToggleDanmakuPopover;
+  final VoidCallback onToggleTimerPopover;
+  final VoidCallback onToggleEpisodesPopover;
+  final VoidCallback onToggleAutoNext;
+  final VoidCallback onToggleQualityPopover;
+  final VoidCallback onToggleSpeedPopover;
+  final VoidCallback onToggleMute;
+  final ValueChanged<double> onVolumeChanged;
+  final ValueChanged<double> onVolumeChangeEnd;
+  final VoidCallback onToggleFullscreen;
+
+  const PlayerControlsBar({
+    super.key,
+    required this.visible,
+    required this.playing,
+    required this.hasPrev,
+    required this.hasNext,
+    required this.danmakuEnabled,
+    required this.danmakuPopoverOpen,
+    required this.timerPopoverOpen,
+    required this.sleepMode,
+    required this.episodesPopoverOpen,
+    required this.autoNext,
+    required this.qualityLabel,
+    required this.qualityPopoverOpen,
+    required this.rate,
+    required this.speedPopoverOpen,
+    required this.muted,
+    required this.volume,
+    required this.fullscreen,
+    required this.duration,
+    required this.positionNotifier,
+    required this.draggingSeek,
+    required this.dragValue,
+    required this.scrubHover,
+    required this.scrubHoverRatio,
+    required this.fmt,
+    required this.onCancelHideTimer,
+    required this.onScheduleHide,
+    required this.onScrubHoverChanged,
+    required this.onScrubHoverRatioChanged,
+    required this.onSeekDragUpdate,
+    required this.onSeekCommit,
+    required this.onPlayOrPause,
+    required this.onPrev,
+    required this.onNext,
+    required this.onToggleDanmaku,
+    required this.onToggleDanmakuPopover,
+    required this.onToggleTimerPopover,
+    required this.onToggleEpisodesPopover,
+    required this.onToggleAutoNext,
+    required this.onToggleQualityPopover,
+    required this.onToggleSpeedPopover,
+    required this.onToggleMute,
+    required this.onVolumeChanged,
+    required this.onVolumeChangeEnd,
+    required this.onToggleFullscreen,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: visible ? 1.0 : 0.0,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  onEnter: (_) => onScrubHoverChanged(true),
+                  onExit: (_) => onScrubHoverChanged(false),
+                  child: LayoutBuilder(
+                    builder: (_, c) {
+                      final activeBead = scrubHover || draggingSeek;
+                      void updateAt(double dx, {bool commit = false}) {
+                        if (duration.inMilliseconds <= 0 || c.maxWidth <= 0) return;
+                        final r = (dx / c.maxWidth).clamp(0.0, 1.0);
+                        if (commit) {
+                          onSeekCommit(r);
+                          onScheduleHide();
+                        } else {
+                          onSeekDragUpdate(r);
+                        }
+                      }
+
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (d) {
+                          onCancelHideTimer();
+                          updateAt(d.localPosition.dx, commit: true);
+                        },
+                        onHorizontalDragStart: (d) {
+                          onCancelHideTimer();
+                          updateAt(d.localPosition.dx);
+                        },
+                        onHorizontalDragUpdate: (d) {
+                          if (c.maxWidth > 0) {
+                            onScrubHoverRatioChanged((d.localPosition.dx / c.maxWidth).clamp(0.0, 1.0));
+                          }
+                          updateAt(d.localPosition.dx);
+                        },
+                        onHorizontalDragEnd: (_) => updateAt(c.maxWidth * dragValue, commit: true),
+                        child: MouseRegion(
+                          onHover: (e) {
+                            if (c.maxWidth <= 0) return;
+                            onScrubHoverRatioChanged((e.localPosition.dx / c.maxWidth).clamp(0.0, 1.0));
+                          },
+                          child: ValueListenableBuilder<Duration>(
+                            valueListenable: positionNotifier,
+                            builder: (_, livePos, _) {
+                              final liveRatio = duration.inMilliseconds > 0
+                                  ? (draggingSeek
+                                          ? dragValue
+                                          : livePos.inMilliseconds / duration.inMilliseconds)
+                                      .clamp(0.0, 1.0)
+                                  : 0.0;
+                              return SizedBox(
+                                height: 16,
+                                child: Center(
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    alignment: Alignment.centerLeft,
+                                    children: [
+                                      AnimatedContainer(
+                                        duration: const Duration(milliseconds: 140),
+                                        curve: Curves.easeOutCubic,
+                                        width: double.infinity,
+                                        height: activeBead ? 4.5 : 2.5,
+                                        decoration: BoxDecoration(
+                                          color: const Color(0x24FFFFFF),
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                      ),
+                                      AnimatedContainer(
+                                        duration: const Duration(milliseconds: 140),
+                                        curve: Curves.easeOutCubic,
+                                        width: c.maxWidth * liveRatio,
+                                        height: activeBead ? 4.5 : 2.5,
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(999),
+                                          gradient: const LinearGradient(
+                                            colors: [
+                                              Color(0xFF8A131A),
+                                              PlayerColors.accent,
+                                              Color(0xFFFF5C64),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        left: (c.maxWidth * liveRatio - 5)
+                                            .clamp(0.0, (c.maxWidth - 10).clamp(0.0, c.maxWidth)),
+                                        child: AnimatedOpacity(
+                                          duration: const Duration(milliseconds: 130),
+                                          opacity: activeBead ? 1.0 : 0.0,
+                                          child: AnimatedScale(
+                                            duration: const Duration(milliseconds: 130),
+                                            scale: activeBead ? 1.0 : 0.5,
+                                            child: Container(
+                                              width: 10,
+                                              height: 10,
+                                              decoration: const BoxDecoration(
+                                                color: PlayerColors.paper,
+                                                shape: BoxShape.circle,
+                                                boxShadow: [
+                                                  BoxShadow(color: Color(0x99E50914), blurRadius: 8),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      if (activeBead && duration.inMilliseconds > 0)
+                                        Positioned(
+                                          bottom: 14,
+                                          left: (c.maxWidth * (draggingSeek ? dragValue : scrubHoverRatio) - 22)
+                                              .clamp(0.0, (c.maxWidth - 50).clamp(0.0, c.maxWidth)),
+                                          child: IgnorePointer(
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xE6141418),
+                                                borderRadius: BorderRadius.circular(6),
+                                                border: Border.all(color: const Color(0x24FFFFFF)),
+                                              ),
+                                              child: Text(
+                                                fmt(Duration(
+                                                  milliseconds: ((draggingSeek ? dragValue : scrubHoverRatio) *
+                                                          duration.inMilliseconds)
+                                                      .round(),
+                                                )),
+                                                style: const TextStyle(
+                                                  fontSize: 10.5,
+                                                  color: PlayerColors.paper,
+                                                  fontFeatures: [FontFeature.tabularFigures()],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                child: Row(
+                  children: [
+                    PlayerGlassIsland(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PlayerIconBtn(
+                            icon: LucideIcons.skipBack,
+                            size: 15,
+                            tooltip: '上一集',
+                            onTap: hasPrev ? onPrev : null,
+                          ),
+                          const SizedBox(width: 4),
+                          Material(
+                            color: playing ? PlayerColors.activeBg : PlayerColors.accent,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: onPlayOrPause,
+                              child: SizedBox(
+                                width: 30,
+                                height: 30,
+                                child: Icon(
+                                  playing ? LucideIcons.pause : LucideIcons.play,
+                                  size: 14,
+                                  color: PlayerColors.paper,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          PlayerIconBtn(
+                            icon: LucideIcons.skipForward,
+                            size: 15,
+                            tooltip: '下一集',
+                            onTap: hasNext ? onNext : null,
+                          ),
+                          const SizedBox(width: 10),
+                          ValueListenableBuilder<Duration>(
+                            valueListenable: positionNotifier,
+                            builder: (_, livePos, _) => Text(
+                              fmt(draggingSeek
+                                  ? Duration(milliseconds: (dragValue * duration.inMilliseconds).round())
+                                  : livePos),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: PlayerColors.paper,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                          const Text(' / ', style: TextStyle(fontSize: 11, color: Color(0x55F4EFE6))),
+                          Text(
+                            fmt(duration),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0x88F4EFE6),
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          PlayerIconBtn(
+                            icon: LucideIcons.captions,
+                            size: 15,
+                            active: danmakuEnabled,
+                            tooltip: danmakuEnabled ? '关闭弹幕' : '开启弹幕',
+                            onTap: onToggleDanmaku,
+                          ),
+                          PlayerIconBtn(
+                            icon: LucideIcons.settings,
+                            size: 15,
+                            active: danmakuPopoverOpen,
+                            tooltip: '弹幕设置与列表',
+                            onTap: onToggleDanmakuPopover,
+                          ),
+                          PlayerIconBtn(
+                            icon: LucideIcons.timer,
+                            size: 15,
+                            active: timerPopoverOpen || sleepMode != 0,
+                            tooltip: sleepMode == 0
+                                ? '定时关闭'
+                                : (sleepMode == -1 ? '定时关闭：播完本集' : '定时关闭：$sleepMode 分钟'),
+                            onTap: onToggleTimerPopover,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    PlayerGlassIsland(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PlayerTextChipBtn(
+                            label: '选集',
+                            active: episodesPopoverOpen,
+                            onTap: onToggleEpisodesPopover,
+                          ),
+                          const SizedBox(width: 2),
+                          PlayerIconBtn(
+                            icon: LucideIcons.repeat,
+                            size: 14,
+                            active: autoNext,
+                            tooltip: autoNext ? '自动连播：开' : '自动连播：关',
+                            onTap: onToggleAutoNext,
+                          ),
+                          Container(
+                            width: 1,
+                            height: 14,
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                            color: const Color(0x1EFFFFFF),
+                          ),
+                          PlayerTextChipBtn(
+                            label: qualityLabel,
+                            active: qualityPopoverOpen,
+                            onTap: onToggleQualityPopover,
+                          ),
+                          const SizedBox(width: 4),
+                          PlayerTextChipBtn(
+                            label: '${rate}×',
+                            active: speedPopoverOpen,
+                            onTap: onToggleSpeedPopover,
+                          ),
+                          Container(
+                            width: 1,
+                            height: 14,
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                            color: const Color(0x1EFFFFFF),
+                          ),
+                          PlayerIconBtn(
+                            icon: (muted || volume <= 0)
+                                ? LucideIcons.volumeX
+                                : (volume < 50 ? LucideIcons.volume1 : LucideIcons.volume2),
+                            size: 16,
+                            tooltip: muted ? '取消静音' : '静音',
+                            onTap: onToggleMute,
+                          ),
+                          SizedBox(
+                            width: 64,
+                            child: Tooltip(
+                              message: '音量 ${muted ? 0 : volume.round()}%',
+                              waitDuration: const Duration(milliseconds: 200),
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  trackHeight: 2.0,
+                                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 3.5),
+                                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 9),
+                                  activeTrackColor: PlayerColors.paper,
+                                  inactiveTrackColor: const Color(0x2BFFFFFF),
+                                  thumbColor: PlayerColors.paper,
+                                ),
+                                child: Slider(
+                                  value: muted ? 0.0 : volume,
+                                  min: 0,
+                                  max: 100,
+                                  onChanged: onVolumeChanged,
+                                  onChangeEnd: onVolumeChangeEnd,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          PlayerIconBtn(
+                            icon: fullscreen ? LucideIcons.minimize2 : LucideIcons.maximize2,
+                            size: 15,
+                            tooltip: fullscreen ? '退出全屏 (F)' : '全屏 (F)',
+                            onTap: onToggleFullscreen,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

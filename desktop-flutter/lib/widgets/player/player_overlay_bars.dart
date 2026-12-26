@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../cinema_surface.dart';
+import '../mini_window_controller.dart';
+import 'player_chrome.dart';
+
+class PlayerTopBar extends StatelessWidget {
+  final bool visible;
+  final String title;
+  final int currentIndex;
+  final VoidCallback onClose;
+  final VoidCallback onToggleMini;
+  final VoidCallback onDownload;
+
+  const PlayerTopBar({
+    super.key,
+    required this.visible,
+    required this.title,
+    required this.currentIndex,
+    required this.onClose,
+    required this.onToggleMini,
+    required this.onDownload,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isMini = MiniWindowController.instance.isMini;
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: visible ? 1.0 : 0.0,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: Container(
+            height: 82,
+            padding: const EdgeInsets.only(bottom: 22),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xDE060608),
+                  Color(0x66060608),
+                  Colors.transparent,
+                ],
+                stops: [0.0, 0.55, 1.0],
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 200),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            fontFamily: kAppFontFamily,
+                            fontFamilyFallback: kAppFontFallback,
+                            letterSpacing: 0.3,
+                            color: PlayerColors.paper,
+                            shadows: [Shadow(color: Color(0xB3000000), blurRadius: 10)],
+                          ),
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 7),
+                        child: Text('·', style: TextStyle(color: PlayerColors.paperDim)),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0x66121216),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0x22FFFFFF)),
+                        ),
+                        child: Text(
+                          '第 $currentIndex 集',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFFE4E4E7),
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 20,
+                  child: IconButton(
+                    onPressed: onClose,
+                    icon: const Icon(LucideIcons.arrowLeft, size: 18, color: PlayerColors.paper),
+                    tooltip: '返回 (Esc)',
+                  ),
+                ),
+                Positioned(
+                  right: 176,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        onPressed: onToggleMini,
+                        icon: Icon(
+                          LucideIcons.pictureInPicture2,
+                          size: 16,
+                          color: isMini ? PlayerColors.accentText : const Color(0xCCF4EFE6),
+                        ),
+                        tooltip: isMini ? '恢复窗口' : '置顶小窗',
+                      ),
+                      IconButton(
+                        onPressed: onDownload,
+                        icon: const Icon(LucideIcons.download, size: 16, color: Color(0xCCF4EFE6)),
+                        tooltip: '下载当前集',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class PlayerRightRail extends StatelessWidget {
+  final bool visible;
+  final bool liked;
+  final int displayLikes;
+  final bool commentsActive;
+  final int commentTotal;
+  final bool followed;
+  final int favCount;
+  final bool infoActive;
+  final String Function(int) fmtCount;
+  final VoidCallback onToggleLike;
+  final VoidCallback onToggleComments;
+  final VoidCallback onToggleFollow;
+  final VoidCallback onToggleInfo;
+  final VoidCallback onShare;
+
+  const PlayerRightRail({
+    super.key,
+    required this.visible,
+    required this.liked,
+    required this.displayLikes,
+    required this.commentsActive,
+    required this.commentTotal,
+    required this.followed,
+    required this.favCount,
+    required this.infoActive,
+    required this.fmtCount,
+    required this.onToggleLike,
+    required this.onToggleComments,
+    required this.onToggleFollow,
+    required this.onToggleInfo,
+    required this.onShare,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      right: 24,
+      top: 0,
+      bottom: 72,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: visible ? 1.0 : 0.0,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              PlayerRightAction(
+                icon: LucideIcons.heart,
+                label: displayLikes > 0 ? fmtCount(displayLikes) : (liked ? '已赞' : '点赞'),
+                active: liked,
+                accentRed: liked,
+                onTap: onToggleLike,
+              ),
+              const SizedBox(height: 16),
+              PlayerRightAction(
+                icon: LucideIcons.messageCircle,
+                label: commentTotal > 0 ? fmtCount(commentTotal) : '评论',
+                active: commentsActive,
+                onTap: onToggleComments,
+              ),
+              const SizedBox(height: 16),
+              PlayerRightAction(
+                icon: LucideIcons.bookmark,
+                label: favCount > 0 ? fmtCount(favCount) : (followed ? '已追剧' : '追剧'),
+                active: followed,
+                onTap: onToggleFollow,
+              ),
+              const SizedBox(height: 16),
+              PlayerRightAction(
+                icon: LucideIcons.info,
+                label: '简介',
+                active: infoActive,
+                onTap: onToggleInfo,
+              ),
+              const SizedBox(height: 16),
+              PlayerRightAction(
+                icon: LucideIcons.share2,
+                label: '分享',
+                onTap: onShare,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

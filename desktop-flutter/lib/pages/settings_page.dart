@@ -29,6 +29,8 @@ class _SettingsPageState extends State<SettingsPage> {
   String _posterSize = '标准';
   String _defaultQuality = 'auto';
   bool _autoNext = true;
+  int _skipIntroSec = 0;
+  int _skipOutroSec = 0;
   bool _danmakuEnabled = true;
   bool _preloadNext = true;
   String _hwdecMode = 'auto-safe'; // auto-safe | no
@@ -78,6 +80,8 @@ class _SettingsPageState extends State<SettingsPage> {
         _posterSize = '${prefs['posterSize'] ?? '标准'}';
         _defaultQuality = '${prefs['defaultQuality'] ?? 'auto'}';
         _autoNext = prefs['autoNext'] != false;
+        _skipIntroSec = (prefs['skipIntroSec'] as num?)?.toInt() ?? 0;
+        _skipOutroSec = (prefs['skipOutroSec'] as num?)?.toInt() ?? 0;
         _danmakuEnabled = prefs['danmakuEnabled'] != false;
         _preloadNext = prefs['preloadNext'] != false;
         _hwdecMode = '${prefs['hwdecMode'] ?? 'auto-safe'}' == 'no' ? 'no' : 'auto-safe';
@@ -513,6 +517,52 @@ class _SettingsPageState extends State<SettingsPage> {
                   setState(() => _autoNext = v);
                   unawaited(_persist({'autoNext': v}, msg: v ? '已开启自动连播' : '已关闭自动连播'));
                 },
+              ),
+              Divider(color: context.appPalette.border, height: 22),
+              Row(
+                children: [
+                  Text('跳过片头', style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                  const Spacer(),
+                  for (final sec in const [0, 5, 10, 15, 30])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ChoiceChip(
+                        label: Text(sec == 0 ? '关闭' : '${sec}s', style: TextStyle(fontSize: 11, color: _skipIntroSec == sec ? p.textPrimary : p.textSecondary)),
+                        selected: _skipIntroSec == sec,
+                        onSelected: (_) {
+                          setState(() => _skipIntroSec = sec);
+                          unawaited(_persist({'skipIntroSec': sec}, msg: sec == 0 ? '已关闭跳过片头' : '跳过片头：前 $sec 秒'));
+                        },
+                        selectedColor: p.surfaceElevated,
+                        backgroundColor: p.bg,
+                        side: BorderSide(color: _skipIntroSec == sec ? p.borderStrong : p.border),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Text('跳过片尾', style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                  const Spacer(),
+                  for (final sec in const [0, 5, 10, 15, 30])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ChoiceChip(
+                        label: Text(sec == 0 ? '关闭' : '${sec}s', style: TextStyle(fontSize: 11, color: _skipOutroSec == sec ? p.textPrimary : p.textSecondary)),
+                        selected: _skipOutroSec == sec,
+                        onSelected: (_) {
+                          setState(() => _skipOutroSec = sec);
+                          unawaited(_persist({'skipOutroSec': sec}, msg: sec == 0 ? '已关闭跳过片尾' : '跳过片尾：末 $sec 秒自动切集'));
+                        },
+                        selectedColor: p.surfaceElevated,
+                        backgroundColor: p.bg,
+                        side: BorderSide(color: _skipOutroSec == sec ? p.borderStrong : p.border),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                ],
               ),
               Divider(color: context.appPalette.border, height: 22),
               _SwitchRow(

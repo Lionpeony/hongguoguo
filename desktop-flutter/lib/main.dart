@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:smtc_windows/smtc_windows.dart';
 import 'package:window_manager/legacy.dart';
 import 'core_client.dart';
 import 'local_store.dart';
@@ -25,6 +27,13 @@ import 'widgets/studio_topbar.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  if (Platform.isWindows) {
+    try {
+      await SMTCWindows.initialize();
+    } catch (e) {
+      debugPrint('[SMTC] initialize failed: $e');
+    }
+  }
   // 收紧全局解码图片缓存上限，避免长时间刷剧/片库持续增长内存
   PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20; // 64 MiB
   PaintingBinding.instance.imageCache.maximumSize = 300;
@@ -416,39 +425,44 @@ class _WorkstationShellState extends State<WorkstationShell> {
             ),
           ],
         ),
-            // 独立沉浸播放页覆盖全窗（隐藏左栏，始终锁定电影暗房深色主题避免浅色模式弹窗穿透）
+            // 独立沉浸播放页覆盖全窗（打开详情页时 Offstage 保活，返回秒续播）
             if (_playingDrama != null)
               Positioned.fill(
-                child: Theme(
-                  data: AppThemeController.darkTheme,
-                  child: FTheme(
-                    data: FTheme.neutral.dark.desktop,
-                    child: StudioPageFade(
-                      pageKey: 'player-${_playingDrama!.seriesId}-${_playingVidIndex ?? 1}',
-                      child: Stack(
-                        children: [
-                          PlayerPage(
-                            core: _core,
-                            store: _store,
-                            drama: _playingDrama!,
-                            initialVid: _playingVid,
-                            initialVidIndex: _playingVidIndex,
-                            initialPosition: _playingPosition,
-                            initialMuted: _playingMuted,
-                            initialVolume: _playingVolume,
-                            initialPlayInfo: _playingPlayInfo,
-                            initialLikeCount: _playingLikeCount,
-                            initialFavoriteCount: _playingFavoriteCount,
-                            initialCommentCount: _playingCommentCount,
-                            onClose: () => setState(() => _playingDrama = null),
-                            onSwitchDrama: (next) => _playDrama(next, vidIndex: 1),
-                          ),
-                          const Positioned(
-                            top: 13,
-                            right: 12,
-                            child: StudioWindowControls(forceDark: true),
-                          ),
-                        ],
+                child: Offstage(
+                  offstage: _detailDrama != null,
+                  child: Theme(
+                    data: AppThemeController.darkTheme,
+                    child: FTheme(
+                      data: FTheme.neutral.dark.desktop,
+                      child: StudioPageFade(
+                        pageKey: 'player-${_playingDrama!.seriesId}-${_playingVidIndex ?? 1}',
+                        child: Stack(
+                          children: [
+                            PlayerPage(
+                              core: _core,
+                              store: _store,
+                              drama: _playingDrama!,
+                              initialVid: _playingVid,
+                              initialVidIndex: _playingVidIndex,
+                              initialPosition: _playingPosition,
+                              initialMuted: _playingMuted,
+                              initialVolume: _playingVolume,
+                              initialPlayInfo: _playingPlayInfo,
+                              initialLikeCount: _playingLikeCount,
+                              initialFavoriteCount: _playingFavoriteCount,
+                              initialCommentCount: _playingCommentCount,
+                              active: _detailDrama == null,
+                              onClose: () => setState(() => _playingDrama = null),
+                              onOpenDetail: () => _openDetail(_playingDrama!),
+                              onSwitchDrama: (next) => _playDrama(next, vidIndex: 1),
+                            ),
+                            const Positioned(
+                              top: 13,
+                              right: 12,
+                              child: StudioWindowControls(forceDark: true),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

@@ -7,13 +7,13 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/cinema_surface.dart';
 import '../widgets/comments_drawer.dart';
 import '../widgets/emoji_map.dart';
+import '../widgets/mini_window_controller.dart';
 import '../widgets/press_scale.dart';
 
 class FeedPage extends StatefulWidget {
@@ -85,9 +85,9 @@ class _FeedPageState extends State<FeedPage> {
   bool _buffering = false;
   bool _expanded = false;
   bool _showComments = false;
-  bool _miniMode = false;
-  Size? _savedWindowSize;
-  bool _savedAlwaysOnTop = false;
+  bool _lockSeries = false;
+  int? _lockedEpIndex;
+  List<EpisodeItem> _lockedEpisodes = const [];
   bool _preloadNext = true;
   bool _scrubHover = false;
   double _scrubHoverRatio = 0.0;
@@ -248,7 +248,51 @@ class _FeedPageState extends State<FeedPage> {
       p.stream.duration.listen((v) {
         if (mounted) setState(() => _duration = v);
       }),
+      p.stream.completed.listen((done) {
+        if (!done || !mounted || !_lockSeries) return;
+        unawaited(_advanceLockedEpisode());
+      }),
     ]);
+  }
+
+  Future<void> _advanceLockedEpisode() async {
+    if (_items.isEmpty) return;
+    final cur = _items[_index];
+    final gen = _reqGen;
+    if (_lockedEpisodes.isEmpty) {
+      try {
+        final bundle = await widget.core.fetchEpisodeBundle(cur);
+        if (!mounted || gen != _reqGen || !_lockSeries) return;
+        _lockedEpisodes = bundle.episodes;
+      } catch (_) {
+        if (mounted) _showNotice('获取下一集列表失败');
+        return;
+      }
+    }
+    final currentIdx = _lockedEpIndex ?? cur.firstVidIndex;
+    final nextEp = _lockedEpisodes.where((e) => e.index == currentIdx + 1).firstOrNull;
+    if (nextEp == null) {
+      _showNotice('已经是最后一集');
+      return;
+    }
+    try {
+      final info = await widget.core.resolvePlay(
+        cur,
+        vidOverride: nextEp.vid,
+        vidIndexOverride: nextEp.index,
+      );
+      if (!mounted || gen != _reqGen || !_lockSeries || info == null) return;
+      _lockedEpIndex = nextEp.index;
+      _currentPlay = info;
+      _position = Duration.zero;
+      _positionNotifier.value = Duration.zero;
+      await _activePlayer.open(Media(info.url), play: true);
+      if (!mounted || gen != _reqGen) return;
+      setState(() {});
+      _showNotice('锁定本剧：连播第 ${nextEp.index} 集');
+    } catch (_) {
+      if (mounted) _showNotice('连播下一集失败');
+    }
   }
 
   final Map<String, int> _channelPages = {};
@@ -470,42 +514,18 @@ class _FeedPageState extends State<FeedPage> {
     return '$m:$s';
   }
 
-  Future<void> _restoreWindowFromMini() async {
-    if (!_miniMode) return;
-    _miniMode = false;
-    try {
-      await windowManager.setAlwaysOnTop(_savedAlwaysOnTop);
-      if (_savedWindowSize != null) {
-        await windowManager.setSize(_savedWindowSize!);
-      }
-      await windowManager.setMinimumSize(const Size(640, 440));
-    } catch (_) {}
-  }
-
   Future<void> _toggleMiniMode() async {
-    if (!_miniMode) {
-      try {
-        _savedWindowSize = await windowManager.getSize();
-        _savedAlwaysOnTop = await windowManager.isAlwaysOnTop();
-        await windowManager.setMinimumSize(const Size(300, 220));
-        await windowManager.setSize(const Size(380, 620));
-        await windowManager.setAlwaysOnTop(true);
-        if (mounted) setState(() => _miniMode = true);
-        _showNotice('已进入置顶小窗模式');
-      } catch (_) {
-        _showNotice('小窗模式切换失败');
-      }
-    } else {
-      await _restoreWindowFromMini();
-      if (mounted) setState(() {});
-      _showNotice('已恢复正常窗口');
+    final entered = await MiniWindowController.instance.toggle();
+    if (mounted) {
+      setState(() {});
+      _showNotice(entered ? '已进入置顶小窗模式' : '已恢复正常窗口');
     }
   }
 
   @override
   void dispose() {
-    if (_miniMode) {
-      unawaited(_restoreWindowFromMini());
+    if (MiniWindowController.instance.isMini) {
+      unawaited(MiniWindowController.instance.restore());
     }
     _noticeTimer?.cancel();
     widget.store.removeListener(_onStoreChanged);
@@ -599,20 +619,22 @@ class _FeedPageState extends State<FeedPage> {
                               return Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  // 柔和电影高斯模糊氛围背景（彻底消除硬边死黑）
+                                  // 柔和电影高斯模糊氛围背景（RepaintBoundary 隔离重绘，彻底消除硬边死黑）
                                   if (item.cover.isNotEmpty)
-                                    ClipRect(
-                                      child: Transform.scale(
-                                        scale: 1.25,
-                                        child: ImageFiltered(
-                                          imageFilter: ImageFilter.blur(sigmaX: 48, sigmaY: 48),
-                                          child: Opacity(
-                                            opacity: 0.34,
-                                            child: Image.network(
-                                              widget.core.coverUrl(item.cover),
-                                              fit: BoxFit.cover,
-                                              cacheWidth: 160,
-                                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                    RepaintBoundary(
+                                      child: ClipRect(
+                                        child: Transform.scale(
+                                          scale: 1.25,
+                                          child: ImageFiltered(
+                                            imageFilter: ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+                                            child: Opacity(
+                                              opacity: 0.34,
+                                              child: Image.network(
+                                                widget.core.coverUrl(item.cover),
+                                                fit: BoxFit.cover,
+                                                cacheWidth: 160,
+                                                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -1029,9 +1051,11 @@ class _FeedPageState extends State<FeedPage> {
                                     icon: Icon(
                                       LucideIcons.pictureInPicture2,
                                       size: 16.5,
-                                      color: _miniMode ? const Color(0xFFFF8F94) : const Color(0xCCF5F5F7),
+                                      color: MiniWindowController.instance.isMini
+                                          ? const Color(0xFFFF8F94)
+                                          : const Color(0xCCF5F5F7),
                                     ),
-                                    tooltip: _miniMode ? '恢复窗口' : '置顶小窗',
+                                    tooltip: MiniWindowController.instance.isMini ? '恢复窗口' : '置顶小窗',
                                   ),
                                   const SizedBox(width: 4),
                                   IconButton(
@@ -1319,7 +1343,29 @@ class _FeedPageState extends State<FeedPage> {
                                     margin: const EdgeInsets.symmetric(horizontal: 8),
                                     color: const Color(0x1AFFFFFF),
                                   ),
-                                  // 区段 3：页码刻度 + 上下切条
+                                  // 区段 3：锁剧连播 + 页码刻度 + 上下切条
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: () {
+                                      setState(() {
+                                        _lockSeries = !_lockSeries;
+                                        if (_lockSeries && _items.isNotEmpty) {
+                                          _lockedEpIndex = _items[_index].firstVidIndex;
+                                          _lockedEpisodes = const [];
+                                        }
+                                      });
+                                      _showNotice(_lockSeries ? '已锁定本剧连播' : '已解除锁定本剧');
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(5),
+                                      child: Icon(
+                                        _lockSeries ? LucideIcons.lock : LucideIcons.lockOpen,
+                                        size: 13.5,
+                                        color: _lockSeries ? const Color(0xFFFF8F94) : const Color(0x99F4EFE6),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
                                   Text(
                                     '${_index + 1}/${_items.length}',
                                     style: const TextStyle(

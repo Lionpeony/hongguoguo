@@ -19,6 +19,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
   String _defaultDir = '';
   bool _loading = true;
   bool _pickingDir = false;
+  bool _merging = false;
+  String _qualityFilter = 'all'; // all | 1080p | 720p | 540p | 360p
   String _notice = '';
   Timer? _timer;
 
@@ -101,6 +103,125 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     }
   }
 
+  String _formatMissingRanges(List<int> indices) {
+    if (indices.isEmpty) return '';
+    final maxIdx = indices.reduce((a, b) => a > b ? a : b);
+    final set = indices.toSet();
+    final ranges = <String>[];
+    int? start;
+    for (int i = 1; i <= maxIdx; i++) {
+      if (!set.contains(i)) {
+        start ??= i;
+      } else if (start != null) {
+        ranges.add(start == i - 1 ? '$start' : '$start–${i - 1}');
+        start = null;
+      }
+    }
+    return ranges.isEmpty ? '' : '缺第 ${ranges.join('、')} 集';
+  }
+
+  Future<void> _showMergeDialog() async {
+    final groups = <String, List<DownloadTaskItem>>{};
+    for (final t in _items) {
+      if (t.status == 'done' && t.filePath.isNotEmpty && File(t.filePath).existsSync()) {
+        groups.putIfAbsent(t.seriesId.isNotEmpty ? t.seriesId : t.title, () => []).add(t);
+      }
+    }
+    final mergeable = groups.values.where((g) => g.length >= 2).toList();
+    if (mergeable.isEmpty) {
+      if (mounted) setState(() => _notice = '至少需要同一部剧完成 2 集下载才能合并');
+      return;
+    }
+    for (final g in mergeable) {
+      g.sort((a, b) => a.vidIndex.compareTo(b.vidIndex));
+    }
+    final picked = await showDialog<List<DownloadTaskItem>>(
+      context: context,
+      builder: (ctx) {
+        final p = ctx.appPalette;
+        return AlertDialog(
+          backgroundColor: p.surface,
+          title: Text('合并整部剧', style: TextStyle(fontSize: 16, color: p.textPrimary)),
+          content: SizedBox(
+            width: 420,
+            child: ListView.separated(
+              shrinkWrap: true,
+              itemCount: mergeable.length,
+              separatorBuilder: (_, _) => Divider(color: p.border, height: 12),
+              itemBuilder: (_, i) {
+                final g = mergeable[i];
+                final missing = _formatMissingRanges(g.map((e) => e.vidIndex).toList());
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(g.first.title, style: TextStyle(fontSize: 13.5, color: p.textPrimary)),
+                  subtitle: Text(
+                    '已就绪 ${g.length} 集${missing.isNotEmpty ? ' · $missing' : ' · 集号连续'}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: missing.isNotEmpty ? p.accent : p.textSecondary,
+                    ),
+                  ),
+                  trailing: FilledButton(
+                    onPressed: () => Navigator.pop(ctx, g),
+                    child: const Text('合并', style: TextStyle(fontSize: 12)),
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭')),
+          ],
+        );
+      },
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _merging = true;
+      _notice = '正在合并 ${picked.first.title}…';
+    });
+    try {
+      final ffCheck = await Process.run('where', ['ffmpeg']);
+      if (ffCheck.exitCode != 0) {
+        if (mounted) {
+          setState(() => _notice = '未检测到本机 ffmpeg，请先安装 ffmpeg 并加入 PATH 后再合并');
+        }
+        return;
+      }
+      final parentDir = File(picked.first.filePath).parent.path;
+      final listFile = File('$parentDir${Platform.pathSeparator}_concat_list.txt');
+      final lines = picked
+          .map((e) => "file '${e.filePath.replaceAll("'", "'\\''")}'")
+          .join('\n');
+      await listFile.writeAsString(lines);
+      final outPath = '$parentDir${Platform.pathSeparator}${picked.first.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}_合集.mp4';
+      final res = await Process.run('ffmpeg', [
+        '-y',
+        '-f',
+        'concat',
+        '-safe',
+        '0',
+        '-i',
+        listFile.path,
+        '-c',
+        'copy',
+        outPath,
+      ]);
+      if (listFile.existsSync()) {
+        try {
+          listFile.deleteSync();
+        } catch (_) {}
+      }
+      if (mounted) {
+        setState(() => _notice = res.exitCode == 0 ? '合并完成：$outPath' : '合并失败（ffmpeg exit ${res.exitCode}）');
+      }
+    } catch (e) {
+      if (mounted) setState(() => _notice = '合并失败：$e');
+    } finally {
+      if (mounted) setState(() => _merging = false);
+    }
+  }
+
   Future<void> _openDirPath(String dir) async {
     if (dir.isEmpty) return;
     final d = Directory(dir);
@@ -148,9 +269,27 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     }
   }
 
+  String _qualityLabel(String q) {
+    final lower = q.trim().toLowerCase();
+    if (lower.isEmpty || lower == 'auto') return '自动';
+    return lower.toUpperCase();
+  }
+
+  String _qualityKey(String q) {
+    final lower = q.trim().toLowerCase();
+    if (lower.contains('1080')) return '1080p';
+    if (lower.contains('720')) return '720p';
+    if (lower.contains('540')) return '540p';
+    if (lower.contains('360')) return '360p';
+    return 'other';
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.appPalette;
+    final visibleItems = _qualityFilter == 'all'
+        ? _items
+        : _items.where((e) => _qualityKey(e.quality) == _qualityFilter).toList();
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -223,6 +362,16 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   ),
                 ),
+              OutlinedButton.icon(
+                onPressed: _merging ? null : _showMergeDialog,
+                icon: const Icon(Icons.merge_type_rounded, size: 15),
+                label: Text(_merging ? '合并中…' : '合并整部剧', style: const TextStyle(fontSize: 12)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: p.textSecondary,
+                  side: BorderSide(color: p.border),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                ),
+              ),
               if (_defaultDir.isNotEmpty && _downloadDir != _defaultDir)
                 TextButton(
                   onPressed: _resetDownloadDir,
@@ -232,27 +381,57 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 Text(_notice, style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
             ],
           ),
-          const SizedBox(height: 16),
+          if (_items.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (qKey, qLabel) in const [
+                  ('all', '全部'),
+                  ('1080p', '1080P'),
+                  ('720p', '720P'),
+                  ('540p', '540P'),
+                  ('360p', '360P'),
+                ])
+                  ChoiceChip(
+                    label: Text(qLabel, style: const TextStyle(fontSize: 11)),
+                    selected: _qualityFilter == qKey,
+                    onSelected: (_) => setState(() => _qualityFilter = qKey),
+                    visualDensity: VisualDensity.compact,
+                    selectedColor: p.surfaceElevated,
+                    backgroundColor: p.bg,
+                    side: BorderSide(color: _qualityFilter == qKey ? p.borderStrong : p.border),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 14),
           if (_loading)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(child: CircularProgressIndicator(color: p.textSecondary, strokeWidth: 2)),
             )
-          else if (_items.isEmpty)
+          else if (visibleItems.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: Center(
-                child: Text('暂无下载任务，可在独立播放页点击「下载」将当前集加入队列。', style: TextStyle(fontSize: 12.5, color: p.textMuted)),
+                child: Text(
+                  _items.isEmpty
+                      ? '暂无下载任务，可在独立播放页点击「下载」将当前集加入队列。'
+                      : '当前清晰度筛选下暂无任务',
+                  style: TextStyle(fontSize: 12.5, color: p.textMuted),
+                ),
               ),
             )
           else
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: _items.length,
+              itemCount: visibleItems.length,
               separatorBuilder: (_, __) => Divider(color: p.border, height: 20),
               itemBuilder: (_, i) {
-                final t = _items[i];
+                final t = visibleItems[i];
                 final active = t.status == 'queued' || t.status == 'downloading' || t.status == 'decrypting';
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,6 +444,24 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.textPrimary),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: p.surfaceElevated,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Text(
+                            _qualityLabel(t.quality),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: p.textSecondary,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
