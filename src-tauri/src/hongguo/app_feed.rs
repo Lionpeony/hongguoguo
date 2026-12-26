@@ -24,7 +24,7 @@ pub(crate) const METADATA_HOSTS: [&str; 4] = [
     "api5-normal-lf.fqnovel.com",
 ];
 const CATEGORY_API: &str = "/reading/distribution/category/landpage/v/";
-const TAB_API: &str = "/reading/bookapi/bookmall/tab/v1/";
+const TAB_API: &str = "/reading/bookapi/bookmall/tab/v";
 const APP_UA: &str =
     "com.phoenix.read/72232 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)";
 const NEW_RELEASE_CACHE_TTL: Duration = Duration::from_secs(60);
@@ -154,8 +154,8 @@ fn new_release_from_row(row: &Value) -> Option<Value> {
         .collect();
     let cover = app_cover(obj.get("cover").and_then(Value::as_str).unwrap_or(""));
     let desc = clean_text(
-        obj.get("video_desc")
-            .or_else(|| obj.get("series_intro"))
+        obj.get("series_intro")
+            .or_else(|| obj.get("video_desc"))
             .and_then(Value::as_str)
             .unwrap_or(""),
     );
@@ -298,6 +298,11 @@ impl RecommendState {
                 self.offset = off;
             }
         }
+        if let Some(tab) = val.get("tab_type").and_then(Value::as_str) {
+            if !tab.is_empty() && tab.bytes().all(|b| b.is_ascii_digit()) {
+                self.tab_type = tab.to_string();
+            }
+        }
         if let Some(arr) = val.get("seen").and_then(Value::as_array) {
             let start = arr.len().saturating_sub(MAX_SEEN_PERSIST);
             for id in arr[start..].iter().filter_map(Value::as_str) {
@@ -313,6 +318,7 @@ impl RecommendState {
         let payload = json!({
             "session": self.session,
             "offset": self.offset,
+            "tab_type": self.tab_type,
             "seen": &self.seen[start..],
         });
         if let Some(parent) = path.parent() {
@@ -726,20 +732,22 @@ impl AppFeedService {
             .unwrap_or("16")
             .to_string();
 
-        let (session, offset, host_start, seen_filter) = {
+        let (session, offset, host_start, seen_filter, prev_seen) = {
             let Ok(mut st) = self.rec_state.lock() else {
                 return json!({ "success": false, "items": [], "error": "推荐状态锁异常" });
             };
             st.load_if_needed(state_path);
-            if reset || st.tab_type != tab {
+            if reset || (!st.tab_type.is_empty() && st.tab_type != tab) {
                 st.session.clear();
                 st.offset = 0;
                 st.host_index = 0;
                 st.tab_type = tab.clone();
                 st.persist(state_path);
+            } else if st.tab_type.is_empty() {
+                st.tab_type = tab.clone();
             }
             let filter_ids = st.seen.iter().rev().take(200).cloned().collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(",");
-            (st.session.clone(), st.offset, st.host_index, filter_ids)
+            (st.session.clone(), st.offset, st.host_index, filter_ids, st.seen_set.clone())
         };
 
         let off_str = offset.to_string();
@@ -786,20 +794,62 @@ impl AppFeedService {
         };
 
         let data = data_root.get("data").unwrap_or(&data_root);
-        let rows = data
-            .get("cell_list")
-            .or_else(|| data.get("list"))
+        // 真实 /reading/bookapi/bookmall/tab/v 返回 data.tab_item[] -> cell_data[] -> cell_data[] -> video_data
+        let target_tab_num = tab.parse::<u64>().ok();
+        let tab_obj = data
+            .get("tab_item")
             .and_then(Value::as_array)
-            .map(|a| a.as_slice())
-            .unwrap_or(&[]);
+            .and_then(|tabs| {
+                if let Some(tnum) = target_tab_num {
+                    tabs.iter()
+                        .find(|t| parse_int(t.get("tab_type")) == tnum)
+                        .or_else(|| tabs.first())
+                } else {
+                    tabs.first()
+                }
+            });
+
+        let mut candidate_rows: Vec<&Value> = Vec::new();
+        if let Some(tobj) = tab_obj {
+            if let Some(outer_cells) = tobj.get("cell_data").and_then(Value::as_array) {
+                for cell in outer_cells {
+                    if let Some(inner_cells) = cell.get("cell_data").and_then(Value::as_array) {
+                        for ic in inner_cells {
+                            candidate_rows.push(ic);
+                        }
+                    } else {
+                        candidate_rows.push(cell);
+                    }
+                }
+            }
+        }
+        if candidate_rows.is_empty() {
+            if let Some(flat) = data
+                .get("cell_list")
+                .or_else(|| data.get("list"))
+                .and_then(Value::as_array)
+            {
+                for r in flat {
+                    candidate_rows.push(r);
+                }
+            }
+        }
+        let rows_len = candidate_rows.len();
 
         let mut items = Vec::new();
         let mut local_seen = HashSet::new();
-        for row in rows {
-            let inner = row.get("video_data").unwrap_or(row);
+        for row in candidate_rows {
+            // 兼容 video_data 为对象或数组
+            let video_obj = match row.get("video_data") {
+                Some(Value::Array(arr)) => arr.first().unwrap_or(row),
+                Some(v) => v,
+                None => row,
+            };
+            let detail_obj = video_obj.get("video_detail").unwrap_or(video_obj);
             let sid = parse_numeric_id(
-                inner
+                video_obj
                     .get("series_id")
+                    .or_else(|| detail_obj.get("series_id"))
                     .or_else(|| row.get("series_id"))
                     .or_else(|| row.get("book_id")),
             );
@@ -807,10 +857,12 @@ impl AppFeedService {
                 continue;
             }
             let title = clean_text(
-                inner
+                detail_obj
                     .get("series_name")
-                    .or_else(|| inner.get("series_title"))
-                    .or_else(|| inner.get("title"))
+                    .or_else(|| detail_obj.get("series_title"))
+                    .or_else(|| detail_obj.get("title"))
+                    .or_else(|| video_obj.get("series_title"))
+                    .or_else(|| video_obj.get("title"))
                     .and_then(Value::as_str)
                     .unwrap_or(""),
             );
@@ -818,27 +870,34 @@ impl AppFeedService {
                 continue;
             }
             let cover = app_cover(
-                inner
+                detail_obj
                     .get("series_cover")
-                    .or_else(|| inner.get("cover"))
-                    .or_else(|| inner.get("cover_url"))
+                    .or_else(|| detail_obj.get("cover"))
+                    .or_else(|| detail_obj.get("cover_url"))
+                    .or_else(|| video_obj.get("series_cover"))
                     .and_then(Value::as_str)
                     .unwrap_or(""),
             );
             let desc = clean_text(
-                inner
+                detail_obj
                     .get("series_intro")
-                    .or_else(|| inner.get("video_desc"))
+                    .or_else(|| detail_obj.get("video_desc"))
+                    .or_else(|| video_obj.get("series_intro"))
                     .and_then(Value::as_str)
                     .unwrap_or(""),
             );
-            let (first_vid, first_index) = extract_first_episode(row, inner);
+            let (first_vid, first_index) = extract_first_episode(row, detail_obj);
             let mut item = json!({
                 "series_id": sid,
                 "series_title": title,
                 "cover": cover,
                 "description": desc,
-                "episode_count": parse_int(inner.get("episode_cnt").or_else(|| inner.get("episode_count"))),
+                "episode_count": parse_int(
+                    detail_obj
+                        .get("episode_cnt")
+                        .or_else(|| detail_obj.get("episode_count"))
+                        .or_else(|| video_obj.get("episode_cnt"))
+                ),
                 "source": "hongguo",
                 "url": format!("{}/detail?series_id={}", SITE_ORIGIN, sid),
             });
@@ -852,13 +911,32 @@ impl AppFeedService {
             }
         }
 
+        if !reset && !prev_seen.is_empty() && items.len() > 1 {
+            let fresh: Vec<Value> = items
+                .iter()
+                .filter(|it| {
+                    let id = it["series_id"].as_str().unwrap_or("");
+                    !prev_seen.contains(id)
+                })
+                .cloned()
+                .collect();
+            if !fresh.is_empty() {
+                items = fresh;
+            }
+        }
+
         if let Ok(mut st) = self.rec_state.lock() {
-            if let Some(new_sid) = data.get("session_id").and_then(Value::as_str) {
+            let next_sid = tab_obj
+                .and_then(|t| t.get("session_id").and_then(Value::as_str))
+                .or_else(|| data.get("session_id").and_then(Value::as_str));
+            if let Some(new_sid) = next_sid {
                 if !new_sid.is_empty() {
                     st.session = new_sid.to_string();
                 }
             }
-            st.offset = st.offset.saturating_add(rows.len() as u64);
+            if rows_len > 0 {
+                st.offset = st.offset.saturating_add(rows_len as u64);
+            }
             for item in &items {
                 if let Some(id) = item["series_id"].as_str() {
                     st.mark_seen(id);
@@ -867,9 +945,9 @@ impl AppFeedService {
             st.persist(state_path);
         }
 
-        let has_more = data
-            .get("has_more")
-            .and_then(Value::as_bool)
+        let has_more = tab_obj
+            .and_then(|t| t.get("has_more").and_then(Value::as_bool))
+            .or_else(|| data.get("has_more").and_then(Value::as_bool))
             .unwrap_or(!items.is_empty());
 
         json!({
@@ -937,9 +1015,10 @@ impl AppFeedService {
             };
             for row in rows {
                 let rid = parse_numeric_id(row.get("series_id"));
-                if rid.is_empty() || rid == sid || !seen.insert(rid.clone()) {
+                if rid.is_empty() || !seen.insert(rid.clone()) {
                     continue;
                 }
+                let is_current = rid == sid;
                 let title = clean_text(
                     row.get("title")
                         .or_else(|| row.get("series_title"))
@@ -948,7 +1027,7 @@ impl AppFeedService {
                         .unwrap_or(""),
                 );
                 let ep_count = parse_int(row.get("episode_cnt"));
-                if title.is_empty() || ep_count == 0 {
+                if title.is_empty() {
                     continue;
                 }
                 let cover = app_cover(
@@ -958,8 +1037,8 @@ impl AppFeedService {
                         .unwrap_or(""),
                 );
                 let desc = clean_text(
-                    row.get("video_desc")
-                        .or_else(|| row.get("series_intro"))
+                    row.get("series_intro")
+                        .or_else(|| row.get("video_desc"))
                         .and_then(Value::as_str)
                         .unwrap_or(""),
                 );
@@ -986,6 +1065,7 @@ impl AppFeedService {
                 } else {
                     parse_season_num_from_title(&title)
                 };
+                let is_upcoming = ep_count == 0;
                 let mut item = json!({
                     "series_id": rid,
                     "series_title": title,
@@ -993,6 +1073,9 @@ impl AppFeedService {
                     "description": desc,
                     "episode_count": ep_count,
                     "play_count": play_count,
+                    "upcoming": is_upcoming,
+                    "statusText": if is_upcoming { "待上线" } else { "" },
+                    "current": is_current,
                     "source": "hongguo",
                     "url": format!("{}/detail?series_id={}", SITE_ORIGIN, rid),
                 });
@@ -1014,6 +1097,8 @@ impl AppFeedService {
             .map(|(b, _)| b.clone());
         let mut by_season: HashMap<u64, (u64, Value)> = HashMap::new();
         for (season_num, label, base, play_count, mut item) in pending {
+            let is_current = item.get("current").and_then(Value::as_bool) == Some(true);
+            let ep_count = item.get("episode_count").and_then(Value::as_u64).unwrap_or(0);
             let matches_dominant = dominant_base
                 .as_deref()
                 .map_or(false, |dom| !base.is_empty() && base == dom);
@@ -1025,12 +1110,16 @@ impl AppFeedService {
                     .map_or(true, |(prev_plays, _)| play_count > *prev_plays);
                 if replace {
                     if let Some((_, evicted)) = by_season.insert(s_num, (play_count, item)) {
-                        same_ip.push(evicted);
+                        let ev_cur = evicted.get("current").and_then(Value::as_bool) == Some(true);
+                        let ev_ep = evicted.get("episode_count").and_then(Value::as_u64).unwrap_or(0);
+                        if !ev_cur && ev_ep > 0 {
+                            same_ip.push(evicted);
+                        }
                     }
-                } else {
+                } else if !is_current && ep_count > 0 {
                     same_ip.push(item);
                 }
-            } else {
+            } else if !is_current && ep_count > 0 {
                 same_ip.push(item);
             }
         }

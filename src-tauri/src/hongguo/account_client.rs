@@ -2760,7 +2760,7 @@ pub fn parse_passport_profile(payload: &Value) -> AResult<Profile> {
     if !valid_digits_nonzero(&id, 1, 30) {
         return Err(AccountError::new("红果账号编号无效，请重新扫码"));
     }
-    let mut nickname = clean_text(&pick_field(&data, &["name", "screen_name", "username"]), 100);
+    let mut nickname = clean_text(&pick_field(&data, &["screen_name", "name", "username"]), 100);
     if nickname.is_empty() {
         nickname = "红果用户".into();
     }

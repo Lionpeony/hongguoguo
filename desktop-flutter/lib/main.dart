@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:forui/forui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/legacy.dart';
 import 'core_client.dart';
@@ -15,6 +16,8 @@ import 'pages/rankings_page.dart';
 import 'pages/roam_page.dart';
 import 'pages/search_page.dart';
 import 'pages/settings_page.dart';
+import 'theme/app_theme.dart';
+import 'widgets/cinema_surface.dart';
 import 'widgets/studio_motion.dart';
 import 'widgets/studio_rail.dart';
 import 'widgets/studio_topbar.dart';
@@ -22,11 +25,14 @@ import 'widgets/studio_topbar.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  // 收紧全局解码图片缓存上限，避免长时间刷剧/片库持续增长内存
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20; // 64 MiB
+  PaintingBinding.instance.imageCache.maximumSize = 300;
   await windowManager.ensureInitialized();
 
   const windowOptions = WindowOptions(
     size: Size(1440, 840),
-    minimumSize: Size(1024, 640),
+    minimumSize: Size(640, 440),
     center: true,
     backgroundColor: Color(0xFF0B0B0D),
     titleBarStyle: TitleBarStyle.hidden,
@@ -45,19 +51,32 @@ class HongguoFlutterApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '红果短剧',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(useMaterial3: true).copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0B0B0D),
-        colorScheme: const ColorScheme.dark(
-          surface: Color(0xFF141418),
-          primary: Color(0xFFC41E27),
-          onPrimary: Colors.white,
-          onSurface: Color(0xFFF5F5F7),
-        ),
-      ),
-      home: const WorkstationShell(),
+    return ListenableBuilder(
+      listenable: AppThemeController.instance,
+      builder: (context, _) {
+        final ctrl = AppThemeController.instance;
+        return MaterialApp(
+          title: '红果短剧',
+          debugShowCheckedModeBanner: false,
+          theme: ctrl.themeData,
+          home: const WorkstationShell(),
+          builder: (context, child) => FTheme(
+            data: ctrl.fTheme,
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(
+                fontFamily: kAppFontFamily,
+                fontFamilyFallback: kAppFontFallback,
+              ),
+              // 修正 Flutter Windows 下 CJK 中文垂直基线轻微偏上的已知问题
+              textHeightBehavior: const TextHeightBehavior(
+                applyHeightToFirstAscent: false,
+                applyHeightToLastDescent: false,
+              ),
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -82,8 +101,16 @@ class _WorkstationShellState extends State<WorkstationShell> {
   int? _playingVidIndex;
   Duration? _playingPosition;
   bool? _playingMuted;
+  double? _playingVolume;
+  PlayInfo? _playingPlayInfo;
+  int? _playingLikeCount;
+  int? _playingFavoriteCount;
+  int? _playingCommentCount;
   DramaItem? _pendingPlay;
   int _playNonce = 0;
+  bool _feedCommentsOpen = false;
+  String _searchQuery = '';
+  int _searchNonce = 0;
 
   static const _meta = {
     1: ('漫游', '翻卡发现'),
@@ -112,8 +139,12 @@ class _WorkstationShellState extends State<WorkstationShell> {
         _error = '';
       });
       final prefs = await _core.fetchPrefs();
-      if (mounted && prefs.containsKey('surfaceIdx')) {
-        setState(() => _surfaceIdx = ((prefs['surfaceIdx'] as num?)?.toInt() ?? 2).clamp(0, 2));
+      if (mounted) {
+        if (prefs.containsKey('surfaceIdx')) {
+          setState(() => _surfaceIdx = ((prefs['surfaceIdx'] as num?)?.toInt() ?? 2).clamp(0, 2));
+        }
+        final mode = '${prefs['themeMode'] ?? 'dark'}';
+        AppThemeController.instance.setDark(mode != 'light');
       }
     } catch (e) {
       if (!mounted) return;
@@ -127,6 +158,11 @@ class _WorkstationShellState extends State<WorkstationShell> {
     int? vidIndex,
     Duration? position,
     bool? muted,
+    double? volume,
+    PlayInfo? playInfo,
+    int? likeCount,
+    int? favoriteCount,
+    int? commentCount,
   }) {
     setState(() {
       _playingDrama = item;
@@ -134,6 +170,11 @@ class _WorkstationShellState extends State<WorkstationShell> {
       _playingVidIndex = vidIndex ?? item.firstVidIndex;
       _playingPosition = position;
       _playingMuted = muted;
+      _playingVolume = volume;
+      _playingPlayInfo = playInfo;
+      _playingLikeCount = likeCount;
+      _playingFavoriteCount = favoriteCount;
+      _playingCommentCount = commentCount;
     });
   }
 
@@ -161,7 +202,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
         backgroundColor: const Color(0xFF0B0B0D),
         body: Stack(
           children: [
-            const Positioned(top: 12, right: 12, child: StudioWindowControls()),
+            const Positioned(top: 12, right: 12, child: StudioWindowControls(forceDark: true)),
             Center(
               child: _error.isNotEmpty
                   ? Column(
@@ -188,16 +229,22 @@ class _WorkstationShellState extends State<WorkstationShell> {
 
     final pageMeta = _meta[_tab] ?? ('红果短剧', '精选剧场');
 
-    final bg = switch (_surfaceIdx) {
-      0 => const Color(0xFF08080A),
-      1 => const Color(0xFF101014),
-      _ => const Color(0xFF0B0B0D),
-    };
+    final p = context.appPalette;
+    final bg = p.isDark
+        ? switch (_surfaceIdx) {
+            0 => const Color(0xFF08080A),
+            1 => const Color(0xFF141417),
+            _ => p.bg,
+          }
+        : p.bg;
 
-    void goTab(int id) => setState(() {
-          _detailDrama = null;
-          _tab = id;
-        });
+    void goTab(int id) {
+      if (_playingDrama != null) return;
+      setState(() {
+        _detailDrama = null;
+        _tab = id;
+      });
+    }
 
     return CallbackShortcuts(
       bindings: {
@@ -223,6 +270,12 @@ class _WorkstationShellState extends State<WorkstationShell> {
                     _detailDrama = null;
                     _tab = id;
                   }),
+                  onToggleTheme: () {
+                    AppThemeController.instance.toggle();
+                    _core.savePrefs({
+                      'themeMode': AppThemeController.instance.isDark ? 'dark' : 'light',
+                    });
+                  },
                 ),
                 Expanded(
                   child: Stack(
@@ -233,7 +286,22 @@ class _WorkstationShellState extends State<WorkstationShell> {
                             StudioTopBar(
                               title: pageMeta.$1,
                               subtitle: pageMeta.$2,
+                              core: _core,
                               onOpenSearch: _openSearch,
+                              onSearchSubmit: (kw) {
+                                final q = kw.trim();
+                                if (q.isEmpty) return;
+                                if (_playingDrama != null) {
+                                  windowManager.setFullScreen(false);
+                                }
+                                setState(() {
+                                  _detailDrama = null;
+                                  _playingDrama = null;
+                                  _searchQuery = q;
+                                  _searchNonce++;
+                                  _tab = 5;
+                                });
+                              },
                             ),
                           Expanded(
                             child: StudioPageFade(
@@ -241,18 +309,30 @@ class _WorkstationShellState extends State<WorkstationShell> {
                               child: IndexedStack(
                                 index: _tab,
                                 children: [
-                                  FeedPage(
-                                    core: _core,
-                                    store: _store,
-                                    active: _detailDrama == null && _playingDrama == null && _tab == 0,
-                                    externalDrama: _pendingPlay,
-                                    externalNonce: _playNonce,
-                                    onOpenDetail: _openDetail,
-                                    onPlayFull: _playDrama,
-                                    onOpenSearch: _openSearch,
+                                  Theme(
+                                    data: AppThemeController.darkTheme,
+                                    child: FTheme(
+                                      data: FTheme.neutral.dark.desktop,
+                                      child: FeedPage(
+                                        core: _core,
+                                        store: _store,
+                                        active: _detailDrama == null && _playingDrama == null && _tab == 0,
+                                        externalDrama: _pendingPlay,
+                                        externalNonce: _playNonce,
+                                        onOpenDetail: _openDetail,
+                                        onPlayFull: _playDrama,
+                                        onOpenSearch: _openSearch,
+                                        onCommentsVisibilityChanged: (open) {
+                                          if (_feedCommentsOpen != open && mounted) {
+                                            setState(() => _feedCommentsOpen = open);
+                                          }
+                                        },
+                                      ),
+                                    ),
                                   ),
                             RoamPage(
                               core: _core,
+                              active: _detailDrama == null && _playingDrama == null && _tab == 1,
                               onPlay: _playDrama,
                               onOpenDetail: _openDetail,
                             ),
@@ -274,7 +354,12 @@ class _WorkstationShellState extends State<WorkstationShell> {
                               onPlay: _playDrama,
                               onOpenDetail: _openDetail,
                             ),
-                            SearchPage(core: _core, onPlay: _openDetail),
+                            SearchPage(
+                              core: _core,
+                              onPlay: _openDetail,
+                              initialQuery: _searchQuery,
+                              searchNonce: _searchNonce,
+                            ),
                             NewDramaPage(core: _core, store: _store, onOpenDetail: _openDetail),
                             AccountPage(
                               core: _core,
@@ -293,17 +378,19 @@ class _WorkstationShellState extends State<WorkstationShell> {
                     ],
                   ),
                   if (_tab == 0 && _detailDrama == null && _playingDrama == null)
-                    const Positioned(
+                    Positioned(
                       top: 13,
                       right: 12,
-                      child: StudioWindowControls(),
+                      child: StudioWindowControls(
+                        forceDark: !_feedCommentsOpen || AppThemeController.instance.isDark,
+                      ),
                     ),
                   if (_detailDrama != null)
                     Positioned.fill(
                       child: StudioPageFade(
                         pageKey: 'detail-${_detailDrama!.seriesId}',
                         child: Material(
-                          color: const Color(0xFF0B0B0D),
+                          color: p.bg,
                           child: Stack(
                             children: [
                               DetailPage(
@@ -329,29 +416,41 @@ class _WorkstationShellState extends State<WorkstationShell> {
             ),
           ],
         ),
-            // 独立沉浸播放页覆盖全窗（隐藏左栏）
+            // 独立沉浸播放页覆盖全窗（隐藏左栏，始终锁定电影暗房深色主题避免浅色模式弹窗穿透）
             if (_playingDrama != null)
               Positioned.fill(
-                child: StudioPageFade(
-                  pageKey: 'player-${_playingDrama!.seriesId}-${_playingVidIndex ?? 1}',
-                  child: Stack(
-                    children: [
-                      PlayerPage(
-                        core: _core,
-                        store: _store,
-                        drama: _playingDrama!,
-                        initialVid: _playingVid,
-                        initialVidIndex: _playingVidIndex,
-                        initialPosition: _playingPosition,
-                        initialMuted: _playingMuted,
-                        onClose: () => setState(() => _playingDrama = null),
+                child: Theme(
+                  data: AppThemeController.darkTheme,
+                  child: FTheme(
+                    data: FTheme.neutral.dark.desktop,
+                    child: StudioPageFade(
+                      pageKey: 'player-${_playingDrama!.seriesId}-${_playingVidIndex ?? 1}',
+                      child: Stack(
+                        children: [
+                          PlayerPage(
+                            core: _core,
+                            store: _store,
+                            drama: _playingDrama!,
+                            initialVid: _playingVid,
+                            initialVidIndex: _playingVidIndex,
+                            initialPosition: _playingPosition,
+                            initialMuted: _playingMuted,
+                            initialVolume: _playingVolume,
+                            initialPlayInfo: _playingPlayInfo,
+                            initialLikeCount: _playingLikeCount,
+                            initialFavoriteCount: _playingFavoriteCount,
+                            initialCommentCount: _playingCommentCount,
+                            onClose: () => setState(() => _playingDrama = null),
+                            onSwitchDrama: (next) => _playDrama(next, vidIndex: 1),
+                          ),
+                          const Positioned(
+                            top: 13,
+                            right: 12,
+                            child: StudioWindowControls(forceDark: true),
+                          ),
+                        ],
                       ),
-                      const Positioned(
-                        top: 13,
-                        right: 12,
-                        child: StudioWindowControls(),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

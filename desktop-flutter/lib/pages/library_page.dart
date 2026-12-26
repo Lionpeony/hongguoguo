@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../core_client.dart';
+import '../theme/app_theme.dart';
+import '../widgets/scroll_reveal.dart';
 import '../local_store.dart';
 import '../widgets/studio_motion.dart';
 
@@ -32,20 +34,54 @@ class _LibraryPageState extends State<LibraryPage> {
 
   String _category = 'all';
   String _genre = '';
+  final Map<String, String> _extraFilters = {};
+  List<FilterRowModel> _filterRows = const [];
+  bool _filtersExpanded = false;
+  bool _genresExpanded = false;
+  bool _compact = false;
   int _page = 1;
   bool _loading = true;
   bool _loadingMore = false;
+  bool _hasMore = true;
+  int _reqSeq = 0;
   String _error = '';
   List<DramaItem> _items = const [];
   List<GenreTag> _genres = const [];
   int _heroIndex = 0;
+  final Set<String> _revealedIds = {};
   final Random _rng = Random();
+
+  static const _dimLabels = {
+    'category_dim_role': '设定',
+    'category_dim_epoch': '背景',
+    'sort': '排序',
+    'gender': '受众',
+    'online_time': '时间',
+    'creation_status': '状态',
+    'category_dim_theme': '题材',
+  };
+
+  int get _activeExtraFilterCount =>
+      _extraFilters.entries.where((e) => e.value.isNotEmpty).length;
 
   @override
   void initState() {
     super.initState();
     widget.store.addListener(_onStoreChanged);
-    _load(reset: true);
+    _restorePrefsAndLoad();
+  }
+
+  Future<void> _restorePrefsAndLoad() async {
+    try {
+      final prefs = await widget.core.fetchPrefs();
+      final saved = '${prefs['libraryCategory'] ?? ''}'.trim();
+      const valid = {'all', 'real-drama', 'comic-drama', 'ai-drama'};
+      if (mounted) {
+        if (valid.contains(saved)) _category = saved;
+        if (prefs.containsKey('libraryCompact')) _compact = prefs['libraryCompact'] == true;
+      }
+    } catch (_) {}
+    if (mounted) _load(reset: true);
   }
 
   @override
@@ -62,37 +98,45 @@ class _LibraryPageState extends State<LibraryPage> {
     if (reset) {
       setState(() {
         _loading = true;
+        _loadingMore = false;
         _error = '';
         _page = 1;
+        _hasMore = true;
       });
     } else {
-      if (_loadingMore) return;
+      if (_loadingMore || !_hasMore) return;
       setState(() => _loadingMore = true);
     }
+    final seq = ++_reqSeq;
     try {
       final targetPage = reset ? 1 : _page + 1;
+      final useFiltered = _extraFilters.values.any((v) => v.isNotEmpty);
       final res = await widget.core.fetchBrowseWithGenres(
         category: _category,
         genre: _genre,
+        filters: useFiltered ? Map<String, String>.from(_extraFilters) : null,
         page: targetPage,
         scope: 'browse',
       );
-      if (!mounted) return;
+      if (!mounted || seq != _reqSeq) return;
       setState(() {
         if (reset) {
           _items = res.items;
           _heroIndex = 0;
+          _revealedIds.clear();
         } else {
           final seen = _items.map((e) => e.seriesId).toSet();
           _items = [..._items, ...res.items.where((e) => seen.add(e.seriesId))];
           _page = targetPage;
         }
         if (res.genres.isNotEmpty) _genres = res.genres;
+        if (res.filterRows.isNotEmpty) _filterRows = res.filterRows;
+        _hasMore = res.hasMore && res.items.isNotEmpty;
         _loading = false;
         _loadingMore = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _reqSeq) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
@@ -114,21 +158,22 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2),
-      );
-    }
-    if (_error.isNotEmpty) {
+    final p = context.appPalette;
+    if (_error.isNotEmpty && _items.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_error, style: const TextStyle(color: Color(0xFFF87171), fontSize: 13)),
+            Text(_error, style: TextStyle(color: p.accent, fontSize: 13)),
             const SizedBox(height: 10),
             OutlinedButton(onPressed: _load, child: const Text('重试')),
           ],
         ),
+      );
+    }
+    if (_loading && _items.isEmpty) {
+      return Center(
+        child: CircularProgressIndicator(color: p.textSecondary, strokeWidth: 2),
       );
     }
 
@@ -137,9 +182,18 @@ class _LibraryPageState extends State<LibraryPage> {
     final heroItem = heroPool.isNotEmpty ? heroPool[safeHeroIdx] : null;
     final followed = heroItem != null && widget.store.isFollowing(heroItem.seriesId);
 
-    return CustomScrollView(
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (!_loading && !_loadingMore && _hasMore && n.metrics.extentAfter < 320) {
+              _load(reset: false);
+            }
+            return false;
+          },
+          child: CustomScrollView(
       slivers: [
-        // 1. Hero 三叠封面轮播（1:1 复刻原版 Spotlight E）
+        // 1. Hero 三叠封面轮播（自适应深色中性炭 / 浅色纯白）
         if (heroItem != null)
           SliverToBoxAdapter(
             child: Padding(
@@ -147,13 +201,16 @@ class _LibraryPageState extends State<LibraryPage> {
               child: Container(
                 height: 300,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF111115),
+                  color: p.surface,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0x14FFFFFF)),
-                  gradient: const RadialGradient(
-                    center: Alignment(0.36, 0.0),
+                  border: Border.all(color: p.border),
+                  gradient: RadialGradient(
+                    center: const Alignment(0.36, 0.0),
                     radius: 0.9,
-                    colors: [Color(0x28C41E27), Color(0xFF111115)],
+                    colors: [
+                      p.isDark ? const Color(0x1EE50914) : const Color(0x0CD93025),
+                      p.surface,
+                    ],
                   ),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -172,10 +229,10 @@ class _LibraryPageState extends State<LibraryPage> {
                               '本期主推',
                               if (heroItem.total > 0) '全 ${heroItem.total} 集',
                             ].join(' · '),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
-                              color: Color(0xFFA1A1AA),
+                              color: p.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -183,10 +240,10 @@ class _LibraryPageState extends State<LibraryPage> {
                             heroItem.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 34,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFFF5F5F7),
+                              color: p.textPrimary,
                               letterSpacing: -0.5,
                             ),
                           ),
@@ -197,10 +254,10 @@ class _LibraryPageState extends State<LibraryPage> {
                                 : '点击「立即播放」开启 1080P 原生硬解，无需等待缓冲。',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13.5,
                               height: 1.6,
-                              color: Color(0xB8F5F5F7),
+                              color: p.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 22),
@@ -211,9 +268,14 @@ class _LibraryPageState extends State<LibraryPage> {
                                 icon: const Icon(Icons.play_arrow_rounded, size: 18),
                                 label: const Text('立即播放'),
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFFC41E27),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+                                  backgroundColor: p.isDark
+                                      ? const Color(0xFFECECEE)
+                                      : const Color(0xFF1C1C1E),
+                                  foregroundColor: p.isDark
+                                      ? const Color(0xFF0F0F11)
+                                      : Colors.white,
+                                  fixedSize: const Size(124, 42),
+                                  padding: EdgeInsets.zero,
                                   shape: const StadiumBorder(),
                                 ),
                               ),
@@ -226,9 +288,23 @@ class _LibraryPageState extends State<LibraryPage> {
                                 ),
                                 label: Text(followed ? '已追剧' : '加入追剧'),
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFFF5F5F7),
-                                  side: const BorderSide(color: Color(0x24FFFFFF)),
-                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                                  foregroundColor: p.textPrimary,
+                                  side: BorderSide(color: p.borderStrong),
+                                  fixedSize: const Size(118, 42),
+                                  padding: EdgeInsets.zero,
+                                  shape: const StadiumBorder(),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              OutlinedButton.icon(
+                                onPressed: () => widget.onOpenDetail(heroItem),
+                                icon: const Icon(Icons.info_outline_rounded, size: 16),
+                                label: const Text('详情'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: p.textSecondary,
+                                  side: BorderSide(color: p.border),
+                                  fixedSize: const Size(86, 42),
+                                  padding: EdgeInsets.zero,
                                   shape: const StadiumBorder(),
                                 ),
                               ),
@@ -249,8 +325,8 @@ class _LibraryPageState extends State<LibraryPage> {
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(999),
                                       color: i == safeHeroIdx
-                                          ? const Color(0xFFF5F5F7)
-                                          : const Color(0x3DFFFFFF),
+                                          ? p.textPrimary
+                                          : p.textMuted.withValues(alpha: 0.45),
                                     ),
                                   ),
                                 ),
@@ -303,19 +379,21 @@ class _LibraryPageState extends State<LibraryPage> {
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: Material(
-                          color: _category == slug ? const Color(0x1FFFFFFF) : Colors.transparent,
+                          color: _category == slug ? p.surfaceElevated : Colors.transparent,
                           shape: StadiumBorder(
                             side: BorderSide(
-                              color: _category == slug ? const Color(0x38FFFFFF) : Colors.transparent,
+                              color: _category == slug ? p.borderStrong : Colors.transparent,
                             ),
                           ),
                           child: InkWell(
                             customBorder: const StadiumBorder(),
                             onTap: () {
                               if (_category == slug) return;
+                              widget.core.savePrefs({'libraryCategory': slug}).catchError((_) => <String, dynamic>{});
                               setState(() {
                                 _category = slug;
                                 _genre = '';
+                                _extraFilters.clear();
                               });
                               _load(reset: true);
                             },
@@ -326,7 +404,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: _category == slug ? FontWeight.w600 : FontWeight.w500,
-                                  color: _category == slug ? const Color(0xFFF5F5F7) : const Color(0xFFA1A1AA),
+                                  color: _category == slug ? p.textPrimary : p.textSecondary,
                                 ),
                               ),
                             ),
@@ -334,26 +412,70 @@ class _LibraryPageState extends State<LibraryPage> {
                         ),
                       ),
                     const Spacer(),
+                    if (_filterRows.any((r) => r.key != 'category_dim_theme')) ...[
+                      OutlinedButton.icon(
+                        onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
+                        icon: Icon(
+                          _filtersExpanded ? Icons.unfold_less_rounded : Icons.tune_rounded,
+                          size: 14,
+                        ),
+                        label: Text(
+                          _activeExtraFilterCount > 0
+                              ? '更多筛选 ($_activeExtraFilterCount)'
+                              : '更多筛选',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: (_filtersExpanded || _activeExtraFilterCount > 0)
+                              ? p.textPrimary
+                              : p.textSecondary,
+                          backgroundColor: _activeExtraFilterCount > 0
+                              ? p.surfaceElevated
+                              : Colors.transparent,
+                          side: BorderSide(
+                            color: _activeExtraFilterCount > 0
+                                ? p.borderStrong
+                                : p.border,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          shape: const StadiumBorder(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     OutlinedButton.icon(
                       onPressed: _items.isEmpty ? null : _pickRandom,
                       icon: const Icon(Icons.casino_outlined, size: 15),
                       label: const Text('随机抽剧', style: TextStyle(fontSize: 12)),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFE4E4E7),
-                        side: const BorderSide(color: Color(0x22FFFFFF)),
+                        foregroundColor: p.textPrimary,
+                        side: BorderSide(color: p.border),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                         shape: const StadiumBorder(),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Text(
-                      '片库精选  共 ${_items.length} 部',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF71717A)),
+                      '共 ${_items.length} 部',
+                      style: TextStyle(fontSize: 12, color: p.textMuted),
                     ),
                     const SizedBox(width: 6),
                     IconButton(
+                      onPressed: () {
+                        setState(() => _compact = !_compact);
+                        widget.core.savePrefs({'libraryCompact': _compact});
+                      },
+                      icon: Icon(
+                        _compact ? Icons.grid_view_rounded : Icons.view_comfy_rounded,
+                        size: 17,
+                        color: _compact ? p.textPrimary : p.textSecondary,
+                      ),
+                      tooltip: _compact ? '切换为标准排列' : '切换为紧凑排列',
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    IconButton(
                       onPressed: () => _load(reset: true),
-                      icon: const Icon(Icons.refresh_rounded, size: 17, color: Color(0xFF9CA3AF)),
+                      icon: Icon(Icons.refresh_rounded, size: 17, color: p.textSecondary),
                       tooltip: '刷新片库',
                       visualDensity: VisualDensity.compact,
                     ),
@@ -361,49 +483,222 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
                 if (_genres.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  SizedBox(
-                    height: 30,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        for (final g in [
-                          const GenreTag(slug: '', label: '全部题材'),
-                          ..._genres.take(24),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(999),
-                              onTap: () {
-                                if (_genre == g.slug) return;
-                                setState(() => _genre = g.slug);
-                                _load(reset: true);
-                              },
-                              child: Container(
-                                alignment: Alignment.center,
-                                padding: const EdgeInsets.symmetric(horizontal: 11),
-                                decoration: BoxDecoration(
-                                  color: _genre == g.slug ? const Color(0x2EC41E27) : const Color(0xFF141418),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: _genre == g.slug ? const Color(0xAAC41E27) : const Color(0x14FFFFFF),
+                  Builder(
+                    builder: (_) {
+                      final allGenres = [
+                        const GenreTag(slug: '', label: '全部题材'),
+                        ..._genres,
+                      ];
+                      const previewCount = 12;
+                      final canExpand = allGenres.length > previewCount;
+                      final visible = _genresExpanded
+                          ? allGenres
+                          : () {
+                              final base = allGenres.take(previewCount).toList();
+                              if (_genre.isNotEmpty && !base.any((g) => g.slug == _genre)) {
+                                final picked = allGenres.where((g) => g.slug == _genre);
+                                if (picked.isNotEmpty) base.add(picked.first);
+                              }
+                              return base;
+                            }();
+                      return AnimatedSize(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topLeft,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Wrap(
+                                spacing: 7,
+                                runSpacing: 7,
+                                children: [
+                                  for (final g in visible)
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () {
+                                        if (_genre == g.slug) return;
+                                        setState(() => _genre = g.slug);
+                                        _load(reset: true);
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: _genre == g.slug
+                                              ? p.surfaceElevated
+                                              : p.surface,
+                                          borderRadius: BorderRadius.circular(999),
+                                          border: Border.all(
+                                            color: _genre == g.slug
+                                                ? p.borderStrong
+                                                : p.border,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          g.label,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: _genre == g.slug
+                                                ? p.textPrimary
+                                                : p.textSecondary,
+                                            fontWeight: _genre == g.slug
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (canExpand) ...[
+                              const SizedBox(width: 8),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () => setState(() => _genresExpanded = !_genresExpanded),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: _genresExpanded
+                                        ? p.surfaceElevated
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: p.border),
                                   ),
-                                ),
-                                child: Text(
-                                  g.label,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: _genre == g.slug ? Colors.white : const Color(0xFFA1A1AA),
-                                    fontWeight: _genre == g.slug ? FontWeight.w600 : FontWeight.w400,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _genresExpanded
+                                            ? '收起'
+                                            : '展开 (${_genres.length})',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Icon(
+                                        _genresExpanded
+                                            ? Icons.keyboard_arrow_up_rounded
+                                            : Icons.keyboard_arrow_down_rounded,
+                                        size: 15,
+                                        color: p.textSecondary,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                      ],
-                    ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ],
+                // 可折叠多维筛选面板（设定/背景/排序/受众/状态/时间）
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: !_filtersExpanded
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                            decoration: BoxDecoration(
+                              color: p.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final row in _filterRows.where((r) => r.key != 'category_dim_theme'))
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        SizedBox(
+                                          width: 44,
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(top: 5),
+                                            child: Text(
+                                              _dimLabels[row.key] ?? '筛选',
+                                              style: TextStyle(fontSize: 11.5, color: p.textMuted),
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: row.items.map((opt) {
+                                              final currentVal = _extraFilters[row.key] ?? '';
+                                              final selected = currentVal == opt.value;
+                                              return InkWell(
+                                                borderRadius: BorderRadius.circular(999),
+                                                onTap: () {
+                                                  setState(() {
+                                                    if (opt.value.isEmpty) {
+                                                      _extraFilters.remove(row.key);
+                                                    } else {
+                                                      _extraFilters[row.key] = opt.value;
+                                                    }
+                                                  });
+                                                  _load(reset: true);
+                                                },
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                  decoration: BoxDecoration(
+                                                    color: selected
+                                                        ? p.surfaceElevated
+                                                        : Colors.transparent,
+                                                    borderRadius: BorderRadius.circular(999),
+                                                    border: Border.all(
+                                                      color: selected
+                                                          ? p.borderStrong
+                                                          : p.border,
+                                                    ),
+                                                  ),
+                                                  child: Text(
+                                                    opt.label,
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      color: selected ? p.textPrimary : p.textSecondary,
+                                                    ),
+                                                  ),
+                                                ),
+                                              );
+                                            }).toList(),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                if (_activeExtraFilterCount > 0)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: () {
+                                        setState(() => _extraFilters.clear());
+                                        _load(reset: true);
+                                      },
+                                      icon: const Icon(Icons.clear_all_rounded, size: 14),
+                                      label: const Text('清空筛选', style: TextStyle(fontSize: 11.5)),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: p.textSecondary,
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                ),
               ],
             ),
           ),
@@ -415,29 +710,47 @@ class _LibraryPageState extends State<LibraryPage> {
           sliver: SliverLayoutBuilder(
             builder: (context, constraints) {
               final w = constraints.crossAxisExtent;
-              final cols = w >= 1220 ? 7 : (w >= 980 ? 5 : (w >= 720 ? 4 : 3));
+              final baseCols = w >= 1220 ? 7 : (w >= 980 ? 5 : (w >= 720 ? 4 : 3));
+              final cols = _compact ? (baseCols + 2) : baseCols;
+              final alignedCount = (_hasMore && _items.length >= cols)
+                  ? (_items.length - (_items.length % cols))
+                  : _items.length;
               return SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: cols,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 22,
-                  childAspectRatio: 0.60,
+                  crossAxisSpacing: _compact ? 10 : 14,
+                  mainAxisSpacing: _compact ? 16 : 22,
+                  childAspectRatio: _compact ? 0.56 : 0.60,
                 ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
                       final item = _items[index];
-                      return StudioPosterCard(
-                        coverUrl: widget.core.coverUrl(item.cover),
-                        title: item.title,
-                        subtitle: [
-                          if (item.total > 0) '全 ${item.total} 集',
-                          if (item.categoryLabel.isNotEmpty) item.categoryLabel,
-                        ].join(' · '),
-                        cacheWidth: 300,
-                        onTap: () => widget.onOpenDetail(item),
+                      return AnimatedOpacity(
+                        duration: const Duration(milliseconds: 160),
+                        opacity: _loading ? 0.45 : 1.0,
+                        child: ScrollRevealItem(
+                          key: ValueKey('lib_${item.seriesId}'),
+                          revealKey: item.seriesId,
+                          seenKeys: _revealedIds,
+                          index: index,
+                          maxStagger: cols,
+                          child: StudioPosterCard(
+                            coverUrl: widget.core.coverUrl(item.cover),
+                            title: item.title,
+                            subtitle: _compact
+                                ? (item.total > 0 ? '全 ${item.total} 集' : item.categoryLabel)
+                                : [
+                                    if (item.total > 0) '全 ${item.total} 集',
+                                    if (item.categoryLabel.isNotEmpty) item.categoryLabel,
+                                  ].join(' · '),
+                            cacheWidth: _compact ? 240 : 300,
+                            onTap: () => widget.onOpenDetail(item),
+                            onQuickPlay: () => widget.onPlay(item),
+                          ),
+                        ),
                       );
                     },
-                    childCount: _items.length,
+                    childCount: alignedCount,
                   ),
               );
             },
@@ -453,14 +766,28 @@ class _LibraryPageState extends State<LibraryPage> {
                 child: OutlinedButton(
                   onPressed: _loadingMore ? null : () => _load(reset: false),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFD4D4D8),
-                    side: const BorderSide(color: Color(0x1FFFFFFF)),
+                    foregroundColor: p.textSecondary,
+                    side: BorderSide(color: p.border),
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
                     shape: const StadiumBorder(),
                   ),
-                  child: Text(_loadingMore ? '正在加载更多…' : '加载更多剧集', style: const TextStyle(fontSize: 12)),
+                  child: Text(_loadingMore ? '正在加载更多…' : (_hasMore ? '加载更多剧集' : '已显示全部'), style: const TextStyle(fontSize: 12)),
                 ),
               ),
+            ),
+          ),
+      ],
+    ),
+    ),
+        if (_loading)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              backgroundColor: Colors.transparent,
+              color: context.appPalette.accent,
             ),
           ),
       ],
@@ -504,13 +831,15 @@ class _LibraryPageState extends State<LibraryPage> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: depth == 0 ? const Color(0x38FFFFFF) : const Color(0x1AFFFFFF),
+                    color: depth == 0
+                        ? context.appPalette.borderStrong
+                        : context.appPalette.border,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.58),
-                      blurRadius: 28,
-                      offset: const Offset(0, 14),
+                      color: Colors.black.withValues(alpha: context.appPalette.isDark ? 0.58 : 0.16),
+                      blurRadius: context.appPalette.isDark ? 28 : 18,
+                      offset: Offset(0, context.appPalette.isDark ? 14 : 8),
                     ),
                   ],
                 ),
@@ -535,6 +864,7 @@ class _CircleStepBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     return InkWell(
       customBorder: const CircleBorder(),
       onTap: onTap,
@@ -543,10 +873,10 @@ class _CircleStepBtn extends StatelessWidget {
         height: 28,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: const Color(0x12FFFFFF),
-          border: Border.all(color: const Color(0x1FFFFFFF)),
+          color: p.surfaceElevated.withValues(alpha: 0.72),
+          border: Border.all(color: p.border),
         ),
-        child: Icon(icon, size: 17, color: const Color(0xCCF5F5F7)),
+        child: Icon(icon, size: 17, color: p.textPrimary),
       ),
     );
   }

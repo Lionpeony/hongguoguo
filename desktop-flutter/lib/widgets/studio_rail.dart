@@ -1,22 +1,26 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 
 class StudioRail extends StatelessWidget {
   final int activeTab;
   final ValueChanged<int> onSelectTab;
+  final VoidCallback? onToggleTheme;
 
   const StudioRail({
     super.key,
     required this.activeTab,
     required this.onSelectTab,
+    this.onToggleTheme,
   });
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     return Container(
       width: 88,
-      decoration: const BoxDecoration(
-        color: Color(0xFF0E0E11),
-        border: Border(right: BorderSide(color: Color(0x12FFFFFF))),
+      decoration: BoxDecoration(
+        color: p.chrome,
+        border: Border(right: BorderSide(color: p.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,9 +76,9 @@ class StudioRail extends StatelessWidget {
             onTap: () => onSelectTab(6),
           ),
 
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Divider(height: 1, color: Color(0x12FFFFFF)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Divider(height: 1, color: p.border),
           ),
 
           const _GroupLabel('我的'),
@@ -89,10 +93,18 @@ class StudioRail extends StatelessWidget {
 
           const Spacer(),
 
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Divider(height: 1, color: Color(0x10FFFFFF)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Divider(height: 1, color: p.border),
           ),
+          if (onToggleTheme != null)
+            _RailRow(
+              icon: p.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              activeIcon: p.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+              label: p.isDark ? '浅色' : '深色',
+              selected: false,
+              onTap: onToggleTheme!,
+            ),
           _RailRow(
             icon: Icons.person_outline_rounded,
             activeIcon: Icons.person_rounded,
@@ -148,14 +160,16 @@ class _GroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     return Padding(
       padding: const EdgeInsets.only(left: 14, bottom: 2),
       child: Text(
         text,
-        style: const TextStyle(
-          fontSize: 11,
-          color: Color(0xFF71717A),
+        style: TextStyle(
+          fontSize: 10.5,
+          color: p.textMuted,
           fontWeight: FontWeight.w500,
+          letterSpacing: 0.8,
         ),
       ),
     );
@@ -179,19 +193,20 @@ class _RailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       child: Material(
-        color: selected ? const Color(0x18FFFFFF) : Colors.transparent,
+        color: selected ? p.surfaceElevated : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: BorderSide(
-            color: selected ? const Color(0x28FFFFFF) : Colors.transparent,
+            color: selected ? p.borderStrong : Colors.transparent,
           ),
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          hoverColor: const Color(0x0DFFFFFF),
+          hoverColor: p.isDark ? const Color(0x0DFFFFFF) : const Color(0x08000000),
           onTap: onTap,
           child: SizedBox(
             height: 36,
@@ -201,7 +216,7 @@ class _RailRow extends StatelessWidget {
                 Icon(
                   selected ? activeIcon : icon,
                   size: 16,
-                  color: selected ? const Color(0xFFF5F5F7) : const Color(0xFF9CA3AF),
+                  color: selected ? p.textPrimary : p.textSecondary,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -209,7 +224,7 @@ class _RailRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    color: selected ? const Color(0xFFF5F5F7) : const Color(0xFFA1A1AA),
+                    color: selected ? p.textPrimary : p.textSecondary,
                   ),
                 ),
               ],

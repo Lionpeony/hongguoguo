@@ -193,6 +193,20 @@ fn is_allowed_cover_url(raw: &str) -> bool {
         || host.ends_with(".byteimg.com")
         || host == "fqnovelpic.com"
         || host.ends_with(".fqnovelpic.com")
+        || host == "douyinpic.com"
+        || host.ends_with(".douyinpic.com")
+        || host == "pstatp.com"
+        || host.ends_with(".pstatp.com")
+        || host == "toutiaoimg.com"
+        || host.ends_with(".toutiaoimg.com")
+        || host == "ibytedtos.com"
+        || host.ends_with(".ibytedtos.com")
+        || host == "bytedance.com"
+        || host.ends_with(".bytedance.com")
+        || host == "snssdk.com"
+        || host.ends_with(".snssdk.com")
+        || host == "bytecdn.cn"
+        || host.ends_with(".bytecdn.cn")
 }
 
 fn build_response(status: StatusCode, content_type: &str, body: Vec<u8>) -> Response<Vec<u8>> {

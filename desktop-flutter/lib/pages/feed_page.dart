@@ -1,12 +1,20 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../theme/app_theme.dart';
+import '../widgets/cinema_surface.dart';
 import '../widgets/comments_drawer.dart';
+import '../widgets/emoji_map.dart';
+import '../widgets/press_scale.dart';
 
 class FeedPage extends StatefulWidget {
   final HongguoCoreClient core;
@@ -21,8 +29,14 @@ class FeedPage extends StatefulWidget {
     int? vidIndex,
     Duration? position,
     bool? muted,
+    double? volume,
+    PlayInfo? playInfo,
+    int? likeCount,
+    int? favoriteCount,
+    int? commentCount,
   })? onPlayFull;
   final VoidCallback onOpenSearch;
+  final ValueChanged<bool>? onCommentsVisibilityChanged;
 
   const FeedPage({
     super.key,
@@ -32,6 +46,7 @@ class FeedPage extends StatefulWidget {
     required this.onOpenDetail,
     this.onPlayFull,
     required this.onOpenSearch,
+    this.onCommentsVisibilityChanged,
     this.externalDrama,
     this.externalNonce = 0,
   });
@@ -56,27 +71,40 @@ class _FeedPageState extends State<FeedPage> {
   int _activeSlot = 0;
   final Map<int, String> _slotUrls = {};
   final Map<String, PlayInfo> _playCache = {};
+  final Map<String, (int, int)> _seriesCountsCache = {}; // seriesId -> (likeCount, favoriteCount)
+  final Map<String, int> _commentCountCache = {}; // seriesId:vid -> total
 
   String _channel = 'recommend';
   List<DramaItem> _items = const [];
   int _index = 0;
   bool _loading = true;
   bool _muted = true;
+  double _volume = 80.0;
   bool _playing = false;
   bool _wasPlayingBeforeHide = false;
   bool _buffering = false;
   bool _expanded = false;
   bool _showComments = false;
+  bool _miniMode = false;
+  Size? _savedWindowSize;
+  bool _savedAlwaysOnTop = false;
   bool _preloadNext = true;
+  bool _scrubHover = false;
+  double _scrubHoverRatio = 0.0;
   String _error = '';
   String _notice = '';
   Timer? _noticeTimer;
   Duration _position = Duration.zero;
+  final ValueNotifier<Duration> _positionNotifier = ValueNotifier(Duration.zero);
   Duration _duration = Duration.zero;
+  double? _videoAspect;
   PlayInfo? _currentPlay;
   DateTime _lastWheel = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastWheelSample = DateTime.fromMillisecondsSinceEpoch(0);
+  double _wheelAccum = 0.0;
   DateTime _lastHistorySave = DateTime.fromMillisecondsSinceEpoch(0);
   int _reqGen = 0;
+  int _channelGen = 0;
 
   final List<StreamSubscription<dynamic>> _subs = [];
 
@@ -114,8 +142,13 @@ class _FeedPageState extends State<FeedPage> {
   Future<void> _loadPrefs() async {
     try {
       final prefs = await widget.core.fetchPrefs();
-      if (mounted && prefs.containsKey('preloadNext')) {
+      if (!mounted) return;
+      if (prefs.containsKey('preloadNext')) {
         _preloadNext = prefs['preloadNext'] != false;
+      }
+      if (prefs.containsKey('volume')) {
+        final v = (prefs['volume'] as num?)?.toDouble();
+        if (v != null) _volume = v.clamp(0.0, 100.0);
       }
     } catch (_) {}
   }
@@ -140,7 +173,12 @@ class _FeedPageState extends State<FeedPage> {
       if (_wasPlayingBeforeHide) _activePlayer.play();
     } else if (oldWidget.active && !widget.active) {
       _wasPlayingBeforeHide = _playing;
-      if (_showComments && mounted) setState(() => _showComments = false);
+      // 失活立即递增代数，阻断任何在途异步 open/play 回写造成后台出声
+      _reqGen++;
+      if (_showComments && mounted) {
+        setState(() => _showComments = false);
+        widget.onCommentsVisibilityChanged?.call(false);
+      }
       _activePlayer.pause();
       _standbyPlayer.pause();
     }
@@ -152,7 +190,7 @@ class _FeedPageState extends State<FeedPage> {
   void _openExternalDrama(DramaItem drama) {
     final existingIdx = _items.indexWhere((x) => x.seriesId == drama.seriesId);
     if (existingIdx >= 0) {
-      _pageController.jumpToPage(existingIdx);
+      if (_pageController.hasClients) _pageController.jumpToPage(existingIdx);
       unawaited(_playIndex(existingIdx));
       return;
     }
@@ -165,6 +203,16 @@ class _FeedPageState extends State<FeedPage> {
     unawaited(_playIndex(0));
   }
 
+  void _syncVideoAspect(Player p) {
+    final w = p.state.width;
+    final h = p.state.height;
+    if (w == null || h == null || w <= 0 || h <= 0) return;
+    final next = (w / h).clamp(0.45, 2.4);
+    if (_videoAspect == null || (next - _videoAspect!).abs() > 0.02) {
+      if (mounted) setState(() => _videoAspect = next);
+    }
+  }
+
   void _bindActiveListeners() {
     for (final s in _subs) {
       s.cancel();
@@ -172,6 +220,8 @@ class _FeedPageState extends State<FeedPage> {
     _subs.clear();
     final p = _activePlayer;
     _subs.addAll([
+      p.stream.width.listen((_) => _syncVideoAspect(p)),
+      p.stream.height.listen((_) => _syncVideoAspect(p)),
       p.stream.playing.listen((v) {
         if (mounted) setState(() => _playing = v);
       }),
@@ -180,7 +230,8 @@ class _FeedPageState extends State<FeedPage> {
       }),
       p.stream.position.listen((v) {
         if (!mounted) return;
-        setState(() => _position = v);
+        _position = v;
+        _positionNotifier.value = v;
         final now = DateTime.now();
         if (_items.isNotEmpty && _currentPlay != null && now.difference(_lastHistorySave).inSeconds >= 5) {
           _lastHistorySave = now;
@@ -200,7 +251,11 @@ class _FeedPageState extends State<FeedPage> {
     ]);
   }
 
+  final Map<String, int> _channelPages = {};
+  final Set<String> _channelSeen = {};
+
   Future<void> _loadChannel(String channel) async {
+    final cGen = ++_channelGen;
     setState(() {
       _channel = channel;
       _loading = true;
@@ -208,10 +263,25 @@ class _FeedPageState extends State<FeedPage> {
       _expanded = false;
     });
     try {
-      final feed = channel == 'recommend'
-          ? await widget.core.fetchRecommend(count: 14)
-          : await widget.core.fetchBrowse(category: channel, page: 1);
-      if (!mounted) return;
+      List<DramaItem> feed;
+      if (channel == 'recommend') {
+        feed = await widget.core.fetchRecommend(count: 14);
+      } else {
+        final nextPage = (_channelPages[channel] ?? 0) + 1;
+        var batch = await widget.core.fetchBrowse(category: channel, page: nextPage);
+        if (batch.isEmpty && nextPage > 1) {
+          _channelPages[channel] = 1;
+          batch = await widget.core.fetchBrowse(category: channel, page: 1);
+        } else {
+          _channelPages[channel] = nextPage;
+        }
+        final fresh = batch.where((d) => !_channelSeen.contains(d.seriesId)).toList();
+        feed = fresh.isNotEmpty ? fresh : batch;
+        for (final d in feed) {
+          _channelSeen.add(d.seriesId);
+        }
+      }
+      if (!mounted || cGen != _channelGen) return;
       if (feed.isEmpty) {
         setState(() {
           _loading = false;
@@ -219,15 +289,16 @@ class _FeedPageState extends State<FeedPage> {
         });
         return;
       }
+      final needsJump = _pageController.hasClients && (_pageController.page?.round() ?? 0) != 0;
       setState(() {
         _items = feed;
         _index = 0;
         _loading = false;
       });
       if (_pageController.hasClients) _pageController.jumpToPage(0);
-      if (widget.active) unawaited(_playIndex(0));
+      if (widget.active && !needsJump) unawaited(_playIndex(0));
     } catch (e) {
-      if (mounted) {
+      if (mounted && cGen == _channelGen) {
         setState(() {
           _loading = false;
           _error = '加载失败：$e';
@@ -246,7 +317,9 @@ class _FeedPageState extends State<FeedPage> {
       _buffering = true;
       _expanded = false;
       _position = Duration.zero;
+      _positionNotifier.value = Duration.zero;
       _duration = Duration.zero;
+      _videoAspect = null;
     });
 
     try {
@@ -263,20 +336,34 @@ class _FeedPageState extends State<FeedPage> {
       final standbySlot = 1 - _activeSlot;
       if (_slotUrls[standbySlot] == info.url) {
         await _activePlayer.pause();
+        if (gen != _reqGen || !mounted) return;
         setState(() {
           _activeSlot = standbySlot;
           _currentPlay = info;
         });
         _bindActiveListeners();
-        await _activePlayer.setVolume(_muted ? 0 : 100);
-        if (widget.active) await _activePlayer.play();
-        if (mounted) setState(() => _buffering = false);
+        _syncVideoAspect(_activePlayer);
+        await _activePlayer.setVolume(_muted ? 0 : _volume);
+        if (gen != _reqGen || !mounted) return;
+        if (widget.active) {
+          await _activePlayer.play();
+        } else {
+          await _activePlayer.pause();
+        }
+        if (mounted && gen == _reqGen) setState(() => _buffering = false);
       } else {
         await _standbyPlayer.pause();
-        await _activePlayer.open(Media(info.url), play: widget.active);
+        if (gen != _reqGen || !mounted) return;
+        await _activePlayer.setVolume(_muted ? 0 : _volume);
+        if (gen != _reqGen || !mounted) return;
+        await _activePlayer.open(Media(info.url), play: widget.active && gen == _reqGen);
+        if (gen != _reqGen || !mounted) {
+          if (!widget.active) await _activePlayer.pause();
+          return;
+        }
         _slotUrls[_activeSlot] = info.url;
-        await _activePlayer.setVolume(_muted ? 0 : 100);
-        if (mounted) {
+        if (!widget.active) await _activePlayer.pause();
+        if (mounted && gen == _reqGen) {
           setState(() {
             _currentPlay = info;
             _buffering = false;
@@ -287,12 +374,36 @@ class _FeedPageState extends State<FeedPage> {
       if (_preloadNext && idx + 1 < _items.length && gen == _reqGen && widget.active) {
         unawaited(_preloadIndex(idx + 1, gen));
       }
+      unawaited(_loadSocialCounts(item, info.vid.isNotEmpty ? info.vid : item.firstVid, gen));
     } catch (_) {
       if (gen == _reqGen && mounted) {
         setState(() => _buffering = false);
         _showNotice('片源加载失败，请重试或切换');
       }
     }
+  }
+
+  Future<void> _loadSocialCounts(DramaItem item, String vid, int gen) async {
+    final cKey = '${item.seriesId}:$vid';
+    if (!_seriesCountsCache.containsKey(item.seriesId)) {
+      unawaited(widget.core.fetchEpisodeBundle(item).then((bundle) {
+        if (!mounted) return;
+        _seriesCountsCache[item.seriesId] = (bundle.likeCount, bundle.favoriteCount);
+        if (gen == _reqGen) setState(() {});
+      }).catchError((_) {}));
+    }
+    if (vid.isNotEmpty && !_commentCountCache.containsKey(cKey)) {
+      unawaited(widget.core.fetchComments(seriesId: item.seriesId, vid: vid, offset: 0, count: 1).then((res) {
+        if (!mounted || !res.success) return;
+        _commentCountCache[cKey] = res.total;
+        if (gen == _reqGen) setState(() {});
+      }).catchError((_) {}));
+    }
+  }
+
+  String _fmtCount(int n) {
+    if (n >= 10000) return '${(n / 10000).toStringAsFixed(1)}万';
+    return '$n';
   }
 
   Future<void> _preloadIndex(int idx, int gen) async {
@@ -304,7 +415,9 @@ class _FeedPageState extends State<FeedPage> {
       final standbySlot = 1 - _activeSlot;
       if (_slotUrls[standbySlot] == info.url) return;
       await _standbyPlayer.setVolume(0);
+      if (gen != _reqGen || !mounted) return;
       await _standbyPlayer.open(Media(info.url), play: false);
+      if (gen != _reqGen || !mounted) return;
       _slotUrls[standbySlot] = info.url;
     } catch (_) {}
   }
@@ -315,18 +428,40 @@ class _FeedPageState extends State<FeedPage> {
     if (target == _index) return;
     _pageController.animateToPage(
       target,
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
     );
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
-    if (!widget.active || event is! PointerScrollEvent) return;
+    if (!widget.active) return;
+    if (event is PointerScrollInertiaCancelEvent) {
+      _wheelAccum = 0.0;
+      return;
+    }
+    if (event is! PointerScrollEvent) return;
     final now = DateTime.now();
-    if (now.difference(_lastWheel).inMilliseconds < 200) return;
-    if (event.scrollDelta.dy.abs() < 12) return;
-    _lastWheel = now;
-    _stepPage(event.scrollDelta.dy > 0 ? 1 : -1);
+    // 切换冷却期：避免一次惯性滚动连跳多部剧，同时让单次轻拨立即响应
+    if (now.difference(_lastWheel).inMilliseconds < 380) {
+      _wheelAccum = 0.0;
+      return;
+    }
+    final dy = event.scrollDelta.dy;
+    if (dy.abs() < 0.5) return;
+    // 超过 360ms 无输入或反向滚动时重置累计值，防止触控板微小残差叠加
+    if (now.difference(_lastWheelSample).inMilliseconds > 360 ||
+        (_wheelAccum != 0.0 && _wheelAccum.sign != dy.sign)) {
+      _wheelAccum = 0.0;
+    }
+    _lastWheelSample = now;
+    _wheelAccum += dy;
+    // 阈值 32：普通鼠标一格(100~120)立即切，高精度触控板轻滑几帧也顺滑触发
+    if (_wheelAccum.abs() >= 32.0) {
+      final dir = _wheelAccum > 0 ? 1 : -1;
+      _wheelAccum = 0.0;
+      _lastWheel = now;
+      _stepPage(dir);
+    }
   }
 
   String _fmt(Duration d) {
@@ -335,14 +470,50 @@ class _FeedPageState extends State<FeedPage> {
     return '$m:$s';
   }
 
+  Future<void> _restoreWindowFromMini() async {
+    if (!_miniMode) return;
+    _miniMode = false;
+    try {
+      await windowManager.setAlwaysOnTop(_savedAlwaysOnTop);
+      if (_savedWindowSize != null) {
+        await windowManager.setSize(_savedWindowSize!);
+      }
+      await windowManager.setMinimumSize(const Size(640, 440));
+    } catch (_) {}
+  }
+
+  Future<void> _toggleMiniMode() async {
+    if (!_miniMode) {
+      try {
+        _savedWindowSize = await windowManager.getSize();
+        _savedAlwaysOnTop = await windowManager.isAlwaysOnTop();
+        await windowManager.setMinimumSize(const Size(300, 220));
+        await windowManager.setSize(const Size(380, 620));
+        await windowManager.setAlwaysOnTop(true);
+        if (mounted) setState(() => _miniMode = true);
+        _showNotice('已进入置顶小窗模式');
+      } catch (_) {
+        _showNotice('小窗模式切换失败');
+      }
+    } else {
+      await _restoreWindowFromMini();
+      if (mounted) setState(() {});
+      _showNotice('已恢复正常窗口');
+    }
+  }
+
   @override
   void dispose() {
+    if (_miniMode) {
+      unawaited(_restoreWindowFromMini());
+    }
     _noticeTimer?.cancel();
     widget.store.removeListener(_onStoreChanged);
     for (final s in _subs) {
       s.cancel();
     }
     _pageController.dispose();
+    _positionNotifier.dispose();
     _playerA.dispose();
     _playerB.dispose();
     super.dispose();
@@ -366,11 +537,24 @@ class _FeedPageState extends State<FeedPage> {
           _activePlayer.playOrPause();
           return KeyEventResult.handled;
         }
+        if (event.logicalKey == LogicalKeyboardKey.keyM) {
+          final next = !_muted;
+          setState(() {
+            _muted = next;
+            if (!next && _volume <= 0) _volume = 80.0;
+          });
+          unawaited(_activePlayer.setVolume(next ? 0 : _volume));
+          _showNotice(next ? '已静音' : '已取消静音');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyC && _items.isNotEmpty) {
+          setState(() => _showComments = !_showComments);
+          widget.onCommentsVisibilityChanged?.call(_showComments);
+          return KeyEventResult.handled;
+        }
         return KeyEventResult.ignored;
       },
-      child: Listener(
-        onPointerSignal: _onPointerSignal,
-        child: _loading
+      child: _loading
             ? const Center(
                 child: CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2),
               )
@@ -391,7 +575,10 @@ class _FeedPageState extends State<FeedPage> {
                 : Row(
                     children: [
                       Expanded(
-                        child: Stack(
+                        child: Listener(
+                          behavior: HitTestBehavior.opaque,
+                          onPointerSignal: _onPointerSignal,
+                          child: Stack(
                           children: [
                       // 垂直 120Hz 原生推荐流
                       PageView.builder(
@@ -404,96 +591,122 @@ class _FeedPageState extends State<FeedPage> {
                           final isCurrent = idx == _index;
                           final followed = widget.store.isFollowing(item.seriesId);
 
-                          return Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              // 柔和电影氛围背景（消除竖屏两侧死黑）
-                              if (item.cover.isNotEmpty)
-                                Opacity(
-                                  opacity: 0.22,
-                                  child: Image.network(
-                                    widget.core.coverUrl(item.cover),
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 160,
-                                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                                  ),
-                                ),
-                              const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: RadialGradient(
-                                    radius: 1.1,
-                                    colors: [
-                                      Color(0x660B0B0D),
-                                      Color(0xEB0B0B0D),
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              // 居中 9:16 竖屏舞台（细边框 + 柔光立体投影）
-                              Center(
-                                child: AspectRatio(
-                                  aspectRatio: 9 / 16,
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.black,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.65),
-                                          blurRadius: 48,
-                                          spreadRadius: 6,
+                          return LayoutBuilder(
+                            builder: (context, box) {
+                              final videoH = box.maxHeight;
+                              final videoW = videoH * 9 / 16;
+                              final sideSpace = ((box.maxWidth - videoW) / 2 - 56).clamp(196.0, 324.0);
+                              return Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  // 柔和电影高斯模糊氛围背景（彻底消除硬边死黑）
+                                  if (item.cover.isNotEmpty)
+                                    ClipRect(
+                                      child: Transform.scale(
+                                        scale: 1.25,
+                                        child: ImageFiltered(
+                                          imageFilter: ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+                                          child: Opacity(
+                                            opacity: 0.34,
+                                            child: Image.network(
+                                              widget.core.coverUrl(item.cover),
+                                              fit: BoxFit.cover,
+                                              cacheWidth: 160,
+                                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                            ),
+                                          ),
                                         ),
-                                      ],
-                                      border: const Border.symmetric(
-                                        vertical: BorderSide(color: Color(0x16FFFFFF)),
                                       ),
                                     ),
-                                    child: isCurrent
-                                        ? GestureDetector(
-                                            onTap: () => _activePlayer.playOrPause(),
-                                            child: Video(
-                                              controller: _activeCtrl,
-                                              controls: NoVideoControls,
-                                              fit: BoxFit.cover,
-                                            ),
-                                          )
-                                        : (item.cover.isNotEmpty
-                                            ? Image.network(
-                                                widget.core.coverUrl(item.cover),
-                                                fit: BoxFit.cover,
-                                                cacheWidth: 480,
-                                                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                                              )
-                                            : const SizedBox.shrink()),
-                                  ),
-                                ),
-                              ),
-
-                              // 顶部与底部渐暗遮罩保证文案清晰可读
-                              const IgnorePointer(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Color(0x990B0B0D),
-                                        Colors.transparent,
-                                        Colors.transparent,
-                                        Color(0xE60B0B0D),
-                                      ],
-                                      stops: [0.0, 0.14, 0.56, 1.0],
+                                  const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: RadialGradient(
+                                        radius: 1.12,
+                                        colors: [
+                                          Color(0x400B0B0D),
+                                          Color(0xE00B0B0D),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ),
+                                  // 静态极轻胶片微颗粒
+                                  const CinemaFilmGrain(opacity: 0.02),
 
-                              // 左下文案内区（还原原版结构 + 绯红胶囊主 CTA）
-                              Positioned(
-                                left: 32,
-                                bottom: 60,
-                                width: 420,
-                                child: Column(
+                                  // 自适应画面舞台：竖屏保持居中影院比例；横屏直接铺满整个舞台（打开评论侧栏时切回完整 contain）
+                                  Builder(
+                                    builder: (_) {
+                                      final rawAspect = isCurrent ? (_videoAspect ?? (9 / 16)) : (9 / 16);
+                                      final isLandscape = isCurrent && rawAspect > 1.05;
+                                      final videoWidget = isCurrent
+                                          ? GestureDetector(
+                                              onTap: () => _activePlayer.playOrPause(),
+                                              child: Video(
+                                                controller: _activeCtrl,
+                                                controls: NoVideoControls,
+                                                fit: (isLandscape && !_showComments)
+                                                    ? BoxFit.cover
+                                                    : BoxFit.contain,
+                                                fill: Colors.transparent,
+                                              ),
+                                            )
+                                          : (item.cover.isNotEmpty
+                                              ? Image.network(
+                                                  widget.core.coverUrl(item.cover),
+                                                  fit: BoxFit.cover,
+                                                  cacheWidth: 480,
+                                                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                                )
+                                              : const SizedBox.shrink());
+                                      if (isLandscape) {
+                                        return Positioned.fill(
+                                          child: ColoredBox(
+                                            color: Colors.black,
+                                            child: videoWidget,
+                                          ),
+                                        );
+                                      }
+                                      return Center(
+                                        child: AspectRatio(
+                                          aspectRatio: rawAspect,
+                                          child: Container(
+                                            decoration: const BoxDecoration(
+                                              color: Colors.black,
+                                              border: Border.symmetric(
+                                                vertical: BorderSide(color: Color(0x0EFFFFFF)),
+                                              ),
+                                            ),
+                                            child: videoWidget,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+
+                                  // 顶部与底部渐暗遮罩保证文案清晰可读
+                                  const IgnorePointer(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Color(0x8A0B0B0D),
+                                            Colors.transparent,
+                                            Colors.transparent,
+                                            Color(0xE60B0B0D),
+                                          ],
+                                          stops: [0.0, 0.14, 0.58, 1.0],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+
+                                  // 左下文案内区（与右下控制舱统一 bottom: 28 水平中轴线）
+                                  Positioned(
+                                    left: 28,
+                                    bottom: 28,
+                                    width: sideSpace,
+                                    child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -520,52 +733,90 @@ class _FeedPageState extends State<FeedPage> {
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontSize: 28,
-                                        fontWeight: FontWeight.w700,
-                                        color: Color(0xFFF5F5F7),
-                                        letterSpacing: -0.3,
+                                        fontWeight: FontWeight.w600,
+                                        fontFamily: kAppFontFamily,
+                                        fontFamilyFallback: kAppFontFallback,
+                                        color: Color(0xFFF4EFE6),
+                                        letterSpacing: 0.2,
+                                        height: 1.2,
+                                        shadows: [Shadow(color: Color(0xAA000000), blurRadius: 12)],
                                       ),
                                     ),
                                     if (item.heat.isNotEmpty || item.categoryLabel.isNotEmpty) ...[
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        [
-                                          if (item.heat.isNotEmpty) item.heat,
-                                          if (item.categoryLabel.isNotEmpty) item.categoryLabel,
-                                        ].join(' · '),
-                                        style: const TextStyle(fontSize: 12, color: Color(0x99F5F5F7)),
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          if (item.categoryLabel.isNotEmpty)
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0x16FFFFFF),
+                                                borderRadius: BorderRadius.circular(999),
+                                                border: Border.all(color: const Color(0x1AFFFFFF)),
+                                              ),
+                                              child: Text(
+                                                item.categoryLabel,
+                                                style: const TextStyle(fontSize: 11, color: Color(0xCCF4EFE6)),
+                                              ),
+                                            ),
+                                          if (item.heat.isNotEmpty)
+                                            Text(
+                                              item.heat,
+                                              style: const TextStyle(fontSize: 11.5, color: Color(0xA6F4EFE6)),
+                                            ),
+                                        ],
                                       ),
                                     ],
-                                    if (item.description.isNotEmpty) ...[
+                                    if (item.description.isNotEmpty && !_showComments) ...[
                                       const SizedBox(height: 10),
                                       GestureDetector(
                                         onTap: () => setState(() => _expanded = !_expanded),
-                                        child: Text(
-                                          item.description,
-                                          maxLines: _expanded ? 6 : 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            color: Color(0xCCF5F5F7),
-                                            height: 1.55,
+                                        child: ClipRect(
+                                          child: AnimatedSize(
+                                            duration: const Duration(milliseconds: 200),
+                                            curve: Curves.easeOutCubic,
+                                            alignment: Alignment.topLeft,
+                                            child: Text(
+                                              replaceBracketEmojiWithUnicode(item.description),
+                                              maxLines: _expanded ? 6 : 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                color: Color(0xB8F4EFE6),
+                                                height: 1.6,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ],
                                     const SizedBox(height: 16),
                                     // 标志性「观看完整剧情 | 全 N 集 →」绯红胶囊按钮
-                                    Material(
+                                    PressScale(
+                                      pressedScale: 0.96,
+                                      child: Material(
                                       color: const Color(0xFFC41E27),
                                       borderRadius: BorderRadius.circular(999),
                                       child: InkWell(
                                         borderRadius: BorderRadius.circular(999),
                                         onTap: () {
                                           if (widget.onPlayFull != null) {
+                                            final curVid = _currentPlay?.vid ?? item.firstVid;
+                                            final sCounts = _seriesCountsCache[item.seriesId];
                                             widget.onPlayFull!(
                                               item,
-                                              vid: _currentPlay?.vid ?? item.firstVid,
+                                              vid: curVid,
                                               vidIndex: item.firstVidIndex,
                                               position: _position,
                                               muted: _muted,
+                                              volume: _volume,
+                                              playInfo: isCurrent ? _currentPlay : _playCache[item.seriesId],
+                                              likeCount: sCounts?.$1,
+                                              favoriteCount: sCounts?.$2,
+                                              commentCount: _commentCountCache['${item.seriesId}:$curVid'],
                                             );
                                           } else {
                                             widget.onOpenDetail(item);
@@ -593,56 +844,78 @@ class _FeedPageState extends State<FeedPage> {
                                                 ),
                                               ],
                                               const SizedBox(width: 8),
-                                              const Icon(Icons.arrow_forward_rounded, size: 15, color: Colors.white),
+                                              const Icon(LucideIcons.arrowRight, size: 15, color: Colors.white),
                                             ],
                                           ),
                                         ),
                                       ),
                                     ),
+                                    ),
                                   ],
                                 ),
                               ),
 
-                              // 右侧竖排互动轨（还原原版位置与层级）
+                              // 右侧竖排互动轨（位置/尺寸/间距与播放页 1:1 像素对齐）
                               Positioned(
-                                right: 26,
+                                right: 24,
                                 top: 0,
-                                bottom: 60,
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    _RailAction(
-                                      icon: followed ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                                      label: followed ? '已追剧' : '追剧',
-                                      active: followed,
-                                      onTap: () {
-                                        widget.store.toggleFollow(item);
-                                        _showNotice(followed ? '已取消追剧' : '已加入追剧');
-                                      },
-                                    ),
-                                    const SizedBox(height: 18),
-                                    _RailAction(
-                                      icon: Icons.chat_bubble_outline_rounded,
-                                      label: '评论',
-                                      active: _showComments,
-                                      onTap: () => setState(() => _showComments = !_showComments),
-                                    ),
-                                    const SizedBox(height: 18),
-                                    _RailAction(
-                                      icon: Icons.format_list_bulleted_rounded,
-                                      label: item.total > 0 ? '${item.total}集' : '选集',
-                                      onTap: () => widget.onOpenDetail(item),
-                                    ),
-                                    const SizedBox(height: 18),
-                                    _RailAction(
-                                      icon: Icons.share_outlined,
-                                      label: '分享',
-                                      onTap: () {
-                                        Clipboard.setData(ClipboardData(text: item.title));
-                                        _showNotice('已复制剧名');
-                                      },
-                                    ),
-                                  ],
+                                bottom: 72,
+                                child: Builder(
+                                  builder: (_) {
+                                    final curVid = isCurrent ? (_currentPlay?.vid ?? item.firstVid) : item.firstVid;
+                                    final liked = widget.store.isLiked(item.seriesId, curVid);
+                                    final sCounts = _seriesCountsCache[item.seriesId];
+                                    final baseLikes = sCounts?.$1 ?? 0;
+                                    final displayLikes = baseLikes > 0 ? baseLikes + (liked ? 1 : 0) : 0;
+                                    final baseFavs = sCounts?.$2 ?? 0;
+                                    final displayFavs = baseFavs > 0 ? baseFavs + (followed ? 1 : 0) : 0;
+                                    final cTotal = _commentCountCache['${item.seriesId}:$curVid'] ?? 0;
+                                    return Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        _RailAction(
+                                          icon: LucideIcons.heart,
+                                          label: displayLikes > 0 ? _fmtCount(displayLikes) : (liked ? '已赞' : '点赞'),
+                                          active: liked,
+                                          accentRed: liked,
+                                          onTap: () {
+                                            final nowLiked = widget.store.toggleLike(item.seriesId, curVid);
+                                            _showNotice(nowLiked ? '已本地点赞' : '已取消点赞');
+                                          },
+                                        ),
+                                        const SizedBox(height: 16),
+                                        _RailAction(
+                                          icon: LucideIcons.messageCircle,
+                                          label: cTotal > 0 ? _fmtCount(cTotal) : '评论',
+                                          active: _showComments,
+                                          onTap: () {
+                                            setState(() => _showComments = !_showComments);
+                                            widget.onCommentsVisibilityChanged?.call(_showComments);
+                                          },
+                                        ),
+                                        const SizedBox(height: 16),
+                                        _RailAction(
+                                          icon: LucideIcons.bookmark,
+                                          label: displayFavs > 0 ? _fmtCount(displayFavs) : (followed ? '已追剧' : '追剧'),
+                                          active: followed,
+                                          onTap: () {
+                                            widget.store.toggleFollow(item);
+                                            _showNotice(followed ? '已取消追剧' : '已加入追剧');
+                                          },
+                                        ),
+                                        const SizedBox(height: 16),
+                                        _RailAction(
+                                          icon: LucideIcons.share2,
+                                          label: '分享',
+                                          onTap: () {
+                                            final shareUrl = 'https://www.hongguoduanju.com/detail?series_id=${item.seriesId}';
+                                            Clipboard.setData(ClipboardData(text: '《${item.title}》 $shareUrl'));
+                                            _showNotice('已复制分享链接');
+                                          },
+                                        ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
 
@@ -650,7 +923,46 @@ class _FeedPageState extends State<FeedPage> {
                                 const Center(
                                   child: CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2),
                                 ),
-                            ],
+
+                              if (isCurrent)
+                                IgnorePointer(
+                                  child: Center(
+                                    child: AnimatedOpacity(
+                                      duration: const Duration(milliseconds: 160),
+                                      curve: Curves.easeOutCubic,
+                                      opacity: (!_playing && !_buffering) ? 1.0 : 0.0,
+                                      child: AnimatedScale(
+                                        duration: const Duration(milliseconds: 160),
+                                        curve: Curves.easeOutCubic,
+                                        scale: (!_playing && !_buffering) ? 1.0 : 0.9,
+                                        child: Container(
+                                          width: 64,
+                                          height: 64,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0x88101014),
+                                            shape: BoxShape.circle,
+                                            border: Border.all(color: const Color(0x38FFFFFF)),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(alpha: 0.45),
+                                                blurRadius: 22,
+                                                offset: const Offset(0, 8),
+                                              ),
+                                            ],
+                                          ),
+                                          child: const Padding(
+                                            padding: EdgeInsets.only(left: 3),
+                                            child: Icon(LucideIcons.play, size: 26, color: Color(0xFFF4EFE6)),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                ],
+                              );
+                            },
                           );
                         },
                       ),
@@ -703,17 +1015,28 @@ class _FeedPageState extends State<FeedPage> {
                               ],
                             ),
                             Positioned(
-                              right: _showComments ? 16 : 172,
+                              right: _showComments ? 16 : 196,
                               child: Row(
                                 children: [
                                   IconButton(
                                     onPressed: widget.onOpenSearch,
-                                    icon: const Icon(Icons.search_rounded, size: 19, color: Color(0xCCF5F5F7)),
+                                    icon: const Icon(LucideIcons.search, size: 17, color: Color(0xCCF5F5F7)),
                                     tooltip: '搜索短剧',
                                   ),
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    onPressed: _toggleMiniMode,
+                                    icon: Icon(
+                                      LucideIcons.pictureInPicture2,
+                                      size: 16.5,
+                                      color: _miniMode ? const Color(0xFFFF8F94) : const Color(0xCCF5F5F7),
+                                    ),
+                                    tooltip: _miniMode ? '恢复窗口' : '置顶小窗',
+                                  ),
+                                  const SizedBox(width: 4),
                                   IconButton(
                                     onPressed: () => _loadChannel(_channel),
-                                    icon: const Icon(Icons.refresh_rounded, size: 19, color: Color(0xCCF5F5F7)),
+                                    icon: const Icon(LucideIcons.refreshCw, size: 17, color: Color(0xCCF5F5F7)),
                                     tooltip: '刷新推荐流',
                                   ),
                                 ],
@@ -738,110 +1061,327 @@ class _FeedPageState extends State<FeedPage> {
                                 border: Border.all(color: const Color(0x22FFFFFF)),
                               ),
                               child: Text(_notice, style: const TextStyle(fontSize: 12, color: Color(0xFFF5F5F7))),
-                            ),
+                            )
+                                .animate(key: ValueKey(_notice))
+                                .fadeIn(duration: 180.ms, curve: Curves.easeOutCubic)
+                                .slideY(begin: -0.18, end: 0, duration: 180.ms, curve: Curves.easeOutCubic),
                           ),
                         ),
 
-                      // 底部极简播控与进度条（拉开与简介的间距）
+                      // 1. 贴底无缝极细进度光轨（静止 2.5px 纯净光带，悬停增粗至 4.5px 并浮现暖白珠点）
                       Positioned(
-                        left: 24,
-                        right: 24,
-                        bottom: 10,
-                        child: Row(
-                          children: [
-                            Text(
-                              _fmt(_position),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Color(0xFFA1A1AA),
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: SliderTheme(
-                                data: SliderTheme.of(context).copyWith(
-                                  trackHeight: 2.5,
-                                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
-                                  activeTrackColor: const Color(0xFFC41E27),
-                                  inactiveTrackColor: const Color(0x2BFFFFFF),
-                                  thumbColor: const Color(0xFFF5F5F7),
-                                ),
-                                child: Slider(
-                                  value: _duration.inMilliseconds > 0
-                                      ? (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0)
-                                      : 0.0,
-                                  onChanged: (v) {
-                                    if (_duration.inMilliseconds > 0) {
-                                      _activePlayer.seek(Duration(milliseconds: (v * _duration.inMilliseconds).round()));
-                                    }
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          onEnter: (_) => setState(() => _scrubHover = true),
+                          onExit: (_) => setState(() => _scrubHover = false),
+                          child: LayoutBuilder(
+                            builder: (ctx, c) {
+                              void seekAt(double dx) {
+                                if (_duration.inMilliseconds <= 0 || c.maxWidth <= 0) return;
+                                final r = (dx / c.maxWidth).clamp(0.0, 1.0);
+                                _activePlayer.seek(Duration(milliseconds: (r * _duration.inMilliseconds).round()));
+                              }
+
+                                return GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTapDown: (d) => seekAt(d.localPosition.dx),
+                                  onHorizontalDragUpdate: (d) {
+                                    setState(() => _scrubHoverRatio = (d.localPosition.dx / c.maxWidth).clamp(0.0, 1.0));
+                                    seekAt(d.localPosition.dx);
                                   },
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              _fmt(_duration),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Color(0xFFA1A1AA),
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            IconButton(
-                              onPressed: () => _activePlayer.playOrPause(),
-                              icon: Icon(
-                                _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                                size: 18,
-                                color: const Color(0xCCF5F5F7),
-                              ),
-                              tooltip: _playing ? '暂停' : '播放',
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            IconButton(
-                              onPressed: () async {
-                                final next = !_muted;
-                                setState(() => _muted = next);
-                                await _activePlayer.setVolume(next ? 0 : 100);
-                              },
-                              icon: Icon(
-                                _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                                size: 18,
-                                color: const Color(0xCCF5F5F7),
-                              ),
-                              tooltip: _muted ? '取消静音' : '静音',
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            IconButton(
-                              onPressed: () => _stepPage(-1),
-                              icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 18, color: Color(0x99F5F5F7)),
-                              tooltip: '上一条',
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            IconButton(
-                              onPressed: () => _stepPage(1),
-                              icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: Color(0x99F5F5F7)),
-                              tooltip: '下一条',
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            const Text('上下滑', style: TextStyle(fontSize: 11, color: Color(0x80F5F5F7))),
-                          ],
+                                  child: MouseRegion(
+                                    onHover: (e) {
+                                      if (c.maxWidth <= 0) return;
+                                      setState(() => _scrubHoverRatio = (e.localPosition.dx / c.maxWidth).clamp(0.0, 1.0));
+                                    },
+                                    child: ValueListenableBuilder<Duration>(
+                                      valueListenable: _positionNotifier,
+                                      builder: (_, livePos, _) {
+                                        final ratio = _duration.inMilliseconds > 0
+                                            ? (livePos.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0)
+                                            : 0.0;
+                                        return SizedBox(
+                                      height: 16,
+                                      child: Align(
+                                        alignment: Alignment.bottomCenter,
+                                        child: Stack(
+                                          clipBehavior: Clip.none,
+                                          alignment: Alignment.centerLeft,
+                                          children: [
+                                            AnimatedContainer(
+                                              duration: const Duration(milliseconds: 140),
+                                              curve: Curves.easeOutCubic,
+                                              width: double.infinity,
+                                              height: _scrubHover ? 4.5 : 2.5,
+                                              color: const Color(0x22FFFFFF),
+                                            ),
+                                            AnimatedContainer(
+                                              duration: const Duration(milliseconds: 140),
+                                              curve: Curves.easeOutCubic,
+                                              width: c.maxWidth * ratio,
+                                              height: _scrubHover ? 4.5 : 2.5,
+                                              decoration: const BoxDecoration(
+                                                gradient: LinearGradient(
+                                                  colors: [
+                                                    Color(0xFF8A131A),
+                                                    Color(0xFFE50914),
+                                                    Color(0xFFFF5C64),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            Positioned(
+                                              left: (c.maxWidth * ratio - 5).clamp(0.0, (c.maxWidth - 10).clamp(0.0, c.maxWidth)),
+                                              child: AnimatedOpacity(
+                                                duration: const Duration(milliseconds: 130),
+                                                opacity: _scrubHover ? 1.0 : 0.0,
+                                                child: AnimatedScale(
+                                                  duration: const Duration(milliseconds: 130),
+                                                  scale: _scrubHover ? 1.0 : 0.5,
+                                                  child: Container(
+                                                    width: 10,
+                                                    height: 10,
+                                                    decoration: const BoxDecoration(
+                                                      color: Color(0xFFF4EFE6),
+                                                      shape: BoxShape.circle,
+                                                      boxShadow: [
+                                                        BoxShadow(
+                                                          color: Color(0x99E50914),
+                                                          blurRadius: 8,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            if (_scrubHover && _duration.inMilliseconds > 0)
+                                              Positioned(
+                                                bottom: 14,
+                                                left: (c.maxWidth * _scrubHoverRatio - 22)
+                                                    .clamp(6.0, (c.maxWidth - 52).clamp(6.0, c.maxWidth)),
+                                                child: IgnorePointer(
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(0xE6141418),
+                                                      borderRadius: BorderRadius.circular(6),
+                                                      border: Border.all(color: const Color(0x24FFFFFF)),
+                                                    ),
+                                                    child: Text(
+                                                      _fmt(Duration(milliseconds: (_scrubHoverRatio * _duration.inMilliseconds).round())),
+                                                      style: const TextStyle(
+                                                        fontSize: 10.5,
+                                                        color: Color(0xFFF4EFE6),
+                                                        fontFeatures: [FontFeature.tabularFigures()],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                      },
+                                    ),
+                                  ),
+                                );
+                            },
+                          ),
                         ),
                       ),
+
+                      // 2. 右下角「放映机精密控制胶囊」（克制扁平哑光，零阴影零高光）
+                      Positioned(
+                        right: 24,
+                        bottom: 28,
+                        child: OpticalGlassBox(
+                          height: 40,
+                          borderRadius: 18,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          color: const Color(0x9E121215),
+                          blurSigma: 18,
+                          child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // 区段 1：30px 圆形播放/暂停键（与播放页左岛统一尺寸与色语义）+ 等宽时码
+                                  Material(
+                                    color: _playing ? const Color(0x22FFFFFF) : const Color(0xFFE50914),
+                                    shape: const CircleBorder(),
+                                    child: InkWell(
+                                      customBorder: const CircleBorder(),
+                                      onTap: () => _activePlayer.playOrPause(),
+                                      child: SizedBox(
+                                        width: 30,
+                                        height: 30,
+                                        child: Icon(
+                                          _playing ? LucideIcons.pause : LucideIcons.play,
+                                          size: 14,
+                                          color: const Color(0xFFF4EFE6),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 9),
+                                  ValueListenableBuilder<Duration>(
+                                    valueListenable: _positionNotifier,
+                                    builder: (_, livePos, _) => Text(
+                                      _fmt(livePos),
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: Color(0xFFF4EFE6),
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                  ),
+                                  const Text(
+                                    ' / ',
+                                    style: TextStyle(fontSize: 11, color: Color(0x55F4EFE6)),
+                                  ),
+                                  Text(
+                                    _fmt(_duration),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0x88F4EFE6),
+                                      fontFeatures: [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                  // 分隔线
+                                  Container(
+                                    width: 1,
+                                    height: 16,
+                                    margin: const EdgeInsets.symmetric(horizontal: 10),
+                                    color: const Color(0x1AFFFFFF),
+                                  ),
+                                  // 区段 2：静音 + 纤细音量滑轨
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: () async {
+                                      final next = !_muted;
+                                      setState(() {
+                                        _muted = next;
+                                        if (!next && _volume <= 0) _volume = 80.0;
+                                      });
+                                      await _activePlayer.setVolume(next ? 0 : _volume);
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(5),
+                                      child: Icon(
+                                        (_muted || _volume <= 0)
+                                            ? LucideIcons.volumeX
+                                            : (_volume < 50 ? LucideIcons.volume1 : LucideIcons.volume2),
+                                        size: 15,
+                                        color: const Color(0xCCF4EFE6),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 64,
+                                    child: Tooltip(
+                                      message: '音量 ${_muted ? 0 : _volume.round()}%',
+                                      waitDuration: const Duration(milliseconds: 200),
+                                      child: SliderTheme(
+                                        data: SliderTheme.of(context).copyWith(
+                                          trackHeight: 2.2,
+                                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 3.5),
+                                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 9),
+                                          activeTrackColor: const Color(0xFFF4EFE6),
+                                          inactiveTrackColor: const Color(0x28FFFFFF),
+                                          thumbColor: const Color(0xFFF4EFE6),
+                                        ),
+                                        child: Slider(
+                                          value: _muted ? 0.0 : _volume,
+                                          min: 0,
+                                          max: 100,
+                                          onChanged: (v) {
+                                            setState(() {
+                                              _volume = v;
+                                              _muted = v <= 0;
+                                            });
+                                            unawaited(_activePlayer.setVolume(v));
+                                          },
+                                          onChangeEnd: (v) {
+                                            unawaited(widget.core.savePrefs({'volume': v.round()}));
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  // 分隔线
+                                  Container(
+                                    width: 1,
+                                    height: 16,
+                                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                                    color: const Color(0x1AFFFFFF),
+                                  ),
+                                  // 区段 3：页码刻度 + 上下切条
+                                  Text(
+                                    '${_index + 1}/${_items.length}',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0x88F4EFE6),
+                                      fontFeatures: [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: _index > 0 ? () => _stepPage(-1) : null,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(5),
+                                      child: Icon(
+                                        LucideIcons.chevronUp,
+                                        size: 15,
+                                        color: _index > 0 ? const Color(0xCCF4EFE6) : const Color(0x38FFFFFF),
+                                      ),
+                                    ),
+                                  ),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: _index + 1 < _items.length ? () => _stepPage(1) : null,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(5),
+                                      child: Icon(
+                                        LucideIcons.chevronDown,
+                                        size: 15,
+                                        color: _index + 1 < _items.length ? const Color(0xCCF4EFE6) : const Color(0x38FFFFFF),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                     ],
                   ),
+                        ),
                       ),
                       if (_showComments && _items.isNotEmpty)
-                        CommentsDrawer(
-                          core: widget.core,
-                          seriesId: _items[_index].seriesId,
-                          vid: _currentPlay?.vid ?? _items[_index].firstVid,
-                          onClose: () => setState(() => _showComments = false),
+                        ListenableBuilder(
+                          listenable: AppThemeController.instance,
+                          builder: (_, _) => Theme(
+                            data: AppThemeController.instance.themeData,
+                            child: ColoredBox(
+                              color: AppThemeController.instance.palette.bg,
+                              child: CommentsDrawer(
+                                core: widget.core,
+                                seriesId: _items[_index].seriesId,
+                                vid: _currentPlay?.vid ?? _items[_index].firstVid,
+                                onClose: () {
+                                  setState(() => _showComments = false);
+                                  widget.onCommentsVisibilityChanged?.call(false);
+                                },
+                              ),
+                            ),
+                          ),
                         ),
                     ],
                   ),
-      ),
     );
   }
 }
@@ -850,6 +1390,7 @@ class _RailAction extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool active;
+  final bool accentRed;
   final VoidCallback onTap;
 
   const _RailAction({
@@ -857,33 +1398,48 @@ class _RailAction extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.active = false,
+    this.accentRed = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 24,
-              color: active ? const Color(0xFFC41E27) : const Color(0xE6F5F5F7),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: active ? const Color(0xFFF5F5F7) : const Color(0xB8F5F5F7),
+    final activeBg = accentRed ? const Color(0x22E50914) : const Color(0x16FFFFFF);
+    final iconColor = accentRed
+        ? const Color(0xFFFF4D57)
+        : (active ? const Color(0xFFF4EFE6) : const Color(0xDCF4EFE6));
+    return PressScale(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: active ? activeBg : Colors.transparent,
+                  shape: BoxShape.circle,
+                ),
+                child: accentRed
+                    ? LikePulseIcon(icon: icon, size: 21, color: iconColor, active: active)
+                    : Icon(icon, size: 21, color: iconColor),
               ),
-            ),
-          ],
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active ? const Color(0xFFF4EFE6) : const Color(0xB8F4EFE6),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

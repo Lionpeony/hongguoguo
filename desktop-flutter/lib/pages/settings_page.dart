@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../theme/app_theme.dart';
 import 'downloads_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -30,6 +31,9 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _autoNext = true;
   bool _danmakuEnabled = true;
   bool _preloadNext = true;
+  String _hwdecMode = 'auto-safe'; // auto-safe | no
+  String _playerWheelMode = 'volume'; // volume | episode
+  bool _hideFullscreenProgress = false;
   bool _searchHistoryEnabled = true;
   bool _watchUpdatesEnabled = true;
   bool _watchNotificationsEnabled = true;
@@ -76,6 +80,9 @@ class _SettingsPageState extends State<SettingsPage> {
         _autoNext = prefs['autoNext'] != false;
         _danmakuEnabled = prefs['danmakuEnabled'] != false;
         _preloadNext = prefs['preloadNext'] != false;
+        _hwdecMode = '${prefs['hwdecMode'] ?? 'auto-safe'}' == 'no' ? 'no' : 'auto-safe';
+        _playerWheelMode = '${prefs['playerWheelMode'] ?? 'volume'}' == 'episode' ? 'episode' : 'volume';
+        _hideFullscreenProgress = prefs['hideFullscreenProgress'] == true;
         _searchHistoryEnabled = prefs['searchHistoryEnabled'] != false;
         _watchUpdatesEnabled = prefs['watchUpdatesEnabled'] != false;
         _watchNotificationsEnabled = prefs['watchNotificationsEnabled'] != false;
@@ -176,25 +183,27 @@ class _SettingsPageState extends State<SettingsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // 左侧设置分类卡片
-              Container(
+              Builder(builder: (context) {
+                final p = context.appPalette;
+                return Container(
                 width: 220,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF141418),
+                  color: p.surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0x14FFFFFF)),
+                  border: Border.all(color: p.border),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(8, 2, 8, 12),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
                       child: Row(
                         children: [
-                          Icon(Icons.settings_outlined, size: 16, color: Color(0xFFD4D4D8)),
-                          SizedBox(width: 8),
-                          Text('设置', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFFF5F5F7))),
+                          Icon(Icons.settings_outlined, size: 16, color: p.textSecondary),
+                          const SizedBox(width: 8),
+                          Text('设置', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.textPrimary)),
                         ],
                       ),
                     ),
@@ -202,11 +211,11 @@ class _SettingsPageState extends State<SettingsPage> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Material(
-                          color: _section == i ? const Color(0x1FFFFFFF) : Colors.transparent,
+                          color: _section == i ? p.surfaceElevated : Colors.transparent,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                             side: BorderSide(
-                              color: _section == i ? const Color(0x30FFFFFF) : Colors.transparent,
+                              color: _section == i ? p.borderStrong : Colors.transparent,
                             ),
                           ),
                           child: InkWell(
@@ -219,7 +228,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                   Icon(
                                     _sections[i].$1,
                                     size: 16,
-                                    color: _section == i ? const Color(0xFFF5F5F7) : const Color(0xFF9CA3AF),
+                                    color: _section == i ? p.textPrimary : p.textSecondary,
                                   ),
                                   const SizedBox(width: 10),
                                   Expanded(
@@ -228,7 +237,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                       style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: _section == i ? FontWeight.w600 : FontWeight.w400,
-                                        color: _section == i ? const Color(0xFFF5F5F7) : const Color(0xFFA1A1AA),
+                                        color: _section == i ? p.textPrimary : p.textSecondary,
                                       ),
                                     ),
                                   ),
@@ -236,12 +245,12 @@ class _SettingsPageState extends State<SettingsPage> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                       decoration: BoxDecoration(
-                                        color: const Color(0x2EC41E27),
+                                        color: p.surfaceElevated,
                                         borderRadius: BorderRadius.circular(999),
                                       ),
                                       child: Text(
                                         '${modified.length}',
-                                        style: const TextStyle(fontSize: 10, color: Color(0xFFE57379)),
+                                        style: TextStyle(fontSize: 10, color: p.textPrimary),
                                       ),
                                     ),
                                 ],
@@ -252,46 +261,48 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                   ],
                 ),
-              ),
+              );
+              }),
 
               const SizedBox(width: 24),
 
               // 右侧设置详情面板
               Expanded(
                 child: !_loaded
-                    ? const Center(child: CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2))
+                    ? Center(child: CircularProgressIndicator(color: context.appPalette.textSecondary, strokeWidth: 2))
                     : SingleChildScrollView(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
                               _sections[_section].$2,
-                              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Color(0xFFF5F5F7)),
+                              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: context.appPalette.textPrimary),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
+                            Text(
                               '偏好通过 hongguo-core 持久化到本机 prefs.json，重启保留。',
-                              style: TextStyle(fontSize: 12.5, color: Color(0xFFA1A1AA)),
+                              style: TextStyle(fontSize: 12.5, color: context.appPalette.textSecondary),
                             ),
                             if (_notice.isNotEmpty) ...[
                               const SizedBox(height: 12),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                                decoration: BoxDecoration(
-                                  color: _isError ? const Color(0x18F87171) : const Color(0x182F9E66),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: _isError ? const Color(0x40F87171) : const Color(0x386EE7A8),
+                              Builder(builder: (_) {
+                                final p = context.appPalette;
+                                final fg = _isError
+                                    ? p.accent
+                                    : (p.isDark ? const Color(0xFF6EE7A8) : const Color(0xFF15803D));
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                                  decoration: BoxDecoration(
+                                    color: fg.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: fg.withValues(alpha: 0.28)),
                                   ),
-                                ),
-                                child: Text(
-                                  _notice,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: _isError ? const Color(0xFFF87171) : const Color(0xFF6EE7A8),
+                                  child: Text(
+                                    _notice,
+                                    style: TextStyle(fontSize: 12, color: fg),
                                   ),
-                                ),
-                              ),
+                                );
+                              }),
                             ],
                             const SizedBox(height: 18),
                             switch (_section) {
@@ -316,11 +327,12 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildAppearance() {
+    final p = context.appPalette;
     return Column(
       children: [
         _Panel(
           title: '窗口底板风格',
-          subtitle: '冷炭黑实体层，播放页始终保持纯黑沉浸。',
+          subtitle: '深色模式下可调整实体底板层次，浅色模式为统一护眼浅灰。',
           child: Row(
             children: [
               for (final (idx, name, desc) in const [
@@ -341,10 +353,10 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: _surfaceIdx == idx ? const Color(0xFF1A1A20) : const Color(0xFF0E0E11),
+                          color: _surfaceIdx == idx ? p.surfaceElevated : p.bg,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: _surfaceIdx == idx ? const Color(0x48FFFFFF) : const Color(0x14FFFFFF),
+                            color: _surfaceIdx == idx ? p.borderStrong : p.border,
                           ),
                         ),
                         child: Column(
@@ -353,15 +365,17 @@ class _SettingsPageState extends State<SettingsPage> {
                             Container(
                               height: 36,
                               decoration: BoxDecoration(
-                                color: idx == 0 ? const Color(0xFF08080A) : (idx == 1 ? const Color(0xFF16161B) : const Color(0xFF111116)),
+                                color: p.isDark
+                                    ? (idx == 0 ? const Color(0xFF08080A) : (idx == 1 ? const Color(0xFF16161B) : const Color(0xFF111116)))
+                                    : (idx == 0 ? const Color(0xFFFFFFFF) : (idx == 1 ? const Color(0xFFEBECEF) : const Color(0xFFF5F5F7))),
                                 borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0x12FFFFFF)),
+                                border: Border.all(color: p.border),
                               ),
                             ),
                             const SizedBox(height: 10),
-                            Text(name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFF5F5F7))),
+                            Text(name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.textPrimary)),
                             const SizedBox(height: 2),
-                            Text(desc, style: const TextStyle(fontSize: 11, color: Color(0xFF8E8E93))),
+                            Text(desc, style: TextStyle(fontSize: 11, color: p.textMuted)),
                           ],
                         ),
                       ),
@@ -390,7 +404,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Text('${_zoom.round()}%', style: const TextStyle(fontSize: 13, color: Color(0xFFF5F5F7))),
+                    child: Text('${_zoom.round()}%', style: TextStyle(fontSize: 13, color: p.textPrimary)),
                   ),
                   OutlinedButton(
                     onPressed: () {
@@ -406,28 +420,33 @@ class _SettingsPageState extends State<SettingsPage> {
                       setState(() => _zoom = 100);
                       unawaited(_persist({'zoom': 100}, msg: '已恢复 100% 缩放'));
                     },
-                    child: const Text('恢复 100%', style: TextStyle(fontSize: 12, color: Color(0xFFA1A1AA))),
+                    child: Text('恢复 100%', style: TextStyle(fontSize: 12, color: p.textSecondary)),
                   ),
                 ],
               ),
               const SizedBox(height: 14),
               Row(
                 children: [
-                  const Text('海报密度：', style: TextStyle(fontSize: 13, color: Color(0xFFD4D4D8))),
+                  Text('海报密度：', style: TextStyle(fontSize: 13, color: p.textSecondary)),
                   for (final s in const ['紧凑', '标准', '大图'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        label: Text(s),
+                        label: Text(
+                          s,
+                          style: TextStyle(
+                            color: _posterSize == s ? p.textPrimary : p.textSecondary,
+                          ),
+                        ),
                         selected: _posterSize == s,
                         onSelected: (_) {
                           setState(() => _posterSize = s);
                           unawaited(_persist({'posterSize': s}, msg: '已保存海报密度：$s'));
                         },
-                        selectedColor: const Color(0x24FFFFFF),
-                        backgroundColor: const Color(0xFF1A1A20),
+                        selectedColor: p.surfaceElevated,
+                        backgroundColor: p.bg,
                         side: BorderSide(
-                          color: _posterSize == s ? const Color(0x40FFFFFF) : const Color(0x14FFFFFF),
+                          color: _posterSize == s ? p.borderStrong : p.border,
                         ),
                       ),
                     ),
@@ -441,6 +460,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildPlayback() {
+    final p = context.appPalette;
     return Column(
       children: [
         _Panel(
@@ -451,7 +471,7 @@ class _SettingsPageState extends State<SettingsPage> {
             children: [
               Row(
                 children: [
-                  const Text('默认清晰度', style: TextStyle(fontSize: 13, color: Color(0xFFD4D4D8))),
+                  Text('默认清晰度', style: TextStyle(fontSize: 13, color: p.textSecondary)),
                   const Spacer(),
                   for (final (v, label) in const [
                     ('auto', '自动'),
@@ -463,22 +483,28 @@ class _SettingsPageState extends State<SettingsPage> {
                     Padding(
                       padding: const EdgeInsets.only(left: 6),
                       child: ChoiceChip(
-                        label: Text(label, style: const TextStyle(fontSize: 11.5)),
+                        label: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: _defaultQuality == v ? p.textPrimary : p.textSecondary,
+                          ),
+                        ),
                         selected: _defaultQuality == v,
                         onSelected: (_) {
                           setState(() => _defaultQuality = v);
                           unawaited(_persist({'defaultQuality': v}, msg: '已保存默认清晰度：$label'));
                         },
-                        selectedColor: const Color(0x2EC41E27),
-                        backgroundColor: const Color(0xFF1A1A20),
+                        selectedColor: p.surfaceElevated,
+                        backgroundColor: p.bg,
                         side: BorderSide(
-                          color: _defaultQuality == v ? const Color(0xAAC41E27) : const Color(0x14FFFFFF),
+                          color: _defaultQuality == v ? p.borderStrong : p.border,
                         ),
                       ),
                     ),
                 ],
               ),
-              const Divider(color: Color(0x10FFFFFF), height: 22),
+              Divider(color: context.appPalette.border, height: 22),
               _SwitchRow(
                 title: '自动连播下一集',
                 subtitle: '当前集播放结束后自动跳转下一集',
@@ -488,7 +514,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   unawaited(_persist({'autoNext': v}, msg: v ? '已开启自动连播' : '已关闭自动连播'));
                 },
               ),
-              const Divider(color: Color(0x10FFFFFF), height: 22),
+              Divider(color: context.appPalette.border, height: 22),
               _SwitchRow(
                 title: '默认开启官方弹幕',
                 subtitle: '独立播放页默认加载 120Hz 弹幕层',
@@ -498,7 +524,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   unawaited(_persist({'danmakuEnabled': v}, msg: v ? '已默认开启弹幕' : '已默认关闭弹幕'));
                 },
               ),
-              const Divider(color: Color(0x10FFFFFF), height: 22),
+              Divider(color: context.appPalette.border, height: 22),
               _SwitchRow(
                 title: '预热下一条片源',
                 subtitle: '推荐流启用双槽 libmpv 预加载，减少切集等待',
@@ -508,18 +534,113 @@ class _SettingsPageState extends State<SettingsPage> {
                   unawaited(_persist({'preloadNext': v}, msg: v ? '已开启预热下一条' : '已关闭预热下一条'));
                 },
               ),
+              Divider(color: context.appPalette.border, height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('播放页滚轮功能', style: TextStyle(fontSize: 13, color: p.textPrimary)),
+                        const SizedBox(height: 2),
+                        Text('独立播放页内滚动鼠标滚轮时的默认动作', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                      ],
+                    ),
+                  ),
+                  for (final (v, label) in const [
+                    ('volume', '调节音量'),
+                    ('episode', '切换上下集'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ChoiceChip(
+                        label: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: _playerWheelMode == v ? p.textPrimary : p.textSecondary,
+                          ),
+                        ),
+                        selected: _playerWheelMode == v,
+                        onSelected: (_) {
+                          setState(() => _playerWheelMode = v);
+                          unawaited(_persist({'playerWheelMode': v}, msg: '播放页滚轮：$label'));
+                        },
+                        selectedColor: p.surfaceElevated,
+                        backgroundColor: p.bg,
+                        side: BorderSide(
+                          color: _playerWheelMode == v ? p.borderStrong : p.border,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              Divider(color: context.appPalette.border, height: 22),
+              _SwitchRow(
+                title: '全屏隐藏底部细进度条',
+                subtitle: '全屏且隐藏播控栏时，不保留底缘 2px 进度细线',
+                value: _hideFullscreenProgress,
+                onChanged: (v) {
+                  setState(() => _hideFullscreenProgress = v);
+                  unawaited(_persist({'hideFullscreenProgress': v}, msg: v ? '已开启全屏隐藏细进度条' : '已关闭全屏隐藏细进度条'));
+                },
+              ),
             ],
           ),
         ),
         const SizedBox(height: 14),
-        const _Panel(
+        _Panel(
           title: '原生播放引擎（libmpv）',
           subtitle: '视频直通 GPU 纹理合成，不经过浏览器 DOM。',
           child: Column(
             children: [
-              _SettingKV('硬件解码策略', 'auto-safe（优先 D3D11VA / DXVA2 硬解）'),
-              Divider(color: Color(0x10FFFFFF), height: 22),
-              _SettingKV('加密媒体解密', 'hongguo-core AES-CTR 本地流式代理'),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('硬件解码策略', style: TextStyle(fontSize: 13, color: p.textPrimary)),
+                        const SizedBox(height: 2),
+                        Text(
+                          _hwdecMode == 'no'
+                              ? '当前：强制软解（兼容老核显/驱动异常，重开播放页生效）'
+                              : '当前：auto-safe（优先 D3D11VA / DXVA2 硬解，重开播放页生效）',
+                          style: TextStyle(fontSize: 11, color: p.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  for (final (v, label) in const [
+                    ('auto-safe', '硬解优先'),
+                    ('no', '强制软解'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ChoiceChip(
+                        label: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: _hwdecMode == v ? p.textPrimary : p.textSecondary,
+                          ),
+                        ),
+                        selected: _hwdecMode == v,
+                        onSelected: (_) {
+                          setState(() => _hwdecMode = v);
+                          unawaited(_persist({'hwdecMode': v}, msg: '解码策略已设为：$label（重开播放页生效）'));
+                        },
+                        selectedColor: p.surfaceElevated,
+                        backgroundColor: p.bg,
+                        side: BorderSide(
+                          color: _hwdecMode == v ? p.borderStrong : p.border,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              Divider(color: context.appPalette.border, height: 22),
+              const _SettingKV('加密媒体解密', 'hongguo-core AES-CTR 本地流式代理'),
             ],
           ),
         ),
@@ -542,7 +663,7 @@ class _SettingsPageState extends State<SettingsPage> {
               unawaited(_persist({'searchHistoryEnabled': v}, msg: '已更新搜索历史设置'));
             },
           ),
-          const Divider(color: Color(0x10FFFFFF), height: 22),
+          Divider(color: context.appPalette.border, height: 22),
           _SwitchRow(
             title: '自动检测追剧更新',
             subtitle: '启动时检查已追剧目的新集数',
@@ -552,7 +673,7 @@ class _SettingsPageState extends State<SettingsPage> {
               unawaited(_persist({'watchUpdatesEnabled': v}, msg: '已更新追更检测设置'));
             },
           ),
-          const Divider(color: Color(0x10FFFFFF), height: 22),
+          Divider(color: context.appPalette.border, height: 22),
           _SwitchRow(
             title: '上新提醒通知',
             subtitle: '追更剧集更新时显示轻量提示',
@@ -568,6 +689,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildNetwork() {
+    final p = context.appPalette;
     return _Panel(
       title: '网络与代理',
       subtitle: '仅保存代理地址与端口配置，绝不存储明文代理密码。',
@@ -594,14 +716,23 @@ class _SettingsPageState extends State<SettingsPage> {
                 ('socks5', 'SOCKS5'),
               ])
                 ChoiceChip(
-                  label: Text(label, style: const TextStyle(fontSize: 12)),
+                  label: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _proxyMode == m ? p.textPrimary : p.textSecondary,
+                    ),
+                  ),
                   selected: _proxyMode == m,
                   onSelected: (_) {
                     setState(() => _proxyMode = m);
                     unawaited(_persist({'proxyMode': m}, msg: '已切换代理模式：$label'));
                   },
-                  selectedColor: const Color(0x24FFFFFF),
-                  backgroundColor: const Color(0xFF1A1A20),
+                  selectedColor: p.surfaceElevated,
+                  backgroundColor: p.bg,
+                  side: BorderSide(
+                    color: _proxyMode == m ? p.borderStrong : p.border,
+                  ),
                 ),
             ],
           ),
@@ -642,7 +773,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     'proxyHost': _proxyHostCtrl.text.trim(),
                     'proxyPort': _proxyPortCtrl.text.trim(),
                   }, msg: '已保存代理地址'),
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFC41E27)),
+                  style: FilledButton.styleFrom(backgroundColor: context.appPalette.accent),
                   child: const Text('保存', style: TextStyle(fontSize: 12)),
                 ),
               ],
@@ -661,9 +792,9 @@ class _SettingsPageState extends State<SettingsPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _SettingKV('观看历史条目', '${widget.store.history.length} 部（最多保留 120 部）'),
-          const Divider(color: Color(0x10FFFFFF), height: 22),
+          Divider(color: context.appPalette.border, height: 22),
           _SettingKV('追剧收藏条目', '${widget.store.following.length} 部（最多保留 1000 部）'),
-          const Divider(color: Color(0x10FFFFFF), height: 22),
+          Divider(color: context.appPalette.border, height: 22),
           _SettingKV('新剧预约条目', '${widget.store.reservations.length} 部（最多保留 200 部）'),
           const SizedBox(height: 16),
           OutlinedButton.icon(
@@ -674,8 +805,8 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: const Icon(Icons.delete_outline_rounded, size: 15),
             label: const Text('清空观看历史', style: TextStyle(fontSize: 12)),
             style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFFF87171),
-              side: const BorderSide(color: Color(0x38F87171)),
+              foregroundColor: context.appPalette.accent,
+              side: BorderSide(color: context.appPalette.accent.withValues(alpha: 0.35)),
               shape: const StadiumBorder(),
             ),
           ),
@@ -689,13 +820,13 @@ class _SettingsPageState extends State<SettingsPage> {
       title: '已修改的偏好',
       subtitle: '当前与默认值不同的配置项汇总，可一键重置。',
       child: modified.isEmpty
-          ? const Text('所有设置均为默认值。', style: TextStyle(fontSize: 13, color: Color(0xFFA1A1AA)))
+          ? Text('所有设置均为默认值。', style: TextStyle(fontSize: 13, color: context.appPalette.textMuted))
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final (k, v) in modified) ...[
                   _SettingKV(k, v),
-                  const Divider(color: Color(0x10FFFFFF), height: 18),
+                  Divider(color: context.appPalette.border, height: 18),
                 ],
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -709,18 +840,18 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildDiagnostics() {
-    return const _Panel(
+    return _Panel(
       title: '系统与诊断信息',
       subtitle: '用于核对 Flutter 原生客户端与 Rust 核心桥接状态。',
       child: Column(
         children: [
-          _SettingKV('前端框架', 'Flutter 3.50.4 (Desktop Windows x64)'),
-          Divider(color: Color(0x10FFFFFF), height: 22),
-          _SettingKV('播放器内核', 'media_kit 1.2.6 / libmpv'),
-          Divider(color: Color(0x10FFFFFF), height: 22),
-          _SettingKV('后端核心', 'hongguo-drama.exe --core-server (Loopback HTTP)'),
-          Divider(color: Color(0x10FFFFFF), height: 22),
-          _SettingKV('窗口管理', 'window_manager 0.7.2（无边框深色 DWM）'),
+          const _SettingKV('前端框架', 'Flutter 3.50.4 (Desktop Windows x64)'),
+          Divider(color: context.appPalette.border, height: 22),
+          const _SettingKV('播放器内核', 'media_kit 1.2.6 / libmpv'),
+          Divider(color: context.appPalette.border, height: 22),
+          const _SettingKV('后端核心', 'hongguo-drama.exe --core-server (Loopback HTTP)'),
+          Divider(color: context.appPalette.border, height: 22),
+          const _SettingKV('窗口管理', 'window_manager 0.7.2（无边框深色 DWM）'),
         ],
       ),
     );
@@ -742,22 +873,23 @@ class _SwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     return Row(
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontSize: 13, color: Color(0xFFD4D4D8))),
+              Text(title, style: TextStyle(fontSize: 13, color: p.textPrimary)),
               const SizedBox(height: 2),
-              Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF71717A))),
+              Text(subtitle, style: TextStyle(fontSize: 11, color: p.textMuted)),
             ],
           ),
         ),
         Switch(
           value: value,
           activeThumbColor: Colors.white,
-          activeTrackColor: const Color(0xFFC41E27),
+          activeTrackColor: p.accent,
           onChanged: onChanged,
         ),
       ],
@@ -778,19 +910,20 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF141418),
+        color: p.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0x14FFFFFF)),
+        border: Border.all(color: p.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: Color(0xFFF5F5F7))),
+          Text(title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: p.textPrimary)),
           const SizedBox(height: 4),
-          Text(subtitle, style: const TextStyle(fontSize: 12, color: Color(0xFF8E8E93))),
+          Text(subtitle, style: TextStyle(fontSize: 12, color: p.textMuted)),
           const SizedBox(height: 16),
           child,
         ],
@@ -806,11 +939,12 @@ class _SettingKV extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     return Row(
       children: [
-        Text(k, style: const TextStyle(fontSize: 13, color: Color(0xFFA1A1AA))),
+        Text(k, style: TextStyle(fontSize: 13, color: p.textSecondary)),
         const Spacer(),
-        Text(v, style: const TextStyle(fontSize: 13, color: Color(0xFFF5F5F7))),
+        Text(v, style: TextStyle(fontSize: 13, color: p.textPrimary)),
       ],
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 
 /// 全站统一封面与界面动效令牌（对齐 cover_motion_redesign_spec_2026-12-25.md）
 class StudioMotion {
@@ -29,8 +30,9 @@ class StudioFadeImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     if (url.isEmpty) {
-      return fallback ?? const ColoredBox(color: Color(0xFF1C1C22));
+      return fallback ?? ColoredBox(color: p.surfaceElevated);
     }
     return Image.network(
       url,
@@ -47,10 +49,10 @@ class StudioFadeImage extends StatelessWidget {
       },
       errorBuilder: (_, _, _) =>
           fallback ??
-          const ColoredBox(
-            color: Color(0xFF1C1C22),
+          ColoredBox(
+            color: p.surfaceElevated,
             child: Center(
-              child: Icon(Icons.movie_outlined, color: Color(0xFF52525B)),
+              child: Icon(Icons.movie_outlined, color: p.textMuted),
             ),
           ),
     );
@@ -66,6 +68,7 @@ class StudioPosterCard extends StatefulWidget {
   final String? bottomLeftBadge;
   final int cacheWidth;
   final VoidCallback onTap;
+  final VoidCallback? onQuickPlay;
 
   const StudioPosterCard({
     super.key,
@@ -76,6 +79,7 @@ class StudioPosterCard extends StatefulWidget {
     this.bottomLeftBadge,
     this.cacheWidth = 320,
     required this.onTap,
+    this.onQuickPlay,
   });
 
   @override
@@ -88,6 +92,7 @@ class _StudioPosterCardState extends State<StudioPosterCard> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     final scale = _pressed ? 0.975 : 1.0;
     final dy = _hovered && !_pressed ? -2.5 : 0.0;
 
@@ -120,7 +125,7 @@ class _StudioPosterCardState extends State<StudioPosterCard> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: _hovered ? const Color(0x38FFFFFF) : const Color(0x10FFFFFF),
+                      color: _hovered ? p.borderStrong : p.border,
                     ),
                   ),
                   child: ClipRRect(
@@ -128,7 +133,7 @@ class _StudioPosterCardState extends State<StudioPosterCard> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        const ColoredBox(color: Color(0xFF141418)),
+                        ColoredBox(color: p.surface),
                         AnimatedScale(
                           scale: _hovered ? 1.04 : 1.0,
                           duration: StudioMotion.hover,
@@ -138,30 +143,32 @@ class _StudioPosterCardState extends State<StudioPosterCard> {
                             cacheWidth: widget.cacheWidth,
                           ),
                         ),
-                        // 悬停柔暗遮罩 + 居中播放印章
+                        // 悬停柔暗遮罩 + 克制磨砂「查看详情」胶囊（避免误导为直接播放）
                         AnimatedOpacity(
                           opacity: _hovered ? 1.0 : 0.0,
                           duration: const Duration(milliseconds: 160),
                           curve: StudioMotion.easeOut,
                           child: Container(
-                            color: const Color(0x40000000),
+                            color: const Color(0x46000000),
                             alignment: Alignment.center,
                             child: AnimatedScale(
-                              scale: _hovered ? 1.0 : 0.86,
+                              scale: _hovered ? 1.0 : 0.92,
                               duration: const Duration(milliseconds: 180),
                               curve: StudioMotion.easeOut,
                               child: Container(
-                                width: 42,
-                                height: 42,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xD9C41E27),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: const Color(0x44FFFFFF)),
+                                  color: const Color(0xB8141418),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: const Color(0x38FFFFFF)),
                                 ),
-                                child: const Icon(
-                                  Icons.play_arrow_rounded,
-                                  color: Colors.white,
-                                  size: 24,
+                                child: const Text(
+                                  '查看详情',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ),
@@ -184,6 +191,45 @@ class _StudioPosterCardState extends State<StudioPosterCard> {
                                   fontSize: 10,
                                   color: Color(0xFFE5E5EA),
                                   fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (widget.onQuickPlay != null)
+                          Positioned(
+                            right: 8,
+                            bottom: 8,
+                            child: AnimatedOpacity(
+                              opacity: _hovered ? 1.0 : 0.0,
+                              duration: const Duration(milliseconds: 160),
+                              curve: StudioMotion.easeOut,
+                              child: IgnorePointer(
+                                ignoring: !_hovered,
+                                child: Tooltip(
+                                  message: '直接播放',
+                                  child: GestureDetector(
+                                    onTap: widget.onQuickPlay,
+                                    child: Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: BoxDecoration(
+                                        color: p.accent,
+                                        shape: BoxShape.circle,
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0x55000000),
+                                            blurRadius: 8,
+                                            offset: Offset(0, 2),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Icon(
+                                        Icons.play_arrow_rounded,
+                                        size: 20,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -217,7 +263,7 @@ class _StudioPosterCardState extends State<StudioPosterCard> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: _hovered ? Colors.white : const Color(0xFFF5F5F7),
+                  color: p.textPrimary,
                 ),
               ),
               if (widget.subtitle.isNotEmpty) ...[
@@ -226,7 +272,7 @@ class _StudioPosterCardState extends State<StudioPosterCard> {
                   widget.subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF71717A)),
+                  style: TextStyle(fontSize: 11, color: p.textSecondary),
                 ),
               ],
             ],
@@ -244,10 +290,10 @@ class StudioInteractiveTile extends StatefulWidget {
   final BorderRadius borderRadius;
   final double hoverLift;
   final double pressScale;
-  final Color baseColor;
-  final Color hoverColor;
-  final Color borderColor;
-  final Color hoverBorderColor;
+  final Color? baseColor;
+  final Color? hoverColor;
+  final Color? borderColor;
+  final Color? hoverBorderColor;
 
   const StudioInteractiveTile({
     super.key,
@@ -256,10 +302,10 @@ class StudioInteractiveTile extends StatefulWidget {
     this.borderRadius = const BorderRadius.all(Radius.circular(14)),
     this.hoverLift = -1.5,
     this.pressScale = 0.988,
-    this.baseColor = const Color(0xFF141418),
-    this.hoverColor = const Color(0xFF1A1A20),
-    this.borderColor = const Color(0x14FFFFFF),
-    this.hoverBorderColor = const Color(0x30FFFFFF),
+    this.baseColor,
+    this.hoverColor,
+    this.borderColor,
+    this.hoverBorderColor,
   });
 
   @override
@@ -272,6 +318,11 @@ class _StudioInteractiveTileState extends State<StudioInteractiveTile> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
+    final baseCol = widget.baseColor ?? p.surface;
+    final hoverCol = widget.hoverColor ?? p.surfaceElevated;
+    final borderCol = widget.borderColor ?? p.border;
+    final hoverBorderCol = widget.hoverBorderColor ?? p.borderStrong;
     final dy = _hovered && !_pressed ? widget.hoverLift : 0.0;
     final scale = _pressed ? widget.pressScale : 1.0;
 
@@ -295,10 +346,10 @@ class _StudioInteractiveTileState extends State<StudioInteractiveTile> {
             ..scaleByDouble(scale, scale, 1.0, 1.0),
           transformAlignment: Alignment.center,
           decoration: BoxDecoration(
-            color: _hovered ? widget.hoverColor : widget.baseColor,
+            color: _hovered ? hoverCol : baseCol,
             borderRadius: widget.borderRadius,
             border: Border.all(
-              color: _hovered ? widget.hoverBorderColor : widget.borderColor,
+              color: _hovered ? hoverBorderCol : borderCol,
             ),
           ),
           clipBehavior: Clip.antiAlias,

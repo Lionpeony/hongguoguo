@@ -28,12 +28,44 @@ class DramaItem {
     this.categoryLabel = '',
   });
 
+  DramaItem copyWith({
+    String? title,
+    String? cover,
+    String? description,
+    int? total,
+    String? heat,
+    String? categoryLabel,
+  }) =>
+      DramaItem(
+        seriesId: seriesId,
+        title: title ?? this.title,
+        cover: cover ?? this.cover,
+        description: description ?? this.description,
+        firstVid: firstVid,
+        firstVidIndex: firstVidIndex,
+        total: total ?? this.total,
+        contentType: contentType,
+        heat: heat ?? this.heat,
+        categoryLabel: categoryLabel ?? this.categoryLabel,
+      );
+
   factory DramaItem.fromJson(Map<String, dynamic> json) {
     final ep = json['first_episode'] is Map<String, dynamic>
         ? json['first_episode'] as Map<String, dynamic>
         : const <String, dynamic>{};
     final tags = json['tags'] is List ? json['tags'] as List : const [];
-    final cat = '${json['category_label'] ?? json['genre'] ?? (tags.isNotEmpty ? tags.first : '')}';
+    final metricRe = RegExp(r'^\d+(?:\.\d+)?[万亿]?(?:热度|播放|次|推荐|赞|追剧)?$');
+    String cleanCat = '${json['category_label'] ?? json['genre'] ?? ''}'.trim();
+    if (cleanCat.isEmpty || metricRe.hasMatch(cleanCat)) {
+      cleanCat = '';
+      for (final t in tags) {
+        final s = '$t'.trim();
+        if (s.isNotEmpty && !metricRe.hasMatch(s)) {
+          cleanCat = s;
+          break;
+        }
+      }
+    }
     return DramaItem(
       seriesId: '${json['series_id'] ?? json['id'] ?? ''}',
       title: '${json['series_title'] ?? json['title'] ?? '未命名短剧'}',
@@ -44,7 +76,7 @@ class DramaItem {
       total: int.tryParse('${json['total'] ?? json['episode_count'] ?? 0}') ?? 0,
       contentType: '${json['content_type'] ?? 'short_drama'}',
       heat: '${json['heat'] ?? json['hot_score'] ?? json['hot_value'] ?? ''}',
-      categoryLabel: cat,
+      categoryLabel: cleanCat,
     );
   }
 }
@@ -53,16 +85,37 @@ class EpisodeItem {
   final String vid;
   final int index;
   final String title;
+  final int likeCount;
 
-  const EpisodeItem({required this.vid, required this.index, this.title = ''});
+  const EpisodeItem({
+    required this.vid,
+    required this.index,
+    this.title = '',
+    this.likeCount = 0,
+  });
 
   factory EpisodeItem.fromJson(Map<String, dynamic> json) {
     return EpisodeItem(
       vid: '${json['vid'] ?? ''}',
       index: int.tryParse('${json['vid_index'] ?? json['index'] ?? 1}') ?? 1,
       title: '${json['title'] ?? ''}',
+      likeCount: (double.tryParse('${json['like_count'] ?? json['digg_count'] ?? 0}') ?? 0).round(),
     );
   }
+}
+
+class EpisodeListResult {
+  final List<EpisodeItem> episodes;
+  final int likeCount;
+  final int favoriteCount;
+  final String description;
+
+  const EpisodeListResult({
+    this.episodes = const [],
+    this.likeCount = 0,
+    this.favoriteCount = 0,
+    this.description = '',
+  });
 }
 
 class PlayInfo {
@@ -95,6 +148,8 @@ class CommentItem {
   final int likes;
   final int replies;
   final int? createdAtMs;
+  final String rating;
+  final String replyTo;
 
   const CommentItem({
     required this.id,
@@ -104,6 +159,8 @@ class CommentItem {
     required this.likes,
     required this.replies,
     this.createdAtMs,
+    this.rating = '',
+    this.replyTo = '',
   });
 
   factory CommentItem.fromJson(Map<String, dynamic> j) => CommentItem(
@@ -114,6 +171,8 @@ class CommentItem {
         likes: int.tryParse('${j['likes'] ?? 0}') ?? 0,
         replies: int.tryParse('${j['replies'] ?? 0}') ?? 0,
         createdAtMs: int.tryParse('${j['createdAt'] ?? ''}'),
+        rating: j['rating'] == null ? '' : '${j['rating']}'.trim(),
+        replyTo: '${j['replyTo'] ?? ''}'.trim(),
       );
 }
 
@@ -121,16 +180,22 @@ class CommentsResult {
   final bool success;
   final String error;
   final int total;
+  final String score;
+  final int scoreCount;
   final bool hasMore;
   final int? nextOffset;
+  final String nextCursor;
   final List<CommentItem> items;
 
   const CommentsResult({
     required this.success,
     this.error = '',
     this.total = 0,
+    this.score = '',
+    this.scoreCount = 0,
     this.hasMore = false,
     this.nextOffset,
+    this.nextCursor = '',
     this.items = const [],
   });
 }
@@ -160,18 +225,33 @@ class SeasonItem {
   final DramaItem drama;
   final int seasonNumber;
   final String seasonBadge;
+  final bool upcoming;
+  final String statusText;
+  final bool isCurrent;
 
   const SeasonItem({
     required this.drama,
     required this.seasonNumber,
     required this.seasonBadge,
+    this.upcoming = false,
+    this.statusText = '',
+    this.isCurrent = false,
   });
 
   factory SeasonItem.fromJson(Map<String, dynamic> j) {
     final drama = DramaItem.fromJson(j);
     final numVal = int.tryParse('${j['seasonNumber'] ?? j['season_number'] ?? 0}') ?? 0;
     final badge = '${j['seasonBadge'] ?? j['season_badge'] ?? (numVal > 0 ? '第 $numVal 季' : drama.title)}';
-    return SeasonItem(drama: drama, seasonNumber: numVal, seasonBadge: badge);
+    final isUpcoming = j['upcoming'] == true || drama.total == 0;
+    final status = '${j['statusText'] ?? (isUpcoming ? '待上线' : '')}'.trim();
+    return SeasonItem(
+      drama: drama,
+      seasonNumber: numVal,
+      seasonBadge: badge,
+      upcoming: isUpcoming,
+      statusText: status,
+      isCurrent: j['current'] == true,
+    );
   }
 }
 
@@ -192,13 +272,62 @@ class GenreTag {
   const GenreTag({required this.slug, required this.label});
 }
 
+class FilterOptionModel {
+  final String value;
+  final String label;
+  final bool selected;
+
+  const FilterOptionModel({
+    required this.value,
+    required this.label,
+    this.selected = false,
+  });
+}
+
+class FilterRowModel {
+  final String key;
+  final List<FilterOptionModel> items;
+
+  const FilterRowModel({required this.key, this.items = const []});
+}
+
+class RankOptionModel {
+  final String id;
+  final String name;
+  final bool selected;
+
+  const RankOptionModel({
+    required this.id,
+    required this.name,
+    this.selected = false,
+  });
+}
+
+class RankResult {
+  final List<RankOptionModel> contents;
+  final List<RankOptionModel> boards;
+  final List<DramaItem> items;
+  final bool hasMore;
+
+  const RankResult({
+    this.contents = const [],
+    this.boards = const [],
+    this.items = const [],
+    this.hasMore = false,
+  });
+}
+
 class BrowseResult {
   final List<DramaItem> items;
   final List<GenreTag> genres;
+  final List<FilterRowModel> filterRows;
+  final bool hasMore;
 
   const BrowseResult({
     this.items = const [],
     this.genres = const [],
+    this.filterRows = const [],
+    this.hasMore = false,
   });
 }
 
@@ -327,6 +456,8 @@ class HongguoCoreClient {
   int? _port;
   String? _token;
   final http.Client _http = http.Client();
+  String _cachedHwdecMode = 'auto-safe';
+  String get cachedHwdecMode => _cachedHwdecMode;
 
   bool get isReady => _port != null && _token != null;
 
@@ -364,7 +495,15 @@ class HongguoCoreClient {
       }
     });
     proc.stderr.drain<void>();
-    await completer.future.timeout(const Duration(seconds: 12));
+    try {
+      await completer.future.timeout(const Duration(seconds: 12));
+    } catch (_) {
+      proc.kill();
+      _process = null;
+      _port = null;
+      _token = null;
+      rethrow;
+    }
   }
 
   String _resolveCoreExe() {
@@ -382,12 +521,63 @@ class HongguoCoreClient {
     throw StateError('未找到 hongguo-drama.exe，请先完成 Rust release 构建');
   }
 
+  Map<String, dynamic> _decodeJsonResponse(
+    http.Response resp, {
+    String fallbackError = '请求失败',
+    bool checkSuccess = false,
+  }) {
+    Map<String, dynamic> data;
+    try {
+      final decoded = jsonDecode(resp.body);
+      data = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } catch (_) {
+      throw Exception('$fallbackError（响应格式异常，HTTP ${resp.statusCode}）');
+    }
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception('${data['error'] ?? '$fallbackError（HTTP ${resp.statusCode}）'}');
+    }
+    if (checkSuccess && data['success'] == false) {
+      throw Exception('${data['error'] ?? fallbackError}');
+    }
+    return data;
+  }
+
+  Future<Map<String, dynamic>> _getJson(
+    Uri uri, {
+    Duration timeout = const Duration(seconds: 12),
+    String fallbackError = '请求失败',
+    bool checkSuccess = false,
+  }) async {
+    final resp = await _http.get(uri).timeout(timeout);
+    return _decodeJsonResponse(resp, fallbackError: fallbackError, checkSuccess: checkSuccess);
+  }
+
+  Future<Map<String, dynamic>> _postJson(
+    Uri uri, {
+    Object? body,
+    Duration timeout = const Duration(seconds: 12),
+    String fallbackError = '请求失败',
+    bool checkSuccess = false,
+  }) async {
+    final resp = await _http
+        .post(
+          uri,
+          headers: body == null ? null : const {'Content-Type': 'application/json; charset=utf-8'},
+          body: body == null ? null : jsonEncode(body),
+        )
+        .timeout(timeout);
+    return _decodeJsonResponse(resp, fallbackError: fallbackError, checkSuccess: checkSuccess);
+  }
+
   Future<List<DramaItem>> fetchRecommend({int count = 14, bool reset = false}) async {
     final uri = Uri.parse(
       'http://127.0.0.1:$_port/api/recommend?count=$count&reset=$reset&token=$_token',
     );
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(
+      uri,
+      timeout: const Duration(seconds: 18),
+      fallbackError: '获取推荐失败',
+    );
     final raw = data['items'];
     if (raw is! List) return const [];
     return raw
@@ -400,19 +590,25 @@ class HongguoCoreClient {
   Future<BrowseResult> fetchBrowseWithGenres({
     String category = 'all',
     String genre = '',
+    Map<String, String>? filters,
     int page = 1,
     String scope = 'default',
+    bool refresh = false,
   }) async {
-    final q = Uri(queryParameters: {
+    final params = <String, String>{
       'category': category,
       'genre': genre,
       'page': '$page',
       'scope': scope,
+      if (refresh) 'refresh': '1',
       'token': '$_token',
-    });
+    };
+    if (filters != null && filters.isNotEmpty) {
+      params['filters'] = jsonEncode(filters);
+    }
+    final q = Uri(queryParameters: params);
     final uri = Uri.parse('http://127.0.0.1:$_port/api/browse?${q.query}');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 18), fallbackError: '获取片库失败');
     final raw = data['results'];
     final items = raw is List
         ? raw
@@ -432,7 +628,85 @@ class HongguoCoreClient {
             .where((g) => g.slug.isNotEmpty && g.label.isNotEmpty)
             .toList()
         : const <GenreTag>[];
-    return BrowseResult(items: items, genres: genres);
+    final rawFilterRows = data['filterRows'];
+    final filterRows = rawFilterRows is List
+        ? rawFilterRows.whereType<Map<String, dynamic>>().map((r) {
+            final optsRaw = r['items'];
+            final opts = optsRaw is List
+                ? optsRaw
+                    .whereType<Map<String, dynamic>>()
+                    .map((o) => FilterOptionModel(
+                          value: '${o['value'] ?? ''}',
+                          label: '${o['label'] ?? ''}',
+                          selected: o['selected'] == true,
+                        ))
+                    .where((o) => o.label.isNotEmpty)
+                    .toList()
+                : const <FilterOptionModel>[];
+            return FilterRowModel(key: '${r['key'] ?? ''}', items: opts);
+          }).where((r) => r.key.isNotEmpty && r.items.length > 1).toList()
+        : const <FilterRowModel>[];
+    return BrowseResult(
+      items: items,
+      genres: genres,
+      filterRows: filterRows,
+      hasMore: data['hasMore'] == true,
+    );
+  }
+
+  Future<RankResult> fetchRank({
+    String content = 'all',
+    String board = '',
+    int page = 1,
+    bool refresh = false,
+  }) async {
+    final q = Uri(queryParameters: {
+      'content': content,
+      if (board.isNotEmpty) 'board': board,
+      'page': '$page',
+      if (refresh) 'refresh': '1',
+      'token': '$_token',
+    });
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/rank?${q.query}');
+    final data = await _getJson(uri, timeout: const Duration(seconds: 18), fallbackError: '获取榜单失败');
+    final rawContents = data['contents'];
+    final contents = rawContents is List
+        ? rawContents
+            .whereType<Map<String, dynamic>>()
+            .map((e) => RankOptionModel(
+                  id: '${e['id'] ?? ''}',
+                  name: '${e['name'] ?? ''}',
+                  selected: e['selected'] == true,
+                ))
+            .where((e) => e.id.isNotEmpty && e.name.isNotEmpty)
+            .toList()
+        : const <RankOptionModel>[];
+    final rawBoards = data['boards'];
+    final boards = rawBoards is List
+        ? rawBoards
+            .whereType<Map<String, dynamic>>()
+            .map((e) => RankOptionModel(
+                  id: '${e['id'] ?? ''}',
+                  name: '${e['name'] ?? ''}',
+                  selected: e['selected'] == true,
+                ))
+            .where((e) => e.id.isNotEmpty && e.name.isNotEmpty)
+            .toList()
+        : const <RankOptionModel>[];
+    final rawItems = data['results'];
+    final items = rawItems is List
+        ? rawItems
+            .whereType<Map<String, dynamic>>()
+            .map(DramaItem.fromJson)
+            .where((item) => item.seriesId.isNotEmpty)
+            .toList()
+        : const <DramaItem>[];
+    return RankResult(
+      contents: contents,
+      boards: boards,
+      items: items,
+      hasMore: data['hasMore'] == true,
+    );
   }
 
   Future<List<DramaItem>> fetchBrowse({
@@ -451,8 +725,7 @@ class HongguoCoreClient {
       'token': '$_token',
     });
     final uri = Uri.parse('http://127.0.0.1:$_port/api/search?${q.query}');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 18), fallbackError: '搜索失败');
     final raw = data['results'] ?? data['items'];
     if (raw is! List) return const [];
     return raw
@@ -462,22 +735,36 @@ class HongguoCoreClient {
         .toList();
   }
 
-  Future<List<EpisodeItem>> fetchEpisodes(DramaItem item) async {
+  Future<EpisodeListResult> fetchEpisodeBundle(DramaItem item) async {
     final q = Uri(queryParameters: {
       'seriesId': item.seriesId,
       'contentType': item.contentType,
       'token': '$_token',
     });
     final uri = Uri.parse('http://127.0.0.1:$_port/api/episodes?${q.query}');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 18), fallbackError: '获取剧集列表失败');
     final raw = data['episodes'];
-    if (raw is! List) return const [];
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(EpisodeItem.fromJson)
-        .where((e) => e.vid.isNotEmpty)
-        .toList();
+    final episodes = raw is List
+        ? raw
+            .whereType<Map<String, dynamic>>()
+            .map(EpisodeItem.fromJson)
+            .where((e) => e.vid.isNotEmpty)
+            .toList()
+        : const <EpisodeItem>[];
+    final likeCount = (double.tryParse('${data['like_count'] ?? data['digg_count'] ?? 0}') ?? 0).round();
+    final favoriteCount = (double.tryParse('${data['favorite_count'] ?? data['followed_cnt'] ?? 0}') ?? 0).round();
+    final desc = '${data['description'] ?? data['series_intro'] ?? ''}'.trim();
+    return EpisodeListResult(
+      episodes: episodes,
+      likeCount: likeCount,
+      favoriteCount: favoriteCount,
+      description: desc,
+    );
+  }
+
+  Future<List<EpisodeItem>> fetchEpisodes(DramaItem item) async {
+    final bundle = await fetchEpisodeBundle(item);
+    return bundle.episodes;
   }
 
   Future<PlayInfo?> resolvePlay(
@@ -495,8 +782,7 @@ class HongguoCoreClient {
       'token': '$_token',
     });
     final uri = Uri.parse('http://127.0.0.1:$_port/api/play?${q.query}');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 20));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 20), fallbackError: '解析播放地址失败');
     if (data['success'] != true || '${data['url'] ?? ''}'.isEmpty) return null;
     final rawQualities = data['qualities'];
     final qualities = rawQualities is List
@@ -516,20 +802,21 @@ class HongguoCoreClient {
 
   Future<CommentsResult> fetchComments({
     required String seriesId,
-    required String vid,
+    String vid = '',
+    String scope = 'episode',
     int offset = 0,
     int count = 20,
   }) async {
     final q = Uri(queryParameters: {
       'seriesId': seriesId,
-      'vid': vid,
+      if (vid.isNotEmpty) 'vid': vid,
+      if (scope != 'episode') 'scope': scope,
       'offset': '$offset',
       'count': '$count',
       'token': '$_token',
     });
     final uri = Uri.parse('http://127.0.0.1:$_port/api/comments?${q.query}');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 18), fallbackError: '获取评论失败');
     if (data['success'] != true) {
       return CommentsResult(success: false, error: '${data['error'] ?? '评论加载失败'}');
     }
@@ -540,8 +827,41 @@ class HongguoCoreClient {
     return CommentsResult(
       success: true,
       total: int.tryParse('${data['total'] ?? items.length}') ?? items.length,
+      score: '${data['score'] ?? ''}'.trim(),
+      scoreCount: int.tryParse('${data['score_count'] ?? 0}') ?? 0,
       hasMore: data['has_more'] == true,
       nextOffset: int.tryParse('${data['next_offset'] ?? ''}'),
+      items: items,
+    );
+  }
+
+  Future<CommentsResult> fetchSeriesReplies({
+    required String seriesId,
+    required String commentId,
+    String cursor = '',
+    int count = 10,
+  }) async {
+    final q = Uri(queryParameters: {
+      'seriesId': seriesId,
+      'commentId': commentId,
+      if (cursor.isNotEmpty) 'cursor': cursor,
+      'count': '$count',
+      'token': '$_token',
+    });
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/comments/replies?${q.query}');
+    final data = await _getJson(uri, timeout: const Duration(seconds: 18), fallbackError: '获取回复失败');
+    if (data['success'] != true) {
+      return CommentsResult(success: false, error: '${data['error'] ?? '回复加载失败'}');
+    }
+    final raw = data['items'];
+    final items = raw is List
+        ? raw.whereType<Map<String, dynamic>>().map(CommentItem.fromJson).toList()
+        : const <CommentItem>[];
+    return CommentsResult(
+      success: true,
+      total: int.tryParse('${data['total'] ?? items.length}') ?? items.length,
+      hasMore: data['has_more'] == true,
+      nextCursor: '${data['next_cursor'] ?? ''}',
       items: items,
     );
   }
@@ -558,8 +878,7 @@ class HongguoCoreClient {
       'token': '$_token',
     });
     final uri = Uri.parse('http://127.0.0.1:$_port/api/danmaku?${q.query}');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 20));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 20), fallbackError: '获取弹幕失败');
     final raw = data['items'];
     if (raw is! List) return const [];
     return raw
@@ -575,8 +894,7 @@ class HongguoCoreClient {
       'token': '$_token',
     });
     final uri = Uri.parse('http://127.0.0.1:$_port/api/series/detail?${q.query}');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 18), fallbackError: '获取剧集详情失败');
     final rawSeasons = data['seasons'];
     final rawRelated = data['related'];
     final seasons = rawSeasons is List
@@ -598,10 +916,13 @@ class HongguoCoreClient {
 
   Future<Map<String, dynamic>> fetchPrefs() async {
     final uri = Uri.parse('http://127.0.0.1:$_port/api/prefs?token=$_token');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 10));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 10), fallbackError: '读取偏好失败');
     final raw = data['prefs'];
-    return raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+    final map = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+    if (map.containsKey('hwdecMode')) {
+      _cachedHwdecMode = '${map['hwdecMode']}' == 'no' ? 'no' : 'auto-safe';
+    }
+    return map;
   }
 
   Future<Map<String, dynamic>> savePrefs(Map<String, dynamic> patch) async {
@@ -613,22 +934,24 @@ class HongguoCoreClient {
           body: jsonEncode(patch),
         )
         .timeout(const Duration(seconds: 10));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = _decodeJsonResponse(resp, fallbackError: '保存偏好失败', checkSuccess: true);
     final raw = data['prefs'];
-    return raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+    final map = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+    if (map.containsKey('hwdecMode')) {
+      _cachedHwdecMode = '${map['hwdecMode']}' == 'no' ? 'no' : 'auto-safe';
+    }
+    return map;
   }
 
   Future<AccountStatus> fetchAccountStatus() async {
     final uri = Uri.parse('http://127.0.0.1:$_port/api/account/status?token=$_token');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 12));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, fallbackError: '获取账号状态失败');
     return AccountStatus.fromJson(data);
   }
 
   Future<QrStartResult> startAccountQrLogin() async {
     final uri = Uri.parse('http://127.0.0.1:$_port/api/account/qr/start?token=$_token');
-    final resp = await _http.post(uri).timeout(const Duration(seconds: 18));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _postJson(uri, timeout: const Duration(seconds: 18), fallbackError: '获取二维码失败');
     if (data['success'] != true) {
       return QrStartResult(success: false, error: '${data['error'] ?? '获取二维码失败'}');
     }
@@ -643,8 +966,7 @@ class HongguoCoreClient {
   Future<QrPollResult> pollAccountQrLogin(String sessionId) async {
     final q = Uri(queryParameters: {'sessionId': sessionId, 'token': '$_token'});
     final uri = Uri.parse('http://127.0.0.1:$_port/api/account/qr/poll?${q.query}');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 18));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 18), fallbackError: '轮询登录状态失败');
     final status = '${data['status'] ?? 'pending'}';
     return QrPollResult(
       status: status,
@@ -655,8 +977,7 @@ class HongguoCoreClient {
 
   Future<AccountSyncResult?> syncAccount() async {
     final uri = Uri.parse('http://127.0.0.1:$_port/api/account/sync?token=$_token');
-    final resp = await _http.post(uri).timeout(const Duration(seconds: 30));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _postJson(uri, timeout: const Duration(seconds: 30), fallbackError: '同步账号失败');
     if (data['success'] != true) return null;
     final rawH = data['history'];
     final rawF = data['favorites'];
@@ -671,6 +992,74 @@ class HongguoCoreClient {
     );
   }
 
+  Future<bool> setCloudFavorite(String seriesId, {required bool add}) async {
+    try {
+      final uri = Uri.parse('http://127.0.0.1:$_port/api/account/favorite?token=$_token');
+      final resp = await _http
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json; charset=utf-8'},
+            body: jsonEncode({'seriesId': seriesId, 'add': add}),
+          )
+          .timeout(const Duration(seconds: 15));
+      final data = jsonDecode(resp.body) as Map<String, dynamic>;
+      return data['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> uploadCloudProgress({
+    required String seriesId,
+    required String vid,
+    required int vidIndex,
+    required int positionSec,
+    required int durationSec,
+    int total = 0,
+  }) async {
+    try {
+      final uri = Uri.parse('http://127.0.0.1:$_port/api/account/progress?token=$_token');
+      final resp = await _http
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json; charset=utf-8'},
+            body: jsonEncode({
+              'seriesId': seriesId,
+              'vid': vid,
+              'vidIndex': vidIndex,
+              'positionSec': positionSec,
+              'durationSec': durationSec,
+              'total': total,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      final data = jsonDecode(resp.body) as Map<String, dynamic>;
+      return data['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> saveCoverImage(DramaItem drama) async {
+    if (drama.cover.isEmpty) return null;
+    try {
+      final uri = Uri.parse(coverUrl(drama.cover));
+      final resp = await _http.get(uri).timeout(const Duration(seconds: 15));
+      if (resp.statusCode != 200 || resp.bodyBytes.isEmpty) return null;
+      final safeName = drama.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+      final ct = resp.headers['content-type'] ?? '';
+      final ext = ct.contains('png') ? 'png' : (ct.contains('jpeg') || ct.contains('jpg') ? 'jpg' : 'webp');
+      final home = Platform.environment['USERPROFILE'] ?? Directory.systemTemp.path;
+      final dir = Directory('$home\\Downloads\\红果短剧');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      final file = File('${dir.path}\\${safeName.isNotEmpty ? safeName : drama.seriesId}.$ext');
+      await file.writeAsBytes(resp.bodyBytes);
+      return file.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<AccountStatus> logoutAccount() async {
     final uri = Uri.parse('http://127.0.0.1:$_port/api/account/logout?token=$_token');
     final resp = await _http.post(uri).timeout(const Duration(seconds: 12));
@@ -678,13 +1067,23 @@ class HongguoCoreClient {
     return AccountStatus.fromJson(data);
   }
 
-  Future<List<DownloadTaskItem>> fetchDownloads() async {
+  Future<({List<DownloadTaskItem> items, String downloadDir, String defaultDir})> fetchDownloadState() async {
     final uri = Uri.parse('http://127.0.0.1:$_port/api/download/list?token=$_token');
-    final resp = await _http.get(uri).timeout(const Duration(seconds: 10));
-    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = await _getJson(uri, timeout: const Duration(seconds: 10), fallbackError: '读取下载列表失败');
     final raw = data['items'];
-    if (raw is! List) return const [];
-    return raw.whereType<Map<String, dynamic>>().map(DownloadTaskItem.fromJson).toList();
+    final items = raw is List
+        ? raw.whereType<Map<String, dynamic>>().map(DownloadTaskItem.fromJson).toList()
+        : const <DownloadTaskItem>[];
+    return (
+      items: items,
+      downloadDir: '${data['downloadDir'] ?? ''}',
+      defaultDir: '${data['defaultDir'] ?? ''}',
+    );
+  }
+
+  Future<List<DownloadTaskItem>> fetchDownloads() async {
+    final res = await fetchDownloadState();
+    return res.items;
   }
 
   Future<bool> enqueueDownload({
@@ -722,6 +1121,28 @@ class HongguoCoreClient {
         )
         .timeout(const Duration(seconds: 10));
   }
+
+  Future<bool> retryDownload(String id) async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/download/retry?token=$_token');
+    try {
+      final data = await _postJson(uri, body: {'id': id}, fallbackError: '重试下载失败');
+      return data['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> deleteDownload(String id) async {
+    final uri = Uri.parse('http://127.0.0.1:$_port/api/download/delete?token=$_token');
+    try {
+      final data = await _postJson(uri, body: {'id': id}, timeout: const Duration(seconds: 10), fallbackError: '删除任务失败');
+      return data['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> clearFinishedDownloads() => deleteDownload('__clear_done__');
 
   void dispose() {
     _http.close();

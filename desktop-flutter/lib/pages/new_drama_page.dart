@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../theme/app_theme.dart';
 import '../widgets/studio_motion.dart';
 
 class NewDramaPage extends StatefulWidget {
@@ -22,6 +23,7 @@ class NewDramaPage extends StatefulWidget {
 class _NewDramaPageState extends State<NewDramaPage> {
   String _category = 'all';
   bool _loading = true;
+  int _reqSeq = 0;
   String _error = '';
   List<DramaItem> _items = const [];
 
@@ -29,7 +31,19 @@ class _NewDramaPageState extends State<NewDramaPage> {
   void initState() {
     super.initState();
     widget.store.addListener(_onStoreChanged);
-    _load();
+    _restorePrefsAndLoad();
+  }
+
+  Future<void> _restorePrefsAndLoad() async {
+    try {
+      final prefs = await widget.core.fetchPrefs();
+      final saved = '${prefs['newDramaCategory'] ?? ''}'.trim();
+      const valid = {'all', 'real-drama', 'comic-drama', 'ai-drama'};
+      if (mounted && valid.contains(saved)) {
+        _category = saved;
+      }
+    } catch (_) {}
+    if (mounted) _load();
   }
 
   @override
@@ -43,19 +57,20 @@ class _NewDramaPageState extends State<NewDramaPage> {
   }
 
   Future<void> _load() async {
+    final seq = ++_reqSeq;
     setState(() {
       _loading = true;
       _error = '';
     });
     try {
       final list = await widget.core.fetchBrowse(category: _category, page: 1);
-      if (!mounted) return;
+      if (!mounted || seq != _reqSeq) return;
       setState(() {
         _items = list;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _reqSeq) return;
       setState(() {
         _loading = false;
         _error = '加载新剧失败：$e';
@@ -65,9 +80,10 @@ class _NewDramaPageState extends State<NewDramaPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2),
+      return Center(
+        child: CircularProgressIndicator(color: p.textSecondary, strokeWidth: 2),
       );
     }
     if (_error.isNotEmpty) {
@@ -75,7 +91,7 @@ class _NewDramaPageState extends State<NewDramaPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_error, style: const TextStyle(color: Color(0xFFF87171), fontSize: 13)),
+            Text(_error, style: TextStyle(color: p.accent, fontSize: 13)),
             const SizedBox(height: 10),
             OutlinedButton(onPressed: _load, child: const Text('重试')),
           ],
@@ -99,10 +115,10 @@ class _NewDramaPageState extends State<NewDramaPage> {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: Material(
-                      color: _category == slug ? const Color(0x1FFFFFFF) : Colors.transparent,
+                      color: _category == slug ? p.surfaceElevated : Colors.transparent,
                       shape: StadiumBorder(
                         side: BorderSide(
-                          color: _category == slug ? const Color(0x38FFFFFF) : Colors.transparent,
+                          color: _category == slug ? p.borderStrong : Colors.transparent,
                         ),
                       ),
                       child: InkWell(
@@ -110,6 +126,7 @@ class _NewDramaPageState extends State<NewDramaPage> {
                         onTap: () {
                           if (_category == slug) return;
                           setState(() => _category = slug);
+                          widget.core.savePrefs({'newDramaCategory': slug}).catchError((_) => <String, dynamic>{});
                           _load();
                         },
                         child: Padding(
@@ -119,7 +136,7 @@ class _NewDramaPageState extends State<NewDramaPage> {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: _category == slug ? FontWeight.w600 : FontWeight.w500,
-                              color: _category == slug ? const Color(0xFFF5F5F7) : const Color(0xFFA1A1AA),
+                              color: _category == slug ? p.textPrimary : p.textSecondary,
                             ),
                           ),
                         ),
@@ -129,12 +146,12 @@ class _NewDramaPageState extends State<NewDramaPage> {
                 const Spacer(),
                 Text(
                   '近期收录  共 ${_items.length} 部',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF71717A)),
+                  style: TextStyle(fontSize: 12, color: p.textMuted),
                 ),
                 const SizedBox(width: 6),
                 IconButton(
                   onPressed: _load,
-                  icon: const Icon(Icons.refresh_rounded, size: 17, color: Color(0xFF9CA3AF)),
+                  icon: Icon(Icons.refresh_rounded, size: 17, color: p.textSecondary),
                   tooltip: '刷新新剧',
                   visualDensity: VisualDensity.compact,
                 ),
@@ -176,7 +193,9 @@ class _NewDramaPageState extends State<NewDramaPage> {
                           top: 8,
                           right: 8,
                           child: Material(
-                            color: reserved ? const Color(0xE6C41E27) : const Color(0xB80B0B0D),
+                            color: reserved
+                                ? p.accent.withValues(alpha: 0.92)
+                                : const Color(0xB80B0B0D),
                             shape: const StadiumBorder(),
                             child: InkWell(
                               customBorder: const StadiumBorder(),

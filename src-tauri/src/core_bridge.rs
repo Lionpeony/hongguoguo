@@ -97,7 +97,7 @@ impl CoreAccountState {
         });
         let raw = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
         let cipher = crate::dpapi::protect(&raw).map_err(|e| format!("会话加密失败：{}", e))?;
-        std::fs::write(&self.session_path, cipher).map_err(|e| e.to_string())
+        write_atomic(&self.session_path, &cipher)
     }
 
     fn public_status(&self) -> Value {
@@ -151,6 +151,7 @@ struct DownloadTaskRecord {
     total_bytes: u64,
     file_path: String,
     error: String,
+    content_type: String,
     created_at_ms: u64,
 }
 
@@ -168,6 +169,7 @@ impl DownloadTaskRecord {
             "totalBytes": self.total_bytes,
             "filePath": self.file_path,
             "error": self.error,
+            "contentType": self.content_type,
             "createdAtMs": self.created_at_ms,
         })
     }
@@ -207,6 +209,7 @@ impl DownloadManager {
                         total_bytes: v.get("totalBytes").and_then(Value::as_u64).unwrap_or(0),
                         file_path: v.get("filePath").and_then(Value::as_str).unwrap_or("").to_string(),
                         error: v.get("error").and_then(Value::as_str).unwrap_or("").to_string(),
+                        content_type: v.get("contentType").and_then(Value::as_str).unwrap_or("short_drama").to_string(),
                         created_at_ms: v.get("createdAtMs").and_then(Value::as_u64).unwrap_or(0),
                     });
                 }
@@ -218,7 +221,7 @@ impl DownloadManager {
     fn persist(&self) {
         let list: Vec<Value> = self.tasks.iter().take(100).map(|t| t.to_json()).collect();
         if let Ok(s) = serde_json::to_string_pretty(&list) {
-            let _ = std::fs::write(&self.state_path, s);
+            let _ = write_atomic(&self.state_path, s.as_bytes());
         }
     }
 
@@ -264,7 +267,50 @@ fn resolve_download_dir() -> PathBuf {
     base
 }
 
+fn resolve_download_dir_with_prefs(prefs_path: &PathBuf) -> PathBuf {
+    let prefs = read_prefs_file(prefs_path);
+    if let Some(custom) = prefs.get("downloadDir").and_then(Value::as_str) {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(trimmed);
+            if std::fs::create_dir_all(&p).is_ok() {
+                return p;
+            }
+        }
+    }
+    resolve_download_dir()
+}
+
 async fn run_download_task(
+    state: Arc<CoreState>,
+    task_id: String,
+    series_id: String,
+    title: String,
+    raw_vid: String,
+    vid_index: u64,
+    quality: String,
+    content_type: String,
+    cancel: Arc<AtomicBool>,
+) {
+    let cleanup_state = Arc::clone(&state);
+    let cleanup_id = task_id.clone();
+    run_download_task_inner(
+        state,
+        task_id,
+        series_id,
+        title,
+        raw_vid,
+        vid_index,
+        quality,
+        content_type,
+        cancel,
+    )
+    .await;
+    // 确保任何错误/取消提前返回路径都会清理 cancels，防止内存泄漏
+    cleanup_state.downloads.lock().await.cancels.remove(&cleanup_id);
+}
+
+async fn run_download_task_inner(
     state: Arc<CoreState>,
     task_id: String,
     series_id: String,
@@ -353,7 +399,7 @@ async fn run_download_task(
 
     let remote_url = picked.get("url").and_then(Value::as_str).unwrap_or("").trim().to_string();
     let raw_key = picked.get("contentKey").and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let dir = resolve_download_dir().join(sanitize_filename(&title));
+    let dir = resolve_download_dir_with_prefs(&state.prefs_path).join(sanitize_filename(&title));
     let _ = std::fs::create_dir_all(&dir);
     let final_path = dir.join(format!("第{:02}集.mp4", vid_index));
     let part_path = dir.join(format!("第{:02}集.mp4.part", vid_index));
@@ -464,8 +510,6 @@ async fn run_download_task(
             }
         }
     }
-    let mut mgr = state.downloads.lock().await;
-    mgr.cancels.remove(&task_id);
 }
 
 fn generate_token() -> String {
@@ -512,9 +556,29 @@ fn read_prefs_file(path: &PathBuf) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
+fn write_atomic(path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    for delay_ms in [0u64, 20, 40, 80] {
+        if delay_ms > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+        }
+        if std::fs::rename(&tmp, path).is_ok() {
+            return Ok(());
+        }
+    }
+    // Windows 目标文件被短时占用时兜底覆盖写并清理临时文件
+    let res = std::fs::write(path, bytes).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&tmp);
+    res
+}
+
 fn write_prefs_file(path: &PathBuf, value: &Value) -> Result<(), String> {
     let serialized = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    std::fs::write(path, serialized).map_err(|e| e.to_string())
+    write_atomic(path, serialized.as_bytes())
 }
 
 fn decode_query_value(raw: &str) -> String {
@@ -635,7 +699,14 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
     match path {
         "/api/download/list" => {
             let mgr = state.downloads.lock().await;
-            write_json(&mut socket, 200, "OK", &mgr.list_json()).await
+            let default_dir = resolve_download_dir().to_string_lossy().into_owned();
+            let current_dir = resolve_download_dir_with_prefs(&state.prefs_path).to_string_lossy().into_owned();
+            let mut body = mgr.list_json();
+            if let Some(obj) = body.as_object_mut() {
+                obj.insert("downloadDir".to_string(), json!(current_dir));
+                obj.insert("defaultDir".to_string(), json!(default_dir));
+            }
+            write_json(&mut socket, 200, "OK", &body).await
         }
         "/api/download/enqueue" => {
             let incoming: Value = serde_json::from_slice::<Value>(&req_body).unwrap_or_else(|_| json!({}));
@@ -662,6 +733,7 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                 total_bytes: 0,
                 file_path: String::new(),
                 error: String::new(),
+                content_type: content_type.clone(),
                 created_at_ms: now_ms(),
             };
             {
@@ -695,6 +767,63 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                 if matches!(t.status.as_str(), "queued" | "downloading" | "decrypting") {
                     t.status = "cancelled".to_string();
                 }
+            }
+            mgr.persist();
+            write_json(&mut socket, 200, "OK", &mgr.list_json()).await
+        }
+        "/api/download/retry" => {
+            let incoming: Value = serde_json::from_slice::<Value>(&req_body).unwrap_or_else(|_| json!({}));
+            let id = incoming.get("id").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let cancel = Arc::new(AtomicBool::new(false));
+            let spawned = {
+                let mut mgr = state.downloads.lock().await;
+                if let Some(t) = mgr.tasks.iter_mut().find(|x| x.id == id) {
+                    if matches!(t.status.as_str(), "queued" | "downloading" | "decrypting") {
+                        None
+                    } else {
+                        t.status = "queued".to_string();
+                        t.bytes_downloaded = 0;
+                        t.total_bytes = 0;
+                        t.error = String::new();
+                        let args = (
+                            t.id.clone(),
+                            t.series_id.clone(),
+                            t.title.clone(),
+                            t.vid.clone(),
+                            t.vid_index,
+                            t.quality.clone(),
+                            if t.content_type.is_empty() { "short_drama".to_string() } else { t.content_type.clone() },
+                        );
+                        mgr.cancels.insert(args.0.clone(), Arc::clone(&cancel));
+                        mgr.persist();
+                        Some(args)
+                    }
+                } else {
+                    None
+                }
+            };
+            if let Some((task_id, series_id, title, vid, vid_index, quality, content_type)) = spawned {
+                let st = Arc::clone(&state);
+                tokio::spawn(async move {
+                    run_download_task(st, task_id, series_id, title, vid, vid_index, quality, content_type, cancel).await;
+                });
+                let mgr = state.downloads.lock().await;
+                write_json(&mut socket, 200, "OK", &mgr.list_json()).await
+            } else {
+                write_json(&mut socket, 404, "Not Found", &json!({ "success": false, "error": "任务不存在或正在运行" })).await
+            }
+        }
+        "/api/download/delete" => {
+            let incoming: Value = serde_json::from_slice::<Value>(&req_body).unwrap_or_else(|_| json!({}));
+            let id = incoming.get("id").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let mut mgr = state.downloads.lock().await;
+            if id == "__clear_done__" {
+                mgr.tasks.retain(|t| matches!(t.status.as_str(), "queued" | "downloading" | "decrypting"));
+            } else {
+                if let Some(flag) = mgr.cancels.remove(&id) {
+                    flag.store(true, Ordering::Relaxed);
+                }
+                mgr.tasks.retain(|t| t.id != id);
             }
             mgr.persist();
             write_json(&mut socket, 200, "OK", &mgr.list_json()).await
@@ -1173,6 +1302,157 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
             ));
             write_json(&mut socket, 200, "OK", &resp).await
         }
+        "/api/account/favorite" => {
+            if method != "POST" {
+                return write_json(&mut socket, 405, "Method Not Allowed", &json!({ "success": false, "error": "method not allowed" })).await;
+            }
+            let payload: Value = serde_json::from_slice::<Value>(&req_body).unwrap_or(Value::Null);
+            let series_id = payload.get("seriesId").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let add = payload.get("add").and_then(Value::as_bool).unwrap_or(true);
+            if series_id.is_empty() || !series_id.chars().all(|c| c.is_ascii_digit()) {
+                return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "剧集编号无效" })).await;
+            }
+            let (cookie, profile) = {
+                let guard = state.account.lock().await;
+                let Some(p) = guard.profile.clone() else {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "未登录" })).await;
+                };
+                if guard.cookie.is_empty() {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "未登录" })).await;
+                }
+                (guard.cookie.clone(), p)
+            };
+            let creds = Credentials {
+                cookie,
+                profile: Some(profile),
+                ..Default::default()
+            };
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            let mut entry = json!({
+                "book_id": series_id,
+                "book_type": 2,
+                "modify_time": now_ms,
+                "video_shelf_operate_type": if add { 0 } else { 1 },
+            });
+            if !add {
+                entry["group_name"] = json!("");
+            }
+            let body_json = json!({
+                "is_cancelled": false,
+                "update_bookshelf_video_list": [entry],
+            })
+            .to_string();
+            match tokio::time::timeout(Duration::from_secs(12), registered_playback_device(&state.http)).await {
+                Ok(Ok(identity)) => {
+                    let opts = AccountJsonOptions {
+                        body: Some(&body_json),
+                        ..Default::default()
+                    };
+                    match account_json(
+                        &state.http,
+                        &creds,
+                        &identity,
+                        "/reading/bookapi/bookshelf/video/update/v1/",
+                        &[],
+                        &opts,
+                    )
+                    .await
+                    {
+                        Ok(val) => {
+                            let code = val.get("code").and_then(Value::as_i64).unwrap_or(-1);
+                            write_json(&mut socket, 200, "OK", &json!({ "success": code == 0, "code": code })).await
+                        }
+                        Err(err) => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await,
+                    }
+                }
+                _ => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "设备身份准备超时" })).await,
+            }
+        }
+        "/api/account/progress" => {
+            if method != "POST" {
+                return write_json(&mut socket, 405, "Method Not Allowed", &json!({ "success": false, "error": "method not allowed" })).await;
+            }
+            let payload: Value = serde_json::from_slice::<Value>(&req_body).unwrap_or(Value::Null);
+            let series_id = payload.get("seriesId").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let vid = payload.get("vid").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let vid_index = payload.get("vidIndex").and_then(Value::as_i64).unwrap_or(1).max(1);
+            let pos_sec = payload.get("positionSec").and_then(Value::as_i64).unwrap_or(0).max(0);
+            let dur_sec = payload.get("durationSec").and_then(Value::as_i64).unwrap_or(0).max(0);
+            let total = payload.get("total").and_then(Value::as_i64).unwrap_or(0).max(0);
+            if series_id.is_empty() || vid.is_empty() || !vid.chars().all(|c| c.is_ascii_digit()) {
+                return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "参数无效" })).await;
+            }
+            let (cookie, profile) = {
+                let guard = state.account.lock().await;
+                let Some(p) = guard.profile.clone() else {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "未登录" })).await;
+                };
+                if guard.cookie.is_empty() {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "未登录" })).await;
+                }
+                (guard.cookie.clone(), p)
+            };
+            let creds = Credentials {
+                cookie,
+                profile: Some(profile),
+                ..Default::default()
+            };
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            let rate = if dur_sec > 0 {
+                format!("{:.4}", (pos_sec as f64 / dur_sec as f64).clamp(0.0, 1.0))
+            } else {
+                "0".to_string()
+            };
+            let body_json = json!({
+                "books": [{
+                    "book_id": series_id,
+                    "item_id": vid,
+                    "vid_index": vid_index,
+                    "current_play_time": pos_sec,
+                    "current_total_time": dur_sec,
+                    "episode_count": total,
+                    "read_timestamp_ms": now_ms,
+                    "book_type": 2,
+                    "progress_rate": rate,
+                    "player_cumulative_total_duration": pos_sec,
+                    "is_listen_mode": false,
+                    "effective_consumption_status": 1,
+                }],
+                "write_mode": 1,
+            })
+            .to_string();
+            match tokio::time::timeout(Duration::from_secs(12), registered_playback_device(&state.http)).await {
+                Ok(Ok(identity)) => {
+                    let opts = AccountJsonOptions {
+                        body: Some(&body_json),
+                        ..Default::default()
+                    };
+                    match account_json(
+                        &state.http,
+                        &creds,
+                        &identity,
+                        "/reading/bookapi/read_progress/upload/v1/",
+                        &[],
+                        &opts,
+                    )
+                    .await
+                    {
+                        Ok(val) => {
+                            let code = val.get("code").and_then(Value::as_i64).unwrap_or(-1);
+                            write_json(&mut socket, 200, "OK", &json!({ "success": code == 0, "code": code })).await
+                        }
+                        Err(err) => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await,
+                    }
+                }
+                _ => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "设备身份准备超时" })).await,
+            }
+        }
         "/api/account/logout" => {
             let mut guard = state.account.lock().await;
             guard.cookie.clear();
@@ -1274,10 +1554,41 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                 .and_then(|s| s.parse::<u32>().ok())
                 .unwrap_or(1);
             let genre = get_query_param(query, "genre").unwrap_or_default();
+            let filters_raw = get_query_param(query, "filters").unwrap_or_default();
+            let force_refresh = get_query_param(query, "refresh")
+                .map(|s| s == "1" || s == "true")
+                .unwrap_or(false);
             let scope = get_query_param(query, "scope")
                 .filter(|s| s == "default" || s == "browse")
                 .unwrap_or_else(|| "default".to_string());
-            let res = state.catalog.browse_list(&state.feed, &category, &genre, page, false, &scope).await;
+            let res = if !filters_raw.is_empty() {
+                let mut map = std::collections::HashMap::new();
+                if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&filters_raw) {
+                    for (k, v) in obj {
+                        if let Some(s) = v.as_str() {
+                            map.insert(k, s.to_string());
+                        }
+                    }
+                }
+                if !genre.is_empty() && !map.contains_key("category_dim_theme") {
+                    map.insert("category_dim_theme".to_string(), genre);
+                }
+                state.catalog.browse_filtered(&state.feed, &category, &map, page, force_refresh).await
+            } else {
+                state.catalog.browse_list(&state.feed, &category, &genre, page, force_refresh, &scope).await
+            };
+            write_json(&mut socket, 200, "OK", &res).await
+        }
+        "/api/rank" => {
+            let content = get_query_param(query, "content").unwrap_or_else(|| "all".to_string());
+            let board = get_query_param(query, "board").unwrap_or_default();
+            let page = get_query_param(query, "page")
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(1);
+            let force_refresh = get_query_param(query, "refresh")
+                .map(|s| s == "1" || s == "true")
+                .unwrap_or(false);
+            let res = state.catalog.rank_list(&state.feed, &content, &board, page, force_refresh).await;
             write_json(&mut socket, 200, "OK", &res).await
         }
         "/api/search" => {
@@ -1338,13 +1649,31 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
         "/api/comments" => {
             let series_id = get_query_param(query, "seriesId").unwrap_or_default();
             let vid = get_query_param(query, "vid").unwrap_or_default();
+            let scope = get_query_param(query, "scope").unwrap_or_default();
             let offset = get_query_param(query, "offset")
                 .and_then(|s| s.parse::<u32>().ok())
                 .unwrap_or(0);
             let count = get_query_param(query, "count")
                 .and_then(|s| s.parse::<u32>().ok())
                 .unwrap_or(20);
-            let val = state.comments.fetch(&series_id, &vid, offset, count).await;
+            let val = if scope == "series" {
+                state.comments.fetch_series(&series_id, offset, count).await
+            } else {
+                state.comments.fetch(&series_id, &vid, offset, count).await
+            };
+            write_json(&mut socket, 200, "OK", &val).await
+        }
+        "/api/comments/replies" => {
+            let series_id = get_query_param(query, "seriesId").unwrap_or_default();
+            let comment_id = get_query_param(query, "commentId").unwrap_or_default();
+            let cursor = get_query_param(query, "cursor").unwrap_or_default();
+            let count = get_query_param(query, "count")
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(10);
+            let val = state
+                .comments
+                .fetch_series_replies(&series_id, &comment_id, &cursor, count)
+                .await;
             write_json(&mut socket, 200, "OK", &val).await
         }
         "/api/danmaku" => {
@@ -1559,6 +1888,20 @@ pub fn run_blocking() {
             json!({ "port": port, "token": state.token, "proxyPort": state.proxy.port() })
         );
         let _ = std::io::stdout().flush();
+
+        // 监听 stdin EOF：父进程（Flutter 窗口）无论正常关闭、崩溃还是被强杀，
+        // 操作系统都会关闭管道，核心服务随之立即退出，彻底杜绝孤儿进程残留。
+        std::thread::spawn(|| {
+            let mut buf = [0u8; 64];
+            let stdin = std::io::stdin();
+            let mut lock = stdin.lock();
+            loop {
+                match std::io::Read::read(&mut lock, &mut buf) {
+                    Ok(0) | Err(_) => std::process::exit(0),
+                    Ok(_) => {}
+                }
+            }
+        });
 
         loop {
             let Ok((socket, _)) = listener.accept().await else {

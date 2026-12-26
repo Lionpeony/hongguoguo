@@ -64,6 +64,7 @@ class LocalLibraryStore extends ChangeNotifier {
   final List<HistoryEntry> _history = [];
   final List<DramaItem> _following = [];
   final List<DramaItem> _reservations = [];
+  final Set<String> _likedKeys = {};
   bool _loaded = false;
 
   LocalLibraryStore({File? overrideFile}) : _overrideFile = overrideFile;
@@ -105,6 +106,12 @@ class LocalLibraryStore extends ChangeNotifier {
           ..clear()
           ..addAll(rawR.whereType<Map<String, dynamic>>().map(DramaItem.fromJson));
       }
+      final rawL = data['likes'];
+      if (rawL is List) {
+        _likedKeys
+          ..clear()
+          ..addAll(rawL.map((e) => '$e').where((e) => e.isNotEmpty));
+      }
     } catch (_) {
       // 忽略损坏缓存，保持空状态可继续使用
     }
@@ -142,12 +149,26 @@ class LocalLibraryStore extends ChangeNotifier {
                   'category_label': d.categoryLabel,
                 })
             .toList(),
+        'likes': _likedKeys.take(1000).toList(),
       };
       _storeFile().writeAsStringSync(jsonEncode(payload));
     } catch (_) {}
   }
 
   bool isFollowing(String seriesId) => _following.any((d) => d.seriesId == seriesId);
+
+  String _likeKey(String seriesId, String vid) => vid.isNotEmpty ? '$seriesId:$vid' : seriesId;
+
+  bool isLiked(String seriesId, String vid) => _likedKeys.contains(_likeKey(seriesId, vid));
+
+  bool toggleLike(String seriesId, String vid) {
+    final key = _likeKey(seriesId, vid);
+    final added = _likedKeys.add(key);
+    if (!added) _likedKeys.remove(key);
+    _save();
+    notifyListeners();
+    return added;
+  }
 
   void toggleFollow(DramaItem drama) {
     final idx = _following.indexWhere((d) => d.seriesId == drama.seriesId);

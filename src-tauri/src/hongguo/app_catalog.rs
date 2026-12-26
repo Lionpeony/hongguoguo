@@ -169,7 +169,8 @@ fn build_cards(rows: &[Value], content_types: &[i64]) -> Vec<Value> {
                     .collect()
             })
             .unwrap_or_default();
-        let description = clean_title(&first_non_empty_str(obj, &["video_desc", "series_intro"]));
+        let description = clean_title(&first_non_empty_str(obj, &["series_intro", "video_desc"]));
+        let heat = extract_heat(obj);
         out.push(json!({
             "series_id": id,
             "series_title": title,
@@ -177,10 +178,116 @@ fn build_cards(rows: &[Value], content_types: &[i64]) -> Vec<Value> {
             "episode_count": parse_int(obj.get("episode_cnt")).unwrap_or(0),
             "description": description,
             "tags": tags,
+            "heat": heat,
             "completion_status": "unknown",
             "source": "hongguo",
             "url": format!("{}/detail?series_id={}", SITE_ORIGIN, id),
         }));
+    }
+    out
+}
+
+fn fmt_wan(n: u64) -> String {
+    if n >= 100_000_000 {
+        format!("{:.1}亿热度", n as f64 / 100_000_000.0)
+    } else if n >= 10_000 {
+        format!("{:.1}万热度", n as f64 / 10_000.0)
+    } else if n > 0 {
+        format!("{}热度", n)
+    } else {
+        String::new()
+    }
+}
+
+fn extract_heat(obj: &serde_json::Map<String, Value>) -> String {
+    for key in [
+        "heat",
+        "hot_value",
+        "popularity_desc",
+        "rank_desc",
+        "recommend_count_desc",
+        "hot_desc",
+        "score_desc",
+    ] {
+        if let Some(s) = obj.get(key).and_then(Value::as_str) {
+            let t = clean_title(s);
+            if !t.is_empty() {
+                return t;
+            }
+        }
+    }
+    if let Some(val) = obj.get("hot_score").or_else(|| obj.get("hot_value")) {
+        if let Some(s) = val.as_str() {
+            let t = clean_title(s);
+            if !t.is_empty() {
+                return if t.bytes().all(|b| b.is_ascii_digit()) {
+                    t.parse::<u64>().map(fmt_wan).unwrap_or(t)
+                } else {
+                    t
+                };
+            }
+        }
+        if let Some(n) = val.as_u64() {
+            return fmt_wan(n);
+        }
+    }
+    if let Some(n) = obj
+        .get("social_info")
+        .and_then(|s| s.get("hot_score").or_else(|| s.get("play_count")))
+        .or_else(|| obj.get("play_count"))
+        .or_else(|| obj.get("play_cnt"))
+        .and_then(|v| parse_int(Some(v)))
+    {
+        return fmt_wan(n);
+    }
+    String::new()
+}
+
+fn parse_filter_rows(data: &serde_json::Map<String, Value>) -> Vec<Value> {
+    let Some(rows) = data.get("selector_rows").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for row in rows {
+        let rtype = row
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if rtype.is_empty() || rtype == "genre" {
+            continue;
+        }
+        let Some(items) = row.get("items").and_then(Value::as_array) else {
+            continue;
+        };
+        let mut opts = Vec::new();
+        let mut seen = HashSet::new();
+        for item in items {
+            let val = item
+                .get("selector_item_id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let label = clean_title(item.get("show_name").and_then(Value::as_str).unwrap_or(""));
+            if label.is_empty() || !seen.insert(val.to_string()) {
+                continue;
+            }
+            let selected = item
+                .get("is_selected")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            opts.push(json!({
+                "value": val,
+                "label": label,
+                "selected": selected,
+            }));
+        }
+        if opts.len() > 1 {
+            out.push(json!({
+                "key": rtype,
+                "items": opts,
+            }));
+        }
     }
     out
 }
@@ -237,7 +344,7 @@ fn parse_page(
         .ok_or(("App 目录缺少列表数据", "APP_SCHEMA"))?;
     let view = data.get("cell_view").and_then(Value::as_object);
 
-    let (rows, genres) = if let Some((sel, sub)) = rank_tags(category) {
+    let (rows, genres, filter_rows) = if let Some((sel, sub)) = rank_tags(category) {
         let view = view.ok_or(("App 榜单结构异常", "APP_SCHEMA"))?;
         let cell_data = view
             .get("cell_data")
@@ -270,7 +377,7 @@ fn parse_page(
         {
             return Err(("App 返回了演员榜，未作为短剧展示", "APP_SCHEMA"));
         }
-        (rows, cached_genres.to_vec())
+        (rows, cached_genres.to_vec(), Vec::new())
     } else {
         let rows = data
             .get("video_data")
@@ -278,6 +385,7 @@ fn parse_page(
             .cloned()
             .ok_or(("App 分类结构异常", "APP_SCHEMA"))?;
         let mut genres = cached_genres.to_vec();
+        let frows = parse_filter_rows(data);
         if let Some(selector_rows) = data.get("selector_rows").and_then(Value::as_array) {
             if page == 1 || !selector_rows.is_empty() {
                 let themes = selector_rows
@@ -312,6 +420,7 @@ fn parse_page(
                             "totalPages": 0,
                             "hasMore": false,
                             "genres": next_genres,
+                            "filterRows": frows,
                             "sourceUrl": source_url,
                         }),
                         genres: next_genres,
@@ -321,7 +430,7 @@ fn parse_page(
                 genres = next_genres;
             }
         }
-        (rows, genres)
+        (rows, genres, frows)
     };
 
     let content_types: &[i64] = if category == "hot-drama" {
@@ -374,6 +483,7 @@ fn parse_page(
         "totalPages": 0,
         "hasMore": has_more,
         "genres": genres,
+        "filterRows": filter_rows,
         "sourceUrl": source_url,
     });
     Ok(ParsedPage {
@@ -802,6 +912,427 @@ impl AppCatalogService {
             }
             Err((message, code)) => fail(message, code, &source_url),
         }
+    }
+
+    /// 片库多维筛选查询（透传全部 selector_rows 与用户选中的多维 filters）。
+    pub async fn browse_filtered(
+        &self,
+        feed: &AppFeedService,
+        category: &str,
+        filters: &HashMap<String, String>,
+        page: u32,
+        force_refresh: bool,
+    ) -> Value {
+        let source_url = format!("{}/library", SITE_ORIGIN);
+        let (req_scene, genre_key) = match category {
+            "real-drama" => ("default", "short_play"),
+            "comic-drama" => ("comic_series", "comic_series"),
+            "ai-drama" => ("ai_series", "ai_series"),
+            _ => ("default", "short_play"),
+        };
+        let mut sorted_keys: Vec<&String> = filters.keys().collect();
+        sorted_keys.sort();
+        let sig = sorted_keys
+            .iter()
+            .map(|k| format!("{}={}", k, filters[*k]))
+            .collect::<Vec<_>>()
+            .join("&");
+        let key = format!("flt\0{}\0{}", category, sig);
+
+        let cursor = {
+            let mut guard = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            let now = Instant::now();
+            if let Some(state) = guard.get(&key) {
+                if state.expires <= now || (force_refresh && page == 1) {
+                    guard.remove(&key);
+                }
+            }
+            if !guard.contains_key(&key) {
+                if page != 1 {
+                    return fail("筛选分页游标已失效，请重新加载第 1 页", "APP_CURSOR", &source_url);
+                }
+                if guard.len() >= MAX_SESSIONS {
+                    if let Some(oldest) = guard.keys().next().cloned() {
+                        guard.remove(&oldest);
+                    }
+                }
+                let mut cursors = HashMap::new();
+                cursors.insert(
+                    1u32,
+                    Cursor {
+                        offset: 0,
+                        session_id: String::new(),
+                    },
+                );
+                guard.insert(
+                    key.clone(),
+                    AppSession {
+                        expires: now + CACHE_TTL,
+                        genres: Vec::new(),
+                        pages: HashMap::new(),
+                        cursors,
+                    },
+                );
+            }
+            let state = guard.get_mut(&key).expect("会话已插入");
+            if !force_refresh {
+                if let Some(hit) = state.pages.get(&page) {
+                    return hit.clone();
+                }
+            }
+            let Some(c) = state.cursors.get(&page).cloned() else {
+                return fail("尚无该页游标，请逐页浏览", "APP_CURSOR", &source_url);
+            };
+            c
+        };
+
+        let mut select_items = serde_json::Map::new();
+        select_items.insert("genre".to_string(), json!([genre_key]));
+        select_items.insert("sort".to_string(), json!(["hot_score"]));
+        for dim in [
+            "category_dim_theme",
+            "category_dim_role",
+            "category_dim_epoch",
+            "gender",
+            "online_time",
+            "creation_status",
+        ] {
+            select_items.insert(dim.to_string(), json!([]));
+        }
+        for (k, v) in filters {
+            if k == "genre" {
+                continue;
+            }
+            let t = v.trim();
+            if t.is_empty() {
+                select_items.insert(k.clone(), json!([]));
+            } else {
+                select_items.insert(k.clone(), json!([t]));
+            }
+        }
+        let body = json!({
+            "filter_ids": "",
+            "req_scene": req_scene,
+            "offset": cursor.offset,
+            "need_selector_panel": page == 1,
+            "limit": 15,
+            "select_items": Value::Object(select_items),
+            "session_id": cursor.session_id,
+            "req_type": if page == 1 { "default" } else { "only_content" },
+            "client_req_type": 3,
+        });
+        let body_bytes = body.to_string().into_bytes();
+        let mut payload_opt: Option<Value> = None;
+        let mut last_err = String::new();
+        for host in super::host_picker::global_host_picker().ordered_hosts(4) {
+            match tokio::time::timeout(
+                Duration::from_secs(5),
+                feed.signed_json_request(host, CATEGORY_API, &[], Some(&body_bytes)),
+            )
+            .await
+            {
+                Ok(Ok(v)) => {
+                    payload_opt = Some(v);
+                    break;
+                }
+                Ok(Err(err)) => last_err = err,
+                Err(_) => {
+                    super::host_picker::global_host_picker().mark_bad(host);
+                    last_err = "请求超时".to_string();
+                }
+            }
+        }
+        let Some(payload) = payload_opt else {
+            return fail(
+                if last_err.contains("超时") { "App 目录加载超时" } else { "App 目录网络请求失败" },
+                "APP_NETWORK",
+                &source_url,
+            );
+        };
+        let Some(data) = payload.get("data").and_then(Value::as_object) else {
+            return fail("App 分类返回异常", "APP_SCHEMA", &source_url);
+        };
+        let rows = data
+            .get("video_data")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let content_types: &[i64] = if category == "real-drama" {
+            &[1]
+        } else if category == "comic-drama" || category == "ai-drama" {
+            &[1004]
+        } else {
+            &[1, 1004]
+        };
+        let results = build_cards(&rows, content_types);
+        let filter_rows = parse_filter_rows(data);
+        let has_more = data.get("has_more").and_then(Value::as_bool).unwrap_or(false) && page < 50;
+        let next_offset = data
+            .get("next_offset")
+            .and_then(|v| parse_int(Some(v)))
+            .unwrap_or(0);
+        let next_sid = data
+            .get("session_id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let resp = json!({
+            "success": true,
+            "results": results,
+            "page": page,
+            "hasMore": has_more,
+            "filterRows": filter_rows,
+            "sourceUrl": source_url,
+        });
+        let mut guard = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(state) = guard.get_mut(&key) {
+            state.pages.insert(page, resp.clone());
+            if has_more && next_offset > cursor.offset && !next_sid.is_empty() {
+                state.cursors.insert(
+                    page + 1,
+                    Cursor {
+                        offset: next_offset,
+                        session_id: next_sid,
+                    },
+                );
+            }
+        }
+        resp
+    }
+
+    /// 完整多榜单接口（动态返回官方 cell_selector 中的全部体裁与全部子榜种）。
+    pub async fn rank_list(
+        &self,
+        feed: &AppFeedService,
+        content: &str,
+        board: &str,
+        page: u32,
+        force_refresh: bool,
+    ) -> Value {
+        let sel = if content.trim().is_empty() { "all" } else { content.trim() };
+        let sub = board.trim();
+        let source_url = format!("{}/rankings", SITE_ORIGIN);
+        let key = format!("rnk\0{}\0{}", sel, sub);
+
+        let cursor = {
+            let mut guard = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            let now = Instant::now();
+            if let Some(state) = guard.get(&key) {
+                if state.expires <= now || (force_refresh && page == 1) {
+                    guard.remove(&key);
+                }
+            }
+            if !guard.contains_key(&key) {
+                if page != 1 {
+                    return fail("榜单分页游标已失效，请重新加载", "APP_CURSOR", &source_url);
+                }
+                if guard.len() >= MAX_SESSIONS {
+                    if let Some(oldest) = guard.keys().next().cloned() {
+                        guard.remove(&oldest);
+                    }
+                }
+                let mut cursors = HashMap::new();
+                cursors.insert(
+                    1u32,
+                    Cursor {
+                        offset: 0,
+                        session_id: String::new(),
+                    },
+                );
+                guard.insert(
+                    key.clone(),
+                    AppSession {
+                        expires: now + CACHE_TTL,
+                        genres: Vec::new(),
+                        pages: HashMap::new(),
+                        cursors,
+                    },
+                );
+            }
+            let state = guard.get_mut(&key).expect("会话已插入");
+            if !force_refresh {
+                if let Some(hit) = state.pages.get(&page) {
+                    return hit.clone();
+                }
+            }
+            state.cursors.get(&page).cloned().unwrap_or(Cursor {
+                offset: 0,
+                session_id: String::new(),
+            })
+        };
+
+        let offset_s = cursor.offset.to_string();
+        let query: Vec<(&str, &str)> = vec![
+            ("tab_type", if page == 1 { "26" } else { "18" }),
+            ("client_req_type", "2"),
+            ("client_template", "2"),
+            ("background_selected_items", ""),
+            ("category_id", "0"),
+            ("limit", "20"),
+            ("cell_sub_id", "0"),
+            ("gender", "2"),
+            ("cell_id", "7470092475068071998"),
+            ("selected_items", sel),
+            ("sub_selected_items", sub),
+            ("panel_selected_items", ""),
+            ("offset", offset_s.as_str()),
+            ("session_id", cursor.session_id.as_str()),
+            ("filter_ids", ""),
+            ("unlimited_selector_change_type", "0"),
+        ];
+        let mut payload_opt: Option<Value> = None;
+        for host in super::host_picker::global_host_picker().ordered_hosts(4) {
+            if let Ok(Ok(v)) = tokio::time::timeout(
+                Duration::from_secs(5),
+                feed.signed_json_request(host, RANK_API, &query, None),
+            )
+            .await
+            {
+                payload_opt = Some(v);
+                break;
+            }
+        }
+        let Some(payload) = payload_opt else {
+            return fail("App 榜单加载失败", "APP_NETWORK", &source_url);
+        };
+        let Some(view) = payload
+            .get("data")
+            .and_then(|d| d.get("cell_view"))
+            .and_then(Value::as_object)
+        else {
+            return fail("App 榜单结构异常", "APP_SCHEMA", &source_url);
+        };
+
+        // 提取全部真实体裁 & 当前体裁下全部真实子榜种
+        let mut contents: Vec<Value> = Vec::new();
+        let mut boards: Vec<Value> = Vec::new();
+        if let Some(items) = view
+            .get("cell_selector")
+            .and_then(|s| s.get("outer_row"))
+            .and_then(|r| r.get("items"))
+            .and_then(Value::as_array)
+        {
+            for it in items {
+                let id = it
+                    .get("selector_item_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let name = clean_title(it.get("show_name").and_then(Value::as_str).unwrap_or(""));
+                let is_sel = it.get("is_selected").and_then(Value::as_bool).unwrap_or(false);
+                if id.is_empty() || name.is_empty() {
+                    continue;
+                }
+                contents.push(json!({ "id": id, "name": name, "selected": is_sel }));
+                if is_sel || id == sel {
+                    if let Some(sub_items) = it
+                        .get("sub_cell_selector")
+                        .and_then(|s| s.get("outer_row"))
+                        .and_then(|r| r.get("items"))
+                        .and_then(Value::as_array)
+                    {
+                        boards.clear();
+                        for sit in sub_items {
+                            let sid = sit
+                                .get("selector_item_id")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .trim();
+                            let sname = clean_title(
+                                sit.get("show_name").and_then(Value::as_str).unwrap_or(""),
+                            );
+                            let ssel = sit
+                                .get("is_selected")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false);
+                            if sid.is_empty() || sname.is_empty() {
+                                continue;
+                            }
+                            boards.push(json!({ "id": sid, "name": sname, "selected": ssel }));
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut rows: Vec<Value> = Vec::new();
+        if let Some(cell_data) = view.get("cell_data").and_then(Value::as_array) {
+            for cell in cell_data {
+                match cell.get("video_data") {
+                    Some(Value::Array(arr)) => rows.extend(arr.iter().cloned()),
+                    Some(v) if v.is_object() => rows.push(v.clone()),
+                    _ => {}
+                }
+            }
+        }
+        let results = build_cards(&rows, &[1, 1004, 1001, 1002, 1003, 1005]);
+        let has_more = view.get("has_more").and_then(Value::as_bool).unwrap_or(false) && page < 20;
+        let next_offset = view
+            .get("next_offset")
+            .and_then(|v| parse_int(Some(v)))
+            .unwrap_or(0);
+        let next_sid = view
+            .get("session_id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let resp = json!({
+            "success": true,
+            "contents": contents,
+            "boards": boards,
+            "results": results,
+            "page": page,
+            "hasMore": has_more,
+            "sourceUrl": source_url,
+        });
+        let selected_board_id = boards
+            .iter()
+            .find(|b| b.get("selected").and_then(Value::as_bool) == Some(true))
+            .or_else(|| boards.first())
+            .and_then(|b| b.get("id").and_then(Value::as_str))
+            .unwrap_or("")
+            .to_string();
+        let mut guard = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(state) = guard.get_mut(&key) {
+            state.pages.insert(page, resp.clone());
+            if has_more && next_offset > cursor.offset && !next_sid.is_empty() {
+                state.cursors.insert(
+                    page + 1,
+                    Cursor {
+                        offset: next_offset,
+                        session_id: next_sid.clone(),
+                    },
+                );
+            }
+        }
+        // 首次请求 board 为空时，同步把第 2 页游标写入默认选中榜种的 key，
+        // 避免前端更新 _board 为真实 id 后翻页命中 APP_CURSOR 丢失下一页。
+        if sub.is_empty()
+            && !selected_board_id.is_empty()
+            && has_more
+            && next_offset > cursor.offset
+            && !next_sid.is_empty()
+        {
+            let alias_key = format!("rnk\0{}\0{}", sel, selected_board_id);
+            let mut alias_cursors = HashMap::new();
+            alias_cursors.insert(
+                page + 1,
+                Cursor {
+                    offset: next_offset,
+                    session_id: next_sid,
+                },
+            );
+            guard.insert(
+                alias_key,
+                AppSession {
+                    expires: Instant::now() + CACHE_TTL,
+                    genres: Vec::new(),
+                    pages: HashMap::new(),
+                    cursors: alias_cursors,
+                },
+            );
+        }
+        resp
     }
 }
 

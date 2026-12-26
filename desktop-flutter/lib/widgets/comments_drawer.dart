@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../core_client.dart';
+import '../theme/app_theme.dart';
+import 'cinema_surface.dart';
+import 'comment_text.dart';
 
 /// 右侧热门评论抽屉（真实公开评论、加载态、空态、失败重试、分页加载）。
+/// 顶部预留 44px 安全区，确保标题与刷新/关闭按钮绝不被右上角窗口控制键遮挡。
 class CommentsDrawer extends StatefulWidget {
   final HongguoCoreClient core;
   final String seriesId;
@@ -21,6 +27,7 @@ class CommentsDrawer extends StatefulWidget {
 }
 
 class _CommentsDrawerState extends State<CommentsDrawer> {
+  int _reqSeq = 0;
   bool _loading = true;
   bool _loadingMore = false;
   String _error = '';
@@ -44,10 +51,15 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
   }
 
   Future<void> _load({required bool reset}) async {
+    final seq = ++_reqSeq;
     if (widget.seriesId.isEmpty || widget.vid.isEmpty) {
       setState(() {
         _loading = false;
+        _loadingMore = false;
         _items = const [];
+        _total = 0;
+        _hasMore = false;
+        _nextOffset = null;
         _error = '当前集暂未取得评论编号';
       });
       return;
@@ -55,7 +67,12 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
     if (reset) {
       setState(() {
         _loading = true;
+        _loadingMore = false;
         _error = '';
+        _items = const [];
+        _total = 0;
+        _hasMore = false;
+        _nextOffset = null;
       });
     } else {
       if (_loadingMore || !_hasMore || _nextOffset == null) return;
@@ -68,7 +85,7 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
         offset: reset ? 0 : (_nextOffset ?? 0),
         count: 20,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _reqSeq) return;
       if (!res.success) {
         setState(() {
           _loading = false;
@@ -86,7 +103,7 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
         _items = reset ? res.items : [..._items, ...res.items];
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _reqSeq) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
@@ -111,69 +128,105 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
     return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
   }
 
+  Widget _buildAvatar(CommentItem c, AppPalette p) {
+    final initial = c.author.trim().isNotEmpty ? c.author.trim()[0] : '红';
+    final fallback = Container(
+      width: 30,
+      height: 30,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: p.surfaceElevated,
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        initial,
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.textSecondary),
+      ),
+    );
+    if (c.avatar.isEmpty) return fallback;
+    return ClipOval(
+      child: Image.network(
+        widget.core.coverUrl(c.avatar),
+        width: 30,
+        height: 30,
+        fit: BoxFit.cover,
+        cacheWidth: 72,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 344,
-      decoration: const BoxDecoration(
-        color: Color(0xFF0E0E12),
-        border: Border(left: BorderSide(color: Color(0x18FFFFFF))),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 60,
-            padding: const EdgeInsets.fromLTRB(18, 0, 12, 0),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: Color(0x14FFFFFF))),
-            ),
+    final p = context.appPalette;
+    return Padding(
+      // 悬浮圆角克制哑光抽屉：距顶 48px 彻底避开窗口控制键，距右/底各 16px
+      padding: const EdgeInsets.fromLTRB(8, 48, 16, 16),
+      child: OpticalGlassBox(
+        width: 320,
+        borderRadius: 18,
+        color: p.isDark ? const Color(0xDC121215) : p.surface.withValues(alpha: 0.96),
+        borderColor: p.borderStrong,
+        shadowColor: p.isDark ? const Color(0x66000000) : const Color(0x1A000000),
+        blurSigma: 20,
+        elevated: true,
+        child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    height: 48,
+                    padding: const EdgeInsets.fromLTRB(18, 0, 10, 0),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: p.border)),
+                    ),
             child: Row(
               children: [
-                const Text(
+                Text(
                   '热门评论',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFFF5F5F7)),
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: p.textPrimary),
                 ),
                 const SizedBox(width: 8),
                 if (_total > 0)
                   Text(
                     _fmtCount(_total),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFFA1A1AA),
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: p.textMuted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 const Spacer(),
                 IconButton(
                   onPressed: () => _load(reset: true),
-                  icon: const Icon(Icons.refresh_rounded, size: 17, color: Color(0xFFA1A1AA)),
+                  icon: Icon(LucideIcons.refreshCw, size: 15, color: p.textSecondary),
                   tooltip: '刷新评论',
+                  visualDensity: VisualDensity.compact,
                 ),
                 IconButton(
                   onPressed: widget.onClose,
-                  icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFA1A1AA)),
+                  icon: Icon(LucideIcons.x, size: 16, color: p.textSecondary),
                   tooltip: '关闭评论',
+                  visualDensity: VisualDensity.compact,
                 ),
               ],
             ),
           ),
           Expanded(
             child: _loading
-                ? const Center(
-                    child: CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2),
+                ? Center(
+                    child: CircularProgressIndicator(color: p.textSecondary, strokeWidth: 2),
                   )
                 : _error.isNotEmpty
                     ? Center(
                         child: Padding(
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.all(24),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
                                 _error,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 12.5, color: Color(0xFFA1A1AA)),
+                                style: TextStyle(fontSize: 12.5, color: p.textSecondary),
                               ),
                               const SizedBox(height: 12),
                               OutlinedButton(
@@ -185,13 +238,21 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
                         ),
                       )
                     : _items.isEmpty
-                        ? const Center(
-                            child: Text('本集暂无公开热评', style: TextStyle(fontSize: 12.5, color: Color(0xFFA1A1AA))),
+                        ? Center(
+                            child: Text('本集暂无公开热评', style: TextStyle(fontSize: 12.5, color: p.textMuted)),
                           )
-                        : ListView.separated(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        : NotificationListener<ScrollNotification>(
+                            onNotification: (n) {
+                              if (n.metrics.extentAfter < 220 && _hasMore && !_loadingMore) {
+                                _load(reset: false);
+                              }
+                              return false;
+                            },
+                            child: SelectionArea(
+                              child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
                             itemCount: _items.length + (_hasMore ? 1 : 0),
-                            separatorBuilder: (_, __) => const Divider(color: Color(0x14FFFFFF), height: 22),
+                            separatorBuilder: (_, _) => Divider(color: p.border, height: 24),
                             itemBuilder: (_, i) {
                               if (i == _items.length) {
                                 return Center(
@@ -205,20 +266,8 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
                               return Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  CircleAvatar(
-                                    radius: 15,
-                                    backgroundColor: const Color(0xFF1F1F26),
-                                    backgroundImage: c.avatar.isNotEmpty
-                                        ? NetworkImage(widget.core.coverUrl(c.avatar))
-                                        : null,
-                                    child: c.avatar.isEmpty
-                                        ? Text(
-                                            c.author.isNotEmpty ? c.author[0] : '红',
-                                            style: const TextStyle(fontSize: 11, color: Color(0xFFD4D4D8)),
-                                          )
-                                        : null,
-                                  ),
-                                  const SizedBox(width: 10),
+                                  _buildAvatar(c, p),
+                                  const SizedBox(width: 11),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,44 +279,44 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
                                                 c.author,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 12.5,
                                                   fontWeight: FontWeight.w600,
-                                                  color: Color(0xFFD4D4D8),
+                                                  color: p.textSecondary,
                                                 ),
                                               ),
                                             ),
                                             if (c.likes > 0) ...[
-                                              const Icon(Icons.thumb_up_alt_outlined, size: 12, color: Color(0xFF71717A)),
-                                              const SizedBox(width: 3),
+                                              Icon(LucideIcons.thumbsUp, size: 12, color: p.textMuted),
+                                              const SizedBox(width: 4),
                                               Text(
                                                 _fmtCount(c.likes),
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 11,
-                                                  color: Color(0xFFA1A1AA),
-                                                  fontFeatures: [FontFeature.tabularFigures()],
+                                                  color: p.textMuted,
+                                                  fontFeatures: const [FontFeature.tabularFigures()],
                                                 ),
                                               ),
                                             ],
                                           ],
                                         ),
                                         const SizedBox(height: 5),
-                                        Text(
-                                          c.content,
-                                          style: const TextStyle(
+                                        CommentRichText(
+                                          text: c.content,
+                                          style: TextStyle(
                                             fontSize: 13.5,
-                                            height: 1.55,
-                                            color: Color(0xFFF5F5F7),
+                                            height: 1.6,
+                                            color: p.textPrimary,
                                           ),
                                         ),
                                         if (c.createdAtMs != null || c.replies > 0) ...[
-                                          const SizedBox(height: 5),
+                                          const SizedBox(height: 6),
                                           Text(
                                             [
                                               if (c.createdAtMs != null) _fmtTime(c.createdAtMs),
                                               if (c.replies > 0) '${c.replies} 条回复',
                                             ].join(' · '),
-                                            style: const TextStyle(fontSize: 11, color: Color(0xFF71717A)),
+                                            style: TextStyle(fontSize: 11, color: p.textMuted),
                                           ),
                                         ],
                                       ],
@@ -277,9 +326,15 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
                               );
                             },
                           ),
+                            ),
+                          ),
           ),
         ],
       ),
-    );
+      ),
+    )
+        .animate()
+        .fadeIn(duration: 180.ms, curve: Curves.easeOutCubic)
+        .slideX(begin: 0.06, end: 0, duration: 200.ms, curve: Curves.easeOutCubic);
   }
 }
