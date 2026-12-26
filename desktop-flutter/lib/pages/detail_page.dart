@@ -9,6 +9,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../core_client.dart';
 import '../local_store.dart';
 import '../theme/app_theme.dart';
+import '../widgets/detail/detail_sections.dart';
 import '../widgets/comment_text.dart';
 import '../widgets/press_scale.dart';
 
@@ -629,10 +630,10 @@ class _DetailPageState extends State<DetailPage> {
                           spacing: 6,
                           runSpacing: 6,
                           children: [
-                            if (d.heat.isNotEmpty) _MetaChip(label: d.heat, highlight: true),
-                            if (d.categoryLabel.isNotEmpty) _MetaChip(label: d.categoryLabel),
-                            if (total > 0) _MetaChip(label: '全 $total 集'),
-                            if (activeEpIndex > 0) _MetaChip(label: '已看到第 $activeEpIndex 集'),
+                            if (d.heat.isNotEmpty) DetailMetaChip(label: d.heat, highlight: true),
+                            if (d.categoryLabel.isNotEmpty) DetailMetaChip(label: d.categoryLabel),
+                            if (total > 0) DetailMetaChip(label: '全 $total 集'),
+                            if (activeEpIndex > 0) DetailMetaChip(label: '已看到第 $activeEpIndex 集'),
                           ],
                         ),
                         if (d.description.isNotEmpty) ...[
@@ -883,75 +884,13 @@ class _DetailPageState extends State<DetailPage> {
     return 0;
   }
 
-  Widget _buildSeasonsRow(FColors colors) {
-    final list = List<SeasonItem>.from(_seasons);
-    final hasCurrent = list.any((s) => s.drama.seriesId == _current.seriesId);
-    if (!hasCurrent && list.isNotEmpty) {
-      final curNum = _parseSeasonNumFromTitle(_current.title);
-      list.add(SeasonItem(
-        drama: _current,
-        seasonNumber: curNum > 0 ? curNum : 1,
-        seasonBadge: curNum > 0 ? '第 $curNum 季' : '第 1 季',
-        upcoming: _isUpcoming,
-        statusText: _isUpcoming ? '待上线' : '',
-        isCurrent: true,
-      ));
-      list.sort((a, b) => a.seasonNumber.compareTo(b.seasonNumber));
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text('系列分季', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.foreground)),
-            const SizedBox(width: 8),
-            Text('共 ${list.length} 季', style: TextStyle(fontSize: 12, color: colors.mutedForeground)),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: list.map((s) {
-            final active = s.drama.seriesId == _current.seriesId;
-            final label = s.upcoming
-                ? '${s.seasonBadge} · ${s.statusText.isNotEmpty ? s.statusText : '待上线'}'
-                : s.seasonBadge;
-            return InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => _switchDrama(s.drama, upcoming: s.upcoming),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: active
-                      ? AppThemeController.instance.palette.surfaceElevated
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: active
-                        ? AppThemeController.instance.palette.borderStrong
-                        : AppThemeController.instance.palette.border,
-                  ),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: active ? FontWeight.w500 : FontWeight.w400,
-                    color: s.upcoming
-                        ? AppThemeController.instance.palette.textMuted
-                        : (active
-                            ? AppThemeController.instance.palette.textPrimary
-                            : AppThemeController.instance.palette.textSecondary),
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
+  Widget _buildSeasonsRow(FColors colors) => DetailSeasonsRow(
+        seasons: _seasons,
+        current: _current,
+        isUpcoming: _isUpcoming,
+        parseSeasonNumFromTitle: _parseSeasonNumFromTitle,
+        onSwitchDrama: _switchDrama,
+      );
 
   Widget _buildEpisodesSection(
     FColors colors,
@@ -1429,7 +1368,7 @@ class _DetailPageState extends State<DetailPage> {
             Text('剧评', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.foreground)),
             if (_seriesScore.isNotEmpty) ...[
               const SizedBox(width: 8),
-              _MetaChip(label: '$_seriesScore 分', highlight: true),
+              DetailMetaChip(label: '$_seriesScore 分', highlight: true),
             ],
             if (_seriesScoreCount > 0 || _commentTotal > 0) ...[
               const SizedBox(width: 8),
@@ -1526,7 +1465,7 @@ class _DetailPageState extends State<DetailPage> {
                             ),
                             if (c.rating.isNotEmpty) ...[
                               const SizedBox(width: 8),
-                              _MetaChip(label: '${c.rating}分', highlight: true),
+                              DetailMetaChip(label: '${c.rating}分', highlight: true),
                             ],
                             const Spacer(),
                             if (c.likes > 0) ...[
@@ -1628,150 +1567,22 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
-  Widget _buildDramaFacts(FColors colors, DramaItem d, int activeEpIndex, int total) {
-    Widget factRow(String k, String v) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 7),
-          child: Row(
-            children: [
-              Text(k, style: TextStyle(fontSize: 12, color: colors.mutedForeground)),
-              const Spacer(),
-              Text(
-                v,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colors.foreground,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-        );
+  Widget _buildDramaFacts(FColors colors, DramaItem d, int activeEpIndex, int total) =>
+      DetailDramaFacts(
+        drama: d,
+        activeEpIndex: activeEpIndex,
+        total: total,
+        seriesLikeCount: _seriesLikeCount,
+        seriesFavoriteCount: _seriesFavoriteCount,
+        fmtCount: _fmtCount,
+      );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('剧集档案', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.foreground)),
-        const SizedBox(height: 8),
-        Divider(color: colors.border, height: 1),
-        if (d.categoryLabel.isNotEmpty) factRow('分类', d.categoryLabel),
-        if (total > 0) factRow('总集数', '$total 集'),
-        factRow('观看进度', activeEpIndex > 0 ? '第 $activeEpIndex 集' : '未开始'),
-        if (_seriesLikeCount > 0) factRow('点赞数', _fmtCount(_seriesLikeCount)),
-        if (_seriesFavoriteCount > 0) factRow('追剧人数', _fmtCount(_seriesFavoriteCount)),
-        if (d.heat.isNotEmpty) factRow('热度', d.heat),
-      ],
-    );
-  }
-
-  Widget _buildRelatedSidebar(FColors colors) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Text('同源系列作品', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.foreground)),
-            const Spacer(),
-            if (_related.isNotEmpty)
-              Text('${_related.length}', style: TextStyle(fontSize: 11.5, color: colors.mutedForeground)),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (_loadingBundle)
-          Skeletonizer(
-            enabled: true,
-            effect: ShimmerEffect(baseColor: colors.card, highlightColor: colors.secondary),
-            child: Column(
-              children: List.generate(
-                3,
-                (_) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    children: [
-                      Container(width: 56, height: 78, color: colors.card),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: const [
-                            Text('剧集占位名称标题', style: TextStyle(fontSize: 13)),
-                            SizedBox(height: 6),
-                            Text('全 100 集', style: TextStyle(fontSize: 11)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          )
-        else if (_related.isEmpty)
-          _stateCard(
-            icon: LucideIcons.clapperboard,
-            message: '暂无同源系列推荐',
-          )
-        else
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 16,
-              childAspectRatio: 0.56,
-            ),
-            itemCount: _related.take(8).length,
-            itemBuilder: (_, i) {
-              final item = _related[i];
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => _switchDrama(item),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: ClipSmoothRect(
-                        radius: SmoothBorderRadius(cornerRadius: 10, cornerSmoothing: 0.72),
-                        child: item.cover.isNotEmpty
-                            ? Image.network(
-                                widget.core.coverUrl(item.cover),
-                                fit: BoxFit.cover,
-                                cacheWidth: 280,
-                                errorBuilder: (_, _, _) => ColoredBox(color: context.appPalette.surfaceElevated),
-                              )
-                            : ColoredBox(color: context.appPalette.surfaceElevated),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        height: 1.25,
-                        color: colors.foreground,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        if (item.total > 0) '全 ${item.total} 集',
-                        if (item.categoryLabel.isNotEmpty) item.categoryLabel,
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: colors.mutedForeground),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-      ],
-    );
-  }
+  Widget _buildRelatedSidebar(FColors colors) => DetailRelatedSidebar(
+        core: widget.core,
+        related: _related,
+        loading: _loadingBundle,
+        onSwitchDrama: _switchDrama,
+      );
 
   Widget _pillToggle(
     FColors colors, {
@@ -1814,35 +1625,4 @@ class _ReplyThreadState {
   String nextCursor = '';
   String error = '';
   List<CommentItem> items = const [];
-}
-
-class _MetaChip extends StatelessWidget {
-  final String label;
-  final bool highlight;
-  const _MetaChip({required this.label, this.highlight = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = AppThemeController.instance.palette;
-    final bg = highlight ? p.surfaceElevated : p.surface;
-    final bd = highlight ? p.borderStrong : p.border;
-    final fg = highlight ? p.textPrimary : p.textSecondary;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: bd),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: highlight ? FontWeight.w500 : FontWeight.w400,
-          color: fg,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
-    );
-  }
 }
