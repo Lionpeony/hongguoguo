@@ -131,6 +131,27 @@ class _RankingsPageState extends State<RankingsPage> {
     }
   }
 
+  List<RankOptionModel> _orderedContents() {
+    final list = _contents.isNotEmpty
+        ? List<RankOptionModel>.from(_contents)
+        : const [
+            RankOptionModel(id: 'all', name: '全部'),
+            RankOptionModel(id: 'human', name: '真人剧'),
+            RankOptionModel(id: 'comic_series_rank', name: '漫剧'),
+            RankOptionModel(id: 'ai_playlet', name: 'AI剧'),
+          ];
+    int rankOf(RankOptionModel c) {
+      final id = c.id.toLowerCase();
+      final name = c.name.toLowerCase();
+      if (id == 'all' || name.contains('全部') || name.contains('推荐')) return 0;
+      if (id.contains('human') || id.contains('real') || name.contains('真人')) return 1;
+      if (id.contains('comic') || name.contains('漫剧')) return 2;
+      if (id == 'ai' || id.contains('ai_') || id.contains('ai-') || name.contains('ai剧')) return 3;
+      return 9;
+    }
+    return List<RankOptionModel>.from(list)..sort((a, b) => rankOf(a).compareTo(rankOf(b)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.appPalette;
@@ -150,7 +171,7 @@ class _RankingsPageState extends State<RankingsPage> {
       );
     }
     if (_loading && _items.isEmpty) {
-      return const StudioListRowsSkeleton();
+      return const StudioRankingsSkeleton();
     }
 
     final top1 = _items.isNotEmpty ? _items[0] : null;
@@ -183,14 +204,7 @@ class _RankingsPageState extends State<RankingsPage> {
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            for (final c in (_contents.isNotEmpty
-                                ? _contents
-                                : const [
-                                    RankOptionModel(id: 'all', name: '全部'),
-                                    RankOptionModel(id: 'human', name: '真人剧'),
-                                    RankOptionModel(id: 'comic_series_rank', name: '漫剧'),
-                                    RankOptionModel(id: 'ai_playlet', name: 'AI剧'),
-                                  ]))
+                            for (final c in _orderedContents())
                               Padding(
                                 padding: const EdgeInsets.only(right: 20),
                                 child: InkWell(

@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../services/shared_player_lease.dart';
 import '../widgets/cinema_surface.dart';
 import '../widgets/comments_drawer.dart';
 import '../widgets/emoji_map.dart';
@@ -21,6 +22,13 @@ class FeedPage extends StatefulWidget {
   final LocalLibraryStore store;
   final DramaItem? externalDrama;
   final int externalNonce;
+  final String? resumeSeriesId;
+  final String? resumeVid;
+  final int? resumeVidIndex;
+  final Duration? resumePosition;
+  final bool resumePlaying;
+  final PlayInfo? resumePlayInfo;
+  final int resumeNonce;
   final bool active;
   final ValueChanged<DramaItem> onOpenDetail;
   final void Function(
@@ -31,6 +39,7 @@ class FeedPage extends StatefulWidget {
     bool? muted,
     double? volume,
     PlayInfo? playInfo,
+    SharedPlayerLease? sharedLease,
     int? likeCount,
     int? favoriteCount,
     int? commentCount,
@@ -49,6 +58,13 @@ class FeedPage extends StatefulWidget {
     this.onCommentsVisibilityChanged,
     this.externalDrama,
     this.externalNonce = 0,
+    this.resumeSeriesId,
+    this.resumeVid,
+    this.resumeVidIndex,
+    this.resumePosition,
+    this.resumePlaying = false,
+    this.resumePlayInfo,
+    this.resumeNonce = 0,
   });
 
   @override
@@ -60,6 +76,7 @@ class _FeedPageState extends State<FeedPage> {
     ('recommend', '推荐'),
     ('hot-real-drama', '真人剧'),
     ('hot-comic-drama', '漫剧'),
+    ('hot-ai-drama', 'AI剧'),
   ];
 
   final PageController _pageController = PageController();
@@ -94,6 +111,7 @@ class _FeedPageState extends State<FeedPage> {
   double _volume = 80.0;
   bool _playing = false;
   bool _wasPlayingBeforeHide = false;
+  bool _borrowed = false;
   bool _buffering = false;
   bool _expanded = false;
   bool _showComments = false;
@@ -205,10 +223,68 @@ class _FeedPageState extends State<FeedPage> {
   @override
   void didUpdateWidget(covariant FeedPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final hasResume = widget.resumeNonce != oldWidget.resumeNonce &&
+        widget.resumeSeriesId != null &&
+        _items.isNotEmpty &&
+        _items[_index].seriesId == widget.resumeSeriesId;
     if (!oldWidget.active && widget.active) {
-      unawaited(_loadPrefs());
-      if (_items.isNotEmpty && _wasPlayingBeforeHide) {
-        _activePlayer.play();
+      if (_borrowed) {
+        // 从播放页归还共享 libmpv 实例：原地重新接管监听与实时状态，零停顿零闪烁
+        _borrowed = false;
+        _bindActiveListeners();
+        final curPos = _activePlayer.state.position;
+        final curDur = _activePlayer.state.duration;
+        final curPlaying = _activePlayer.state.playing;
+        _position = curPos;
+        _positionNotifier.value = curPos;
+        if (curDur > Duration.zero) _duration = curDur;
+        _playing = curPlaying;
+        _syncVideoAspect(_activePlayer);
+        if (hasResume) {
+          if (widget.resumeVidIndex != null && widget.resumeVidIndex! > 0) {
+            _lockedEpIndex = widget.resumeVidIndex;
+          }
+          if (widget.resumePlayInfo != null && widget.resumePlayInfo!.url.isNotEmpty) {
+            _currentPlay = widget.resumePlayInfo;
+            _slotUrls[_activeSlot] = widget.resumePlayInfo!.url;
+          } else if ((widget.resumeVid ?? '').isNotEmpty &&
+              widget.resumeVid != (_currentPlay?.vid ?? '')) {
+            _slotUrls.remove(_activeSlot);
+          }
+        }
+        if (mounted) setState(() {});
+        unawaited(_activePlayer.setRate(1.0));
+        if (hasResume) {
+          if (widget.resumePlaying) {
+            unawaited(_activePlayer.play());
+          } else {
+            unawaited(_activePlayer.pause());
+          }
+        } else if (curPlaying) {
+          unawaited(_activePlayer.play());
+        }
+        unawaited(_loadPrefs());
+      } else {
+        unawaited(_loadPrefs());
+        if (hasResume) {
+          final curVid = _currentPlay?.vid ?? _items[_index].firstVid;
+          final sameEp = (widget.resumeVid ?? '').isEmpty || widget.resumeVid == curVid;
+          final targetPos = widget.resumePosition;
+          // 仅当进度真实相差 >= 1.5s 时才 seek，避免清空 libmpv 原解码缓冲导致返回顿挫
+          if (sameEp &&
+              targetPos != null &&
+              targetPos.inMilliseconds > 0 &&
+              (_position - targetPos).abs().inMilliseconds >= 1500) {
+            _position = targetPos;
+            _positionNotifier.value = targetPos;
+            unawaited(_activePlayer.seek(targetPos));
+          }
+          if (widget.resumePlaying || _wasPlayingBeforeHide) {
+            unawaited(_activePlayer.play());
+          }
+        } else if (_items.isNotEmpty && _wasPlayingBeforeHide) {
+          unawaited(_activePlayer.play());
+        }
       }
     } else if (oldWidget.active && !widget.active) {
       _wasPlayingBeforeHide = _playing;
@@ -218,7 +294,10 @@ class _FeedPageState extends State<FeedPage> {
         setState(() => _showComments = false);
         widget.onCommentsVisibilityChanged?.call(false);
       }
-      _activePlayer.pause();
+      // 共享借出给播放页时绝不暂停活跃槽，只暂停备用槽
+      if (!_borrowed) {
+        _activePlayer.pause();
+      }
       _standbyPlayer.pause();
     }
     if (widget.externalDrama != null && widget.externalNonce != oldWidget.externalNonce) {
@@ -752,7 +831,7 @@ class _FeedPageState extends State<FeedPage> {
                                     builder: (_) {
                                       final rawAspect = isCurrent ? (_videoAspect ?? (9 / 16)) : (9 / 16);
                                       final isLandscape = isCurrent && rawAspect > 1.05;
-                                      final videoWidget = isCurrent
+                                      final videoWidget = (isCurrent && !_borrowed)
                                           ? GestureDetector(
                                               onTap: () => _activePlayer.playOrPause(),
                                               child: Video(
@@ -921,6 +1000,23 @@ class _FeedPageState extends State<FeedPage> {
                                           if (widget.onPlayFull != null) {
                                             final curVid = _currentPlay?.vid ?? item.firstVid;
                                             final sCounts = _seriesCountsCache[item.seriesId];
+                                            SharedPlayerLease? lease;
+                                            if (isCurrent && _currentPlay != null && _currentPlay!.url.isNotEmpty) {
+                                              // 零暂停借出当前活跃 libmpv 实例，先解绑自身监听彻底杜绝状态串台
+                                              for (final s in _subs) {
+                                                s.cancel();
+                                              }
+                                              _subs.clear();
+                                              _borrowed = true;
+                                              lease = SharedPlayerLease(
+                                                player: _activePlayer,
+                                                controller: _activeCtrl,
+                                                seriesId: item.seriesId,
+                                                vid: curVid,
+                                                playInfo: _currentPlay,
+                                                wasPlaying: _playing,
+                                              );
+                                            }
                                             widget.onPlayFull!(
                                               item,
                                               vid: curVid,
@@ -929,6 +1025,7 @@ class _FeedPageState extends State<FeedPage> {
                                               muted: _muted,
                                               volume: _volume,
                                               playInfo: isCurrent ? _currentPlay : _playCache[item.seriesId],
+                                              sharedLease: lease,
                                               likeCount: sCounts?.$1,
                                               favoriteCount: sCounts?.$2,
                                               commentCount: _commentCountCache['${item.seriesId}:$curVid'],

@@ -13,6 +13,7 @@ import '../widgets/mini_window_controller.dart';
 import '../services/external_player.dart';
 import '../services/player_formatters.dart';
 import '../services/player_smtc.dart';
+import '../services/shared_player_lease.dart';
 import '../widgets/player/player_controls_bar.dart';
 import '../widgets/player/player_drawers.dart';
 import '../widgets/player/player_overlay_bars.dart';
@@ -37,11 +38,20 @@ class PlayerPage extends StatefulWidget {
   final bool? initialMuted;
   final double? initialVolume;
   final PlayInfo? initialPlayInfo;
+  final SharedPlayerLease? sharedLease;
   final int? initialLikeCount;
   final int? initialFavoriteCount;
   final int? initialCommentCount;
   final bool active;
   final VoidCallback onClose;
+  final void Function(
+    String seriesId,
+    String vid,
+    int vidIndex,
+    Duration position,
+    bool playing,
+    PlayInfo? playInfo,
+  )? onCloseWithState;
   final VoidCallback? onOpenDetail;
   final ValueChanged<DramaItem>? onSwitchDrama;
 
@@ -56,11 +66,13 @@ class PlayerPage extends StatefulWidget {
     this.initialMuted,
     this.initialVolume,
     this.initialPlayInfo,
+    this.sharedLease,
     this.initialLikeCount,
     this.initialFavoriteCount,
     this.initialCommentCount,
     this.active = true,
     required this.onClose,
+    this.onCloseWithState,
     this.onOpenDetail,
     this.onSwitchDrama,
   });
@@ -78,6 +90,8 @@ class _PlayerPageState extends State<PlayerPage> {
 
   late final Player _player;
   late final VideoController _ctrl;
+  bool _usingShared = false;
+  bool _handoverTaken = false;
   final PlayerSmtcBridge _smtc = PlayerSmtcBridge();
   final List<StreamSubscription<dynamic>> _subs = [];
   final TextEditingController _jumpCtrl = TextEditingController();
@@ -111,6 +125,7 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _hasRenderedFirstFrame = false;
   bool _fullscreen = false;
   bool _pendingSkipIntro = false;
+  Duration? _pendingSeekTo;
   final Map<String, int> _retryCountByVid = {}; // 按 vid 计次，彻底避免重连自增 _reqGen 导致无限重试
   bool _danmakuEnabled = true;
   int _danmakuTab = 0; // 0: 设置, 1: 列表
@@ -159,16 +174,37 @@ class _PlayerPageState extends State<PlayerPage> {
       _positionNotifier.value = _position;
     }
 
-    final hwdecMode = widget.core.cachedHwdecMode;
-    _player = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn));
-    _ctrl = VideoController(
-      _player,
-      configuration: VideoControllerConfiguration(
-        hwdec: hwdecMode,
-        enableHardwareAcceleration: hwdecMode != 'no',
-      ),
-    );
-    _player.setVolume(_muted ? 0 : _volume);
+    final lease = widget.sharedLease;
+    if (lease != null && lease.seriesId == widget.drama.seriesId) {
+      // 无缝复用推荐流借出的活跃 libmpv 实例：零新建解码器、零重连、零黑闪
+      _usingShared = true;
+      _player = lease.player;
+      _ctrl = lease.controller;
+      _playing = lease.wasPlaying || _player.state.playing;
+      _buffering = false;
+      _hasRenderedFirstFrame = true;
+      if (lease.playInfo != null) {
+        _playInfo = lease.playInfo;
+      }
+      final liveDur = _player.state.duration;
+      if (liveDur > Duration.zero) _duration = liveDur;
+      final livePos = _player.state.position;
+      if (livePos > Duration.zero) {
+        _position = livePos;
+        _positionNotifier.value = livePos;
+      }
+    } else {
+      final hwdecMode = widget.core.cachedHwdecMode;
+      _player = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn));
+      _ctrl = VideoController(
+        _player,
+        configuration: VideoControllerConfiguration(
+          hwdec: hwdecMode,
+          enableHardwareAcceleration: hwdecMode != 'no',
+        ),
+      );
+      _player.setVolume(_muted ? 0 : _volume);
+    }
 
     _subs.addAll([
       _player.stream.playing.listen((v) {
@@ -213,6 +249,21 @@ class _PlayerPageState extends State<PlayerPage> {
           _duration = v;
           if (v > Duration.zero) _hasRenderedFirstFrame = true;
         });
+        // libmpv 在远程 MP4 时长就绪前会静默丢弃 seek，这里在 duration 首次到达时补执行精准续播
+        final pendingSeek = _pendingSeekTo;
+        if (pendingSeek != null && v > Duration.zero) {
+          _pendingSeekTo = null;
+          _pendingSkipIntro = false;
+          final maxMs = (v.inMilliseconds - 1000).clamp(0, v.inMilliseconds);
+          final safeMs = pendingSeek.inMilliseconds.clamp(0, maxMs);
+          if (safeMs > 0) {
+            final target = Duration(milliseconds: safeMs);
+            _position = target;
+            _positionNotifier.value = target;
+            unawaited(_player.seek(target));
+          }
+          return;
+        }
         // 仅在片源总时长确认大于片头 + 5 秒时安全跳过片头，避免超短片花误跳至结尾
         if (_pendingSkipIntro && v.inSeconds > _skipIntroSec + 5) {
           _pendingSkipIntro = false;
@@ -290,6 +341,12 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _loadPrefsAndStart() async {
+    final hasInstantPlay = widget.initialPlayInfo != null &&
+        widget.initialPlayInfo!.url.isNotEmpty;
+    // 推荐流无缝接管时已有完整播放源，立刻与偏好读取并行起播，消除进页顿挫
+    if (hasInstantPlay) {
+      unawaited(_loadEpisodesAndPlay());
+    }
     try {
       final prefs = await widget.core.fetchPrefs();
       if (!mounted) return;
@@ -337,8 +394,9 @@ class _PlayerPageState extends State<PlayerPage> {
         }
       });
       unawaited(_player.setVolume(_muted ? 0 : _volume));
+      unawaited(_player.setRate(_rate));
     } catch (_) {}
-    if (mounted) await _loadEpisodesAndPlay();
+    if (!hasInstantPlay && mounted) await _loadEpisodesAndPlay();
   }
 
   void _saveAudioPrefs() {
@@ -501,20 +559,42 @@ class _PlayerPageState extends State<PlayerPage> {
           ..addAll(_fallbackQualities);
       }
 
-      await _player.setVolume(_muted ? 0 : _volume);
-      if (!mounted || gen != _reqGen) return;
-      await _player.open(Media(info.url), play: true);
-      if (!mounted || gen != _reqGen) return;
-      await _player.setRate(_rate);
-      if (!mounted || gen != _reqGen) return;
-      if (seekTo != null && seekTo.inMilliseconds > 0) {
+      // 共享实例首次接管同剧同集：跳过 open() 和 seek()，真正 0ms 零黑闪延续播放
+      final lease = widget.sharedLease;
+      final canInstantHandover = _usingShared &&
+          !_handoverTaken &&
+          lease != null &&
+          lease.seriesId == widget.drama.seriesId &&
+          (lease.vid.isEmpty || vid.isEmpty || lease.vid == vid) &&
+          info.url.isNotEmpty;
+      if (canInstantHandover) {
+        _handoverTaken = true;
         _pendingSkipIntro = false;
-        await _player.seek(seekTo);
+        _pendingSeekTo = null;
+        await _player.setRate(_rate);
         if (!mounted || gen != _reqGen) return;
-      } else if (_skipIntroSec > 0) {
-        _pendingSkipIntro = true;
       } else {
-        _pendingSkipIntro = false;
+        await _player.setVolume(_muted ? 0 : _volume);
+        if (!mounted || gen != _reqGen) return;
+        if (seekTo != null && seekTo.inMilliseconds > 0) {
+          _pendingSkipIntro = false;
+          _pendingSeekTo = seekTo;
+          _position = seekTo;
+          _positionNotifier.value = seekTo;
+        } else {
+          _pendingSeekTo = null;
+          _pendingSkipIntro = _skipIntroSec > 0;
+        }
+        await _player.open(Media(info.url), play: true);
+        if (!mounted || gen != _reqGen) return;
+        await _player.setRate(_rate);
+        if (!mounted || gen != _reqGen) return;
+        if (_pendingSeekTo != null && _player.state.duration > Duration.zero) {
+          final target = _pendingSeekTo!;
+          _pendingSeekTo = null;
+          await _player.seek(target);
+          if (!mounted || gen != _reqGen) return;
+        }
       }
       setState(() {
         _playInfo = info;
@@ -661,13 +741,26 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _handleClose() async {
-    _persistProgress(_position.inSeconds);
+    final pos = _position;
+    final wasPlaying = _playing;
+    _persistProgress(pos.inSeconds);
     if (_fullscreen) {
       try {
         await windowManager.setFullScreen(false);
       } catch (_) {}
     }
-    widget.onClose();
+    if (widget.onCloseWithState != null) {
+      widget.onCloseWithState!(
+        widget.drama.seriesId,
+        _currentVid,
+        _currentIndex,
+        pos,
+        wasPlaying,
+        _playInfo,
+      );
+    } else {
+      widget.onClose();
+    }
   }
 
   String _fmt(Duration d) => formatPlayerDuration(d);
@@ -773,7 +866,12 @@ class _PlayerPageState extends State<PlayerPage> {
     for (final s in _subs) {
       s.cancel();
     }
-    _player.dispose();
+    if (_usingShared) {
+      // 归还共享实例给推荐流：复位倍速为 1.0，绝不 dispose 底层播放器
+      unawaited(_player.setRate(1.0));
+    } else {
+      _player.dispose();
+    }
     super.dispose();
   }
 

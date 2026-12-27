@@ -106,7 +106,11 @@ class _NewDramaPageState extends State<NewDramaPage> {
   Widget build(BuildContext context) {
     final p = context.appPalette;
     if (_loading) {
-      return const StudioPosterGridSkeleton();
+      return const StudioPosterGridSkeleton(
+        count: 14,
+        showCategoryPills: true,
+        padding: EdgeInsets.fromLTRB(28, 2, 28, 32),
+      );
     }
     if (_error.isNotEmpty) {
       return Center(

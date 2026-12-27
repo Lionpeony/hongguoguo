@@ -478,7 +478,8 @@ class _StudioInteractiveTileState extends State<StudioInteractiveTile> {
 }
 
 /// 页面切换淡入 + 轻上浮过渡
-class StudioPageFade extends StatelessWidget {
+/// 切页轻柔淡入上浮过渡（StatefulWidget 驱动 AnimationController：保留动效且绝不销毁重建 child 子树）。
+class StudioPageFade extends StatefulWidget {
   final Widget child;
   final Object pageKey;
 
@@ -489,13 +490,42 @@ class StudioPageFade extends StatelessWidget {
   });
 
   @override
+  State<StudioPageFade> createState() => _StudioPageFadeState();
+}
+
+class _StudioPageFadeState extends State<StudioPageFade>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1.0,
+  );
+  late final Animation<double> _curved = CurvedAnimation(
+    parent: _ctrl,
+    curve: StudioMotion.easeOut,
+  );
+
+  @override
+  void didUpdateWidget(covariant StudioPageFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.pageKey != oldWidget.pageKey) {
+      _ctrl.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      key: ValueKey(pageKey),
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 220),
-      curve: StudioMotion.easeOut,
-      builder: (context, t, c) {
+    return AnimatedBuilder(
+      animation: _curved,
+      child: widget.child,
+      builder: (context, c) {
+        final t = _curved.value;
         return Opacity(
           opacity: t,
           child: Transform.translate(
@@ -504,7 +534,6 @@ class StudioPageFade extends StatelessWidget {
           ),
         );
       },
-      child: child,
     );
   }
 }

@@ -39,17 +39,20 @@ class _RoamPageState extends State<RoamPage>
   static const int _targetCount = 22;
   static const double _dragUnit = 220.0;
 
-  String _mode = 'all'; // all | live | comic
+  String _mode = 'all'; // all | live | comic | ai
   bool _loading = true;
   bool _shuffling = false;
   String _error = '';
   List<DramaItem> _livePool = const [];
   List<DramaItem> _comicPool = const [];
+  List<DramaItem> _aiPool = const [];
   List<DramaItem> _deck = const [];
   int _livePage = 1;
   int _comicPage = 1;
+  int _aiPage = 1;
   bool _liveHasMore = true;
   bool _comicHasMore = true;
+  bool _aiHasMore = true;
   final Set<String> _seenIds = <String>{};
   int _poolGen = 0;
 
@@ -93,7 +96,8 @@ class _RoamPageState extends State<RoamPage>
   List<DramaItem> _currentPool() {
     if (_mode == 'live') return _livePool;
     if (_mode == 'comic') return _comicPool;
-    return _dedupeItems([..._livePool, ..._comicPool]);
+    if (_mode == 'ai') return _aiPool;
+    return _dedupeItems([..._livePool, ..._comicPool, ..._aiPool]);
   }
 
   Future<void> _loadPools() async {
@@ -103,19 +107,35 @@ class _RoamPageState extends State<RoamPage>
       _error = '';
     });
     try {
+      final emptyRes = BrowseResult(items: const [], genres: const [], filterRows: const [], hasMore: false);
+      Future<BrowseResult> safeBrowse(String category) => widget.core
+          .fetchBrowseWithGenres(category: category, page: 1)
+          .catchError((_) => emptyRes);
       final results = await Future.wait([
-        widget.core.fetchBrowseWithGenres(category: 'hot-real-drama', page: 1),
-        widget.core.fetchBrowseWithGenres(category: 'real-drama', page: 1),
-        widget.core.fetchBrowseWithGenres(category: 'hot-comic-drama', page: 1),
-        widget.core.fetchBrowseWithGenres(category: 'comic-drama', page: 1),
+        safeBrowse('hot-real-drama'),
+        safeBrowse('real-drama'),
+        safeBrowse('hot-comic-drama'),
+        safeBrowse('comic-drama'),
+        safeBrowse('hot-ai-drama'),
+        safeBrowse('ai-drama'),
       ]);
       if (!mounted || gen != _poolGen) return;
       _livePool = _dedupeItems([...results[0].items, ...results[1].items]);
       _comicPool = _dedupeItems([...results[2].items, ...results[3].items]);
+      _aiPool = _dedupeItems([...results[4].items, ...results[5].items]);
+      if (_livePool.isEmpty && _comicPool.isEmpty && _aiPool.isEmpty) {
+        setState(() {
+          _loading = false;
+          _error = '加载漫游片单失败，请检查网络后重试';
+        });
+        return;
+      }
       _livePage = 1;
       _comicPage = 1;
+      _aiPage = 1;
       _liveHasMore = results[1].hasMore;
       _comicHasMore = results[3].hasMore;
+      _aiHasMore = results[5].hasMore;
       _seenIds.clear();
       _rebuildDeck();
       setState(() => _loading = false);
@@ -154,6 +174,17 @@ class _RoamPageState extends State<RoamPage>
           _comicPage = nextPage;
           _comicHasMore = res.hasMore && res.items.isNotEmpty;
           _comicPool = _dedupeItems([..._comicPool, ...res.items]);
+        }),
+      );
+    }
+    if ((_mode == 'all' || _mode == 'ai') && _aiHasMore) {
+      final nextPage = _aiPage + 1;
+      tasks.add(
+        widget.core.fetchBrowseWithGenres(category: 'ai-drama', page: nextPage).then((res) {
+          if (!mounted || gen != _poolGen) return;
+          _aiPage = nextPage;
+          _aiHasMore = res.hasMore && res.items.isNotEmpty;
+          _aiPool = _dedupeItems([..._aiPool, ...res.items]);
         }),
       );
     }
@@ -249,40 +280,7 @@ class _RoamPageState extends State<RoamPage>
     final isDark = p.isDark;
 
     if (_loading) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 40),
-        child: Row(
-          children: [
-            const Expanded(
-              flex: 11,
-              child: Center(
-                child: StudioSkeletonBox(width: 260, height: 380, radius: 18),
-              ),
-            ),
-            const SizedBox(width: 48),
-            Expanded(
-              flex: 9,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  StudioSkeletonBox(width: 72, height: 14, radius: 4),
-                  SizedBox(height: 16),
-                  StudioSkeletonBox(width: 280, height: 30, radius: 6),
-                  SizedBox(height: 12),
-                  StudioSkeletonBox(width: 180, height: 14, radius: 4),
-                  SizedBox(height: 22),
-                  StudioSkeletonBox(width: 360, height: 14, radius: 4),
-                  SizedBox(height: 8),
-                  StudioSkeletonBox(width: 320, height: 14, radius: 4),
-                  SizedBox(height: 28),
-                  StudioSkeletonBox(width: 220, height: 42, radius: 21),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
+      return const StudioRoamSkeleton();
     }
 
     if (_error.isNotEmpty || _deck.isEmpty) {
@@ -489,9 +487,9 @@ class _RoamPageState extends State<RoamPage>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // 水银滑动胶囊分段器（点击时黑色胶囊丝滑流向目标选项）
+                            // 水银滑动胶囊分段器（全部 / 真人剧 / 漫剧 / AI剧）
                             SizedBox(
-                              width: 198,
+                              width: 248,
                               height: 30,
                               child: Stack(
                                 children: [
@@ -499,12 +497,13 @@ class _RoamPageState extends State<RoamPage>
                                     duration: const Duration(milliseconds: 260),
                                     curve: Curves.easeOutCubic,
                                     alignment: switch (_mode) {
-                                      'live' => Alignment.center,
-                                      'comic' => Alignment.centerRight,
+                                      'live' => const Alignment(-1 / 3, 0),
+                                      'comic' => const Alignment(1 / 3, 0),
+                                      'ai' => Alignment.centerRight,
                                       _ => Alignment.centerLeft,
                                     },
                                     child: Container(
-                                      width: 66,
+                                      width: 62,
                                       height: 30,
                                       decoration: BoxDecoration(
                                         color: isDark ? const Color(0xFFECECEE) : const Color(0xFF141416),
@@ -518,6 +517,7 @@ class _RoamPageState extends State<RoamPage>
                                         ('all', '全部'),
                                         ('live', '真人剧'),
                                         ('comic', '漫剧'),
+                                        ('ai', 'AI剧'),
                                       ])
                                         Expanded(
                                           child: MouseRegion(
@@ -696,7 +696,9 @@ class _RoamPageState extends State<RoamPage>
                       final cardNo = (idx + 1).toString().padLeft(2, '0');
                       final pillBlackBg = isDark ? const Color(0xFFECECEE) : const Color(0xFF141416);
                       final pillBlackFg = isDark ? const Color(0xFF0F0F11) : Colors.white;
-                      final kindBadge = item.contentType == 'comic_drama' ? '漫剧' : '短剧';
+                      final kindBadge = (item.contentType == 'ai_drama' || item.contentType == 'ai_series' || item.contentType == 'ai_playlet')
+                          ? 'AI剧'
+                          : (item.contentType == 'comic_drama' ? '漫剧' : '短剧');
                       return Positioned(
                         left: startLeft + tx,
                         top: (box.maxHeight - cardH) / 2 - 26 + ty,

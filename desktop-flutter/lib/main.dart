@@ -19,6 +19,7 @@ import 'pages/rankings_page.dart';
 import 'pages/roam_page.dart';
 import 'pages/search_page.dart';
 import 'pages/settings_page.dart';
+import 'services/shared_player_lease.dart';
 import 'theme/app_theme.dart';
 import 'widgets/cinema_surface.dart';
 import 'widgets/perf_hud.dart';
@@ -122,11 +123,19 @@ class _WorkstationShellState extends State<WorkstationShell>
   bool? _playingMuted;
   double? _playingVolume;
   PlayInfo? _playingPlayInfo;
+  SharedPlayerLease? _playingLease;
   int? _playingLikeCount;
   int? _playingFavoriteCount;
   int? _playingCommentCount;
   DramaItem? _pendingPlay;
   int _playNonce = 0;
+  String? _feedResumeSeriesId;
+  String? _feedResumeVid;
+  int? _feedResumeVidIndex;
+  Duration? _feedResumePosition;
+  bool _feedResumePlaying = false;
+  PlayInfo? _feedResumePlayInfo;
+  int _feedResumeNonce = 0;
   bool _feedCommentsOpen = false;
   String _searchQuery = '';
   int _searchNonce = 0;
@@ -331,10 +340,16 @@ class _WorkstationShellState extends State<WorkstationShell>
     bool? muted,
     double? volume,
     PlayInfo? playInfo,
+    SharedPlayerLease? sharedLease,
     int? likeCount,
     int? favoriteCount,
     int? commentCount,
   }) {
+    // 播放页内切换到另一部剧（新请求未携带同一共享租借）时，立刻暂停旧的推荐流借出槽，杜绝双声道同时出声
+    final oldLease = _playingLease;
+    if (oldLease != null && !identical(oldLease, sharedLease)) {
+      oldLease.player.pause();
+    }
     setState(() {
       _playingDrama = item;
       _playingVid = (vid != null && vid.isNotEmpty) ? vid : item.firstVid;
@@ -343,6 +358,7 @@ class _WorkstationShellState extends State<WorkstationShell>
       _playingMuted = muted;
       _playingVolume = volume;
       _playingPlayInfo = playInfo;
+      _playingLease = sharedLease;
       _playingLikeCount = likeCount;
       _playingFavoriteCount = favoriteCount;
       _playingCommentCount = commentCount;
@@ -492,6 +508,7 @@ class _WorkstationShellState extends State<WorkstationShell>
                                 setState(() {
                                   _detailDrama = null;
                                   _playingDrama = null;
+                                  _playingLease = null;
                                   _searchQuery = q;
                                   _searchNonce++;
                                   _tab = 5;
@@ -516,6 +533,13 @@ class _WorkstationShellState extends State<WorkstationShell>
                                           active: !_hiddenToTray && _detailDrama == null && _playingDrama == null && _tab == 0,
                                           externalDrama: _pendingPlay,
                                           externalNonce: _playNonce,
+                                          resumeSeriesId: _feedResumeSeriesId,
+                                          resumeVid: _feedResumeVid,
+                                          resumeVidIndex: _feedResumeVidIndex,
+                                          resumePosition: _feedResumePosition,
+                                          resumePlaying: _feedResumePlaying,
+                                          resumePlayInfo: _feedResumePlayInfo,
+                                          resumeNonce: _feedResumeNonce,
                                           onOpenDetail: _openDetail,
                                           onPlayFull: _playDrama,
                                           onOpenSearch: _openSearch,
@@ -678,11 +702,30 @@ class _WorkstationShellState extends State<WorkstationShell>
                               initialMuted: _playingMuted,
                               initialVolume: _playingVolume,
                               initialPlayInfo: _playingPlayInfo,
+                              sharedLease: _playingLease,
                               initialLikeCount: _playingLikeCount,
                               initialFavoriteCount: _playingFavoriteCount,
                               initialCommentCount: _playingCommentCount,
                               active: !_hiddenToTray && _detailDrama == null,
-                              onClose: () => setState(() => _playingDrama = null),
+                              onClose: () => setState(() {
+                                _playingDrama = null;
+                                _playingLease = null;
+                              }),
+                              onCloseWithState: (seriesId, vid, vidIndex, pos, playing, playInfo) {
+                                setState(() {
+                                  _playingDrama = null;
+                                  _playingLease = null;
+                                  if (_tab == 0) {
+                                    _feedResumeSeriesId = seriesId;
+                                    _feedResumeVid = vid;
+                                    _feedResumeVidIndex = vidIndex;
+                                    _feedResumePosition = pos;
+                                    _feedResumePlaying = playing;
+                                    _feedResumePlayInfo = playInfo;
+                                    _feedResumeNonce++;
+                                  }
+                                });
+                              },
                               onOpenDetail: () => _openDetail(_playingDrama!),
                               onSwitchDrama: (next) => _playDrama(next, vidIndex: 1),
                             ),

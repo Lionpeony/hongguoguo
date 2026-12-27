@@ -58,6 +58,7 @@ class _SearchPageState extends State<SearchPage> {
 
   String _inferType(DramaItem item) {
     final t = '${item.contentType} ${item.categoryLabel} ${item.title}'.toLowerCase();
+    if (t.contains('ai_') || t.contains('ai剧') || t.contains('ai短剧') || t.contains('aigc')) return 'ai';
     if (t.contains('comic') || t.contains('漫剧') || t.contains('动画')) return 'comic';
     return 'live';
   }
@@ -136,6 +137,7 @@ class _SearchPageState extends State<SearchPage> {
                   ('all', '全部'),
                   ('live', '真人剧'),
                   ('comic', '漫剧'),
+                  ('ai', 'AI剧'),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -173,7 +175,11 @@ class _SearchPageState extends State<SearchPage> {
           ),
         Expanded(
           child: _loading
-              ? const StudioListRowsSkeleton(padding: EdgeInsets.fromLTRB(24, 16, 24, 24))
+              ? const StudioPosterGridSkeleton(
+                  count: 10,
+                  searchGridCols: true,
+                  padding: EdgeInsets.fromLTRB(28, 16, 28, 24),
+                )
               : _error.isNotEmpty
                   ? Center(
                       child: Column(

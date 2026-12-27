@@ -166,7 +166,12 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     }
     if (_loading && _items.isEmpty) {
-      return const StudioPosterGridSkeleton();
+      return const StudioPosterGridSkeleton(
+        count: 14,
+        showCategoryUnderline: true,
+        showGenrePills: true,
+        padding: EdgeInsets.fromLTRB(28, 2, 28, 32),
+      );
     }
 
     return Stack(
