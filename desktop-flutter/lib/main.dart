@@ -390,6 +390,7 @@ class _WorkstationShellState extends State<WorkstationShell>
       oldLease.player.pause();
     }
     setState(() {
+      _detailDrama = null;
       _playingDrama = item;
       _playingVid = (vid != null && vid.isNotEmpty) ? vid : item.firstVid;
       _playingVidIndex = vidIndex ?? item.firstVidIndex;
@@ -408,9 +409,20 @@ class _WorkstationShellState extends State<WorkstationShell>
     setState(() => _detailDrama = item);
   }
 
+  /// 主动切走顶级导航或搜索时，统一收口退出播放页与详情页覆盖层
+  void _clearOverlaysBeforeNavigate() {
+    if (_playingDrama != null) {
+      windowManager.setFullScreen(false);
+    }
+    _playingLease?.player.pause();
+    _detailDrama = null;
+    _playingDrama = null;
+    _playingLease = null;
+  }
+
   void _openSearch() {
     setState(() {
-      _detailDrama = null;
+      _clearOverlaysBeforeNavigate();
       _tab = 5;
       _searchFocusNonce++;
     });
@@ -469,9 +481,8 @@ class _WorkstationShellState extends State<WorkstationShell>
         : p.bg;
 
     void goTab(int id) {
-      if (_playingDrama != null) return;
       setState(() {
-        _detailDrama = null;
+        _clearOverlaysBeforeNavigate();
         _tab = id;
       });
     }
@@ -513,10 +524,7 @@ class _WorkstationShellState extends State<WorkstationShell>
               children: [
                 StudioRail(
                   activeTab: _detailDrama != null ? -1 : _tab,
-                  onSelectTab: (id) => setState(() {
-                    _detailDrama = null;
-                    _tab = id;
-                  }),
+                  onSelectTab: goTab,
                   onToggleTheme: () {
                     AppThemeController.instance.toggle();
                     _core.savePrefs({
@@ -541,13 +549,8 @@ class _WorkstationShellState extends State<WorkstationShell>
                               onSearchSubmit: (kw) {
                                 final q = kw.trim();
                                 if (q.isEmpty) return;
-                                if (_playingDrama != null) {
-                                  windowManager.setFullScreen(false);
-                                }
                                 setState(() {
-                                  _detailDrama = null;
-                                  _playingDrama = null;
-                                  _playingLease = null;
+                                  _clearOverlaysBeforeNavigate();
                                   _searchQuery = q;
                                   _searchNonce++;
                                   _tab = 5;
