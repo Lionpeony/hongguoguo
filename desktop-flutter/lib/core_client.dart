@@ -580,6 +580,23 @@ class HongguoCoreClient {
     }
   }
 
+  Future<bool> setCloudReservation(String seriesId, {required bool reserved}) async {
+    try {
+      final uri = Uri.parse('http://127.0.0.1:$_port/api/account/reservation?token=$_token');
+      final resp = await _http
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json; charset=utf-8'},
+            body: jsonEncode({'seriesId': seriesId, 'reserved': reserved}),
+          )
+          .timeout(const Duration(seconds: 15));
+      final data = jsonDecode(resp.body) as Map<String, dynamic>;
+      return data['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> uploadCloudProgress({
     required String seriesId,
     required String vid,

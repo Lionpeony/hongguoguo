@@ -13,11 +13,11 @@ use tokio::net::{TcpListener, TcpStream};
 
 use crate::cover_cache;
 use crate::hongguo::account_client::{
-    account_json, clean_cover, finish_web_redirect, folder_detail_payload, now_ms,
-    parse_bookshelf_folder_item, parse_bookshelf_folders, parse_favorites, parse_history,
-    parse_passport_profile, parse_qr, random_uuid_v4, registered_playback_device, response_data,
-    response_data_allowing_empty, web_json, AccountJsonOptions, CookieJar, Credentials, Profile,
-    WEB_BASE,
+    account_json, assert_ok_code, build_reservation_payload, clean_cover, finish_web_redirect,
+    folder_detail_payload, now_ms, parse_bookshelf_folder_item, parse_bookshelf_folders,
+    parse_favorites, parse_history, parse_passport_profile, parse_qr, random_uuid_v4,
+    registered_playback_device, response_data, response_data_allowing_empty, web_json,
+    AccountJsonOptions, CookieJar, Credentials, Profile, LQ_HOST, WEB_BASE,
 };
 use crate::hongguo::app_catalog::AppCatalogService;
 use crate::hongguo::app_feed::AppFeedService;
@@ -1409,6 +1409,67 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                             let code = val.get("code").and_then(Value::as_i64).unwrap_or(-1);
                             write_json(&mut socket, 200, "OK", &json!({ "success": code == 0, "code": code })).await
                         }
+                        Err(err) => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await,
+                    }
+                }
+                _ => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "设备身份准备超时" })).await,
+            }
+        }
+        "/api/account/reservation" => {
+            if method != "POST" {
+                return write_json(&mut socket, 405, "Method Not Allowed", &json!({ "success": false, "error": "method not allowed" })).await;
+            }
+            let payload: Value = serde_json::from_slice::<Value>(&req_body).unwrap_or(Value::Null);
+            let series_id = payload
+                .get("seriesId")
+                .or_else(|| payload.get("itemId"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let reserved = payload.get("reserved").and_then(Value::as_bool).unwrap_or(true);
+            let body_val = match build_reservation_payload(&series_id, reserved) {
+                Ok(v) => v,
+                Err(err) => return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await,
+            };
+            let body_json = body_val.to_string();
+            let (cookie, profile) = {
+                let guard = state.account.lock().await;
+                let Some(p) = guard.profile.clone() else {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "未登录" })).await;
+                };
+                if guard.cookie.is_empty() {
+                    return write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": "未登录" })).await;
+                }
+                (guard.cookie.clone(), p)
+            };
+            let creds = Credentials {
+                cookie,
+                profile: Some(profile),
+                ..Default::default()
+            };
+            match tokio::time::timeout(Duration::from_secs(12), registered_playback_device(&state.http)).await {
+                Ok(Ok(identity)) => {
+                    let opts = AccountJsonOptions {
+                        body: Some(&body_json),
+                        gzip: true,
+                        host: Some(LQ_HOST),
+                        ..Default::default()
+                    };
+                    match account_json(
+                        &state.http,
+                        &creds,
+                        &identity,
+                        "/reading/bookapi/search/uncover_subscribe/v",
+                        &[],
+                        &opts,
+                    )
+                    .await
+                    {
+                        Ok(val) => match assert_ok_code(&val, if reserved { "预约失败" } else { "取消预约失败" }) {
+                            Ok(_) => write_json(&mut socket, 200, "OK", &json!({ "success": true, "reserved": reserved })).await,
+                            Err(err) => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await,
+                        },
                         Err(err) => write_json(&mut socket, 200, "OK", &json!({ "success": false, "error": err.message })).await,
                     }
                 }

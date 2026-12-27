@@ -70,6 +70,16 @@ class LocalLibraryStore extends ChangeNotifier {
   Timer? _saveTimer;
   bool _dirty = false;
   Future<bool> Function(String seriesId, bool add)? onCloudFavoriteChanged;
+  Future<bool> Function(String seriesId, bool reserved)? onCloudReservationChanged;
+  Future<bool> Function({
+    required String seriesId,
+    required String vid,
+    required int vidIndex,
+    required int positionSec,
+    required int durationSec,
+    int total,
+  })? onCloudProgressChanged;
+  final Map<String, DateTime> _lastCloudProgressUpload = {};
 
   LocalLibraryStore({File? overrideFile}) : _overrideFile = overrideFile;
 
@@ -253,6 +263,24 @@ class LocalLibraryStore extends ChangeNotifier {
     if (_history.length > 120) _history.removeRange(120, _history.length);
     _save();
     notifyListeners();
+    if (onCloudProgressChanged != null && vid.isNotEmpty) {
+      final now = DateTime.now();
+      final last = _lastCloudProgressUpload[drama.seriesId];
+      // 同一部剧每 15 秒最多异步上传一次云端进度，兼顾真实同步与低网络开销
+      if (last == null || now.difference(last).inSeconds >= 15) {
+        _lastCloudProgressUpload[drama.seriesId] = now;
+        unawaited(
+          onCloudProgressChanged!(
+            seriesId: drama.seriesId,
+            vid: vid,
+            vidIndex: episodeIndex,
+            positionSec: positionSec,
+            durationSec: durationSec,
+            total: drama.total,
+          ).catchError((_) => false),
+        );
+      }
+    }
   }
 
   void removeHistory(String seriesId) {
@@ -272,6 +300,7 @@ class LocalLibraryStore extends ChangeNotifier {
 
   void toggleReservation(DramaItem drama) {
     final idx = _reservations.indexWhere((d) => d.seriesId == drama.seriesId);
+    final reserved = idx < 0;
     if (idx >= 0) {
       _reservations.removeAt(idx);
     } else {
@@ -279,6 +308,11 @@ class LocalLibraryStore extends ChangeNotifier {
     }
     _save();
     notifyListeners();
+    if (drama.seriesId.isNotEmpty && onCloudReservationChanged != null) {
+      unawaited(
+        onCloudReservationChanged!(drama.seriesId, reserved).catchError((_) => false),
+      );
+    }
   }
 
   /// 将云端拉取的观看历史、收藏与预约列表合并入本地缓存（按 seriesId 去重，不覆盖本地更新记录）。

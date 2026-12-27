@@ -160,6 +160,24 @@ class _WorkstationShellState extends State<WorkstationShell>
     trayManager.addListener(this);
     _initTray();
     _store.onCloudFavoriteChanged = (seriesId, add) => _core.setCloudFavorite(seriesId, add: add);
+    _store.onCloudReservationChanged =
+        (seriesId, reserved) => _core.setCloudReservation(seriesId, reserved: reserved);
+    _store.onCloudProgressChanged = ({
+      required String seriesId,
+      required String vid,
+      required int vidIndex,
+      required int positionSec,
+      required int durationSec,
+      int total = 0,
+    }) =>
+        _core.uploadCloudProgress(
+          seriesId: seriesId,
+          vid: vid,
+          vidIndex: vidIndex,
+          positionSec: positionSec,
+          durationSec: durationSec,
+          total: total,
+        );
     _store.load();
     _bootCore();
   }
