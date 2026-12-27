@@ -19,6 +19,7 @@ import 'pages/rankings_page.dart';
 import 'pages/roam_page.dart';
 import 'pages/search_page.dart';
 import 'pages/settings_page.dart';
+import 'services/app_updater.dart';
 import 'services/shared_player_lease.dart';
 import 'theme/app_theme.dart';
 import 'widgets/cinema_surface.dart';
@@ -26,6 +27,7 @@ import 'widgets/perf_hud.dart';
 import 'widgets/studio_motion.dart';
 import 'widgets/studio_rail.dart';
 import 'widgets/studio_topbar.dart';
+import 'widgets/update_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -344,10 +346,29 @@ class _WorkstationShellState extends State<WorkstationShell>
         final mode = '${prefs['themeMode'] ?? 'dark'}';
         AppThemeController.instance.setDark(mode != 'light');
       }
+      _scheduleUpdateCheck('${prefs['skippedUpdateVersion'] ?? ''}');
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = '启动 hongguo-core 失败：$e');
     }
+  }
+
+  void _scheduleUpdateCheck(String skippedVersion) {
+    Future<void>.delayed(const Duration(seconds: 4), () async {
+      if (!mounted || _exiting) return;
+      final res = await AppUpdater.checkLatest();
+      if (!mounted || _exiting || !res.hasUpdate) return;
+      final info = res.update!;
+      if (skippedVersion.isNotEmpty && info.version == skippedVersion) return;
+      await UpdateDialog.show(
+        context,
+        info,
+        onSkipVersion: (v) {
+          _core.savePrefs({'skippedUpdateVersion': v}).catchError((_) => <String, dynamic>{});
+        },
+        onInstallReady: _exitApp,
+      );
+    });
   }
 
   void _playDrama(
@@ -640,6 +661,7 @@ class _WorkstationShellState extends State<WorkstationShell>
                                 core: _core,
                                 store: _store,
                                 onSurfaceChanged: (idx) => setState(() => _surfaceIdx = idx.clamp(0, 2)),
+                                onInstallReady: _exitApp,
                               ),
                             ),
                             isolateTab(

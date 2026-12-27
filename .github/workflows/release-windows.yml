@@ -71,7 +71,7 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
-          flutter build windows --release
+          flutter build windows --release --dart-define=APP_VERSION=${{ steps.meta.outputs.version }}
 
       - name: Stage Rust core alongside Flutter executable
         shell: pwsh

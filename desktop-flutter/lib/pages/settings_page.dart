@@ -2,20 +2,24 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../services/app_updater.dart';
 import '../theme/app_theme.dart';
 import '../widgets/perf_hud.dart';
 import '../widgets/studio_topbar.dart';
+import '../widgets/update_dialog.dart';
 
 class SettingsPage extends StatefulWidget {
   final HongguoCoreClient core;
   final LocalLibraryStore store;
   final ValueChanged<int>? onSurfaceChanged;
+  final Future<void> Function()? onInstallReady;
 
   const SettingsPage({
     super.key,
     required this.core,
     required this.store,
     this.onSurfaceChanged,
+    this.onInstallReady,
   });
 
   @override
@@ -39,6 +43,8 @@ class _SettingsPageState extends State<SettingsPage> {
   String _detailViewMode = 'classic'; // classic | studio
   String _notice = '';
   bool _isError = false;
+  bool _checkingUpdate = false;
+  String _updateStatus = '';
 
   static const _sections = [
     (Icons.palette_outlined, '外观与材质'),
@@ -743,12 +749,93 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Future<void> _checkUpdate() async {
+    if (_checkingUpdate) return;
+    setState(() {
+      _checkingUpdate = true;
+      _updateStatus = '正在检查…';
+    });
+    final res = await AppUpdater.checkLatest();
+    if (!mounted) return;
+    if (res.hasError) {
+      setState(() {
+        _checkingUpdate = false;
+        _updateStatus = res.error!;
+      });
+      return;
+    }
+    if (res.hasUpdate) {
+      setState(() {
+        _checkingUpdate = false;
+        _updateStatus = '发现新版本 v${res.update!.version}';
+      });
+      await UpdateDialog.show(
+        context,
+        res.update!,
+        onSkipVersion: (v) {
+          widget.core.savePrefs({'skippedUpdateVersion': v}).catchError((_) => <String, dynamic>{});
+        },
+        onInstallReady: widget.onInstallReady,
+      );
+      return;
+    }
+    setState(() {
+      _checkingUpdate = false;
+      _updateStatus = '当前已是最新版本';
+    });
+  }
+
   Widget _buildDiagnostics() {
+    final p = context.appPalette;
     return _Panel(
       title: '系统与诊断信息',
       subtitle: '用于核对客户端与本地服务版本。',
       child: Column(
         children: [
+          Row(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('软件版本', style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                  if (_updateStatus.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(_updateStatus, style: TextStyle(fontSize: 11, color: p.textMuted)),
+                  ],
+                ],
+              ),
+              const Spacer(),
+              Text(
+                'v$kAppVersion',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: p.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: _checkingUpdate ? null : _checkUpdate,
+                icon: _checkingUpdate
+                    ? const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(strokeWidth: 1.6),
+                      )
+                    : const Icon(Icons.system_update_alt_rounded, size: 15),
+                label: Text(
+                  _checkingUpdate ? '检查中' : '检查更新',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  side: BorderSide(color: p.borderStrong),
+                  foregroundColor: p.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          Divider(color: p.border, height: 22),
           const _SettingKV('前端框架', 'Flutter 3.50.4 (Desktop Windows x64)'),
           Divider(color: context.appPalette.border, height: 22),
           const _SettingKV('播放器内核', 'media_kit 1.2.6 / libmpv'),
