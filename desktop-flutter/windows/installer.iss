@@ -1,4 +1,4 @@
-; 红果短剧 Windows 安装包脚本 (Inno Setup 6)
+; 红果映 Windows 安装包脚本 (Inno Setup 6)
 ; 本地构建示例：
 ;   iscc /DMyAppVersion=1.0.0 desktop-flutter\windows\installer.iss
 
@@ -6,7 +6,7 @@
   #define MyAppVersion "1.0.0"
 #endif
 
-#define MyAppName "红果短剧"
+#define MyAppName "红果映"
 #define MyAppExeName "hongguo_flutter.exe"
 #define MyAppPublisher "Hongguo Drama"
 #define MyReleaseDir "..\build\windows\x64\runner\Release"
@@ -22,7 +22,7 @@ AllowNoIcons=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist
-OutputBaseFilename=HongguoDrama-Setup-v{#MyAppVersion}-x64
+OutputBaseFilename=HongguoYing-Setup-v{#MyAppVersion}-x64
 SetupIconFile=runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max

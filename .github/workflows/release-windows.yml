@@ -99,7 +99,7 @@ jobs:
             throw "Inno Setup failed with exit code $LASTEXITCODE"
           }
 
-          $portableZip = "dist\HongguoDrama-Portable-v$ver-x64.zip"
+          $portableZip = "dist\HongguoYing-Portable-v$ver-x64.zip"
           Compress-Archive -Path "desktop-flutter\build\windows\x64\runner\Release\*" -DestinationPath $portableZip -Force
 
           $files = Get-ChildItem "dist" -File | Where-Object { $_.Name -like "*.exe" -or $_.Name -like "*.zip" }

@@ -302,7 +302,7 @@ class _AccountPageState extends State<AccountPage> {
                           const SizedBox(height: 14),
                           const _InfoRow(
                             icon: Icons.desktop_windows_rounded,
-                            title: '红果短剧桌面端',
+                            title: '红果映桌面端',
                             subtitle: 'Windows x64',
                             statusText: '运行中',
                           ),

@@ -50,7 +50,7 @@ Future<void> main() async {
     center: true,
     backgroundColor: Color(0xFF0B0B0D),
     titleBarStyle: TitleBarStyle.hidden,
-    title: '红果短剧',
+    title: '红果映',
   );
   await windowManager.waitUntilReadyToShow(windowOptions, () async {
     await windowManager.setPreventClose(true);
@@ -71,7 +71,7 @@ class HongguoFlutterApp extends StatelessWidget {
       builder: (context, _) {
         final ctrl = AppThemeController.instance;
         return MaterialApp(
-          title: '红果短剧',
+          title: '红果映',
           debugShowCheckedModeBanner: false,
           theme: ctrl.themeData,
           themeAnimationDuration: const Duration(milliseconds: 350),
@@ -193,7 +193,7 @@ class _WorkstationShellState extends State<WorkstationShell>
         }
       });
       await trayManager.setIcon('assets/app_icon.ico');
-      await trayManager.setToolTip('红果短剧');
+      await trayManager.setToolTip('红果映');
     } catch (e) {
       debugPrint('[Tray] initialize failed: $e');
     }
@@ -319,7 +319,7 @@ class _WorkstationShellState extends State<WorkstationShell>
       'dark': AppThemeController.instance.isDark,
       'hidden': _hiddenToTray,
       'pinned': studioWindowPinned.value,
-      'title': '红果短剧',
+      'title': '红果映',
       'subtitle': _trayStatusLabel(),
     }).catchError((_) {});
   }
@@ -460,7 +460,7 @@ class _WorkstationShellState extends State<WorkstationShell>
                       children: [
                         CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2),
                         SizedBox(height: 14),
-                        Text('正在启动红果短剧…', style: TextStyle(color: Color(0xFFA1A1AA), fontSize: 13)),
+                        Text('正在启动红果映…', style: TextStyle(color: Color(0xFFA1A1AA), fontSize: 13)),
                       ],
                     ),
             ),
@@ -469,7 +469,7 @@ class _WorkstationShellState extends State<WorkstationShell>
       );
     }
 
-    final pageMeta = _meta[_tab] ?? ('红果短剧', '精选剧场');
+    final pageMeta = _meta[_tab] ?? ('红果映', '精选剧场');
 
     final p = context.appPalette;
     final bg = p.isDark

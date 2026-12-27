@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="desktop-flutter/assets/app_icon.ico" alt="红果短剧图标" width="96" height="96">
+  <img src="desktop-flutter/assets/app_icon.ico" alt="红果映图标" width="96" height="96">
 </p>
 
-<h1 align="center">红果短剧</h1>
+<h1 align="center">红果映</h1>
 
 <p align="center">
   简洁、流畅的 Windows 桌面端短剧播放器<br>

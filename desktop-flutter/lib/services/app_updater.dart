@@ -224,7 +224,7 @@ class AppUpdater {
       if (!isNewerVersion(remoteVersion, currentVersion)) {
         return UpdateCheckResult(latestVersion: remoteVersion);
       }
-      final installerName = 'HongguoDrama-Setup-$tagName-x64.exe';
+      final installerName = 'HongguoYing-Setup-$tagName-x64.exe';
       final base = 'https://github.com/$kGithubRepo/releases/download/$tagName';
       return UpdateCheckResult(
         latestVersion: remoteVersion,

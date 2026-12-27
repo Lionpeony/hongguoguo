@@ -21,7 +21,7 @@ class PlayerSmtcBridge {
       final smtc = SMTCWindows(
         metadata: MusicMetadata(
           title: title,
-          artist: '红果短剧',
+          artist: '红果映',
           thumbnail: (thumbnailUrl != null && thumbnailUrl.isNotEmpty) ? thumbnailUrl : null,
         ),
         config: const SMTCConfig(
@@ -66,7 +66,7 @@ class PlayerSmtcBridge {
       smtc.updateMetadata(
         MusicMetadata(
           title: title,
-          artist: '红果短剧',
+          artist: '红果映',
           thumbnail: (thumbnailUrl != null && thumbnailUrl.isNotEmpty) ? thumbnailUrl : null,
         ),
       );
