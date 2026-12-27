@@ -219,32 +219,69 @@ class PlayerControlsBar extends StatelessWidget {
                                         ),
                                       ),
                                       if (activeBead && duration.inMilliseconds > 0)
-                                        Positioned(
-                                          bottom: 14,
-                                          left: (c.maxWidth * (draggingSeek ? dragValue : scrubHoverRatio) - 22)
-                                              .clamp(0.0, (c.maxWidth - 50).clamp(0.0, c.maxWidth)),
-                                          child: IgnorePointer(
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xE6141418),
-                                                borderRadius: BorderRadius.circular(6),
-                                                border: Border.all(color: const Color(0x24FFFFFF)),
-                                              ),
-                                              child: Text(
-                                                fmt(Duration(
-                                                  milliseconds: ((draggingSeek ? dragValue : scrubHoverRatio) *
-                                                          duration.inMilliseconds)
-                                                      .round(),
-                                                )),
-                                                style: const TextStyle(
-                                                  fontSize: 10.5,
-                                                  color: PlayerColors.paper,
-                                                  fontFeatures: [FontFeature.tabularFigures()],
+                                        Builder(
+                                          builder: (_) {
+                                            final ratio = draggingSeek ? dragValue : scrubHoverRatio;
+                                            final label = fmt(Duration(
+                                              milliseconds: (ratio * duration.inMilliseconds).round(),
+                                            ));
+                                            const labelStyle = TextStyle(
+                                              fontSize: 10.5,
+                                              color: PlayerColors.paper,
+                                              fontFeatures: [FontFeature.tabularFigures()],
+                                            );
+                                            final tp = TextPainter(
+                                              text: TextSpan(text: label, style: labelStyle),
+                                              textDirection: TextDirection.ltr,
+                                            )..layout();
+                                            final bubbleW = tp.width + 16.0;
+                                            const marginX = 6.0;
+                                            final pointerX = c.maxWidth * ratio;
+                                            final maxLeft = (c.maxWidth - bubbleW - marginX).clamp(marginX, c.maxWidth);
+                                            final bubbleLeft = (pointerX - bubbleW / 2).clamp(marginX, maxLeft);
+                                            // 气泡贴边平移后，小箭头仍精准指向光标所在位置
+                                            final arrowCenterInBubble = (pointerX - bubbleLeft).clamp(8.0, bubbleW - 8.0);
+                                            return Positioned(
+                                              bottom: 14,
+                                              left: bubbleLeft,
+                                              child: IgnorePointer(
+                                                child: SizedBox(
+                                                  width: bubbleW,
+                                                  child: Column(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Container(
+                                                        width: bubbleW,
+                                                        alignment: Alignment.center,
+                                                        padding: const EdgeInsets.symmetric(vertical: 3),
+                                                        decoration: BoxDecoration(
+                                                          color: const Color(0xEB141418),
+                                                          borderRadius: BorderRadius.circular(6),
+                                                          border: Border.all(color: const Color(0x28FFFFFF)),
+                                                          boxShadow: const [
+                                                            BoxShadow(
+                                                              color: Color(0x55000000),
+                                                              blurRadius: 10,
+                                                              offset: Offset(0, 4),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                        child: Text(label, style: labelStyle),
+                                                      ),
+                                                      Padding(
+                                                        padding: EdgeInsets.only(left: arrowCenterInBubble - 4.0),
+                                                        child: CustomPaint(
+                                                          size: const Size(8, 4),
+                                                          painter: _BubbleArrowPainter(),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          ),
+                                            );
+                                          },
                                         ),
                                     ],
                                   ),
@@ -440,4 +477,20 @@ class PlayerControlsBar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _BubbleArrowPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill = Paint()..color = const Color(0xEB141418);
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width / 2, size.height)
+      ..lineTo(size.width, 0)
+      ..close();
+    canvas.drawPath(path, fill);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

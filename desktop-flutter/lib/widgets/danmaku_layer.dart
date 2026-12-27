@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../core_client.dart';
@@ -139,7 +140,8 @@ class _DanmakuPainter extends CustomPainter {
   final ValueNotifier<double> timeNotifier;
   final DanmakuConfig config;
   static const double _fixedDuration = 4.0;
-  final Map<String, TextPainter> _painterCache = <String, TextPainter>{};
+  final LinkedHashMap<String, TextPainter> _painterCache = LinkedHashMap<String, TextPainter>();
+  static const int _maxPainterCache = 240;
 
   _DanmakuPainter({
     required this.items,
@@ -149,9 +151,15 @@ class _DanmakuPainter extends CustomPainter {
 
   TextPainter _obtainPainter(DanmakuItem item) {
     final key = '${item.text}\u0000${item.colorHex}\u0000${config.fontSize}\u0000${config.opacity}\u0000${config.fontWeight.index}';
-    final cached = _painterCache[key];
-    if (cached != null) return cached;
-    if (_painterCache.length > 240) _painterCache.clear();
+    final cached = _painterCache.remove(key);
+    if (cached != null) {
+      // 命中后移至队尾（LRU 最近使用）
+      _painterCache[key] = cached;
+      return cached;
+    }
+    if (_painterCache.length >= _maxPainterCache) {
+      _painterCache.remove(_painterCache.keys.first);
+    }
     final color = _parseColor(item.colorHex, config.opacity);
     final displayText = replaceBracketEmojiWithUnicode(item.text);
     final tp = TextPainter(

@@ -17,9 +17,26 @@ class HongguoCoreClient {
 
   bool get isReady => _port != null && _token != null;
 
+  String _normalizeCover(String rawCover) {
+    final trimmed = rawCover.trim();
+    if (trimmed.isEmpty) return '';
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return trimmed;
+    final path = uri.path;
+    final lowerPath = path.toLowerCase();
+    final lowerHost = uri.host.toLowerCase();
+    if (lowerPath.endsWith('.heic') &&
+        lowerHost.endsWith('-reading-sign.fqnovelpic.com')) {
+      final source = path.split('~tplv-').first;
+      return 'https://p3-novel.byteimg.com$source~tplv-shrink:320:0.webp';
+    }
+    return trimmed;
+  }
+
   String coverUrl(String rawCover) {
-    if (!isReady || rawCover.isEmpty) return rawCover;
-    final encoded = Uri.encodeQueryComponent(rawCover);
+    final normalized = _normalizeCover(rawCover);
+    if (!isReady || normalized.isEmpty) return normalized;
+    final encoded = Uri.encodeQueryComponent(normalized);
     return 'http://127.0.0.1:$_port/api/cover?u=$encoded&token=$_token';
   }
 
@@ -68,8 +85,6 @@ class HongguoCoreClient {
     final candidates = [
       '${Directory.current.path}\\src-tauri\\target\\release\\hongguo-drama.exe',
       '${Directory.current.parent.path}\\src-tauri\\target\\release\\hongguo-drama.exe',
-      r'd:\AI\hongguoguo\src-tauri\target\release\hongguo-drama.exe',
-      r'F:\AI\红果电脑端\hongguo-drama-二创\src-tauri\target\release\hongguo-drama.exe',
     ];
     for (final p in candidates) {
       if (File(p).existsSync()) return p;

@@ -1202,17 +1202,36 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                             ("need_calendar_schema".to_string(), "false".to_string()),
                             ("subscribe_offset".to_string(), "0".to_string()),
                         ];
-                        let Ok(raw_res) = account_json(
+                        let r_opts = AccountJsonOptions {
+                            host: Some(crate::hongguo::account_client::LQ_HOST),
+                            ..Default::default()
+                        };
+                        let raw_res = match account_json(
                             &state.http,
                             &creds,
                             &identity,
-                            "/reading/user/subscribe/list/v0/",
+                            "/reading/user/subscribe/list/v1/",
                             &r_params,
-                            &AccountJsonOptions::default(),
+                            &r_opts,
                         )
                         .await
-                        else {
-                            continue;
+                        {
+                            Ok(r) => r,
+                            Err(_) => {
+                                let Ok(r) = account_json(
+                                    &state.http,
+                                    &creds,
+                                    &identity,
+                                    "/reading/user/subscribe/list/v0/",
+                                    &r_params,
+                                    &AccountJsonOptions::default(),
+                                )
+                                .await
+                                else {
+                                    continue;
+                                };
+                                r
+                            }
                         };
                         let Ok(data) = response_data(&raw_res) else { continue };
                         let rows = data
@@ -1225,9 +1244,15 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                                 .get("subscribe_data")
                                 .or_else(|| row.get("video_data"))
                                 .unwrap_or(&row);
+                            let video_detail = video
+                                .get("video_detail")
+                                .filter(|v| v.is_object())
+                                .unwrap_or(video);
                             let sid = video
                                 .get("series_id")
+                                .or_else(|| video_detail.get("series_id"))
                                 .or_else(|| row.get("series_id"))
+                                .or_else(|| row.get("item_id"))
                                 .or_else(|| row.get("book_id"))
                                 .map(|v| match v {
                                     Value::String(s) => s.trim().to_string(),
@@ -1235,8 +1260,9 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                                     _ => String::new(),
                                 })
                                 .unwrap_or_default();
-                            let title = row
+                            let title = video_detail
                                 .get("series_title")
+                                .or_else(|| row.get("series_title"))
                                 .or_else(|| video.get("title"))
                                 .or_else(|| video.get("book_name"))
                                 .or_else(|| row.get("name"))
@@ -1247,11 +1273,24 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                             if sid.is_empty() || title.is_empty() || !seen_res.insert(sid.clone()) {
                                 continue;
                             }
-                            let cover_raw = row
-                                .get("series_cover_url")
+                            let cover_raw = video_detail
+                                .get("series_cover")
+                                .or_else(|| video_detail.get("series_cover_url"))
+                                .or_else(|| video_detail.get("cover"))
+                                .or_else(|| video_detail.get("cover_url"))
+                                .or_else(|| video.get("series_cover"))
+                                .or_else(|| video.get("series_cover_url"))
                                 .or_else(|| video.get("cover"))
                                 .or_else(|| video.get("cover_url"))
                                 .or_else(|| video.get("thumb_url"))
+                                .or_else(|| video.get("poster"))
+                                .or_else(|| video.get("image_url"))
+                                .or_else(|| row.get("series_cover_url"))
+                                .or_else(|| row.get("series_cover"))
+                                .or_else(|| row.get("cover"))
+                                .or_else(|| row.get("cover_url"))
+                                .or_else(|| row.get("thumb_url"))
+                                .or_else(|| row.get("poster"))
                                 .and_then(Value::as_str)
                                 .unwrap_or("")
                                 .trim();
@@ -1260,7 +1299,12 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                                 "series_id": sid,
                                 "series_title": title,
                                 "cover": cover,
-                                "total": video.get("episode_cnt").or_else(|| video.get("episode_count")).and_then(Value::as_u64).unwrap_or(0),
+                                "total": video_detail
+                                    .get("episode_cnt")
+                                    .or_else(|| video.get("episode_cnt"))
+                                    .or_else(|| video.get("episode_count"))
+                                    .and_then(Value::as_u64)
+                                    .unwrap_or(0),
                             }));
                         }
                     }

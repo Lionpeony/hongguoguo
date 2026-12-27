@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -66,6 +67,9 @@ class LocalLibraryStore extends ChangeNotifier {
   final List<DramaItem> _reservations = [];
   final Set<String> _likedKeys = {};
   bool _loaded = false;
+  Timer? _saveTimer;
+  bool _dirty = false;
+  Future<bool> Function(String seriesId, bool add)? onCloudFavoriteChanged;
 
   LocalLibraryStore({File? overrideFile}) : _overrideFile = overrideFile;
 
@@ -117,9 +121,7 @@ class LocalLibraryStore extends ChangeNotifier {
     }
   }
 
-  void _save() {
-    try {
-      final payload = {
+  Map<String, dynamic> _buildPayload() => {
         'history': _history.take(120).map((e) => e.toJson()).toList(),
         'following': _following
             .take(1000)
@@ -151,8 +153,36 @@ class LocalLibraryStore extends ChangeNotifier {
             .toList(),
         'likes': _likedKeys.take(1000).toList(),
       };
-      _storeFile().writeAsStringSync(jsonEncode(payload));
+
+  /// 800ms 异步防抖写盘，避免频繁点赞/追剧/5秒存进度阻塞 UI 线程造成掉帧
+  void _save() {
+    _dirty = true;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 800), () async {
+      if (!_dirty) return;
+      _dirty = false;
+      try {
+        final jsonStr = jsonEncode(_buildPayload());
+        await _storeFile().writeAsString(jsonStr);
+      } catch (_) {}
+    });
+  }
+
+  /// 退出前同步落盘未保存改动，确保最后一条观看进度不丢失
+  void flushNow() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (!_dirty) return;
+    _dirty = false;
+    try {
+      _storeFile().writeAsStringSync(jsonEncode(_buildPayload()));
     } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    flushNow();
+    super.dispose();
   }
 
   bool isFollowing(String seriesId) => _following.any((d) => d.seriesId == seriesId);
@@ -170,8 +200,9 @@ class LocalLibraryStore extends ChangeNotifier {
     return added;
   }
 
-  void toggleFollow(DramaItem drama) {
+  bool toggleFollow(DramaItem drama, {bool syncCloud = true}) {
     final idx = _following.indexWhere((d) => d.seriesId == drama.seriesId);
+    final added = idx < 0;
     if (idx >= 0) {
       _following.removeAt(idx);
     } else {
@@ -179,6 +210,24 @@ class LocalLibraryStore extends ChangeNotifier {
     }
     _save();
     notifyListeners();
+    if (syncCloud && drama.seriesId.isNotEmpty && onCloudFavoriteChanged != null) {
+      unawaited(onCloudFavoriteChanged!(drama.seriesId, added).catchError((_) => false));
+    }
+    return added;
+  }
+
+  /// 切换追剧并返回 (是否已追剧, 云端同步是否成功)，用于需要区分云端/本地提示的入口（不重复发请求）。
+  Future<(bool added, bool synced)> toggleFollowWithSync(DramaItem drama) async {
+    final added = toggleFollow(drama, syncCloud: false);
+    if (drama.seriesId.isEmpty || onCloudFavoriteChanged == null) {
+      return (added, false);
+    }
+    try {
+      final ok = await onCloudFavoriteChanged!(drama.seriesId, added);
+      return (added, ok);
+    } catch (_) {
+      return (added, false);
+    }
   }
 
   void recordHistory(
@@ -239,21 +288,43 @@ class LocalLibraryStore extends ChangeNotifier {
     List<Map<String, dynamic>> cloudReservations = const [],
   }) {
     var changed = false;
-    final existingFav = _following.map((e) => e.seriesId).toSet();
+    final existingFavIdx = {
+      for (int i = 0; i < _following.length; i++) _following[i].seriesId: i,
+    };
     for (final raw in cloudFavorites) {
       final item = DramaItem.fromJson(raw);
-      if (item.seriesId.isEmpty || existingFav.contains(item.seriesId)) continue;
+      if (item.seriesId.isEmpty) continue;
+      final idx = existingFavIdx[item.seriesId];
+      if (idx != null) {
+        final curCover = _following[idx].cover.toLowerCase();
+        if ((curCover.isEmpty || curCover.contains('.heic')) && item.cover.isNotEmpty) {
+          _following[idx] = item;
+          changed = true;
+        }
+        continue;
+      }
       _following.add(item);
-      existingFav.add(item.seriesId);
+      existingFavIdx[item.seriesId] = _following.length - 1;
       changed = true;
     }
 
-    final existingRes = _reservations.map((e) => e.seriesId).toSet();
+    final existingResIdx = {
+      for (int i = 0; i < _reservations.length; i++) _reservations[i].seriesId: i,
+    };
     for (final raw in cloudReservations) {
       final item = DramaItem.fromJson(raw);
-      if (item.seriesId.isEmpty || existingRes.contains(item.seriesId)) continue;
+      if (item.seriesId.isEmpty) continue;
+      final idx = existingResIdx[item.seriesId];
+      if (idx != null) {
+        final curCover = _reservations[idx].cover.toLowerCase();
+        if ((curCover.isEmpty || curCover.contains('.heic')) && item.cover.isNotEmpty) {
+          _reservations[idx] = item;
+          changed = true;
+        }
+        continue;
+      }
       _reservations.add(item);
-      existingRes.add(item.seriesId);
+      existingResIdx[item.seriesId] = _reservations.length - 1;
       changed = true;
     }
 

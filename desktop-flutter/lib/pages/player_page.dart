@@ -7,6 +7,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../widgets/comments_drawer.dart';
 import '../widgets/danmaku_layer.dart';
 import '../widgets/mini_window_controller.dart';
 import '../services/external_player.dart';
@@ -72,7 +73,7 @@ class _PlayerPageState extends State<PlayerPage> {
   static const List<double> _normalRates = [0.5, 0.75, 1.0, 1.25];
   static const List<double> _fastRates = [1.5, 2.0, 2.5, 3.0];
   static const List<String> _fallbackQualities = ['auto', '1080p', '720p', '540p', '360p'];
-  static const int _epPageSize = 20;
+  static const int _epPageSize = 50;
   static const double _rightRailSafeInset = 88.0;
 
   late final Player _player;
@@ -99,10 +100,10 @@ class _PlayerPageState extends State<PlayerPage> {
   int _skipIntroSec = 0;
   int _skipOutroSec = 0;
   int _outroSkippedGen = -1;
-  String _wheelMode = 'volume'; // volume | episode
+  String _wheelMode = 'episode'; // episode | volume（对齐 MyDouyin：默认切集，Alt + 滚轮反转）
   bool _hideFullscreenProgress = false;
   DateTime _lastWheelSwitch = DateTime.fromMillisecondsSinceEpoch(0);
-  bool _muted = true;
+  bool _muted = false;
   double _volume = 80.0;
   bool _playing = false;
   bool _wasPlayingBeforeHide = false;
@@ -110,7 +111,7 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _hasRenderedFirstFrame = false;
   bool _fullscreen = false;
   bool _pendingSkipIntro = false;
-  int _streamRetryGen = -1;
+  final Map<String, int> _retryCountByVid = {}; // 按 vid 计次，彻底避免重连自增 _reqGen 导致无限重试
   bool _danmakuEnabled = true;
   int _danmakuTab = 0; // 0: 设置, 1: 列表
   DanmakuConfig _danmakuCfg = const DanmakuConfig();
@@ -121,10 +122,8 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _sleepTimer;
 
   _PlayerPopover _popover = _PlayerPopover.none;
-  List<CommentItem> _comments = const [];
+  bool _pointerOverPopover = false;
   int _commentTotal = 0;
-  bool _loadingComments = false;
-  String _commentsError = '';
 
   bool _chromeVisible = true;
   bool _draggingSeek = false;
@@ -141,7 +140,6 @@ class _PlayerPageState extends State<PlayerPage> {
   Duration _duration = Duration.zero;
   DateTime _lastHistorySave = DateTime.fromMillisecondsSinceEpoch(0);
   int _reqGen = 0;
-  int _commentsReqGen = 0;
   final Map<String, PlayInfo> _nextPlayCache = {};
   List<SeasonItem> _seasons = const [];
   List<DramaItem> _relatedWorks = const [];
@@ -151,7 +149,7 @@ class _PlayerPageState extends State<PlayerPage> {
     super.initState();
     _currentIndex = widget.initialVidIndex ?? widget.drama.firstVidIndex;
     _currentVid = widget.initialVid ?? widget.drama.firstVid;
-    _muted = widget.initialMuted ?? true;
+    _muted = widget.initialMuted ?? false;
     _volume = (widget.initialVolume ?? 80.0).clamp(0.0, 100.0);
     _seriesLikeCount = widget.initialLikeCount ?? 0;
     _seriesFavoriteCount = widget.initialFavoriteCount ?? 0;
@@ -225,9 +223,11 @@ class _PlayerPageState extends State<PlayerPage> {
       _player.stream.error.listen((err) {
         if (!mounted || err.trim().isEmpty) return;
         debugPrint('[Player] stream error: $err');
-        // 断流或地址过期时自动重新解析并续播（每集最多自动重试 1 次）
-        if (_streamRetryGen != _reqGen && _playInfo != null) {
-          _streamRetryGen = _reqGen;
+        // 断流或地址过期时按 vid 自动重新解析并续播（每集最多自动重试 1 次，避免死循环风暴）
+        final retryKey = _currentVid.isNotEmpty ? _currentVid : '${widget.drama.seriesId}:$_currentIndex';
+        final retried = _retryCountByVid[retryKey] ?? 0;
+        if (retried < 1 && _playInfo != null) {
+          _retryCountByVid[retryKey] = retried + 1;
           final resumePos = _position;
           _showNotice('播放连接中断，正在自动重连…');
           unawaited(
@@ -238,6 +238,11 @@ class _PlayerPageState extends State<PlayerPage> {
               seekTo: resumePos > Duration.zero ? resumePos : null,
             ),
           );
+        } else if (retried >= 1 && mounted) {
+          setState(() {
+            _buffering = false;
+            _error = '播放连接失败，请点击重试或切换画质';
+          });
         }
       }),
       _player.stream.completed.listen((done) {
@@ -302,7 +307,7 @@ class _PlayerPageState extends State<PlayerPage> {
           _skipOutroSec = (prefs['skipOutroSec'] as num?)?.toInt() ?? 0;
         }
         if (prefs.containsKey('playerWheelMode')) {
-          _wheelMode = '${prefs['playerWheelMode']}' == 'episode' ? 'episode' : 'volume';
+          _wheelMode = '${prefs['playerWheelMode']}' == 'volume' ? 'volume' : 'episode';
         }
         if (prefs.containsKey('hideFullscreenProgress')) {
           _hideFullscreenProgress = prefs['hideFullscreenProgress'] == true;
@@ -323,13 +328,25 @@ class _PlayerPageState extends State<PlayerPage> {
           final r = (prefs['playbackRate'] as num?)?.toDouble();
           if (r != null && r >= 0.5 && r <= 3.0) _rate = r;
         }
+        if (widget.initialMuted == null && prefs.containsKey('muted')) {
+          _muted = prefs['muted'] == true;
+        }
         if (widget.initialVolume == null && prefs.containsKey('volume')) {
           final v = (prefs['volume'] as num?)?.toDouble();
           if (v != null) _volume = v.clamp(0.0, 100.0);
         }
       });
+      unawaited(_player.setVolume(_muted ? 0 : _volume));
     } catch (_) {}
     if (mounted) await _loadEpisodesAndPlay();
+  }
+
+  void _saveAudioPrefs() {
+    unawaited(
+      widget.core
+          .savePrefs({'muted': _muted, 'volume': _volume.round()})
+          .catchError((_) => <String, dynamic>{}),
+    );
   }
 
   Future<void> _loadEpisodesAndPlay() async {
@@ -429,41 +446,6 @@ class _PlayerPageState extends State<PlayerPage> {
     } catch (_) {}
   }
 
-  Future<void> _loadComments() async {
-    if (widget.drama.seriesId.isEmpty || _currentVid.isEmpty) return;
-    final cGen = ++_commentsReqGen;
-    setState(() {
-      _loadingComments = true;
-      _commentsError = '';
-    });
-    try {
-      final res = await widget.core.fetchComments(
-        seriesId: widget.drama.seriesId,
-        vid: _currentVid,
-        count: 25,
-      );
-      if (!mounted || cGen != _commentsReqGen) return;
-      if (!res.success) {
-        setState(() {
-          _loadingComments = false;
-          _commentsError = res.error.isNotEmpty ? res.error : '评论加载失败';
-        });
-        return;
-      }
-      setState(() {
-        _loadingComments = false;
-        _comments = res.items;
-        _commentTotal = res.total;
-      });
-    } catch (e) {
-      if (!mounted || cGen != _commentsReqGen) return;
-      setState(() {
-        _loadingComments = false;
-        _commentsError = '评论加载失败：$e';
-      });
-    }
-  }
-
   Future<void> _resolveAndPlay({
     required String vid,
     required int index,
@@ -519,11 +501,11 @@ class _PlayerPageState extends State<PlayerPage> {
           ..addAll(_fallbackQualities);
       }
 
+      await _player.setVolume(_muted ? 0 : _volume);
+      if (!mounted || gen != _reqGen) return;
       await _player.open(Media(info.url), play: true);
       if (!mounted || gen != _reqGen) return;
       await _player.setRate(_rate);
-      if (!mounted || gen != _reqGen) return;
-      await _player.setVolume(_muted ? 0 : _volume);
       if (!mounted || gen != _reqGen) return;
       if (seekTo != null && seekTo.inMilliseconds > 0) {
         _pendingSkipIntro = false;
@@ -545,7 +527,6 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_currentVid.isNotEmpty) {
         unawaited(_loadDanmaku(_currentVid, gen));
         unawaited(_loadCommentCount(_currentVid, gen));
-        if (_popover == _PlayerPopover.comments) unawaited(_loadComments());
       }
       _persistProgress(seekTo?.inSeconds ?? 0);
       unawaited(_prefetchNextEpisode(index));
@@ -572,10 +553,8 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _togglePopover(_PlayerPopover target) {
     final next = _popover == target ? _PlayerPopover.none : target;
+    _pointerOverPopover = false;
     setState(() => _popover = next);
-    if (next == _PlayerPopover.comments) {
-      unawaited(_loadComments());
-    }
     if (next != _PlayerPopover.none) {
       _showChrome(autoHide: false);
     } else {
@@ -585,6 +564,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _closePopover() {
     if (_popover == _PlayerPopover.none) return;
+    _pointerOverPopover = false;
     setState(() => _popover = _PlayerPopover.none);
     _scheduleHide();
   }
@@ -856,6 +836,7 @@ class _PlayerPageState extends State<PlayerPage> {
             if (!next && _volume <= 0) _volume = 80.0;
           });
           unawaited(_player.setVolume(next ? 0 : _volume));
+          _saveAudioPrefs();
           _showNotice(next ? '已静音' : '已取消静音');
           return KeyEventResult.handled;
         }
@@ -866,20 +847,6 @@ class _PlayerPageState extends State<PlayerPage> {
         }
         if (event.logicalKey == LogicalKeyboardKey.keyE) {
           _togglePopover(_PlayerPopover.episodes);
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.keyV) {
-          unawaited(
-            widget.core
-                .enqueueDownload(
-                  drama: widget.drama,
-                  vid: _currentVid,
-                  vidIndex: _currentIndex,
-                  quality: _selectedQuality,
-                )
-                .then((ok) => _showNotice(ok ? '已加入第 $_currentIndex 集下载队列' : '加入下载队列失败'))
-                .catchError((_) => _showNotice('加入下载队列失败')),
-          );
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.mediaPlayPause) {
@@ -899,29 +866,48 @@ class _PlayerPageState extends State<PlayerPage> {
         }
         if (event.logicalKey == LogicalKeyboardKey.audioVolumeMute) {
           final next = !_muted;
-          setState(() => _muted = next);
+          setState(() {
+            _muted = next;
+            if (!next && _volume <= 0) _volume = 80.0;
+          });
           unawaited(_player.setVolume(next ? 0 : _volume));
+          _saveAudioPrefs();
           _showNotice(next ? '已静音' : '已取消静音');
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
       },
       child: Listener(
+        behavior: HitTestBehavior.opaque,
         onPointerSignal: (signal) {
-          if (_popover != _PlayerPopover.none || signal is! PointerScrollEvent) return;
-          if (_wheelMode == 'episode') {
+          if (signal is! PointerScrollEvent) return;
+          if (_popover != _PlayerPopover.none) {
+            final isDockedDrawer = _popover == _PlayerPopover.comments ||
+                _popover == _PlayerPopover.info ||
+                _popover == _PlayerPopover.episodes;
+            // 临时菜单气泡唤起后，若光标在浮层外滚动，说明注意力已回到画面，立即收起浮层
+            if (!isDockedDrawer && !_pointerOverPopover) {
+              _closePopover();
+            }
+            return;
+          }
+          final dy = signal.scrollDelta.dy;
+          if (dy == 0) return;
+          final altPressed = HardwareKeyboard.instance.isAltPressed;
+          final isEpisodeAction = (_wheelMode == 'episode') != altPressed;
+          if (isEpisodeAction) {
             final now = DateTime.now();
-            if (now.difference(_lastWheelSwitch).inMilliseconds < 380) return;
+            if (now.difference(_lastWheelSwitch).inMilliseconds < 360) return;
             _lastWheelSwitch = now;
-            if (signal.scrollDelta.dy > 0) {
+            if (dy > 0) {
               _playNext();
-            } else if (signal.scrollDelta.dy < 0) {
+            } else {
               _playPrev();
             }
             _showChrome();
             return;
           }
-          final delta = signal.scrollDelta.dy > 0 ? -5.0 : 5.0;
+          final delta = dy > 0 ? -5.0 : 5.0;
           final next = (_muted ? 0.0 : _volume) + delta;
           final clamped = next.clamp(0.0, 100.0);
           setState(() {
@@ -931,7 +917,13 @@ class _PlayerPageState extends State<PlayerPage> {
           unawaited(_player.setVolume(clamped));
           _volumeSaveTimer?.cancel();
           _volumeSaveTimer = Timer(const Duration(milliseconds: 400), () {
-            if (mounted) unawaited(widget.core.savePrefs({'volume': clamped.round()}));
+            if (mounted) {
+              unawaited(
+                widget.core
+                    .savePrefs({'volume': clamped.round(), 'muted': clamped <= 0})
+                    .catchError((_) => <String, dynamic>{}),
+              );
+            }
           });
           _showNotice('音量 ${clamped.round()}%');
           _showChrome();
@@ -974,12 +966,13 @@ class _PlayerPageState extends State<PlayerPage> {
                 config: _danmakuCfg,
               ),
 
-              // 状态反馈层（缓冲圈、暂停印章、错误重试卡、顶部提示胶囊）
+              // 状态反馈层（缓冲圈、暂停印章、错误重试卡、避让底栏的提示胶囊）
               PlayerStatusOverlays(
                 buffering: _buffering,
                 playing: _playing,
                 error: _error,
                 notice: _notice,
+                chromeVisible: _chromeVisible,
                 onRetry: () => _resolveAndPlay(
                   vid: _currentVid,
                   index: _currentIndex,
@@ -994,15 +987,6 @@ class _PlayerPageState extends State<PlayerPage> {
                 currentIndex: _currentIndex,
                 onClose: _handleClose,
                 onToggleMini: _toggleMiniMode,
-                onDownload: () async {
-                  final ok = await widget.core.enqueueDownload(
-                    drama: widget.drama,
-                    vid: _currentVid,
-                    vidIndex: _currentIndex,
-                    quality: _selectedQuality,
-                  );
-                  _showNotice(ok ? '已加入离线下载队列' : '加入下载队列失败');
-                },
               ),
 
               // 5. 右侧竖排互动轨（已拆至 player_overlay_bars.dart）
@@ -1015,7 +999,10 @@ class _PlayerPageState extends State<PlayerPage> {
                       ? _seriesFavoriteCount + (followed ? 1 : 0)
                       : 0;
                   return PlayerRightRail(
-                    visible: _chromeVisible,
+                    visible: _chromeVisible &&
+                        _popover != _PlayerPopover.comments &&
+                        _popover != _PlayerPopover.info &&
+                        _popover != _PlayerPopover.episodes,
                     liked: liked,
                     displayLikes: displayLikes,
                     commentsActive: _popover == _PlayerPopover.comments,
@@ -1045,21 +1032,96 @@ class _PlayerPageState extends State<PlayerPage> {
                 },
               ),
 
-              // 6. 5 大原版锚点浮层弹窗（统一避让右侧互动轨 right >= _rightRailSafeInset）
-              if (_popover == _PlayerPopover.danmaku)
-                Positioned(left: 20, bottom: 72, child: _buildDanmakuPopover()),
-              if (_popover == _PlayerPopover.timer)
-                Positioned(left: 20, bottom: 72, child: _buildTimerPopover()),
-              if (_popover == _PlayerPopover.episodes)
-                Positioned(right: _rightRailSafeInset, bottom: 72, child: _buildEpisodesPopover()),
-              if (_popover == _PlayerPopover.quality)
-                Positioned(right: 112, bottom: 72, child: _buildQualityPopover()),
-              if (_popover == _PlayerPopover.speed)
-                Positioned(right: _rightRailSafeInset, bottom: 72, child: _buildSpeedPopover()),
-              if (_popover == _PlayerPopover.comments)
-                Positioned(right: _rightRailSafeInset, top: 64, bottom: 76, child: _buildCommentsPopover()),
-              if (_popover == _PlayerPopover.info)
-                Positioned(right: _rightRailSafeInset, top: 64, bottom: 76, child: _buildInfoPopover()),
+              // 6. 锚点浮层与侧滑抽屉（四边内缩 16px，扣除顶栏 56 / 底栏 72 动态限高并自动平移避让）
+              if (_popover != _PlayerPopover.none)
+                Positioned.fill(
+                  child: LayoutBuilder(
+                    builder: (_, box) {
+                      final stageW = box.maxWidth;
+                      final stageH = box.maxHeight;
+                      const edgePad = 16.0;
+                      const topSafe = 56.0 + edgePad;
+                      const bottomBar = 72.0;
+                      const triggerGap = 6.0;
+                      final maxPopoverH = (stageH - topSafe - bottomBar - triggerGap).clamp(150.0, 560.0);
+                      final maxPopoverW = (stageW - edgePad * 2).clamp(220.0, 420.0);
+
+                      Widget wrapBubble({
+                        required Widget child,
+                        double? left,
+                        double? right,
+                        required double idealWidth,
+                      }) {
+                        final clampedW = idealWidth.clamp(200.0, maxPopoverW);
+                        double? resolvedLeft = left;
+                        double? resolvedRight = right;
+                        // 贴边平移：确保浮层永远停在四边 16px 安全区内
+                        if (resolvedLeft != null) {
+                          resolvedLeft = resolvedLeft.clamp(
+                            edgePad,
+                            (stageW - clampedW - edgePad).clamp(edgePad, stageW),
+                          );
+                        } else if (resolvedRight != null) {
+                          resolvedRight = resolvedRight.clamp(
+                            edgePad,
+                            (stageW - clampedW - edgePad).clamp(edgePad, stageW),
+                          );
+                        }
+                        return Positioned(
+                          left: resolvedLeft,
+                          right: resolvedRight,
+                          bottom: bottomBar + triggerGap,
+                          child: MouseRegion(
+                            onEnter: (_) => _pointerOverPopover = true,
+                            onExit: (_) => _pointerOverPopover = false,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: maxPopoverW,
+                                maxHeight: maxPopoverH,
+                              ),
+                              child: child,
+                            ),
+                          ),
+                        );
+                      }
+
+                      Widget wrapDrawer(Widget child) => Positioned(
+                            right: edgePad,
+                            top: 56 + 6,
+                            bottom: bottomBar + 8,
+                            child: MouseRegion(
+                              onEnter: (_) => _pointerOverPopover = true,
+                              onExit: (_) => _pointerOverPopover = false,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: (stageW - edgePad * 2).clamp(260.0, 356.0),
+                                ),
+                                child: child,
+                              ),
+                            ),
+                          );
+
+                      return Stack(
+                        children: [
+                          if (_popover == _PlayerPopover.danmaku)
+                            wrapBubble(left: 16, idealWidth: 312, child: _buildDanmakuPopover()),
+                          if (_popover == _PlayerPopover.timer)
+                            wrapBubble(left: 56, idealWidth: 244, child: _buildTimerPopover()),
+                          if (_popover == _PlayerPopover.episodes)
+                            wrapDrawer(_buildEpisodesPopover()),
+                          if (_popover == _PlayerPopover.quality)
+                            wrapBubble(right: 128, idealWidth: 236, child: _buildQualityPopover()),
+                          if (_popover == _PlayerPopover.speed)
+                            wrapBubble(right: _rightRailSafeInset, idealWidth: 268, child: _buildSpeedPopover()),
+                          if (_popover == _PlayerPopover.comments)
+                            wrapDrawer(_buildCommentsPopover()),
+                          if (_popover == _PlayerPopover.info)
+                            wrapDrawer(_buildInfoPopover()),
+                        ],
+                      );
+                    },
+                  ),
+                ),
 
               // 7. 底部进度光轨 + 双胶囊岛（已拆至 player_controls_bar.dart）
               PlayerControlsBar(
@@ -1124,6 +1186,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     if (!next && _volume <= 0) _volume = 80.0;
                   });
                   await _player.setVolume(next ? 0 : _volume);
+                  _saveAudioPrefs();
                 },
                 onVolumeChanged: (v) {
                   setState(() {
@@ -1132,7 +1195,11 @@ class _PlayerPageState extends State<PlayerPage> {
                   });
                   unawaited(_player.setVolume(v));
                 },
-                onVolumeChangeEnd: (v) => unawaited(widget.core.savePrefs({'volume': v.round()})),
+                onVolumeChangeEnd: (v) => unawaited(
+                  widget.core
+                      .savePrefs({'volume': v.round(), 'muted': v <= 0})
+                      .catchError((_) => <String, dynamic>{}),
+                ),
                 onToggleFullscreen: _toggleFullscreen,
               ),
               // 沉浸态底缘 2px 细进度线（受「全屏隐藏底部细进度条」开关控制）
@@ -1183,6 +1250,7 @@ class _PlayerPageState extends State<PlayerPage> {
   // ===== 弹窗 1：弹幕设置与列表（已拆至 player_popovers.dart） =====
   Widget _buildDanmakuPopover() => PlayerDanmakuPopover(
         items: _danmakuItems,
+        danmakuEnabled: _danmakuEnabled,
         activeTab: _danmakuTab,
         onTabChanged: (v) => setState(() => _danmakuTab = v),
         config: _danmakuCfg,
@@ -1210,9 +1278,11 @@ class _PlayerPageState extends State<PlayerPage> {
         onClose: _closePopover,
       );
 
-  // ===== 弹窗 2：选集（已拆至 player_drawers.dart） =====
+  // ===== 弹窗 2：选集右侧贴边抽屉（已拆至 player_drawers.dart） =====
   Widget _buildEpisodesPopover() => PlayerEpisodesPopover(
         episodes: _episodes,
+        seasons: _seasons,
+        currentSeriesId: widget.drama.seriesId,
         totalEpisodes: _totalEpisodes,
         currentIndex: _currentIndex,
         epPage: _epPage,
@@ -1235,6 +1305,8 @@ class _PlayerPageState extends State<PlayerPage> {
           setState(() => _popover = _PlayerPopover.none);
           unawaited(_resolveAndPlay(vid: ep.vid, index: ep.index, quality: _selectedQuality));
         },
+        onSwitchDrama: widget.onSwitchDrama,
+        onNotice: _showNotice,
         onClose: _closePopover,
       );
 
@@ -1272,16 +1344,17 @@ class _PlayerPageState extends State<PlayerPage> {
         onClose: _closePopover,
       );
 
-  // ===== 弹窗 6：评论抽屉（已拆至 player_drawers.dart） =====
-  Widget _buildCommentsPopover() => PlayerCommentsPopover(
+  // ===== 弹窗 6：评论抽屉（与推荐流 100% 复用同一 CommentsDrawer 组件） =====
+  Widget _buildCommentsPopover() => CommentsDrawer(
         core: widget.core,
-        comments: _comments,
-        commentTotal: _commentTotal,
-        currentIndex: _currentIndex,
-        loading: _loadingComments,
-        error: _commentsError,
-        fmtCount: _fmtCount,
-        onRefresh: _loadComments,
+        seriesId: widget.drama.seriesId,
+        vid: _currentVid,
+        padding: EdgeInsets.zero,
+        onTotalChanged: (total) {
+          if (mounted && total > 0 && total != _commentTotal) {
+            setState(() => _commentTotal = total);
+          }
+        },
         onClose: _closePopover,
       );
 }

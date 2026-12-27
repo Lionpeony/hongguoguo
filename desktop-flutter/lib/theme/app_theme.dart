@@ -4,7 +4,7 @@ import '../widgets/cinema_surface.dart';
 
 /// 全局统一配色 Token（方向 2：柔和石墨灰 × 珊瑚红 / 浅色日间护眼）
 /// 彻底告别死黑底 + 纯白字眩光，单点控制全站深/浅主题。
-class AppPalette {
+class AppPalette extends ThemeExtension<AppPalette> {
   final bool isDark;
   final Color bg;
   final Color chrome;
@@ -32,6 +32,56 @@ class AppPalette {
     required this.accent,
     required this.accentSoft,
   });
+
+  @override
+  AppPalette copyWith({
+    bool? isDark,
+    Color? bg,
+    Color? chrome,
+    Color? surface,
+    Color? surfaceElevated,
+    Color? border,
+    Color? borderStrong,
+    Color? textPrimary,
+    Color? textSecondary,
+    Color? textMuted,
+    Color? accent,
+    Color? accentSoft,
+  }) {
+    return AppPalette(
+      isDark: isDark ?? this.isDark,
+      bg: bg ?? this.bg,
+      chrome: chrome ?? this.chrome,
+      surface: surface ?? this.surface,
+      surfaceElevated: surfaceElevated ?? this.surfaceElevated,
+      border: border ?? this.border,
+      borderStrong: borderStrong ?? this.borderStrong,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textSecondary: textSecondary ?? this.textSecondary,
+      textMuted: textMuted ?? this.textMuted,
+      accent: accent ?? this.accent,
+      accentSoft: accentSoft ?? this.accentSoft,
+    );
+  }
+
+  @override
+  AppPalette lerp(ThemeExtension<AppPalette>? other, double t) {
+    if (other is! AppPalette) return this;
+    return AppPalette(
+      isDark: t < 0.5 ? isDark : other.isDark,
+      bg: Color.lerp(bg, other.bg, t)!,
+      chrome: Color.lerp(chrome, other.chrome, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      surfaceElevated: Color.lerp(surfaceElevated, other.surfaceElevated, t)!,
+      border: Color.lerp(border, other.border, t)!,
+      borderStrong: Color.lerp(borderStrong, other.borderStrong, t)!,
+      textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
+      textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
+      textMuted: Color.lerp(textMuted, other.textMuted, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      accentSoft: Color.lerp(accentSoft, other.accentSoft, t)!,
+    );
+  }
 
   /// 深色：中性深炭（不偏蓝/不偏紫）+ 克制高对比白锚点 + 品牌红仅作极少点缀
   static const dark = AppPalette(
@@ -92,6 +142,7 @@ class AppThemeController extends ChangeNotifier {
         ? ThemeData.dark(useMaterial3: true)
         : ThemeData.light(useMaterial3: true);
     return base.copyWith(
+      extensions: [p],
       scaffoldBackgroundColor: p.bg,
       cardColor: p.surface,
       dividerColor: p.border,
@@ -125,7 +176,9 @@ class AppThemeController extends ChangeNotifier {
 }
 
 extension AppPaletteContext on BuildContext {
-  AppPalette get appPalette => Theme.of(this).brightness == Brightness.dark
-      ? AppPalette.dark
-      : AppPalette.light;
+  AppPalette get appPalette =>
+      Theme.of(this).extension<AppPalette>() ??
+      (Theme.of(this).brightness == Brightness.dark
+          ? AppPalette.dark
+          : AppPalette.light);
 }

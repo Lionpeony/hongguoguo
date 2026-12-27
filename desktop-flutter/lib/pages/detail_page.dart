@@ -6,16 +6,18 @@ import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:skeletonizer/skeletonizer.dart';
+import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/detail/detail_sections.dart';
+import '../widgets/detail/detail_studio_view.dart';
 import '../widgets/comment_text.dart';
 import '../widgets/press_scale.dart';
 
 /// 剧集详情页（无框沉浸 Hero + 7:3 桌面档案双栏，完全差异化于 MyDouyin 浅色单列布局）
-/// 涵盖：核心信息、热度、官方剧情简介（可展开）、追剧/云端写回、下载当前集、
-///       下载高清封面、正/倒序纯网格选集、同源系列、整剧剧评（含评分与分页）、骨架屏与统一空/错误重试态。
+/// 涵盖：核心信息、热度、官方剧情简介（可展开）、追剧/云端写回、预约提醒、
+///       正/倒序纯网格选集、同源系列、整剧剧评（含评分与分页）、骨架屏与统一空/错误重试态。
 class DetailPage extends StatefulWidget {
   final HongguoCoreClient core;
   final LocalLibraryStore store;
@@ -71,13 +73,33 @@ class _DetailPageState extends State<DetailPage> {
   String _notice = '';
   Timer? _noticeTimer;
   final TextEditingController _jumpCtrl = TextEditingController();
+  bool _useStudioView = false;
 
   @override
   void initState() {
     super.initState();
     _current = widget.drama;
     widget.store.addListener(_onStoreChanged);
+    _loadDetailViewMode();
     _loadAll(_current);
+  }
+
+  Future<void> _loadDetailViewMode() async {
+    try {
+      final prefs = await widget.core.fetchPrefs();
+      final isStudio = '${prefs['detailViewMode'] ?? 'classic'}' == 'studio';
+      if (mounted && _useStudioView != isStudio) {
+        setState(() => _useStudioView = isStudio);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _handleToggleFollow(DramaItem d) async {
+    final (added, synced) = await widget.store.toggleFollowWithSync(d);
+    if (!mounted) return;
+    _showMsg(synced
+        ? (added ? '已追剧并同步到云端' : '已取消追剧并同步')
+        : (added ? '已本地追剧' : '已取消本地追剧'));
   }
 
   @override
@@ -412,10 +434,32 @@ class _DetailPageState extends State<DetailPage> {
     final end = (start + _pageSize).clamp(0, ordered.length);
     final slice = ordered.isNotEmpty ? ordered.sublist(start, end) : const <EpisodeItem>[];
 
-    return Column(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final focusedWidget = FocusManager.instance.primaryFocus?.context?.widget;
+        if (focusedWidget is EditableText) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          widget.onBack();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Column(
       children: [
-        // 顶部克制返回栏
-        Container(
+        // 顶部克制返回栏（空白处支持拖拽窗口与双击最大化）
+        GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onPanStart: (_) => windowManager.startDragging(),
+          onDoubleTap: () async {
+            if (await windowManager.isMaximized()) {
+              await windowManager.unmaximize();
+            } else {
+              await windowManager.maximize();
+            }
+          },
+          child: Container(
           height: 52,
           padding: const EdgeInsets.fromLTRB(16, 0, 176, 0),
           decoration: BoxDecoration(
@@ -427,7 +471,7 @@ class _DetailPageState extends State<DetailPage> {
               IconButton(
                 onPressed: widget.onBack,
                 icon: Icon(LucideIcons.arrowLeft, size: 18, color: colors.foreground),
-                tooltip: '返回',
+                tooltip: '返回 (Esc)',
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -438,12 +482,113 @@ class _DetailPageState extends State<DetailPage> {
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: colors.foreground),
                 ),
               ),
+              // 经典版 / 画廊版 一键实时切换（持久化到 prefs['detailViewMode']）
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: context.appPalette.surfaceElevated,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: context.appPalette.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (isStudio, label) in const [(false, '经典版'), (true, '画廊版')])
+                      MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () {
+                            if (_useStudioView != isStudio) {
+                              setState(() => _useStudioView = isStudio);
+                              unawaited(
+                                widget.core
+                                    .savePrefs({'detailViewMode': isStudio ? 'studio' : 'classic'})
+                                    .catchError((_) => <String, dynamic>{}),
+                              );
+                            }
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: _useStudioView == isStudio
+                                  ? (context.appPalette.isDark
+                                      ? const Color(0xFFECECEE)
+                                      : const Color(0xFF141416))
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: _useStudioView == isStudio ? FontWeight.w600 : FontWeight.w500,
+                                color: _useStudioView == isStudio
+                                    ? (context.appPalette.isDark ? const Color(0xFF0F0F11) : Colors.white)
+                                    : context.appPalette.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
+        ),
 
         Expanded(
-          child: SingleChildScrollView(
+          child: _useStudioView
+              ? DetailStudioView(
+                  drama: d,
+                  coverUrl: d.cover.isNotEmpty ? widget.core.coverUrl(d.cover) : '',
+                  totalEpisodes: total,
+                  activeEpIndex: activeEpIndex,
+                  likeCount: _seriesLikeCount,
+                  favoriteCount: _seriesFavoriteCount,
+                  score: _seriesScore,
+                  isUpcoming: _isUpcoming,
+                  followed: widget.store.isFollowing(d.seriesId),
+                  reserved: widget.store.isReserved(d.seriesId),
+                  descExpanded: _descExpanded,
+                  onToggleDesc: () => setState(() => _descExpanded = !_descExpanded),
+                  onPrimaryPlay: () {
+                    if (last != null) {
+                      widget.onPlay(d, vid: last.vid, vidIndex: last.episodeIndex);
+                    } else if (_episodes.isNotEmpty) {
+                      widget.onPlay(d, vid: _episodes.first.vid, vidIndex: _episodes.first.index);
+                    } else {
+                      widget.onPlay(d);
+                    }
+                  },
+                  onToggleFollow: () => unawaited(_handleToggleFollow(d)),
+                  onToggleReserve: () {
+                    final wasReserved = widget.store.isReserved(d.seriesId);
+                    widget.store.toggleReservation(d);
+                    _showMsg(wasReserved ? '已取消预约' : '已加入新剧预约');
+                  },
+                  onShare: () {
+                    final shareUrl = 'https://www.hongguoduanju.com/detail?series_id=${d.seriesId}';
+                    Clipboard.setData(ClipboardData(text: '《${d.title}》 $shareUrl'));
+                    _showMsg('已复制分享链接');
+                  },
+                  seasonsSection: _seasons.length > 1 ? _buildSeasonsRow(colors) : null,
+                  episodesSection: _buildEpisodesSection(
+                    colors,
+                    d,
+                    activeEpIndex,
+                    ordered,
+                    slice,
+                    pageCount,
+                    safePage,
+                    insideCard: true,
+                  ),
+                  commentsSection: _buildCommentsSection(colors, d),
+                  relatedSection: _related.isNotEmpty ? _buildRelatedSidebar(colors) : null,
+                )
+              : SingleChildScrollView(
             padding: const EdgeInsets.only(bottom: 48),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -477,8 +622,6 @@ class _DetailPageState extends State<DetailPage> {
                           final sideCol = Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _buildDramaFacts(colors, d, activeEpIndex, total),
-                              const SizedBox(height: 28),
                               _buildRelatedSidebar(colors),
                             ],
                           );
@@ -512,6 +655,7 @@ class _DetailPageState extends State<DetailPage> {
           ),
         ),
       ],
+    ),
     );
   }
 
@@ -528,18 +672,20 @@ class _DetailPageState extends State<DetailPage> {
         // 极轻封面氛围雾（全宽无硬边）
         if (d.cover.isNotEmpty)
           Positioned.fill(
-            child: ClipRect(
-              child: Transform.scale(
-                scale: 1.18,
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 48, sigmaY: 48),
-                  child: Opacity(
-                    opacity: 0.18,
-                    child: Image.network(
-                      widget.core.coverUrl(d.cover),
-                      fit: BoxFit.cover,
-                      cacheWidth: 160,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            child: RepaintBoundary(
+              child: ClipRect(
+                child: Transform.scale(
+                  scale: 1.18,
+                  child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                    child: Opacity(
+                      opacity: 0.18,
+                      child: Image.network(
+                        widget.core.coverUrl(d.cover),
+                        fit: BoxFit.cover,
+                        cacheWidth: 160,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),
@@ -645,28 +791,39 @@ class _DetailPageState extends State<DetailPage> {
                                 duration: const Duration(milliseconds: 200),
                                 curve: Curves.easeOutCubic,
                                 alignment: Alignment.topLeft,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    CommentRichText(
-                                      text: d.description,
-                                      maxLines: _descExpanded ? 10 : 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        height: 1.65,
-                                        color: colors.foreground.withValues(alpha: 0.72),
-                                      ),
-                                    ),
-                                    if (d.description.length > 68)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 4),
-                                        child: Text(
-                                          _descExpanded ? '收起简介' : '展开全文',
-                                          style: TextStyle(fontSize: 11.5, color: colors.mutedForeground),
+                                child: LayoutBuilder(
+                                  builder: (_, descBox) {
+                                    final descStyle = TextStyle(
+                                      fontSize: 13.5,
+                                      height: 1.65,
+                                      color: colors.foreground.withValues(alpha: 0.72),
+                                    );
+                                    final tp = TextPainter(
+                                      text: TextSpan(text: d.description, style: descStyle),
+                                      maxLines: 3,
+                                      textDirection: TextDirection.ltr,
+                                    )..layout(maxWidth: descBox.maxWidth);
+                                    final overflows = tp.didExceedMaxLines;
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        CommentRichText(
+                                          text: d.description,
+                                          maxLines: _descExpanded ? 10 : 3,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: descStyle,
                                         ),
-                                      ),
-                                  ],
+                                        if (overflows || _descExpanded)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 4),
+                                            child: Text(
+                                              _descExpanded ? '收起简介' : '展开全文',
+                                              style: TextStyle(fontSize: 11.5, color: colors.mutedForeground),
+                                            ),
+                                          ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                             ),
@@ -715,20 +872,7 @@ class _DetailPageState extends State<DetailPage> {
                               ),
                             ),
                             OutlinedButton.icon(
-                              onPressed: () {
-                                final wasFollowing = widget.store.isFollowing(d.seriesId);
-                                widget.store.toggleFollow(d);
-                                setState(() {});
-                                unawaited(
-                                  widget.core.setCloudFavorite(d.seriesId, add: !wasFollowing).then((ok) {
-                                    if (mounted) {
-                                      _showMsg(ok
-                                          ? (!wasFollowing ? '已追剧并同步到云端' : '已取消追剧并同步')
-                                          : (!wasFollowing ? '已本地追剧' : '已取消本地追剧'));
-                                    }
-                                  }),
-                                );
-                              },
+                              onPressed: () => unawaited(_handleToggleFollow(d)),
                               icon: Icon(
                                 LucideIcons.bookmark,
                                 size: 15,
@@ -775,70 +919,6 @@ class _DetailPageState extends State<DetailPage> {
                                 final wasReserved = widget.store.isReserved(d.seriesId);
                                 widget.store.toggleReservation(d);
                                 _showMsg(wasReserved ? '已取消预约' : '已加入新剧预约');
-                              },
-                            ),
-                            _toolIconBtn(
-                              icon: LucideIcons.download,
-                              tooltip: '下载当前集',
-                              onTap: () async {
-                                final targetVid = (last != null && last.vid.isNotEmpty)
-                                    ? last.vid
-                                    : (_episodes.isNotEmpty ? _episodes.first.vid : d.firstVid);
-                                final targetIdx = last?.episodeIndex ??
-                                    (_episodes.isNotEmpty ? _episodes.first.index : d.firstVidIndex);
-                                final ok = await widget.core.enqueueDownload(
-                                  drama: d,
-                                  vid: targetVid,
-                                  vidIndex: targetIdx,
-                                );
-                                _showMsg(ok ? '已加入离线下载队列：第 $targetIdx 集' : '加入下载队列失败');
-                              },
-                            ),
-                            _toolIconBtn(
-                              icon: LucideIcons.folderDown,
-                              tooltip: '下载全部（跳过已下载）',
-                              onTap: () async {
-                                if (_episodes.isEmpty) {
-                                  _showMsg('剧集列表尚未加载完成，请稍后重试');
-                                  return;
-                                }
-                                final existing = await widget.core.fetchDownloads();
-                                final skipIndices = <int>{
-                                  for (final t in existing)
-                                    if (t.seriesId == d.seriesId &&
-                                        (t.status == 'queued' ||
-                                            t.status == 'downloading' ||
-                                            t.status == 'decrypting' ||
-                                            t.status == 'done'))
-                                      t.vidIndex,
-                                };
-                                int added = 0;
-                                int skipped = 0;
-                                for (final ep in _episodes) {
-                                  if (skipIndices.contains(ep.index)) {
-                                    skipped++;
-                                    continue;
-                                  }
-                                  final ok = await widget.core.enqueueDownload(
-                                    drama: d,
-                                    vid: ep.vid,
-                                    vidIndex: ep.index,
-                                  );
-                                  if (ok) added++;
-                                }
-                                _showMsg(
-                                  added > 0
-                                      ? '已加入 $added 集下载队列${skipped > 0 ? '（跳过 $skipped 集）' : ''}'
-                                      : '全部剧集均已在队列或已完成',
-                                );
-                              },
-                            ),
-                            _toolIconBtn(
-                              icon: LucideIcons.imageDown,
-                              tooltip: '下载高清封面',
-                              onTap: () async {
-                                final savedPath = await widget.core.saveCoverImage(d);
-                                _showMsg(savedPath != null ? '封面已保存：$savedPath' : '封面保存失败');
                               },
                             ),
                             _toolIconBtn(
@@ -899,8 +979,9 @@ class _DetailPageState extends State<DetailPage> {
     List<EpisodeItem> ordered,
     List<EpisodeItem> slice,
     int pageCount,
-    int safePage,
-  ) {
+    int safePage, {
+    bool insideCard = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1084,39 +1165,53 @@ class _DetailPageState extends State<DetailPage> {
               final ep = slice[idx];
               final active = ep.index == activeEpIndex;
               final label = ep.index.toString().padLeft(2, '0');
-              final p = AppThemeController.instance.palette;
-              return InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => widget.onPlay(d, vid: ep.vid, vidIndex: ep.index),
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: active ? p.surfaceElevated : p.surface,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                          color: active ? p.textPrimary : p.textSecondary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      if (active)
-                        Container(
-                          margin: const EdgeInsets.only(top: 2),
-                          width: 12,
-                          height: 2,
-                          decoration: BoxDecoration(
-                            color: p.textPrimary,
-                            borderRadius: BorderRadius.circular(2),
+              final p = context.appPalette;
+              final tileBg = insideCard
+                  ? (active
+                      ? (p.isDark ? const Color(0xFF2C2C33) : const Color(0xFFE5E6EC))
+                      : p.surfaceElevated)
+                  : (active ? p.surfaceElevated : p.surface);
+              return PressScale(
+                pressedScale: 0.96,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => widget.onPlay(d, vid: ep.vid, vidIndex: ep.index),
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: tileBg,
+                      borderRadius: BorderRadius.circular(8),
+                      border: insideCard
+                          ? Border.all(
+                              color: active ? p.borderStrong : p.border,
+                              width: active ? 1.0 : 0.7,
+                            )
+                          : null,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                            color: active ? p.textPrimary : p.textSecondary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                    ],
+                        if (active)
+                          Container(
+                            margin: const EdgeInsets.only(top: 2),
+                            width: 12,
+                            height: 2,
+                            decoration: BoxDecoration(
+                              color: p.textPrimary,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -1566,16 +1661,6 @@ class _DetailPageState extends State<DetailPage> {
       ],
     );
   }
-
-  Widget _buildDramaFacts(FColors colors, DramaItem d, int activeEpIndex, int total) =>
-      DetailDramaFacts(
-        drama: d,
-        activeEpIndex: activeEpIndex,
-        total: total,
-        seriesLikeCount: _seriesLikeCount,
-        seriesFavoriteCount: _seriesFavoriteCount,
-        fmtCount: _fmtCount,
-      );
 
   Widget _buildRelatedSidebar(FColors colors) => DetailRelatedSidebar(
         core: widget.core,

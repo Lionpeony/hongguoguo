@@ -1,9 +1,95 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../theme/app_theme.dart';
+
+/// 全局共享窗口置顶状态，保证推荐流/工作站/详情页/播放页右上角置顶图标实时一致。
+final ValueNotifier<bool> studioWindowPinned = ValueNotifier<bool>(false);
+
+/// 全局共享并持久化到 prefs.json 的搜索历史管理器。
+class StudioSearchHistory {
+  StudioSearchHistory._();
+
+  static final List<String> items = [];
+  static bool enabled = true;
+  static bool _loaded = false;
+
+  static void hydrateFromPrefs(Map<String, dynamic> prefs) {
+    _loaded = true;
+    if (prefs.containsKey('searchHistoryEnabled')) {
+      enabled = prefs['searchHistoryEnabled'] != false;
+    }
+    final raw = prefs['searchHistory'];
+    if (raw is List) {
+      items
+        ..clear()
+        ..addAll(
+          raw
+              .map((e) => '$e'.trim())
+              .where((e) => e.isNotEmpty)
+              .take(12),
+        );
+    }
+  }
+
+  static Future<void> ensureLoaded(HongguoCoreClient? core) async {
+    if (_loaded || core == null) return;
+    _loaded = true;
+    try {
+      final prefs = await core.fetchPrefs();
+      hydrateFromPrefs(prefs);
+    } catch (_) {
+      _loaded = false;
+    }
+  }
+
+  static void setEnabled(bool value) {
+    enabled = value;
+  }
+
+  static void record(HongguoCoreClient? core, String keyword) {
+    if (!enabled) return;
+    final kw = keyword.trim();
+    if (kw.isEmpty) return;
+    items.remove(kw);
+    items.insert(0, kw);
+    if (items.length > 12) items.removeRange(12, items.length);
+    if (core != null) {
+      unawaited(
+        core
+            .savePrefs({'searchHistory': List<String>.from(items)})
+            .catchError((_) => <String, dynamic>{}),
+      );
+    }
+  }
+
+  static void remove(HongguoCoreClient? core, String keyword) {
+    items.remove(keyword);
+    if (core != null) {
+      unawaited(
+        core
+            .savePrefs({'searchHistory': List<String>.from(items)})
+            .catchError((_) => <String, dynamic>{}),
+      );
+    }
+  }
+
+  static void clear(HongguoCoreClient? core) {
+    items.clear();
+    if (core != null) {
+      unawaited(
+        core
+            .savePrefs({'searchHistory': const <String>[]})
+            .catchError((_) => <String, dynamic>{}),
+      );
+    }
+  }
+}
 
 /// 全局唯一同源右上角窗口控制按钮（对齐原版 11×11 / 1.15px 极细线重）
 class StudioWindowControls extends StatefulWidget {
@@ -17,25 +103,34 @@ class StudioWindowControls extends StatefulWidget {
 
 class _StudioWindowControlsState extends State<StudioWindowControls>
     with WindowListener {
-  bool _pinned = false;
   bool _maximized = false;
 
   @override
   void initState() {
     super.initState();
     windowManager.addListener(this);
-    _syncMaximized();
+    studioWindowPinned.addListener(_onPinChanged);
+    _syncWindowFlags();
   }
 
   @override
   void dispose() {
     windowManager.removeListener(this);
+    studioWindowPinned.removeListener(_onPinChanged);
     super.dispose();
   }
 
-  Future<void> _syncMaximized() async {
+  void _onPinChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _syncWindowFlags() async {
     try {
       final m = await windowManager.isMaximized();
+      final pinned = await windowManager.isAlwaysOnTop();
+      if (studioWindowPinned.value != pinned) {
+        studioWindowPinned.value = pinned;
+      }
       if (mounted && _maximized != m) setState(() => _maximized = m);
     } catch (_) {}
   }
@@ -51,15 +146,16 @@ class _StudioWindowControlsState extends State<StudioWindowControls>
   }
 
   Future<void> _togglePin() async {
-    final next = !_pinned;
+    final next = !studioWindowPinned.value;
     await windowManager.setAlwaysOnTop(next);
-    if (mounted) setState(() => _pinned = next);
+    studioWindowPinned.value = next;
   }
 
   @override
   Widget build(BuildContext context) {
     final p = widget.forceDark ? AppPalette.dark : context.appPalette;
     final lineColor = p.textPrimary.withValues(alpha: 0.78);
+    final pinned = studioWindowPinned.value;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -75,13 +171,13 @@ class _StudioWindowControlsState extends State<StudioWindowControls>
             ),
           ),
         _WinIconBtn(
-          tooltip: _pinned ? '取消置顶' : '窗口置顶',
+          tooltip: pinned ? '取消置顶' : '窗口置顶',
           forceDark: widget.forceDark,
           onTap: _togglePin,
           child: Icon(
-            _pinned ? LucideIcons.pinOff : LucideIcons.pin,
+            pinned ? LucideIcons.pinOff : LucideIcons.pin,
             size: 15,
-            color: _pinned ? p.accent : p.textSecondary,
+            color: pinned ? p.accent : p.textSecondary,
           ),
         ),
         const SizedBox(width: 4),
@@ -111,7 +207,7 @@ class _StudioWindowControlsState extends State<StudioWindowControls>
           ),
         ),
         _WinIconBtn(
-          tooltip: '关闭',
+          tooltip: '最小化到系统托盘',
           isClose: true,
           forceDark: widget.forceDark,
           onTap: () => windowManager.close(),
@@ -272,6 +368,9 @@ class StudioTopBar extends StatefulWidget {
   final HongguoCoreClient? core;
   final ValueChanged<String>? onSearchSubmit;
   final VoidCallback? onToggleTheme;
+  final String searchQuery;
+  final int focusSearchNonce;
+  final bool autoFocusSearch;
 
   const StudioTopBar({
     super.key,
@@ -281,6 +380,9 @@ class StudioTopBar extends StatefulWidget {
     this.core,
     this.onSearchSubmit,
     this.onToggleTheme,
+    this.searchQuery = '',
+    this.focusSearchNonce = 0,
+    this.autoFocusSearch = false,
   });
 
   @override
@@ -288,7 +390,6 @@ class StudioTopBar extends StatefulWidget {
 }
 
 class _StudioTopBarState extends State<StudioTopBar> {
-  static final List<String> _history = [];
   static List<DramaItem> _cachedHot = [];
   static bool _fetchingHot = false;
 
@@ -300,16 +401,47 @@ class _StudioTopBarState extends State<StudioTopBar> {
   @override
   void initState() {
     super.initState();
+    if (widget.searchQuery.isNotEmpty) {
+      _ctrl.text = widget.searchQuery;
+    }
+    _ctrl.addListener(_onTextChanged);
     _focusNode.addListener(_onFocusChange);
+    unawaited(StudioSearchHistory.ensureLoaded(widget.core).then((_) {
+      _overlay?.markNeedsBuild();
+    }));
+    if (widget.autoFocusSearch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant StudioTopBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.searchQuery != oldWidget.searchQuery && widget.searchQuery != _ctrl.text) {
+      _ctrl.text = widget.searchQuery;
+      _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
+    }
+    if (widget.focusSearchNonce != oldWidget.focusSearchNonce) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusNode.requestFocus();
+      });
+    }
   }
 
   @override
   void dispose() {
     _removeOverlay();
+    _ctrl.removeListener(_onTextChanged);
     _focusNode.removeListener(_onFocusChange);
     _focusNode.dispose();
     _ctrl.dispose();
     super.dispose();
+  }
+
+  void _onTextChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onFocusChange() {
@@ -347,46 +479,63 @@ class _StudioTopBarState extends State<StudioTopBar> {
     }
     final state = Overlay.of(context, rootOverlay: true);
     _overlay = OverlayEntry(
-      builder: (_) => ListenableBuilder(
+      builder: (overlayCtx) => ListenableBuilder(
         listenable: AppThemeController.instance,
         builder: (_, _) {
           final p = AppThemeController.instance.palette;
+          final screen = MediaQuery.sizeOf(overlayCtx);
+          final maxPanelW = math.min(440.0, (screen.width - 32.0).clamp(260.0, 440.0));
+          // 顶部搜索条下方留 8px，底部距视窗边缘留 16px，超出则内部滚动
+          final maxPanelH = (screen.height - 56.0 - 24.0).clamp(180.0, 480.0);
           return Stack(
         children: [
-          // 点击外部任意区域收起浮层
+          // 点击或光标在浮层外滚动页面时，立即收起搜索浮层
           Positioned.fill(
-            child: GestureDetector(
+            child: Listener(
               behavior: HitTestBehavior.translucent,
-              onTap: _dismiss,
+              onPointerSignal: (s) {
+                if (s is PointerScrollEvent) _dismiss();
+              },
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _dismiss,
+              ),
             ),
           ),
           CompositedTransformFollower(
             link: _layerLink,
             showWhenUnlinked: false,
             offset: const Offset(0, 44),
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                width: 440,
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                decoration: BoxDecoration(
-                  color: p.surface.withValues(alpha: 0.98),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: p.borderStrong),
-                  boxShadow: [
-                    BoxShadow(
-                      color: p.isDark ? const Color(0x99000000) : const Color(0x22000000),
-                      blurRadius: 28,
-                      offset: const Offset(0, 12),
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerSignal: (_) {},
+              child: Material(
+                color: Colors.transparent,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxPanelW, maxHeight: maxPanelH),
+                  child: Container(
+                    width: maxPanelW,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                    decoration: BoxDecoration(
+                      color: p.surface.withValues(alpha: 0.98),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: p.borderStrong),
+                      boxShadow: [
+                        BoxShadow(
+                          color: p.isDark ? const Color(0x99000000) : const Color(0x22000000),
+                          blurRadius: 28,
+                          offset: const Offset(0, 12),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: Column(
+                    child: SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 1. 搜索历史
-                    if (_history.isNotEmpty) ...[
+                    // 1. 搜索历史（持久化到 prefs.json）
+                    if (StudioSearchHistory.items.isNotEmpty) ...[
                       Row(
                         children: [
                           Text(
@@ -396,7 +545,7 @@ class _StudioTopBarState extends State<StudioTopBar> {
                           const Spacer(),
                           GestureDetector(
                             onTap: () {
-                              _history.clear();
+                              StudioSearchHistory.clear(widget.core);
                               _overlay?.markNeedsBuild();
                             },
                             child: Text(
@@ -411,7 +560,7 @@ class _StudioTopBarState extends State<StudioTopBar> {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          for (final h in _history.take(8))
+                          for (final h in StudioSearchHistory.items.take(8))
                             Container(
                               padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
                               decoration: BoxDecoration(
@@ -432,7 +581,7 @@ class _StudioTopBarState extends State<StudioTopBar> {
                                   const SizedBox(width: 4),
                                   GestureDetector(
                                     onTap: () {
-                                      _history.remove(h);
+                                      StudioSearchHistory.remove(widget.core, h);
                                       _overlay?.markNeedsBuild();
                                     },
                                     child: Icon(
@@ -556,6 +705,9 @@ class _StudioTopBarState extends State<StudioTopBar> {
               ),
             ),
           ),
+        ),
+        ),
+        ),
         ],
       );
       },
@@ -577,9 +729,7 @@ class _StudioTopBarState extends State<StudioTopBar> {
   void _submitKeyword(String raw) {
     final kw = raw.trim();
     if (kw.isEmpty) return;
-    _history.remove(kw);
-    _history.insert(0, kw);
-    if (_history.length > 12) _history.removeRange(12, _history.length);
+    StudioSearchHistory.record(widget.core, kw);
     _ctrl.text = kw;
     _dismiss();
     if (widget.onSearchSubmit != null) {
@@ -684,6 +834,24 @@ class _StudioTopBarState extends State<StudioTopBar> {
                           ),
                         ),
                       ),
+                      if (_ctrl.text.isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            onTap: () {
+                              _ctrl.clear();
+                              _focusNode.requestFocus();
+                              _showOverlay();
+                              _ensureHotData();
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Icon(Icons.close_rounded, size: 15, color: p.textMuted),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(width: 6),
                       GestureDetector(
                         onTap: () {
@@ -703,7 +871,7 @@ class _StudioTopBarState extends State<StudioTopBar> {
                             border: Border.all(color: p.border),
                           ),
                           child: Text(
-                            'Ctrl+K',
+                            _ctrl.text.trim().isNotEmpty ? '搜索' : 'Ctrl+K',
                             style: TextStyle(fontSize: 11, color: p.textSecondary),
                           ),
                         ),

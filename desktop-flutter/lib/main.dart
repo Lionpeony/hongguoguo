@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:smtc_windows/smtc_windows.dart';
+import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/legacy.dart';
 import 'core_client.dart';
 import 'local_store.dart';
@@ -20,6 +21,7 @@ import 'pages/search_page.dart';
 import 'pages/settings_page.dart';
 import 'theme/app_theme.dart';
 import 'widgets/cinema_surface.dart';
+import 'widgets/perf_hud.dart';
 import 'widgets/studio_motion.dart';
 import 'widgets/studio_rail.dart';
 import 'widgets/studio_topbar.dart';
@@ -48,6 +50,7 @@ Future<void> main() async {
     title: '红果短剧',
   );
   await windowManager.waitUntilReadyToShow(windowOptions, () async {
+    await windowManager.setPreventClose(true);
     await windowManager.show();
     await windowManager.focus();
   });
@@ -68,6 +71,8 @@ class HongguoFlutterApp extends StatelessWidget {
           title: '红果短剧',
           debugShowCheckedModeBanner: false,
           theme: ctrl.themeData,
+          themeAnimationDuration: const Duration(milliseconds: 350),
+          themeAnimationCurve: Curves.easeInOutCubic,
           home: const WorkstationShell(),
           builder: (context, child) => FTheme(
             data: ctrl.fTheme,
@@ -97,12 +102,17 @@ class WorkstationShell extends StatefulWidget {
   State<WorkstationShell> createState() => _WorkstationShellState();
 }
 
-class _WorkstationShellState extends State<WorkstationShell> {
+class _WorkstationShellState extends State<WorkstationShell>
+    with WindowListener, TrayListener {
   final HongguoCoreClient _core = HongguoCoreClient();
   final LocalLibraryStore _store = LocalLibraryStore();
+  static const MethodChannel _trayPopupChannel = MethodChannel('hongguo/tray_popup');
   bool _ready = false;
+  bool _hiddenToTray = false;
+  bool _exiting = false;
   String _error = '';
   int _tab = 0; // 0: 推荐, 1: 漫游, 2: 片库, 3: 榜单, 4: 追剧, 5: 搜索, 6: 新剧, 7: 账号, 8: 设置
+  final Set<int> _mountedTabs = {0}; // 懒挂载：仅访问过的 Tab 才初始化，避免冷启动 7 个隐藏页抢网
   int _surfaceIdx = 2; // 0: 纯黑, 1: 冷灰, 2: 沉浸
   DramaItem? _detailDrama;
   DramaItem? _playingDrama;
@@ -120,23 +130,174 @@ class _WorkstationShellState extends State<WorkstationShell> {
   bool _feedCommentsOpen = false;
   String _searchQuery = '';
   int _searchNonce = 0;
+  int _searchFocusNonce = 0;
 
   static const _meta = {
     1: ('漫游', '翻卡发现'),
     2: ('片库', '精选剧场'),
     3: ('榜单', '热播刻度'),
-    4: ('追剧', '继续观看与收藏'),
+    4: ('收藏', '追剧与新剧预约'),
     5: ('搜索', '全网检索'),
     6: ('新剧', '近期上新'),
     7: ('账号', '本机工作站与观影概览'),
     8: ('设置', '偏好与诊断'),
+    9: ('历史', '播放记录与续播'),
   };
 
   @override
   void initState() {
     super.initState();
+    windowManager.addListener(this);
+    trayManager.addListener(this);
+    _initTray();
+    _store.onCloudFavoriteChanged = (seriesId, add) => _core.setCloudFavorite(seriesId, add: add);
     _store.load();
     _bootCore();
+  }
+
+  Future<void> _initTray() async {
+    if (!Platform.isWindows) return;
+    try {
+      _trayPopupChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onAction') {
+          _handleTrayAction('${call.arguments ?? ''}');
+        }
+      });
+      await trayManager.setIcon('assets/app_icon.ico');
+      await trayManager.setToolTip('红果短剧');
+    } catch (e) {
+      debugPrint('[Tray] initialize failed: $e');
+    }
+  }
+
+  String _trayStatusLabel() {
+    final d = _playingDrama;
+    if (d != null && d.title.trim().isNotEmpty) {
+      final raw = d.title.trim();
+      final shortTitle = raw.length > 10 ? '${raw.substring(0, 10)}…' : raw;
+      return '正在看《$shortTitle》';
+    }
+    return '已就绪';
+  }
+
+  void _handleTrayAction(String action) {
+    if (_exiting) return;
+    switch (action) {
+      case 'show':
+        _restoreFromTray();
+      case 'hide':
+        _hideToTray();
+      case 'settings':
+        _openTabFromTray(8);
+      case 'tab_feed':
+        _openTabFromTray(0);
+      case 'tab_fav':
+        _openTabFromTray(4);
+      case 'tab_history':
+        _openTabFromTray(9);
+      case 'toggle_pin':
+      case 'pin':
+        final next = !studioWindowPinned.value;
+        windowManager.setAlwaysOnTop(next);
+        studioWindowPinned.value = next;
+      case 'exit':
+        _exitApp();
+    }
+  }
+
+  Future<void> _openTabFromTray(int tab) async {
+    await _restoreFromTray();
+    if (!mounted) return;
+    if (_playingDrama != null) {
+      try {
+        if (await windowManager.isFullScreen()) {
+          await windowManager.setFullScreen(false);
+        }
+      } catch (_) {}
+    }
+    setState(() {
+      _detailDrama = null;
+      _playingDrama = null;
+      _tab = tab;
+    });
+  }
+
+  Future<void> _hideToTray() async {
+    if (_exiting) return;
+    _store.flushNow();
+    try {
+      if (await windowManager.isFullScreen()) {
+        await windowManager.setFullScreen(false);
+      }
+    } catch (_) {}
+    if (!_hiddenToTray && mounted) {
+      setState(() => _hiddenToTray = true);
+    }
+    await windowManager.hide();
+  }
+
+  Future<void> _restoreFromTray() async {
+    if (_hiddenToTray && mounted) {
+      setState(() => _hiddenToTray = false);
+    }
+    if (await windowManager.isMinimized()) {
+      await windowManager.restore();
+    }
+    await windowManager.show();
+    await windowManager.focus();
+  }
+
+  Future<void> _exitApp() async {
+    if (_exiting) return;
+    _exiting = true;
+    _store.flushNow();
+    _core.dispose();
+    try {
+      await trayManager.destroy();
+    } catch (_) {}
+    await windowManager.setPreventClose(false);
+    await windowManager.destroy();
+  }
+
+  @override
+  void onWindowClose() {
+    _hideToTray();
+  }
+
+  @override
+  void onWindowFocus() {
+    if (_hiddenToTray && mounted) {
+      setState(() => _hiddenToTray = false);
+    }
+  }
+
+  @override
+  void onWindowRestore() {
+    if (_hiddenToTray && mounted) {
+      setState(() => _hiddenToTray = false);
+    }
+  }
+
+  @override
+  void onTrayIconMouseDown() {
+    _restoreFromTray();
+  }
+
+  @override
+  void onTrayIconRightMouseDown() {
+    if (_exiting) return;
+    _trayPopupChannel.invokeMethod('show', {
+      'dark': AppThemeController.instance.isDark,
+      'hidden': _hiddenToTray,
+      'pinned': studioWindowPinned.value,
+      'title': '红果短剧',
+      'subtitle': _trayStatusLabel(),
+    }).catchError((_) {});
+  }
+
+  @override
+  void onTrayMenuItemClick(MenuItem menuItem) {
+    _handleTrayAction('${menuItem.key ?? ''}');
   }
 
   Future<void> _bootCore() async {
@@ -148,6 +309,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
         _error = '';
       });
       final prefs = await _core.fetchPrefs();
+      StudioSearchHistory.hydrateFromPrefs(prefs);
       if (mounted) {
         if (prefs.containsKey('surfaceIdx')) {
           setState(() => _surfaceIdx = ((prefs['surfaceIdx'] as num?)?.toInt() ?? 2).clamp(0, 2));
@@ -195,11 +357,15 @@ class _WorkstationShellState extends State<WorkstationShell> {
     setState(() {
       _detailDrama = null;
       _tab = 5;
+      _searchFocusNonce++;
     });
   }
 
   @override
   void dispose() {
+    windowManager.removeListener(this);
+    trayManager.removeListener(this);
+    _store.flushNow();
     _core.dispose();
     super.dispose();
   }
@@ -255,6 +421,22 @@ class _WorkstationShellState extends State<WorkstationShell> {
       });
     }
 
+    _mountedTabs.add(_tab);
+
+    // 懒挂载未访问过的 Tab；停掉后台页 ticker 并隔离 AnimatedTheme 每帧重建
+    Widget isolateTab(int idx, Widget Function() builder) {
+      if (!_mountedTabs.contains(idx)) return const SizedBox.shrink();
+      final child = builder();
+      final isActive = !_hiddenToTray && _detailDrama == null && _playingDrama == null && _tab == idx;
+      final content = isActive
+          ? child
+          : Theme(
+              data: AppThemeController.instance.themeData,
+              child: child,
+            );
+      return TickerMode(enabled: isActive, child: content);
+    }
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true): _openSearch,
@@ -262,10 +444,11 @@ class _WorkstationShellState extends State<WorkstationShell> {
         const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => goTab(1),
         const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => goTab(2),
         const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => goTab(3),
-        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => goTab(4),
-        const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => goTab(6),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => goTab(6),
+        const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => goTab(4),
+        const SingleActivator(LogicalKeyboardKey.digit7, control: true): () => goTab(9),
         const SingleActivator(LogicalKeyboardKey.comma, control: true): () => goTab(8),
-        const SingleActivator(LogicalKeyboardKey.keyB, alt: true): () => windowManager.minimize(),
+        const SingleActivator(LogicalKeyboardKey.keyB, alt: true): _hideToTray,
       },
       child: Scaffold(
         backgroundColor: bg,
@@ -296,6 +479,9 @@ class _WorkstationShellState extends State<WorkstationShell> {
                               title: pageMeta.$1,
                               subtitle: pageMeta.$2,
                               core: _core,
+                              searchQuery: _searchQuery,
+                              focusSearchNonce: _searchFocusNonce,
+                              autoFocusSearch: _tab == 5 && _searchQuery.isEmpty,
                               onOpenSearch: _openSearch,
                               onSearchSubmit: (kw) {
                                 final q = kw.trim();
@@ -318,67 +504,111 @@ class _WorkstationShellState extends State<WorkstationShell> {
                               child: IndexedStack(
                                 index: _tab,
                                 children: [
-                                  Theme(
-                                    data: AppThemeController.darkTheme,
-                                    child: FTheme(
-                                      data: FTheme.neutral.dark.desktop,
-                                      child: FeedPage(
-                                        core: _core,
-                                        store: _store,
-                                        active: _detailDrama == null && _playingDrama == null && _tab == 0,
-                                        externalDrama: _pendingPlay,
-                                        externalNonce: _playNonce,
-                                        onOpenDetail: _openDetail,
-                                        onPlayFull: _playDrama,
-                                        onOpenSearch: _openSearch,
-                                        onCommentsVisibilityChanged: (open) {
-                                          if (_feedCommentsOpen != open && mounted) {
-                                            setState(() => _feedCommentsOpen = open);
-                                          }
-                                        },
+                                  TickerMode(
+                                    enabled: !_hiddenToTray && _detailDrama == null && _playingDrama == null && _tab == 0,
+                                    child: Theme(
+                                      data: AppThemeController.darkTheme,
+                                      child: FTheme(
+                                        data: FTheme.neutral.dark.desktop,
+                                        child: FeedPage(
+                                          core: _core,
+                                          store: _store,
+                                          active: !_hiddenToTray && _detailDrama == null && _playingDrama == null && _tab == 0,
+                                          externalDrama: _pendingPlay,
+                                          externalNonce: _playNonce,
+                                          onOpenDetail: _openDetail,
+                                          onPlayFull: _playDrama,
+                                          onOpenSearch: _openSearch,
+                                          onCommentsVisibilityChanged: (open) {
+                                            if (_feedCommentsOpen != open && mounted) {
+                                              setState(() => _feedCommentsOpen = open);
+                                            }
+                                          },
+                                        ),
                                       ),
                                     ),
                                   ),
-                            RoamPage(
-                              core: _core,
-                              active: _detailDrama == null && _playingDrama == null && _tab == 1,
-                              onPlay: _playDrama,
-                              onOpenDetail: _openDetail,
+                            isolateTab(
+                              1,
+                              () => RoamPage(
+                                core: _core,
+                                store: _store,
+                                active: _detailDrama == null && _playingDrama == null && _tab == 1,
+                                onPlay: _playDrama,
+                                onOpenDetail: _openDetail,
+                              ),
                             ),
-                            LibraryPage(
-                              core: _core,
-                              store: _store,
-                              onOpenDetail: _openDetail,
-                              onPlay: _playDrama,
+                            isolateTab(
+                              2,
+                              () => LibraryPage(
+                                core: _core,
+                                store: _store,
+                                onOpenDetail: _openDetail,
+                                onPlay: _playDrama,
+                              ),
                             ),
-                            RankingsPage(
-                              core: _core,
-                              store: _store,
-                              onOpenDetail: _openDetail,
-                              onPlay: _playDrama,
+                            isolateTab(
+                              3,
+                              () => RankingsPage(
+                                core: _core,
+                                store: _store,
+                                onOpenDetail: _openDetail,
+                                onPlay: _playDrama,
+                              ),
                             ),
-                            FollowPage(
-                              core: _core,
-                              store: _store,
-                              onPlay: _playDrama,
-                              onOpenDetail: _openDetail,
+                            isolateTab(
+                              4,
+                              () => FollowPage(
+                                core: _core,
+                                store: _store,
+                                mode: FollowPageMode.collection,
+                                onPlay: _playDrama,
+                                onOpenDetail: _openDetail,
+                              ),
                             ),
-                            SearchPage(
-                              core: _core,
-                              onPlay: _openDetail,
-                              initialQuery: _searchQuery,
-                              searchNonce: _searchNonce,
+                            isolateTab(
+                              5,
+                              () => SearchPage(
+                                core: _core,
+                                onPlay: _openDetail,
+                                initialQuery: _searchQuery,
+                                searchNonce: _searchNonce,
+                              ),
                             ),
-                            NewDramaPage(core: _core, store: _store, onOpenDetail: _openDetail),
-                            AccountPage(
-                              core: _core,
-                              store: _store,
-                              onOpenSettings: () => setState(() => _tab = 8),
+                            isolateTab(
+                              6,
+                              () => NewDramaPage(
+                                core: _core,
+                                store: _store,
+                                onOpenDetail: _openDetail,
+                                onPlay: _playDrama,
+                              ),
                             ),
-                            SettingsPage(
-                              core: _core,
-                              store: _store,
-                              onSurfaceChanged: (idx) => setState(() => _surfaceIdx = idx.clamp(0, 2)),
+                            isolateTab(
+                              7,
+                              () => AccountPage(
+                                core: _core,
+                                store: _store,
+                                onOpenSettings: () => setState(() => _tab = 8),
+                              ),
+                            ),
+                            isolateTab(
+                              8,
+                              () => SettingsPage(
+                                core: _core,
+                                store: _store,
+                                onSurfaceChanged: (idx) => setState(() => _surfaceIdx = idx.clamp(0, 2)),
+                              ),
+                            ),
+                            isolateTab(
+                              9,
+                              () => FollowPage(
+                                core: _core,
+                                store: _store,
+                                mode: FollowPageMode.history,
+                                onPlay: _playDrama,
+                                onOpenDetail: _openDetail,
+                              ),
                             ),
                           ],
                         ),
@@ -391,7 +621,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
                       top: 13,
                       right: 12,
                       child: StudioWindowControls(
-                        forceDark: !_feedCommentsOpen || AppThemeController.instance.isDark,
+                        forceDark: true,
                       ),
                     ),
                   if (_detailDrama != null)
@@ -451,7 +681,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
                               initialLikeCount: _playingLikeCount,
                               initialFavoriteCount: _playingFavoriteCount,
                               initialCommentCount: _playingCommentCount,
-                              active: _detailDrama == null,
+                              active: !_hiddenToTray && _detailDrama == null,
                               onClose: () => setState(() => _playingDrama = null),
                               onOpenDetail: () => _openDetail(_playingDrama!),
                               onSwitchDrama: (next) => _playDrama(next, vidIndex: 1),
@@ -468,6 +698,7 @@ class _WorkstationShellState extends State<WorkstationShell> {
                   ),
                 ),
               ),
+            const PerfHudOverlay(),
           ],
         ),
       ),

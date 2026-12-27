@@ -86,9 +86,16 @@ class StudioRail extends StatelessWidget {
           _RailRow(
             icon: Icons.bookmark_outline_rounded,
             activeIcon: Icons.bookmark_rounded,
-            label: '追剧',
+            label: '收藏',
             selected: activeTab == 4,
             onTap: () => onSelectTab(4),
+          ),
+          _RailRow(
+            icon: Icons.history_rounded,
+            activeIcon: Icons.history_rounded,
+            label: '历史',
+            selected: activeTab == 9,
+            onTap: () => onSelectTab(9),
           ),
 
           const Spacer(),
@@ -103,6 +110,7 @@ class StudioRail extends StatelessWidget {
               activeIcon: p.isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
               label: p.isDark ? '浅色' : '深色',
               selected: false,
+              animateIcon: true,
               onTap: onToggleTheme!,
             ),
           _RailRow(
@@ -181,6 +189,7 @@ class _RailRow extends StatelessWidget {
   final IconData activeIcon;
   final String label;
   final bool selected;
+  final bool animateIcon;
   final VoidCallback onTap;
 
   const _RailRow({
@@ -188,6 +197,7 @@ class _RailRow extends StatelessWidget {
     required this.activeIcon,
     required this.label,
     required this.selected,
+    this.animateIcon = false,
     required this.onTap,
   });
 
@@ -213,11 +223,31 @@ class _RailRow extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  selected ? activeIcon : icon,
-                  size: 16,
-                  color: selected ? p.textPrimary : p.textSecondary,
-                ),
+                if (animateIcon)
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) => RotationTransition(
+                      turns: Tween<double>(begin: 0.75, end: 1.0).animate(anim),
+                      child: ScaleTransition(
+                        scale: anim,
+                        child: FadeTransition(opacity: anim, child: child),
+                      ),
+                    ),
+                    child: Icon(
+                      selected ? activeIcon : icon,
+                      key: ValueKey(icon),
+                      size: 16,
+                      color: selected ? p.textPrimary : p.textSecondary,
+                    ),
+                  )
+                else
+                  Icon(
+                    selected ? activeIcon : icon,
+                    size: 16,
+                    color: selected ? p.textPrimary : p.textSecondary,
+                  ),
                 const SizedBox(width: 6),
                 Text(
                   label,

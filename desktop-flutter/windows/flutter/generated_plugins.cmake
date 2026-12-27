@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   media_kit_libs_windows_video
+  tray_manager
   media_kit_video
 )
 

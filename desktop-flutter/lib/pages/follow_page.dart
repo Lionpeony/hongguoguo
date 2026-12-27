@@ -2,19 +2,29 @@ import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../local_store.dart';
 import '../theme/app_theme.dart';
+import '../widgets/book_flip_stack.dart';
 import '../widgets/scroll_reveal.dart';
 import '../widgets/studio_motion.dart';
+
+enum FollowPageMode { collection, history }
 
 class FollowPage extends StatefulWidget {
   final HongguoCoreClient core;
   final LocalLibraryStore store;
-  final void Function(DramaItem drama, {String? vid, int? vidIndex}) onPlay;
+  final FollowPageMode mode;
+  final void Function(
+    DramaItem drama, {
+    String? vid,
+    int? vidIndex,
+    Duration? position,
+  }) onPlay;
   final ValueChanged<DramaItem> onOpenDetail;
 
   const FollowPage({
     super.key,
     required this.core,
     required this.store,
+    this.mode = FollowPageMode.collection,
     required this.onPlay,
     required this.onOpenDetail,
   });
@@ -25,7 +35,7 @@ class FollowPage extends StatefulWidget {
 
 class _FollowPageState extends State<FollowPage> {
   final Set<String> _revealedIds = {};
-  int _tab = 0; // 0: 继续观看, 1: 观看历史, 2: 我的收藏, 3: 新剧预约
+  int _tab = 0; // 0: 观看历史, 1: 我的收藏, 2: 新剧预约
   int _historyFilter = 0; // 0: 全部, 1: 未看完, 2: 已看完
   int _reservationFilter = 0; // 0: 全部, 1: 待上线, 2: 已上线
   bool _mergeSeasons = true;
@@ -43,9 +53,9 @@ class _FollowPageState extends State<FollowPage> {
     return cleaned.isNotEmpty ? cleaned : title.trim();
   }
 
-  List<({DramaItem drama, int seasonCount})> _groupBySeason(List<DramaItem> list) {
+  List<({DramaItem drama, List<DramaItem> seasons})> _groupBySeason(List<DramaItem> list) {
     if (!_mergeSeasons) {
-      return [for (final d in list) (drama: d, seasonCount: 1)];
+      return [for (final d in list) (drama: d, seasons: [d])];
     }
     final map = <String, List<DramaItem>>{};
     for (final d in list) {
@@ -54,13 +64,14 @@ class _FollowPageState extends State<FollowPage> {
     }
     return [
       for (final entry in map.values)
-        (drama: entry.first, seasonCount: entry.length),
+        (drama: entry.first, seasons: entry),
     ];
   }
 
   @override
   void initState() {
     super.initState();
+    _tab = widget.mode == FollowPageMode.history ? 0 : 1;
     widget.store.addListener(_onStoreChanged);
   }
 
@@ -146,72 +157,142 @@ class _FollowPageState extends State<FollowPage> {
     final following = widget.store.following;
     final reservations = widget.store.reservations;
 
+    final isHistoryMode = widget.mode == FollowPageMode.history;
+    if (isHistoryMode && _tab != 0) _tab = 0;
+    if (!isHistoryMode && _tab == 0) _tab = 1;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
+          padding: const EdgeInsets.fromLTRB(28, 16, 28, 12),
           child: Row(
             children: [
-              Text(
-                '追剧',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: context.appPalette.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 20),
-              for (final (idx, label) in [
-                (0, '继续观看 (${continueList.length})'),
-                (1, '观看历史 (${allHistory.length})'),
-                (2, '我的收藏 (${following.length})'),
-                (3, '新剧预约 (${reservations.length})'),
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Material(
-                    color: _tab == idx ? context.appPalette.surfaceElevated : Colors.transparent,
-                    shape: StadiumBorder(
-                      side: BorderSide(
-                        color: _tab == idx ? context.appPalette.borderStrong : Colors.transparent,
+              if (isHistoryMode)
+                for (final (fIdx, fLabel) in [
+                  (0, '全部 (${allHistory.length})'),
+                  (1, '未看完 (${continueList.length})'),
+                  (2, '已看完 (${allHistory.length - continueList.length})'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 20),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () => setState(() => _historyFilter = fIdx),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              fLabel,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: _historyFilter == fIdx ? FontWeight.w600 : FontWeight.w400,
+                                color: _historyFilter == fIdx
+                                    ? context.appPalette.textPrimary
+                                    : context.appPalette.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              width: _historyFilter == fIdx ? 20 : 0,
+                              height: 2,
+                              decoration: BoxDecoration(
+                                color: context.appPalette.textPrimary,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                  )
+              else
+                for (final (idx, label) in [
+                  (1, '我的收藏 (${following.length})'),
+                  (2, '新剧预约 (${reservations.length})'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 20),
                     child: InkWell(
-                      customBorder: const StadiumBorder(),
+                      borderRadius: BorderRadius.circular(6),
                       onTap: () => setState(() => _tab = idx),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: _tab == idx ? FontWeight.w600 : FontWeight.w500,
-                            color: _tab == idx
-                                ? context.appPalette.textPrimary
-                                : context.appPalette.textSecondary,
-                          ),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: _tab == idx ? FontWeight.w600 : FontWeight.w400,
+                                color: _tab == idx
+                                    ? context.appPalette.textPrimary
+                                    : context.appPalette.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              width: _tab == idx ? 20 : 0,
+                              height: 2,
+                              decoration: BoxDecoration(
+                                color: context.appPalette.textPrimary,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                ),
               const Spacer(),
-              if ((_tab == 0 || _tab == 1) && allHistory.isNotEmpty)
+              if (isHistoryMode && allHistory.isNotEmpty)
                 TextButton.icon(
                   onPressed: _confirmClearHistory,
                   icon: Icon(Icons.delete_outline_rounded, size: 16, color: context.appPalette.textSecondary),
                   label: Text('清空历史', style: TextStyle(fontSize: 12, color: context.appPalette.textSecondary)),
                 ),
-              if ((_tab == 2 || _tab == 3) &&
-                  ((_tab == 2 ? following : reservations).length >= 2))
-                FilterChip(
-                  label: const Text('合并多季', style: TextStyle(fontSize: 11.5)),
-                  selected: _mergeSeasons,
-                  onSelected: (v) => setState(() => _mergeSeasons = v),
-                  visualDensity: VisualDensity.compact,
+              if ((_tab == 1 || _tab == 2) &&
+                  ((_tab == 1 ? following : reservations).length >= 2))
+                Material(
+                  color: _mergeSeasons ? context.appPalette.surfaceElevated : Colors.transparent,
+                  shape: StadiumBorder(
+                    side: BorderSide(
+                      color: _mergeSeasons ? context.appPalette.borderStrong : context.appPalette.border,
+                    ),
+                  ),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () => setState(() => _mergeSeasons = !_mergeSeasons),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_mergeSeasons) ...[
+                            Icon(Icons.check_rounded, size: 13, color: context.appPalette.textPrimary),
+                            const SizedBox(width: 4),
+                          ],
+                          Text(
+                            '合并多季',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: _mergeSeasons ? FontWeight.w600 : FontWeight.w400,
+                              color: _mergeSeasons
+                                  ? context.appPalette.textPrimary
+                                  : context.appPalette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              if (_tab == 2 && following.isNotEmpty) ...[
+              if (_tab == 1 && following.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
                   onPressed: _checkingUpdates ? null : _checkFollowUpdates,
@@ -231,7 +312,7 @@ class _FollowPageState extends State<FollowPage> {
                   ),
                 ),
               ],
-              if (_updateNotice.isNotEmpty && _tab == 2) ...[
+              if (_updateNotice.isNotEmpty && _tab == 1) ...[
                 const SizedBox(width: 8),
                 Text(
                   _updateNotice,
@@ -241,29 +322,7 @@ class _FollowPageState extends State<FollowPage> {
             ],
           ),
         ),
-        if (_tab == 1)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
-            child: Row(
-              children: [
-                for (final (fIdx, fLabel) in [
-                  (0, '全部 (${allHistory.length})'),
-                  (1, '未看完 (${continueList.length})'),
-                  (2, '已看完 (${allHistory.length - continueList.length})'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(fLabel, style: const TextStyle(fontSize: 11.5)),
-                      selected: _historyFilter == fIdx,
-                      onSelected: (_) => setState(() => _historyFilter = fIdx),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (_tab == 3)
+        if (_tab == 2)
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
             child: Row(
@@ -275,11 +334,34 @@ class _FollowPageState extends State<FollowPage> {
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(rLabel, style: const TextStyle(fontSize: 11.5)),
-                      selected: _reservationFilter == rIdx,
-                      onSelected: (_) => setState(() => _reservationFilter = rIdx),
-                      visualDensity: VisualDensity.compact,
+                    child: Material(
+                      color: _reservationFilter == rIdx
+                          ? context.appPalette.surfaceElevated
+                          : Colors.transparent,
+                      shape: StadiumBorder(
+                        side: BorderSide(
+                          color: _reservationFilter == rIdx
+                              ? context.appPalette.borderStrong
+                              : context.appPalette.border,
+                        ),
+                      ),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () => setState(() => _reservationFilter = rIdx),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          child: Text(
+                            rLabel,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: _reservationFilter == rIdx ? FontWeight.w600 : FontWeight.w400,
+                              color: _reservationFilter == rIdx
+                                  ? context.appPalette.textPrimary
+                                  : context.appPalette.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -287,8 +369,7 @@ class _FollowPageState extends State<FollowPage> {
           ),
         Expanded(
           child: switch (_tab) {
-            0 => _buildHistory(continueList, emptyText: '暂无待续播剧集，去推荐流刷一部吧'),
-            1 => _buildHistory(
+            0 => _buildHistory(
                 switch (_historyFilter) {
                   1 => continueList,
                   2 => allHistory.where((e) => e.progress >= 0.95).toList(),
@@ -296,7 +377,7 @@ class _FollowPageState extends State<FollowPage> {
                 },
                 emptyText: _historyFilter == 2 ? '还没有已看完的剧集' : '还没有观看记录，去推荐流刷一部吧',
               ),
-            2 => _buildPosterGrid(
+            1 => _buildPosterGrid(
                 following,
                 emptyText: '收藏清单还是空的，在详情页点击「加入追剧」即可收藏',
                 onRemove: (d) => widget.store.toggleFollow(d),
@@ -352,6 +433,9 @@ class _FollowPageState extends State<FollowPage> {
                 entry.drama,
                 vid: entry.vid,
                 vidIndex: entry.episodeIndex,
+                position: (entry.progress < 0.95 && entry.positionSec > 0)
+                    ? Duration(seconds: entry.positionSec)
+                    : null,
               ),
               child: Stack(
                 children: [
@@ -466,14 +550,14 @@ class _FollowPageState extends State<FollowPage> {
             crossAxisCount: cols,
             crossAxisSpacing: 14,
             mainAxisSpacing: 20,
-            childAspectRatio: 0.62,
+            childAspectRatio: 0.58,
           ),
           itemCount: grouped.length,
           itemBuilder: (context, index) {
             final entry = grouped[index];
             final item = entry.drama;
-            final seasonCount = entry.seasonCount;
-            final isReservedSeries = _tab == 2 && reservedBaseKeys.contains(_seriesBaseKey(item.title));
+            final seasonCount = entry.seasons.length;
+            final isReservedSeries = _tab == 1 && reservedBaseKeys.contains(_seriesBaseKey(item.title));
             final isFinished = completedIds.contains(item.seriesId);
             final updatedTotal = _updatedTotals[item.seriesId];
             final topBadge = updatedTotal != null
@@ -483,6 +567,10 @@ class _FollowPageState extends State<FollowPage> {
                     : (isReservedSeries
                         ? '新季已预约'
                         : (isFinished ? '已看完' : null)));
+            final seasonCovers = [
+              for (final s in entry.seasons)
+                if (s.cover.isNotEmpty) widget.core.coverUrl(s.cover),
+            ];
             return ScrollRevealItem(
               key: ValueKey('fav_${item.seriesId}'),
               revealKey: 'fav_${item.seriesId}',
@@ -491,15 +579,79 @@ class _FollowPageState extends State<FollowPage> {
               maxStagger: cols,
               child: Stack(
               children: [
-                StudioPosterCard(
-                  coverUrl: widget.core.coverUrl(item.cover),
-                  title: item.title,
-                  subtitle: item.total > 0 ? '全 ${item.total} 集' : '',
-                  badge: topBadge,
-                  cacheWidth: 320,
-                  onTap: () => widget.onOpenDetail(item),
-                  onQuickPlay: () => widget.onPlay(item),
-                ),
+                if (seasonCount > 1 && seasonCovers.length > 1)
+                  LayoutBuilder(
+                    builder: (_, box) {
+                      final posterH = (box.maxHeight - 48).clamp(120.0, 420.0);
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          BookFlipStack(
+                            width: box.maxWidth,
+                            height: posterH,
+                            maxAngleDeg: 38,
+                            borderRadius: 10,
+                            cacheWidth: 320,
+                            coverUrls: seasonCovers,
+                            onTap: () => widget.onOpenDetail(item),
+                            topOverlay: topBadge != null
+                                ? Positioned(
+                                    top: 7,
+                                    left: 7,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xCC0E0E12),
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(color: const Color(0x28FFFFFF)),
+                                      ),
+                                      child: Text(
+                                        topBadge,
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: Color(0xFFF4EFE6),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: context.appPalette.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '共 $seasonCount 季${item.total > 0 ? ' · 全 ${item.total} 集' : ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: context.appPalette.textMuted,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  )
+                else
+                  StudioPosterCard(
+                    coverUrl: widget.core.coverUrl(item.cover),
+                    title: item.title,
+                    subtitle: item.total > 0 ? '全 ${item.total} 集' : '',
+                    badge: topBadge,
+                    cacheWidth: 320,
+                    onTap: () => widget.onOpenDetail(item),
+                    onQuickPlay: () => widget.onPlay(item),
+                  ),
                 Positioned(
                   top: 6,
                   right: 6,

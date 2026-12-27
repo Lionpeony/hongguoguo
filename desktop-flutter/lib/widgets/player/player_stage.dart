@@ -23,7 +23,7 @@ class PlayerAmbientBackdrop extends StatelessWidget {
                 child: Transform.scale(
                   scale: 1.25,
                   child: ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 54, sigmaY: 54),
+                    imageFilter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
                     child: Opacity(
                       opacity: 0.28,
                       child: Image.network(
@@ -112,12 +112,13 @@ class PlayerVideoSurface extends StatelessWidget {
   }
 }
 
-/// 播放舞台状态反馈层（缓冲圈、中央暂停印章、错误重试卡、顶部提示胶囊）。
+/// 播放舞台状态反馈层（缓冲圈、中央暂停印章、错误重试卡、自适应避让底部提示胶囊）。
 class PlayerStatusOverlays extends StatelessWidget {
   final bool buffering;
   final bool playing;
   final String error;
   final String notice;
+  final bool chromeVisible;
   final VoidCallback onRetry;
 
   const PlayerStatusOverlays({
@@ -126,6 +127,7 @@ class PlayerStatusOverlays extends StatelessWidget {
     required this.playing,
     required this.error,
     required this.notice,
+    this.chromeVisible = true,
     required this.onRetry,
   });
 
@@ -197,10 +199,13 @@ class PlayerStatusOverlays extends StatelessWidget {
             ),
           ),
         if (notice.isNotEmpty)
-          Positioned(
-            top: 66,
-            left: 0,
-            right: 0,
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            // 避让底部播控栏（68px）+ 16px 呼吸间距；沉浸隐藏时平滑下移至底缘 24px
+            bottom: chromeVisible ? 84 : 24,
+            left: 16,
+            right: 16,
             child: IgnorePointer(
               child: Center(
                 child: Container(
@@ -209,12 +214,19 @@ class PlayerStatusOverlays extends StatelessWidget {
                     color: const Color(0xE6141418),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: const Color(0x24FFFFFF)),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x55000000),
+                        blurRadius: 16,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: Text(notice, style: const TextStyle(fontSize: 12, color: PlayerColors.paper)),
                 )
                     .animate(key: ValueKey(notice))
                     .fadeIn(duration: 160.ms, curve: Curves.easeOutCubic)
-                    .slideY(begin: -0.15, end: 0, duration: 160.ms, curve: Curves.easeOutCubic),
+                    .slideY(begin: 0.16, end: 0, duration: 160.ms, curve: Curves.easeOutCubic),
               ),
             ),
           ),

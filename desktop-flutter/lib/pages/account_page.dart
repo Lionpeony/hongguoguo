@@ -22,8 +22,6 @@ class AccountPage extends StatefulWidget {
 }
 
 class _AccountPageState extends State<AccountPage> {
-  String _defaultQuality = '自动';
-  bool _preloadNext = true;
   AccountStatus _status = const AccountStatus(signedIn: false);
   bool _busy = false;
   String _notice = '';
@@ -297,34 +295,23 @@ class _AccountPageState extends State<AccountPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Text(
-                                '运行环境与引擎',
-                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.textPrimary),
-                              ),
-                              const Spacer(),
-                              Text(
-                                '无 WebView2 开销',
-                                style: TextStyle(fontSize: 11, color: p.textMuted),
-                              ),
-                            ],
+                          Text(
+                            '运行环境',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.textPrimary),
                           ),
                           const SizedBox(height: 14),
                           const _InfoRow(
                             icon: Icons.desktop_windows_rounded,
-                            title: '本机桌面端 · 红果短剧 Flutter',
-                            subtitle: 'Windows x64 · 原生窗口渲染 · 120Hz 滚动与翻卡',
-                            badge: '当前运行',
-                            badgeColor: Color(0xFF2F9E66),
+                            title: '红果短剧桌面端',
+                            subtitle: 'Windows x64',
+                            statusText: '运行中',
                           ),
                           const SizedBox(height: 10),
-                          _InfoRow(
+                          const _InfoRow(
                             icon: Icons.memory_rounded,
-                            title: 'libmpv 硬件解码引擎',
-                            subtitle: 'AES-CTR 流式解密直通 · 双槽预热切集',
-                            badge: '已就绪',
-                            badgeColor: context.appPalette.textSecondary,
+                            title: '视频解码引擎',
+                            subtitle: '硬件加速 · 支持连续预加载',
+                            statusText: '正常',
                           ),
                         ],
                       ),
@@ -389,7 +376,7 @@ class _AccountPageState extends State<AccountPage> {
                             children: [
                               _StatMini(value: '$historyCount 部', label: '本机观看记录'),
                               _StatMini(value: '$followCount 部', label: '我的追剧清单'),
-                              const _StatMini(value: '1 台', label: '在线桌面端'),
+                              _StatMini(value: '${widget.store.reservations.length} 部', label: '新剧预约'),
                             ],
                           ),
                         ],
@@ -397,98 +384,6 @@ class _AccountPageState extends State<AccountPage> {
                     ),
                   ),
                 ],
-              );
-              }),
-
-              const SizedBox(height: 16),
-
-              // 底部偏好卡片
-              Builder(builder: (context) {
-                final p = context.appPalette;
-                return Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: p.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: p.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          '画质与播放偏好',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.textPrimary),
-                        ),
-                        const Spacer(),
-                        GestureDetector(
-                          onTap: widget.onOpenSettings,
-                          child: Text(
-                            '更多选项见「设置」',
-                            style: TextStyle(fontSize: 11, color: p.textSecondary),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Text('默认分辨率', style: TextStyle(fontSize: 13, color: p.textSecondary)),
-                        const Spacer(),
-                        for (final q in const ['自动', '1080P', '720P', '540P'])
-                          Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: Material(
-                              color: _defaultQuality == q ? p.surfaceElevated : Colors.transparent,
-                              shape: StadiumBorder(
-                                side: BorderSide(
-                                  color: _defaultQuality == q ? p.borderStrong : p.border,
-                                ),
-                              ),
-                              child: InkWell(
-                                customBorder: const StadiumBorder(),
-                                onTap: () => setState(() => _defaultQuality = q),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                                  child: Text(
-                                    q,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: _defaultQuality == q ? p.textPrimary : p.textSecondary,
-                                      fontWeight: _defaultQuality == q ? FontWeight.w600 : FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Divider(color: p.border, height: 1),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('预热下一条 · 连播更顺滑', style: TextStyle(fontSize: 13, color: p.textPrimary)),
-                            const SizedBox(height: 2),
-                            Text('推荐流默认启用双槽 libmpv 预加载', style: TextStyle(fontSize: 11, color: p.textMuted)),
-                          ],
-                        ),
-                        const Spacer(),
-                        Switch(
-                          value: _preloadNext,
-                          activeThumbColor: Colors.white,
-                          activeTrackColor: p.accent,
-                          onChanged: (v) => setState(() => _preloadNext = v),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
               );
               }),
             ],
@@ -503,15 +398,13 @@ class _InfoRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final String badge;
-  final Color badgeColor;
+  final String statusText;
 
   const _InfoRow({
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.badge,
-    required this.badgeColor,
+    required this.statusText,
   });
 
   @override
@@ -541,20 +434,15 @@ class _InfoRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.appPalette.textPrimary)),
+                Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.textPrimary)),
                 const SizedBox(height: 2),
-                Text(subtitle, style: TextStyle(fontSize: 11, color: context.appPalette.textSecondary)),
+                Text(subtitle, style: TextStyle(fontSize: 11, color: p.textSecondary)),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: badgeColor.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: badgeColor.withValues(alpha: 0.36)),
-            ),
-            child: Text(badge, style: TextStyle(fontSize: 11, color: badgeColor, fontWeight: FontWeight.w500)),
+          Text(
+            statusText,
+            style: TextStyle(fontSize: 12, color: p.textMuted),
           ),
         ],
       ),

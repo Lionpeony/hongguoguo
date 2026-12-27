@@ -1,0 +1,129 @@
+name: Release Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 1.0.0)"
+        required: false
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+            $ver = $tag -replace '^v', ''
+          } else {
+            $ver = "${{ github.event.inputs.version }}"
+            if ([string]::IsNullOrWhiteSpace($ver)) { $ver = "1.0.0" }
+            $tag = "v$ver"
+          }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Building $tag ($ver)"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Build Rust core (hongguo-drama.exe)
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          cargo build --release
+          if (-not (Test-Path "target\release\hongguo-drama.exe")) {
+            throw "hongguo-drama.exe not found after cargo build"
+          }
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build Flutter Windows Release
+        shell: pwsh
+        working-directory: desktop-flutter
+        run: |
+          flutter config --enable-windows-desktop
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+          flutter build windows --release
+
+      - name: Stage Rust core alongside Flutter executable
+        shell: pwsh
+        run: |
+          $releaseDir = "desktop-flutter\build\windows\x64\runner\Release"
+          Copy-Item "src-tauri\target\release\hongguo-drama.exe" "$releaseDir\hongguo-drama.exe" -Force
+          Get-ChildItem $releaseDir | Select-Object Name, Length
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build Setup.exe and Portable.zip
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=$ver" "desktop-flutter\windows\installer.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup failed with exit code $LASTEXITCODE"
+          }
+
+          $portableZip = "dist\HongguoDrama-Portable-v$ver-x64.zip"
+          Compress-Archive -Path "desktop-flutter\build\windows\x64\runner\Release\*" -DestinationPath $portableZip -Force
+
+          $files = Get-ChildItem "dist" -File | Where-Object { $_.Name -like "*.exe" -or $_.Name -like "*.zip" }
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLower()
+            "$hash  $($f.Name)"
+          }
+          $lines | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ASCII
+          Get-ChildItem "dist" | Select-Object Name, Length
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-${{ steps.meta.outputs.version }}
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "红果短剧 ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
+          files: |
+            dist/*.exe
+            dist/*.zip
+            dist/SHA256SUMS.txt

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../theme/app_theme.dart';
 import '../widgets/studio_motion.dart';
+import '../widgets/studio_skeleton.dart';
 
 class SearchPage extends StatefulWidget {
   final HongguoCoreClient core;
@@ -22,8 +23,11 @@ class SearchPage extends StatefulWidget {
 }
 
 class _SearchPageState extends State<SearchPage> {
-  final TextEditingController _controller = TextEditingController();
+  String _query = '';
   bool _loading = false;
+  bool _loadingMore = false;
+  bool _hasMore = true;
+  int _page = 1;
   int _reqSeq = 0;
   bool _searched = false;
   String _error = '';
@@ -33,26 +37,23 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialQuery.trim().isNotEmpty) {
-      _controller.text = widget.initialQuery.trim();
-      WidgetsBinding.instance.addPostFrameCallback((_) => _submit());
+    final kw = widget.initialQuery.trim();
+    if (kw.isNotEmpty) {
+      _query = kw;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _search(kw, reset: true));
     }
   }
 
   @override
   void didUpdateWidget(covariant SearchPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.searchNonce != oldWidget.searchNonce &&
-        widget.initialQuery.trim().isNotEmpty) {
-      _controller.text = widget.initialQuery.trim();
-      _submit();
+    if (widget.searchNonce != oldWidget.searchNonce) {
+      final kw = widget.initialQuery.trim();
+      if (kw.isNotEmpty) {
+        _query = kw;
+        _search(kw, reset: true);
+      }
     }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
   }
 
   String _inferType(DramaItem item) {
@@ -61,34 +62,64 @@ class _SearchPageState extends State<SearchPage> {
     return 'live';
   }
 
-  Future<void> _submit() async {
-    final kw = _controller.text.trim();
+  Future<void> _search(String kw, {required bool reset}) async {
     if (kw.isEmpty) return;
-    final seq = ++_reqSeq;
-    setState(() {
-      _loading = true;
-      _searched = true;
-      _error = '';
-      _typeFilter = 'all';
-    });
-    try {
-      final list = await widget.core.searchSeries(kw, page: 1);
-      if (!mounted || seq != _reqSeq) return;
+    if (reset) {
+      final seq = ++_reqSeq;
       setState(() {
-        _results = list;
-        _loading = false;
+        _loading = true;
+        _loadingMore = false;
+        _hasMore = true;
+        _page = 1;
+        _searched = true;
+        _error = '';
+        _typeFilter = 'all';
       });
-    } catch (e) {
+      try {
+        final list = await widget.core.searchSeries(kw, page: 1);
+        if (!mounted || seq != _reqSeq) return;
+        setState(() {
+          _results = list;
+          _hasMore = list.length >= 10;
+          _loading = false;
+        });
+      } catch (e) {
+        if (!mounted || seq != _reqSeq) return;
+        setState(() {
+          _loading = false;
+          _error = '搜索失败：$e';
+        });
+      }
+      return;
+    }
+
+    if (_loading || _loadingMore || !_hasMore) return;
+    final seq = _reqSeq;
+    final nextPage = _page + 1;
+    setState(() => _loadingMore = true);
+    try {
+      final list = await widget.core.searchSeries(kw, page: nextPage);
+      if (!mounted || seq != _reqSeq) return;
+      final seen = _results.map((e) => e.seriesId).toSet();
+      final added = list.where((e) => seen.add(e.seriesId)).toList();
+      setState(() {
+        _results = [..._results, ...added];
+        _page = nextPage;
+        _hasMore = added.isNotEmpty && list.length >= 10;
+        _loadingMore = false;
+      });
+    } catch (_) {
       if (!mounted || seq != _reqSeq) return;
       setState(() {
-        _loading = false;
-        _error = '搜索失败：$e';
+        _loadingMore = false;
+        _hasMore = false;
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = context.appPalette;
     final filtered = _typeFilter == 'all'
         ? _results
         : _results.where((x) => _inferType(x) == _typeFilter).toList();
@@ -96,151 +127,142 @@ class _SearchPageState extends State<SearchPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(28, 18, 28, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      onSubmitted: (_) => _submit(),
-                      style: TextStyle(fontSize: 14, color: context.appPalette.textPrimary),
-                      decoration: InputDecoration(
-                        hintText: '输入剧名、题材或关键词全网搜索…',
-                        hintStyle: TextStyle(color: context.appPalette.textMuted),
-                        prefixIcon: Icon(Icons.search_rounded, color: context.appPalette.textSecondary),
-                        filled: true,
-                        fillColor: context.appPalette.surface,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide(color: context.appPalette.border),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide(color: context.appPalette.border),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide(color: context.appPalette.borderStrong),
+        if (_searched && _results.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 16, 28, 12),
+            child: Row(
+              children: [
+                for (final (slug, label) in const [
+                  ('all', '全部'),
+                  ('live', '真人剧'),
+                  ('comic', '漫剧'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Material(
+                      color: _typeFilter == slug ? p.surfaceElevated : Colors.transparent,
+                      shape: StadiumBorder(
+                        side: BorderSide(
+                          color: _typeFilter == slug ? p.borderStrong : Colors.transparent,
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  FilledButton(
-                    onPressed: _submit,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.appPalette.isDark
-                          ? const Color(0xFFECECEE)
-                          : const Color(0xFF1C1C1E),
-                      foregroundColor: context.appPalette.isDark
-                          ? const Color(0xFF0F0F11)
-                          : Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                      shape: const StadiumBorder(),
-                    ),
-                    child: const Text('搜索'),
-                  ),
-                ],
-              ),
-              if (_searched && _results.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    for (final (slug, label) in const [
-                      ('all', '全部'),
-                      ('live', '真人剧'),
-                      ('comic', '漫剧'),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Material(
-                          color: _typeFilter == slug ? context.appPalette.surfaceElevated : Colors.transparent,
-                          shape: StadiumBorder(
-                            side: BorderSide(
-                              color: _typeFilter == slug ? context.appPalette.borderStrong : Colors.transparent,
-                            ),
-                          ),
-                          child: InkWell(
-                            customBorder: const StadiumBorder(),
-                            onTap: () => setState(() => _typeFilter = slug),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                              child: Text(
-                                label,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: _typeFilter == slug ? FontWeight.w600 : FontWeight.w500,
-                                  color: _typeFilter == slug
-                                      ? context.appPalette.textPrimary
-                                      : context.appPalette.textSecondary,
-                                ),
-                              ),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () => setState(() => _typeFilter = slug),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _typeFilter == slug ? FontWeight.w600 : FontWeight.w500,
+                              color: _typeFilter == slug ? p.textPrimary : p.textSecondary,
                             ),
                           ),
                         ),
                       ),
-                    const Spacer(),
-                    Text(
-                      '共 ${filtered.length} 部',
-                      style: TextStyle(fontSize: 12, color: context.appPalette.textMuted),
                     ),
-                  ],
+                  ),
+                const Spacer(),
+                Text(
+                  _query.isNotEmpty ? '“$_query” · 共 ${filtered.length} 部' : '共 ${filtered.length} 部',
+                  style: TextStyle(fontSize: 12, color: p.textMuted),
                 ),
               ],
-            ],
+            ),
           ),
-        ),
         Expanded(
           child: _loading
-              ? Center(
-                  child: CircularProgressIndicator(color: context.appPalette.textSecondary, strokeWidth: 2),
-                )
+              ? const StudioListRowsSkeleton(padding: EdgeInsets.fromLTRB(24, 16, 24, 24))
               : _error.isNotEmpty
-                  ? Center(child: Text(_error, style: TextStyle(color: context.appPalette.accent)))
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_error, style: TextStyle(color: p.accent, fontSize: 13)),
+                          const SizedBox(height: 10),
+                          OutlinedButton(
+                            onPressed: () => _search(_query, reset: true),
+                            child: const Text('重试'),
+                          ),
+                        ],
+                      ),
+                    )
                   : !_searched
                       ? Center(
                           child: Text(
-                            '输入关键词回车开始全网检索',
-                            style: TextStyle(fontSize: 13, color: context.appPalette.textMuted),
+                            '在顶部搜索框输入剧名或按 Ctrl+K 开始检索',
+                            style: TextStyle(fontSize: 13, color: p.textMuted),
                           ),
                         )
                       : filtered.isEmpty
                           ? Center(
                               child: Text(
                                 '未找到相关短剧，换个词试试',
-                                style: TextStyle(fontSize: 13, color: context.appPalette.textMuted),
+                                style: TextStyle(fontSize: 13, color: p.textMuted),
                               ),
                             )
-                          : LayoutBuilder(
-                              builder: (context, constraints) {
-                                final cols = (constraints.maxWidth / 220).floor().clamp(3, 5);
-                                return GridView.builder(
-                                  padding: const EdgeInsets.fromLTRB(28, 4, 28, 32),
-                                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: cols,
-                                    crossAxisSpacing: 16,
-                                    mainAxisSpacing: 22,
-                                    childAspectRatio: 0.60,
-                                  ),
-                                  itemCount: filtered.length,
-                                  itemBuilder: (context, index) {
-                                    final item = filtered[index];
-                                    return StudioPosterCard(
-                                      coverUrl: widget.core.coverUrl(item.cover),
-                                      title: item.title,
-                                      subtitle: item.description,
-                                      bottomLeftBadge: item.total > 0 ? '全${item.total}集' : null,
-                                      cacheWidth: 320,
-                                      onTap: () => widget.onPlay(item),
-                                    );
-                                  },
-                                );
+                          : NotificationListener<ScrollNotification>(
+                              onNotification: (n) {
+                                if (!_loading && !_loadingMore && _hasMore && n.metrics.extentAfter < 320) {
+                                  _search(_query, reset: false);
+                                }
+                                return false;
                               },
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final cols = (constraints.maxWidth / 220).floor().clamp(3, 5);
+                                  return CustomScrollView(
+                                    slivers: [
+                                      SliverPadding(
+                                        padding: const EdgeInsets.fromLTRB(28, 4, 28, 16),
+                                        sliver: SliverGrid(
+                                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                            crossAxisCount: cols,
+                                            crossAxisSpacing: 16,
+                                            mainAxisSpacing: 22,
+                                            childAspectRatio: 0.58,
+                                          ),
+                                          delegate: SliverChildBuilderDelegate(
+                                            (context, index) {
+                                              final item = filtered[index];
+                                              return StudioPosterCard(
+                                                coverUrl: widget.core.coverUrl(item.cover),
+                                                title: item.title,
+                                                subtitle: item.description,
+                                                bottomLeftBadge: item.total > 0 ? '全${item.total}集' : null,
+                                                cacheWidth: 320,
+                                                onTap: () => widget.onPlay(item),
+                                              );
+                                            },
+                                            childCount: filtered.length,
+                                          ),
+                                        ),
+                                      ),
+                                      SliverToBoxAdapter(
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(bottom: 28, top: 4),
+                                          child: Center(
+                                            child: _loadingMore
+                                                ? SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color: p.textMuted,
+                                                    ),
+                                                  )
+                                                : Text(
+                                                    _hasMore ? '' : '已展示全部搜索结果',
+                                                    style: TextStyle(fontSize: 11.5, color: p.textMuted),
+                                                  ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
                             ),
         ),
       ],

@@ -1,232 +1,172 @@
 <p align="center">
-  <img src="build/icon.png" alt="红果短剧图标" width="112" height="112">
+  <img src="desktop-flutter/assets/app_icon.ico" alt="红果短剧图标" width="96" height="96">
 </p>
 
 <h1 align="center">红果短剧</h1>
 
-<p align="center"><strong>暖黑 × 金色的桌面短剧放映厅</strong><br>
-基于 <strong>Tauri 2（纯 Rust 宿主）+ React 18 + Vite 5 + Tailwind CSS 3</strong> 打造的桌面短剧播放器，发现、追剧、连播、下载与投屏一站完成。</p>
-
 <p align="center">
-  <img alt="版本 v1.0.0" src="https://img.shields.io/badge/version-1.0.0-E7C365?style=flat-square">
-  <img alt="Tauri 2 + Rust" src="https://img.shields.io/badge/Tauri_2-Rust-1A1814?style=flat-square">
-  <img alt="React 18 + Vite 5" src="https://img.shields.io/badge/React_18-Vite_5-149ECA?style=flat-square">
-  <img alt="Node.js >= 22.12" src="https://img.shields.io/badge/Node.js-%3E%3D22.12-555555?style=flat-square">
-  <img alt="平台 Windows x64" src="https://img.shields.io/badge/platform-Windows_x64-55746b?style=flat-square">
-  <a href="LICENSE"><img alt="GPL-3.0 许可证" src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat-square"></a>
+  简洁、流畅的 Windows 桌面端短剧播放器<br>
+  基于 <strong>Flutter (Desktop Windows x64) + media_kit / libmpv</strong> 界面层与 <strong>Rust</strong> 本地核心服务构建
 </p>
 
 <p align="center">
-  <a href="#为什么是它"><strong>定位</strong></a> ·
-  <a href="#核心特性">核心特性</a> ·
-  <a href="#架构">架构</a> ·
+  <img alt="Flutter Desktop" src="https://img.shields.io/badge/UI-Flutter_Desktop-02569B?style=flat-square">
+  <img alt="libmpv" src="https://img.shields.io/badge/Player-media__kit_%2F_libmpv-2D2D34?style=flat-square">
+  <img alt="Rust Core" src="https://img.shields.io/badge/Core-Rust-1A1814?style=flat-square">
+  <img alt="平台 Windows x64" src="https://img.shields.io/badge/Platform-Windows_x64-55746b?style=flat-square">
+  <a href="LICENSE"><img alt="GPL-3.0 许可证" src="https://img.shields.io/badge/License-GPL--3.0-555555?style=flat-square"></a>
+</p>
+
+<p align="center">
   <a href="#界面预览">界面预览</a> ·
+  <a href="#主要功能">主要功能</a> ·
+  <a href="#快捷键">快捷键</a> ·
+  <a href="#架构简介">架构简介</a> ·
   <a href="#快速开始">快速开始</a> ·
-  <a href="#构建与测试">构建与测试</a> ·
   <a href="#项目结构">项目结构</a> ·
   <a href="#许可与致谢">许可与致谢</a>
 </p>
 
 ---
 
-## 为什么是它
+## 界面预览
 
-- **一个窗口看完一整部剧**：官方推荐流刷剧、发现片库找剧、四类热播榜、追剧与观看历史、账号同步，全部收在一个桌面窗口里，不用在网页和 App 之间来回切。
-- **放映厅级的界面语言**：全站统一的「暖黑 × 金色」影院色板（画布 `#0B0906`、纸白 `#F7F3EA`、主金 `#E7C365`），页名衬线体、发丝边面板、金色只留给主操作与当前项；左栏导航在推荐流、播放器与所有工作站页保持同一几何与入口顺序。
-- **1280 设计画布等比缩放**：宿主按「窗口逻辑宽 ÷ 1280 × 用户缩放」设置 WebView zoom，版式不随窗口重排；界面比例在所有分辨率下稳定一致。
-- **纯 Rust 桌面宿主**：没有 Node sidecar、没有 Python 宿主。取源、签名、CENC 流式解密、下载队列、合并转码、投屏与账号客户端全部是 Rust 命令，安装包轻、内存占用低、启动快。
-- **干净的产品边界**：不包含任何会员、付费解锁、订阅或广告逻辑；不连接上游发行源；凭据仅保存在本机并经 Windows DPAPI 加密。
+| 推荐流 | 沉浸播放页 |
+| :---: | :---: |
+| ![推荐流](docs/screenshots/feed.jpg) | ![沉浸播放页](docs/screenshots/player.jpg) |
+
+| 漫游翻卡 | 片库 |
+| :---: | :---: |
+| ![漫游翻卡](docs/screenshots/roam.jpg) | ![片库](docs/screenshots/library.jpg) |
 
 ---
 
-## 核心特性
+## 主要功能
 
-### 发现与刷剧
-- **官方推荐流**：关注 / 漫剧 / 真人剧 / 推荐 / 猜你喜欢分栏，滚轮与方向键切集、真实点赞 / 评论 / 收藏计数、Canvas 弹幕、热门评论入口、全屏静止自动隐藏控件。
-- **发现片库与榜单**：分类目录、题材筛选与分页；综合、AI、漫剧、真人四类实时热播榜。
-- **新剧日历**：近期上新与来源线路切换，随机 / 刷新直达。
-- **多来源搜索**：红果、西饭、河马三来源聚合浮层，支持搜索历史、来源筛选与多季同 IP 聚合。
-- **独立剧集详情**：50 集分页网格 / 列表与快速跳集、多季关联、相关推荐、追剧关注与本机收藏。
+### 发现与浏览
+- **推荐流**：支持「推荐 / 真人剧 / 漫剧」切换，双槽 `libmpv` 预加载下一条，滚轮或方向键切剧；未锁剧时单条播完自动循环，开启锁剧连播后自动续播下一集并同步集号与进度。
+- **漫游翻卡**：叠卡舞台支持鼠标拖拽、滚轮及方向键翻阅，支持分类筛选与「换一批」。
+- **片库**：体裁与题材多维筛选、触底自动加载下一页、随机抽剧及海报视图密度切换。
+- **榜单与新剧**：实时热播榜单（三强领奖台 + 列表），新剧页支持触底加载；已上线剧可一键追剧或快捷播放，待上线剧支持预约。
+- **搜索**：顶栏统一搜索入口（`Ctrl+K`），支持持久化搜索历史、热门榜单推荐、结果分类筛选与触底翻页。
 
-### 剧场播放
-- **本地优先、在线流式**：DASH 直连、CENC-AES-CTR 加密流式解密（Rust 回环媒体代理，无需整段下载），以及整段下载解密缓存回退。
-- **连播与预缓存**：当前集预加载、后续集预缓存、断点续播、自动连播、自动跳片尾。
-- **完整播控**：0.25×–4× 倍速（16 档）、画面比例、清晰度切换、外部字幕（SRT / WebVTT）、画中画、小窗与隐身小窗。
-- **画质与音频**：兼容转码（H.264 / 可选 GPU 快速编码）、`@libmedia/avplayer` Wasm 软解兜底、Anime4K / 锐化画质增强、Web Audio 响度均衡（AGC + 软拐点限幅）。
-- **媒体诊断浮层**：实时查看分辨率、编码、硬解 / 软解模式、片源通道、缓冲时长、帧率与响度衰减。
-- **弹幕与评论**：Canvas 弹幕引擎自动避让标题栏、右侧栏与进度条；右侧挤压栏集成选集与评论。
+### 沉浸播放
+- **原生播放引擎**：基于 `media_kit` / `libmpv`，支持 `auto-safe` 硬件解码与强制软解切换、自动续播与断点记忆。
+- **完整播控**：默认有声开播并记忆音量与静音状态；支持 0.5×–3.0× 倍速、清晰度切换、自动连播、跳过片头 / 片尾、定时关闭（播完本集或倒计时）与置顶小窗。
+- **弹幕与评论**：高帧率弹幕层支持不透明度、显示区域、字号、速度、密度与粗细设置；推荐流与播放页共用同一套悬浮磨砂评论抽屉，支持楼中楼回复、触底分页与划选复制。
+- **选集与详情**：播放页右侧悬浮选集抽屉支持分组、正倒序、集号直达与多季切换；剧集详情页提供经典版与画廊版两种布局（偏好持久化），并保留顶栏拖拽与 `Esc` 返回。
 
-### 投屏与整理（下载模块已下线）
-- **状态说明**：批量下载功能已在 `v1.0.0` 下线；当前聚焦在线流式播放、追剧与投屏体验，保留弹幕 / 评论 / 剧评文字导出与 DLNA 局域网投屏能力。
-
-### 账号与同步
-- 红果账号扫码 / 验证码登录，云端收藏与观看历史同步，多设备管理与同步范围偏好；账号客户端为纯 Rust 实现，凭据以 Windows DPAPI 加密落盘。
+### 个人库与账号
+- **收藏与历史分离**：左栏独立拆分「收藏」（我的收藏、新剧预约、多季合并）与「历史」（全部 / 未看完 / 已看完与续播）。
+- **账号同步**：支持红果账号扫码登录，全站追剧收藏统一回写云端，登录凭据使用 Windows DPAPI 加密存储。
 
 ### 桌面体验
-- 无边框窗口、横竖屏布局、窗口置顶、系统画中画、老板键 / 隐身模式与鼠标穿透、托盘常驻。
-- 全部快捷键与调速步长可在「设置」中自定义并检查冲突。
-- 中文（简体 / 繁體）与 English 三语界面（994 条文案，缺失 0）。
-
-### 技术与安全
-- **纯 Rust Tauri 2 宿主**：214 个桥接方法（182 个非事件通道）由 IPC 契约单源生成 `bridge.js`，映射到 190 个 `#[tauri::command]`；CSP 收紧、capabilities 仅授予主窗口 `core:default`。
-- **动态取源策略包**：只接受 Ed25519 签名 JSON，不执行远程脚本；支持主备密钥、镜像回退、用户排序、手动检查与回滚。
-- **隐私**：日志脱敏、凭据不硬编码、不连接上游更新与公告源；应用更新源接入自有发布仓库后按 6 小时间隔检查。
+- **深浅色主题**：全局支持深炭黑与浅色护眼模式一键切换，窗口底板风格可选。
+- **系统托盘与单实例**：点击右上角关闭或按 `Alt+B` 隐藏进系统托盘并自动暂停、保存进度；左键恢复窗口，右键弹出原生圆角控制卡片（失焦或 `Esc` 立即关闭）；内置 Windows 单实例保护，重复启动自动唤醒已有窗口。
+- **系统媒体控制**：集成 Windows SMTC，支持系统媒体键播放/暂停/切集与静音。
 
 ---
 
-## 架构
+## 快捷键
 
-```mermaid
-flowchart LR
-  UI["React 18 渲染层<br/>dist-react"] -->|"window.electronAPI.*"| Bridge["bridge.js<br/>IPC 契约单源生成 · 214 方法"]
-  Bridge -->|"invoke('hg_native_*') / event.listen"| Host["Tauri 2 纯 Rust 宿主<br/>src-tauri/src/main.rs"]
-  Host --> Core["commands/core · runtime · hotkeys<br/>窗口 · 托盘 · 全局快捷键"]
-  Host --> Media["commands/media · media_proxy · mp4_decrypt<br/>回环代理 · CENC 流式解密"]
-  Host --> Hongguo["hongguo/*<br/>目录 · 搜索 · 推荐流 · 详情 · 弹幕 · 播放解析 · 账号"]
-  Host --> Downloads["downloads · text_export · commands/status<br/>下载队列 · 合并转码 · NAS · 文字导出"]
-  Host --> Prefs["commands/prefs · store · source_pack · announcements · dpapi<br/>偏好 · 签名策略包 · DPAPI"]
-```
-
-**取源优先级**：`openhongguo → SDK → App 动态策略 → 官网公开`，任一路不可用时自动回退。
-
-**媒体链路**：`commands/hongguo.rs` 解析播放模型后按片源优先级尝试直连、CENC 加密流式解密（`MediaTarget::EncryptedRemote`）或整段下载解密缓存（`online-cache`）；本地与远端媒体统一经由 `media_proxy.rs`（`127.0.0.1:0` + 会话 token）提供给 `<video>`。
-
----
-
-## 功能概览
-
-| 模块 | 主要能力 |
+### 全局导航
+| 按键 | 功能 |
 |---|---|
-| **推荐流与榜单** | 官方推荐流分栏刷剧（点赞 / 收藏 / 评论 / 弹幕 / 清晰度 / 倍速 / 画面比例 / 不感兴趣）；四类实时热播榜 |
-| **发现与详情** | 三来源搜索与聚合浮层；分类目录、题材筛选、分享链接与剧集 ID 解析；独立剧集详情与多季关联 |
-| **剧场播放** | 本地优先与在线流式播放、断点续播、自动连播、后续集预缓存、16 档倍速、媒体诊断浮层 |
-| **画质与音频** | 兼容转码、Wasm 软解兜底、Anime4K / 锐化增强、Web Audio 响度均衡 |
-| **窗口与交互** | 横竖屏布局、窗口置顶、系统画中画、小窗 / 隐身小窗、自定义快捷键 |
-| **下载与导出** | 1–10 并发批量下载、范围选集、快速合并 / 兼容 H.264 合并导出 MP4、文字导出 |
-| **剧库与账号** | 追剧与历史、收藏与上新、看完自动删、DLNA 投屏、NAS 整理导出、扫码 / 验证码登录与云端同步 |
+| `Ctrl+K` | 聚焦顶部搜索框 |
+| `Ctrl+1` ~ `Ctrl+5` | 推荐 / 漫游 / 片库 / 榜单 / 新剧 |
+| `Ctrl+6` / `Ctrl+7` | 我的收藏 / 观看历史 |
+| `Ctrl+,` | 打开设置 |
+| `Alt+B` | 隐藏窗口到系统托盘 |
 
-### 播放快捷键（默认）
-
+### 播放控制
 | 按键 | 功能 |
 |---|---|
 | `空格` | 播放 / 暂停 |
 | `←` / `→` | 后退 / 前进 5 秒 |
 | `↑` / `↓` | 上一集 / 下一集 |
-| `A` | 开启 / 关闭自动连播 |
-| `S` / `D` | 按步长降低 / 提高倍速（默认 0.25×） |
+| `鼠标滚轮` | 默认切换上下集；`Alt + 滚轮` 临时调节音量（可在设置中反转） |
+| `M` | 静音 / 取消静音 |
+| `C` | 开启 / 关闭弹幕（推荐流中为打开评论抽屉） |
+| `E` | 打开 / 关闭选集抽屉 |
 | `F` | 切换全屏 |
-| `Esc` | 退出全屏 / 关闭当前浮层或弹窗 |
+| `Esc` | 关闭当前浮层、退出全屏或返回上一页 |
 
 ---
 
-## 界面预览
+## 架构简介
 
-| 剧场播放页 | 推荐视频流 |
-| :---: | :---: |
-| ![剧场播放页](build/player-final.png) | ![推荐视频流](build/feed-final.png) |
+```text
+desktop-flutter (Flutter Windows x64 + media_kit / libmpv)
+   │  本地回环 HTTP + 会话 Token
+   ▼
+hongguo-drama.exe --core-server (src-tauri / Rust)
+   ├── 推荐流 / 片库 / 榜单 / 搜索 / 剧集详情 / 评论 / 弹幕接口
+   ├── 播放地址解析与 CENC-AES-CTR 本地流式解密代理
+   ├── 账号扫码登录、DPAPI 凭据加密与云端同步
+   └── 本机偏好存储（prefs.json）
+```
 
 ---
 
 ## 快速开始
 
 ### 环境要求
+- Windows 10 / 11 (x64)
+- Flutter SDK（支持 Windows 桌面开发）与 Visual Studio C++ 构建工具
+- Rust 稳定版工具链（如需自行编译核心服务 `hongguo-drama.exe`）
 
-| 依赖 | 版本 / 说明 |
-|---|---|
-| **Node.js** | `22.12` 或更新版本（含 npm） |
-| **Rust** | 稳定版工具链（`cargo`） |
-| **WebView2** | Windows 10 / 11 自带或可单独安装 |
-| **ffmpeg / ffprobe** | 可选；合并转码与状态探测时从系统 `PATH` 读取 |
+### 构建 Flutter 桌面端
 
-### 启动开发模式
-
-```sh
-cd hongguo-drama-二创
-npm install
-npm run tauri:dev
+```powershell
+cd desktop-flutter
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test
+flutter build windows --release
 ```
 
-Windows 用户也可直接双击根目录的 [开发模式.bat](开发模式.bat)，自动检测 Node.js、安装依赖并启动 Vite + Tauri 开发窗口。
+构建产物位于：`desktop-flutter\build\windows\x64\runner\Release\hongguo_flutter.exe`。
 
-> [!TIP]
-> 仅调试界面时可运行 `npm run dev:react` 启动 Vite 开发服务（浏览器预览，无 Rust 宿主能力）。`npm run build:react` 会先执行 `prebuild:react`（`check:ipc` + `setup:software`），从 `raw.githubusercontent.com` 拉取并校验 `@libmedia/avplayer` Wasm 软解资源到 `public/software`。离线环境本地已有缓存时可设置 `SKIP_SOFTWARE_SETUP=1`。
+### 构建 Rust 核心服务（可选）
 
----
-
-## 构建与测试
-
-### 常用检查
-
-```sh
-npm test                    # 单元测试 + 前端行为检查 + 全部脚本检查
-npm run lint                # 代码规范检查 + IPC 契约检查
-npm run check:i18n          # 三语文案完整性检查
-npm run test:source-pack    # 动态取源策略包签名与结构检查
-npm run tauri:check         # cargo check 检查 Rust 宿主
+```powershell
+cd src-tauri
+cargo check
+cargo build --release
 ```
-
-### 桌面端构建命令
-
-| 用途 | 命令 | 说明 |
-|---|---|---|
-| **开发宿主** | `npm run tauri:dev` | 启动 Vite 开发服务与 Tauri 窗口 |
-| **前端构建** | `npm run build:react` | 仅构建 React 前端到 `dist-react/`（自动先跑 `prebuild:react`） |
-| **发行构建** | `npm run tauri:build` | 构建前端与 Rust 宿主，Windows 生成 NSIS 安装包（`src-tauri/target/release/`） |
-| **宿主检查** | `npm run tauri:check` | `cargo check` 检查 Rust 宿主 |
-| **重新生成桥接** | `npm run gen:tauri-bridge` | 修改 `src/native/ipc-contract.js` 后重新生成 `src-tauri/bridge/bridge.js` |
-
-> [!NOTE]
-> Tauri 2 配置位于 [src-tauri/tauri.conf.json](src-tauri/tauri.conf.json)（`productName`「红果短剧」、NSIS `currentUser` 安装、CSP 收紧）。当前发行目标为 **Windows x64**；macOS 与 Linux 的原生宿主适配仍在推进中。
 
 ---
 
 ## 项目结构
 
 ```text
-hongguo-drama-二创/
-├── index.html                  # 渲染层入口
-├── DESIGN.md / AGENTS.md       # 设计系统与工程规范
-├── src-tauri/                  # Tauri 2 纯 Rust 宿主
-│   ├── src/
-│   │   ├── main.rs             # 入口：注册 189 个命令、托管状态、创建主窗口
-│   │   ├── runtime.rs          # 托盘、隐身模式、关闭/退出、开机任务、窗口缩放
-│   │   ├── media_proxy.rs      # 回环媒体代理与 CENC 流式区间解密
-│   │   ├── downloads.rs        # 下载引擎：持久化、并发、续传、解密
-│   │   ├── source_pack.rs      # Ed25519 签名策略包
-│   │   ├── commands/           # core · media · hongguo · library · prefs · status · account · ffmpeg · announcements
-│   │   └── hongguo/            # 取源、签名、目录、搜索、推荐流、详情、弹幕、解密、播放解析、账号客户端
-│   ├── bridge/bridge.js        # 由 IPC 契约生成的 window.electronAPI 注入脚本
-│   └── tauri.conf.json         # 窗口、资源与 NSIS 打包配置
-├── src/
-│   ├── App.jsx                 # 应用壳层、页面懒加载与悬停预热
-│   ├── components/             # 页面与组件（推荐流、片库、榜单、播放、下载、账号、设置、对话层…）
-│   ├── lib/                    # 日志脱敏、偏好、遥测、下载重试策略
-│   ├── native/                 # IPC 契约、source-pack 校验、许可文本
-│   ├── i18n/                   # zh-CN / zh-TW / en 三语文案
-│   └── ...                     # 主题、快捷键、本地剧库、播放策略、画质增强
-├── source-packs/               # 动态取源策略包（签名 JSON）
-├── announcements/              # 公告配置
-├── scripts/                    # 桥接生成、契约/规范检查、软解资源准备
-├── build/                      # 图标、界面截图与许可文本
-└── docs/                       # 架构、设计统一、Tauri 2 迁移与历史发行记录
+.
+├── desktop-flutter/          # Flutter Windows 桌面客户端
+│   ├── assets/               # 应用图标资源
+│   ├── lib/
+│   │   ├── main.dart         # 应用壳层、托盘、快捷键与懒挂载导航
+│   │   ├── core_client.dart  # 本地核心 HTTP 客户端
+│   │   ├── local_store.dart  # 本地收藏/历史/预约持久化与云端回调
+│   │   ├── pages/            # 推荐流、漫游、片库、榜单、新剧、收藏/历史、搜索、详情、播放、账号、设置
+│   │   ├── theme/            # 深浅色主题配色
+│   │   └── widgets/          # 顶栏、侧栏、评论抽屉、楼中楼、弹幕、播放器浮层与骨架屏
+│   └── windows/runner/       # 单实例互斥锁与原生 Win32/GDI+ 托盘弹窗
+├── src-tauri/                # Rust 核心服务与本地媒体代理
+└── docs/screenshots/         # README 展示截图
 ```
 
 ---
 
 ## 许可与致谢
 
-本软件以 **[GNU General Public License v3.0](LICENSE)** 开源，保留上游修改与来源声明（详见 [NOTICE](NOTICE)、[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 与 [src/native/licenses/NOTICE.txt](src/native/licenses/NOTICE.txt)）。
+本项目基于 **[GNU General Public License v3.0](LICENSE)** 开源。
 
-感谢以下开源项目与贡献者提供的早期基础与参考：
+感谢以下开源项目在早期架构与接口研究上的贡献：
+- [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama)
+- [zhenyong97/hongguo-downloader](https://github.com/zhenyong97/hongguo-downloader)
+- [327044572/hongguo-downloader](https://github.com/327044572/hongguo-downloader)
+- [woshishiq1/drpys](https://github.com/woshishiq1/drpys)、[N3urda/hongguoTV](https://github.com/N3urda/hongguoTV)、[Hululu007/drpy-node](https://github.com/Hululu007/drpy-node)
 
-- **[jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama)**：早期核心架构与功能灵感来源，历史贡献者记录见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
-- **[zhenyong97/hongguo-downloader](https://github.com/zhenyong97/hongguo-downloader)** 与 **[327044572/hongguo-downloader](https://github.com/327044572/hongguo-downloader)**：早期桌面端项目。
-- **[woshishiq1/drpys](https://github.com/woshishiq1/drpys)**、**[N3urda/hongguoTV](https://github.com/N3urda/hongguoTV)** 与 **[Hululu007/drpy-node](https://github.com/Hululu007/drpy-node)**：片源算法与接口参考。
+### 使用说明
 
-### 使用边界
-
-开源许可仅适用于软件代码本身，不授予任何剧集内容的再分发权。本软件不包含任何剧集媒体文件，作品版权归原平台及创作者所有。请仅处理你有权访问、下载或备份的内容，遵守平台服务条款及相关法律法规；平台接口可能随时调整，不保证所有片源长期可用。
-
-### 问题反馈
-
-请通过本项目的 Issue 区反馈问题。提交截图与日志前，请先移除个人账号、Cookie、代理凭据与本地路径信息。
+开源许可仅适用于代码本身，不包含任何剧集媒体内容。相关作品版权归原平台及创作者所有，请仅在合规范围内使用。反馈问题前请移除日志或截图中的账号、Cookie、Token 及个人本地路径信息。

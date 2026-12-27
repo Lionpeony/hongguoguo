@@ -7,9 +7,9 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
-import '../theme/app_theme.dart';
 import '../widgets/cinema_surface.dart';
 import '../widgets/comments_drawer.dart';
 import '../widgets/emoji_map.dart';
@@ -74,11 +74,23 @@ class _FeedPageState extends State<FeedPage> {
   final Map<String, (int, int)> _seriesCountsCache = {}; // seriesId -> (likeCount, favoriteCount)
   final Map<String, int> _commentCountCache = {}; // seriesId:vid -> total
 
+  static const int _maxPlayCache = 60;
+  static const int _maxSeriesCountsCache = 120;
+  static const int _maxCommentCountCache = 160;
+
+  void _putLru<K, V>(Map<K, V> cache, K key, V value, int maxSize) {
+    cache.remove(key);
+    cache[key] = value;
+    while (cache.length > maxSize) {
+      cache.remove(cache.keys.first);
+    }
+  }
+
   String _channel = 'recommend';
   List<DramaItem> _items = const [];
   int _index = 0;
   bool _loading = true;
-  bool _muted = true;
+  bool _muted = false;
   double _volume = 80.0;
   bool _playing = false;
   bool _wasPlayingBeforeHide = false;
@@ -131,7 +143,7 @@ class _FeedPageState extends State<FeedPage> {
         enableHardwareAcceleration: true,
       ),
     );
-    _playerA.setVolume(0);
+    _playerA.setVolume(_muted ? 0 : _volume);
     _playerB.setVolume(0);
     widget.store.addListener(_onStoreChanged);
     _bindActiveListeners();
@@ -143,14 +155,38 @@ class _FeedPageState extends State<FeedPage> {
     try {
       final prefs = await widget.core.fetchPrefs();
       if (!mounted) return;
+      var changed = false;
       if (prefs.containsKey('preloadNext')) {
         _preloadNext = prefs['preloadNext'] != false;
       }
       if (prefs.containsKey('volume')) {
         final v = (prefs['volume'] as num?)?.toDouble();
-        if (v != null) _volume = v.clamp(0.0, 100.0);
+        if (v != null) {
+          final clamped = v.clamp(0.0, 100.0);
+          if (clamped != _volume) {
+            _volume = clamped;
+            changed = true;
+          }
+        }
       }
+      if (prefs.containsKey('muted')) {
+        final nextMuted = prefs['muted'] == true;
+        if (nextMuted != _muted) {
+          _muted = nextMuted;
+          changed = true;
+        }
+      }
+      if (changed && mounted) setState(() {});
+      unawaited(_activePlayer.setVolume(_muted ? 0 : _volume));
     } catch (_) {}
+  }
+
+  void _saveAudioPrefs() {
+    unawaited(
+      widget.core
+          .savePrefs({'muted': _muted, 'volume': _volume.round()})
+          .catchError((_) => <String, dynamic>{}),
+    );
   }
 
   void _onStoreChanged() {
@@ -169,8 +205,11 @@ class _FeedPageState extends State<FeedPage> {
   @override
   void didUpdateWidget(covariant FeedPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.active && widget.active && _items.isNotEmpty) {
-      if (_wasPlayingBeforeHide) _activePlayer.play();
+    if (!oldWidget.active && widget.active) {
+      unawaited(_loadPrefs());
+      if (_items.isNotEmpty && _wasPlayingBeforeHide) {
+        _activePlayer.play();
+      }
     } else if (oldWidget.active && !widget.active) {
       _wasPlayingBeforeHide = _playing;
       // 失活立即递增代数，阻断任何在途异步 open/play 回写造成后台出声
@@ -239,7 +278,7 @@ class _FeedPageState extends State<FeedPage> {
           widget.store.recordHistory(
             cur,
             vid: _currentPlay!.vid,
-            episodeIndex: cur.firstVidIndex,
+            episodeIndex: _lockedEpIndex ?? cur.firstVidIndex,
             positionSec: v.inSeconds,
             durationSec: _duration.inSeconds,
           );
@@ -249,8 +288,15 @@ class _FeedPageState extends State<FeedPage> {
         if (mounted) setState(() => _duration = v);
       }),
       p.stream.completed.listen((done) {
-        if (!done || !mounted || !_lockSeries) return;
-        unawaited(_advanceLockedEpisode());
+        if (!done || !mounted || !widget.active || _items.isEmpty) return;
+        if (_lockSeries) {
+          unawaited(_advanceLockedEpisode());
+        } else {
+          // 未锁剧时对齐短视频推荐流习惯：单条播完自动循环播放，避免停在末帧发呆
+          unawaited(_activePlayer.seek(Duration.zero).then((_) {
+            if (mounted && widget.active) return _activePlayer.play();
+          }));
+        }
       }),
     ]);
   }
@@ -297,6 +343,43 @@ class _FeedPageState extends State<FeedPage> {
 
   final Map<String, int> _channelPages = {};
   final Set<String> _channelSeen = {};
+  bool _loadingMore = false;
+
+  Future<void> _appendMore() async {
+    if (_loadingMore || _loading || _items.isEmpty) return;
+    final channel = _channel;
+    final cGen = _channelGen;
+    _loadingMore = true;
+    try {
+      final existing = _items.map((e) => e.seriesId).toSet();
+      List<DramaItem> incoming = [];
+      if (channel == 'recommend') {
+        incoming = await widget.core.fetchRecommend(count: 14);
+      } else {
+        final nextPage = (_channelPages[channel] ?? 0) + 1;
+        final batch = await widget.core.fetchBrowse(category: channel, page: nextPage);
+        if (batch.isNotEmpty) {
+          _channelPages[channel] = nextPage;
+          incoming = batch;
+        }
+      }
+      if (!mounted || cGen != _channelGen) return;
+      final added = <DramaItem>[];
+      for (final d in incoming) {
+        if (d.seriesId.isEmpty || existing.contains(d.seriesId)) continue;
+        existing.add(d.seriesId);
+        added.add(d);
+        if (channel != 'recommend') _channelSeen.add(d.seriesId);
+      }
+      if (added.isNotEmpty) {
+        setState(() => _items = [..._items, ...added]);
+      }
+    } catch (_) {
+      // 自动续载失败保持静默，不影响当前观看
+    } finally {
+      _loadingMore = false;
+    }
+  }
 
   Future<void> _loadChannel(String channel) async {
     final cGen = ++_channelGen;
@@ -341,6 +424,9 @@ class _FeedPageState extends State<FeedPage> {
       });
       if (_pageController.hasClients) _pageController.jumpToPage(0);
       if (widget.active && !needsJump) unawaited(_playIndex(0));
+      if (channel == 'recommend' && feed.length < 10) {
+        unawaited(_appendMore());
+      }
     } catch (e) {
       if (mounted && cGen == _channelGen) {
         setState(() {
@@ -360,6 +446,8 @@ class _FeedPageState extends State<FeedPage> {
       _index = idx;
       _buffering = true;
       _expanded = false;
+      _lockedEpIndex = null;
+      _lockedEpisodes = const [];
       _position = Duration.zero;
       _positionNotifier.value = Duration.zero;
       _duration = Duration.zero;
@@ -375,7 +463,7 @@ class _FeedPageState extends State<FeedPage> {
         _showNotice('该剧暂无法解析，请下滑切换');
         return;
       }
-      _playCache[item.seriesId] = info;
+      _putLru(_playCache, item.seriesId, info, _maxPlayCache);
 
       final standbySlot = 1 - _activeSlot;
       if (_slotUrls[standbySlot] == info.url) {
@@ -418,6 +506,9 @@ class _FeedPageState extends State<FeedPage> {
       if (_preloadNext && idx + 1 < _items.length && gen == _reqGen && widget.active) {
         unawaited(_preloadIndex(idx + 1, gen));
       }
+      if (idx >= _items.length - 3) {
+        unawaited(_appendMore());
+      }
       unawaited(_loadSocialCounts(item, info.vid.isNotEmpty ? info.vid : item.firstVid, gen));
     } catch (_) {
       if (gen == _reqGen && mounted) {
@@ -432,14 +523,14 @@ class _FeedPageState extends State<FeedPage> {
     if (!_seriesCountsCache.containsKey(item.seriesId)) {
       unawaited(widget.core.fetchEpisodeBundle(item).then((bundle) {
         if (!mounted) return;
-        _seriesCountsCache[item.seriesId] = (bundle.likeCount, bundle.favoriteCount);
+        _putLru(_seriesCountsCache, item.seriesId, (bundle.likeCount, bundle.favoriteCount), _maxSeriesCountsCache);
         if (gen == _reqGen) setState(() {});
       }).catchError((_) {}));
     }
     if (vid.isNotEmpty && !_commentCountCache.containsKey(cKey)) {
       unawaited(widget.core.fetchComments(seriesId: item.seriesId, vid: vid, offset: 0, count: 1).then((res) {
         if (!mounted || !res.success) return;
-        _commentCountCache[cKey] = res.total;
+        _putLru(_commentCountCache, cKey, res.total, _maxCommentCountCache);
         if (gen == _reqGen) setState(() {});
       }).catchError((_) {}));
     }
@@ -455,7 +546,7 @@ class _FeedPageState extends State<FeedPage> {
     try {
       final info = _playCache[nextItem.seriesId] ?? await widget.core.resolvePlay(nextItem);
       if (info == null || gen != _reqGen || !mounted) return;
-      _playCache[nextItem.seriesId] = info;
+      _putLru(_playCache, nextItem.seriesId, info, _maxPlayCache);
       final standbySlot = 1 - _activeSlot;
       if (_slotUrls[standbySlot] == info.url) return;
       await _standbyPlayer.setVolume(0);
@@ -485,22 +576,22 @@ class _FeedPageState extends State<FeedPage> {
     }
     if (event is! PointerScrollEvent) return;
     final now = DateTime.now();
-    // 切换冷却期：避免一次惯性滚动连跳多部剧，同时让单次轻拨立即响应
-    if (now.difference(_lastWheel).inMilliseconds < 380) {
+    // 对齐 MyDouyin：冷却期内忽略惯性残余事件，防止一次滚动连跳多部剧
+    if (now.difference(_lastWheel).inMilliseconds < 360) {
       _wheelAccum = 0.0;
       return;
     }
     final dy = event.scrollDelta.dy;
     if (dy.abs() < 0.5) return;
-    // 超过 360ms 无输入或反向滚动时重置累计值，防止触控板微小残差叠加
+    // 超过 360ms 无输入或反向滚动时重置累计值
     if (now.difference(_lastWheelSample).inMilliseconds > 360 ||
         (_wheelAccum != 0.0 && _wheelAccum.sign != dy.sign)) {
       _wheelAccum = 0.0;
     }
     _lastWheelSample = now;
     _wheelAccum += dy;
-    // 阈值 32：普通鼠标一格(100~120)立即切，高精度触控板轻滑几帧也顺滑触发
-    if (_wheelAccum.abs() >= 32.0) {
+    // 普通鼠标一格通常为 100~120，这里设 20 保证轻拨即切且兼顾触控板轻滑
+    if (_wheelAccum.abs() >= 20.0) {
       final dir = _wheelAccum > 0 ? 1 : -1;
       _wheelAccum = 0.0;
       _lastWheel = now;
@@ -564,6 +655,7 @@ class _FeedPageState extends State<FeedPage> {
             if (!next && _volume <= 0) _volume = 80.0;
           });
           unawaited(_activePlayer.setVolume(next ? 0 : _volume));
+          _saveAudioPrefs();
           _showNotice(next ? '已静音' : '已取消静音');
           return KeyEventResult.handled;
         }
@@ -600,10 +692,11 @@ class _FeedPageState extends State<FeedPage> {
                           onPointerSignal: _onPointerSignal,
                           child: Stack(
                           children: [
-                      // 垂直 120Hz 原生推荐流
+                      // 垂直 120Hz 原生推荐流（禁用底层 Scrollable 抢占滚轮，由舞台独占滚轮切剧）
                       PageView.builder(
                         controller: _pageController,
                         scrollDirection: Axis.vertical,
+                        physics: const NeverScrollableScrollPhysics(),
                         itemCount: _items.length,
                         onPageChanged: (idx) => _playIndex(idx),
                         itemBuilder: (context, idx) {
@@ -626,7 +719,7 @@ class _FeedPageState extends State<FeedPage> {
                                         child: Transform.scale(
                                           scale: 1.25,
                                           child: ImageFiltered(
-                                            imageFilter: ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+                                            imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
                                             child: Opacity(
                                               opacity: 0.34,
                                               child: Image.network(
@@ -712,12 +805,12 @@ class _FeedPageState extends State<FeedPage> {
                                           begin: Alignment.topCenter,
                                           end: Alignment.bottomCenter,
                                           colors: [
-                                            Color(0x8A0B0B0D),
+                                            Color(0xA80B0B0D),
                                             Colors.transparent,
                                             Colors.transparent,
                                             Color(0xE60B0B0D),
                                           ],
-                                          stops: [0.0, 0.14, 0.58, 1.0],
+                                          stops: [0.0, 0.16, 0.58, 1.0],
                                         ),
                                       ),
                                     ),
@@ -743,7 +836,7 @@ class _FeedPageState extends State<FeedPage> {
                                           child: Text('•', style: TextStyle(fontSize: 12, color: Color(0xFFC41E27))),
                                         ),
                                         Text(
-                                          '第 ${item.firstVidIndex} 集',
+                                          '第 ${isCurrent ? (_lockedEpIndex ?? item.firstVidIndex) : item.firstVidIndex} 集',
                                           style: const TextStyle(fontSize: 12, color: Color(0xB8F5F5F7)),
                                         ),
                                       ],
@@ -751,16 +844,16 @@ class _FeedPageState extends State<FeedPage> {
                                     const SizedBox(height: 8),
                                     Text(
                                       item.title,
-                                      maxLines: 1,
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        fontSize: 28,
+                                        fontSize: 24,
                                         fontWeight: FontWeight.w600,
                                         fontFamily: kAppFontFamily,
                                         fontFamilyFallback: kAppFontFallback,
                                         color: Color(0xFFF4EFE6),
                                         letterSpacing: 0.2,
-                                        height: 1.2,
+                                        height: 1.28,
                                         shadows: [Shadow(color: Color(0xAA000000), blurRadius: 12)],
                                       ),
                                     ),
@@ -831,7 +924,7 @@ class _FeedPageState extends State<FeedPage> {
                                             widget.onPlayFull!(
                                               item,
                                               vid: curVid,
-                                              vidIndex: item.firstVidIndex,
+                                              vidIndex: isCurrent ? (_lockedEpIndex ?? item.firstVidIndex) : item.firstVidIndex,
                                               position: _position,
                                               muted: _muted,
                                               volume: _volume,
@@ -877,12 +970,13 @@ class _FeedPageState extends State<FeedPage> {
                                 ),
                               ),
 
-                              // 右侧竖排互动轨（位置/尺寸/间距与播放页 1:1 像素对齐）
-                              Positioned(
-                                right: 24,
-                                top: 0,
-                                bottom: 72,
-                                child: Builder(
+                              // 右侧竖排互动轨（位置/尺寸/间距/磨砂材质与播放页 1:1 像素对齐；评论抽屉打开时自动隐藏防重叠）
+                              if (!_showComments)
+                                Positioned(
+                                  right: 18,
+                                  top: 0,
+                                  bottom: 72,
+                                  child: Builder(
                                   builder: (_) {
                                     final curVid = isCurrent ? (_currentPlay?.vid ?? item.firstVid) : item.firstVid;
                                     final liked = widget.store.isLiked(item.seriesId, curVid);
@@ -892,50 +986,58 @@ class _FeedPageState extends State<FeedPage> {
                                     final baseFavs = sCounts?.$2 ?? 0;
                                     final displayFavs = baseFavs > 0 ? baseFavs + (followed ? 1 : 0) : 0;
                                     final cTotal = _commentCountCache['${item.seriesId}:$curVid'] ?? 0;
-                                    return Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        _RailAction(
-                                          icon: LucideIcons.heart,
-                                          label: displayLikes > 0 ? _fmtCount(displayLikes) : (liked ? '已赞' : '点赞'),
-                                          active: liked,
-                                          accentRed: liked,
-                                          onTap: () {
-                                            final nowLiked = widget.store.toggleLike(item.seriesId, curVid);
-                                            _showNotice(nowLiked ? '已本地点赞' : '已取消点赞');
-                                          },
+                                    return Center(
+                                      child: OpticalGlassBox(
+                                        borderRadius: 24,
+                                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                                        color: const Color(0x780B0B0F),
+                                        blurSigma: 14,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            _RailAction(
+                                              icon: LucideIcons.heart,
+                                              label: displayLikes > 0 ? _fmtCount(displayLikes) : (liked ? '已赞' : '点赞'),
+                                              active: liked,
+                                              accentRed: liked,
+                                              onTap: () {
+                                                final nowLiked = widget.store.toggleLike(item.seriesId, curVid);
+                                                _showNotice(nowLiked ? '已本地点赞' : '已取消点赞');
+                                              },
+                                            ),
+                                            const SizedBox(height: 8),
+                                            _RailAction(
+                                              icon: LucideIcons.messageCircle,
+                                              label: cTotal > 0 ? _fmtCount(cTotal) : '评论',
+                                              active: _showComments,
+                                              onTap: () {
+                                                setState(() => _showComments = !_showComments);
+                                                widget.onCommentsVisibilityChanged?.call(_showComments);
+                                              },
+                                            ),
+                                            const SizedBox(height: 8),
+                                            _RailAction(
+                                              icon: LucideIcons.bookmark,
+                                              label: displayFavs > 0 ? _fmtCount(displayFavs) : (followed ? '已追剧' : '追剧'),
+                                              active: followed,
+                                              onTap: () {
+                                                widget.store.toggleFollow(item);
+                                                _showNotice(followed ? '已取消追剧' : '已加入追剧');
+                                              },
+                                            ),
+                                            const SizedBox(height: 8),
+                                            _RailAction(
+                                              icon: LucideIcons.share2,
+                                              label: '分享',
+                                              onTap: () {
+                                                final shareUrl = 'https://www.hongguoduanju.com/detail?series_id=${item.seriesId}';
+                                                Clipboard.setData(ClipboardData(text: '《${item.title}》 $shareUrl'));
+                                                _showNotice('已复制分享链接');
+                                              },
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(height: 16),
-                                        _RailAction(
-                                          icon: LucideIcons.messageCircle,
-                                          label: cTotal > 0 ? _fmtCount(cTotal) : '评论',
-                                          active: _showComments,
-                                          onTap: () {
-                                            setState(() => _showComments = !_showComments);
-                                            widget.onCommentsVisibilityChanged?.call(_showComments);
-                                          },
-                                        ),
-                                        const SizedBox(height: 16),
-                                        _RailAction(
-                                          icon: LucideIcons.bookmark,
-                                          label: displayFavs > 0 ? _fmtCount(displayFavs) : (followed ? '已追剧' : '追剧'),
-                                          active: followed,
-                                          onTap: () {
-                                            widget.store.toggleFollow(item);
-                                            _showNotice(followed ? '已取消追剧' : '已加入追剧');
-                                          },
-                                        ),
-                                        const SizedBox(height: 16),
-                                        _RailAction(
-                                          icon: LucideIcons.share2,
-                                          label: '分享',
-                                          onTap: () {
-                                            final shareUrl = 'https://www.hongguoduanju.com/detail?series_id=${item.seriesId}';
-                                            Clipboard.setData(ClipboardData(text: '《${item.title}》 $shareUrl'));
-                                            _showNotice('已复制分享链接');
-                                          },
-                                        ),
-                                      ],
+                                      ),
                                     );
                                   },
                                 ),
@@ -989,14 +1091,25 @@ class _FeedPageState extends State<FeedPage> {
                         },
                       ),
 
-                      // 居中顶部频道切换栏（红果原版风格：白字 + 短绯红下划线）
+                      // 居中顶部频道切换栏（空白处支持拖动窗口与双击最大化）
                       Positioned(
-                        top: 10,
+                        top: 0,
                         left: 0,
                         right: 0,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
+                        height: 56,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onPanStart: (_) => windowManager.startDragging(),
+                          onDoubleTap: () async {
+                            if (await windowManager.isMaximized()) {
+                              await windowManager.unmaximize();
+                            } else {
+                              await windowManager.maximize();
+                            }
+                          },
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -1017,7 +1130,10 @@ class _FeedPageState extends State<FeedPage> {
                                               fontWeight: _channel == slug ? FontWeight.w600 : FontWeight.w500,
                                               color: _channel == slug
                                                   ? const Color(0xFFF5F5F7)
-                                                  : const Color(0x99F5F5F7),
+                                                  : const Color(0xCCF5F5F7),
+                                              shadows: const [
+                                                Shadow(color: Color(0xCC000000), blurRadius: 10),
+                                              ],
                                             ),
                                           ),
                                           const SizedBox(height: 4),
@@ -1037,7 +1153,7 @@ class _FeedPageState extends State<FeedPage> {
                               ],
                             ),
                             Positioned(
-                              right: _showComments ? 16 : 196,
+                              right: 196,
                               child: Row(
                                 children: [
                                   IconButton(
@@ -1067,28 +1183,31 @@ class _FeedPageState extends State<FeedPage> {
                               ),
                             ),
                           ],
+                          ),
                         ),
                       ),
 
-                      // 轻量顶部提示
+                      // 轻量顶部提示（扣除频道栏高度 + 16px 安全呼吸边距）
                       if (_notice.isNotEmpty)
                         Positioned(
-                          top: 56,
-                          left: 0,
-                          right: 0,
-                          child: Center(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: const Color(0xDD141418),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: const Color(0x22FFFFFF)),
-                              ),
-                              child: Text(_notice, style: const TextStyle(fontSize: 12, color: Color(0xFFF5F5F7))),
-                            )
-                                .animate(key: ValueKey(_notice))
-                                .fadeIn(duration: 180.ms, curve: Curves.easeOutCubic)
-                                .slideY(begin: -0.18, end: 0, duration: 180.ms, curve: Curves.easeOutCubic),
+                          top: 68,
+                          left: 16,
+                          right: 16,
+                          child: IgnorePointer(
+                            child: Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xE6141418),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: const Color(0x24FFFFFF)),
+                                ),
+                                child: Text(_notice, style: const TextStyle(fontSize: 12, color: Color(0xFFF5F5F7))),
+                              )
+                                  .animate(key: ValueKey(_notice))
+                                  .fadeIn(duration: 180.ms, curve: Curves.easeOutCubic)
+                                  .slideY(begin: -0.18, end: 0, duration: 180.ms, curve: Curves.easeOutCubic),
+                            ),
                           ),
                         ),
 
@@ -1219,9 +1338,11 @@ class _FeedPageState extends State<FeedPage> {
                         ),
                       ),
 
-                      // 2. 右下角「放映机精密控制胶囊」（克制扁平哑光，零阴影零高光）
-                      Positioned(
-                        right: 24,
+                      // 2. 右下角「放映机精密控制胶囊」（评论抽屉展开时自动平滑左移避让，绝不被压住）
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        right: _showComments ? 376 : 24,
                         bottom: 28,
                         child: OpticalGlassBox(
                           height: 40,
@@ -1292,6 +1413,7 @@ class _FeedPageState extends State<FeedPage> {
                                         if (!next && _volume <= 0) _volume = 80.0;
                                       });
                                       await _activePlayer.setVolume(next ? 0 : _volume);
+                                      _saveAudioPrefs();
                                     },
                                     child: Padding(
                                       padding: const EdgeInsets.all(5),
@@ -1330,7 +1452,11 @@ class _FeedPageState extends State<FeedPage> {
                                             unawaited(_activePlayer.setVolume(v));
                                           },
                                           onChangeEnd: (v) {
-                                            unawaited(widget.core.savePrefs({'volume': v.round()}));
+                                            unawaited(
+                                              widget.core
+                                                  .savePrefs({'volume': v.round(), 'muted': v <= 0})
+                                                  .catchError((_) => <String, dynamic>{}),
+                                            );
                                           },
                                         ),
                                       ),
@@ -1403,29 +1529,25 @@ class _FeedPageState extends State<FeedPage> {
                               ),
                             ),
                           ),
+                      if (_showComments && _items.isNotEmpty)
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          bottom: 0,
+                          child: CommentsDrawer(
+                            core: widget.core,
+                            seriesId: _items[_index].seriesId,
+                            vid: _currentPlay?.vid ?? _items[_index].firstVid,
+                            onClose: () {
+                              setState(() => _showComments = false);
+                              widget.onCommentsVisibilityChanged?.call(false);
+                            },
+                          ),
+                        ),
                     ],
                   ),
                         ),
                       ),
-                      if (_showComments && _items.isNotEmpty)
-                        ListenableBuilder(
-                          listenable: AppThemeController.instance,
-                          builder: (_, _) => Theme(
-                            data: AppThemeController.instance.themeData,
-                            child: ColoredBox(
-                              color: AppThemeController.instance.palette.bg,
-                              child: CommentsDrawer(
-                                core: widget.core,
-                                seriesId: _items[_index].seriesId,
-                                vid: _currentPlay?.vid ?? _items[_index].firstVid,
-                                onClose: () {
-                                  setState(() => _showComments = false);
-                                  widget.onCommentsVisibilityChanged?.call(false);
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
     );
@@ -1463,25 +1585,26 @@ class _RailAction extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 34,
+                height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: active ? activeBg : Colors.transparent,
                   shape: BoxShape.circle,
                 ),
                 child: accentRed
-                    ? LikePulseIcon(icon: icon, size: 21, color: iconColor, active: active)
-                    : Icon(icon, size: 21, color: iconColor),
+                    ? LikePulseIcon(icon: icon, size: 17, color: iconColor, active: active)
+                    : Icon(icon, size: 17, color: iconColor),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  fontSize: 10.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                   color: active ? const Color(0xFFF4EFE6) : const Color(0xB8F4EFE6),
                   fontFeatures: const [FontFeature.tabularFigures()],
+                  shadows: const [Shadow(color: Color(0x99000000), blurRadius: 6)],
                 ),
               ),
             ],

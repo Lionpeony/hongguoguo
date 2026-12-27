@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:forui/forui.dart';
@@ -60,24 +62,29 @@ class PlayerIconBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isOn = active && onTap != null;
-    return Container(
-      decoration: BoxDecoration(
-        color: isOn ? PlayerColors.activeBg : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: IconButton(
-        onPressed: onTap,
-        icon: Icon(
-          icon,
-          size: size,
-          color: onTap == null
-              ? PlayerColors.disabledIcon
-              : (isOn ? const Color(0xFFFFF8EE) : PlayerColors.paperDim),
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: tooltip,
+      child: Container(
+        decoration: BoxDecoration(
+          color: isOn ? PlayerColors.activeBg : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
         ),
-        tooltip: tooltip,
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.all(6),
-        constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+        child: IconButton(
+          onPressed: onTap,
+          icon: Icon(
+            icon,
+            size: size,
+            color: onTap == null
+                ? PlayerColors.disabledIcon
+                : (isOn ? const Color(0xFFFFF8EE) : PlayerColors.paperDim),
+          ),
+          tooltip: tooltip,
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.all(6),
+          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+        ),
       ),
     );
   }
@@ -156,25 +163,26 @@ class PlayerRightAction extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 34,
+                height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: active ? activeBg : Colors.transparent,
                   shape: BoxShape.circle,
                 ),
                 child: accentRed
-                    ? LikePulseIcon(icon: icon, size: 21, color: iconColor, active: active)
-                    : Icon(icon, size: 21, color: iconColor),
+                    ? LikePulseIcon(icon: icon, size: 17, color: iconColor, active: active)
+                    : Icon(icon, size: 17, color: iconColor),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                   color: active ? PlayerColors.paper : PlayerColors.paperMuted,
                   fontFeatures: const [FontFeature.tabularFigures()],
+                  shadows: const [Shadow(color: Color(0x99000000), blurRadius: 6)],
                 ),
               ),
             ],
@@ -185,7 +193,7 @@ class PlayerRightAction extends StatelessWidget {
   }
 }
 
-class PlayerPopoverCard extends StatelessWidget {
+class PlayerPopoverCard extends StatefulWidget {
   final double width;
   final String title;
   final String? badge;
@@ -195,6 +203,7 @@ class PlayerPopoverCard extends StatelessWidget {
   final Widget child;
   final bool expandChild;
   final Alignment origin;
+  final bool dockedRight;
 
   const PlayerPopoverCard({
     super.key,
@@ -207,75 +216,199 @@ class PlayerPopoverCard extends StatelessWidget {
     required this.child,
     this.expandChild = false,
     this.origin = Alignment.bottomCenter,
+    this.dockedRight = false,
   });
+
+  @override
+  State<PlayerPopoverCard> createState() => _PlayerPopoverCardState();
+}
+
+class _PlayerPopoverCardState extends State<PlayerPopoverCard> {
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    final next = n.metrics.pixels > 2.0;
+    if (next != _scrolled) {
+      setState(() => _scrolled = next);
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    return OpticalGlassBox(
-      width: width,
-      borderRadius: 12,
-      padding: const EdgeInsets.all(14),
-      color: colors.card.withValues(alpha: 0.94),
-      blurSigma: 20,
-      elevated: true,
-      child: Column(
-        mainAxisSize: expandChild ? MainAxisSize.max : MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Text(
-                title,
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: colors.foreground),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final resolvedWidth = constraints.maxWidth.isFinite
+            ? math.min(widget.width, constraints.maxWidth)
+            : widget.width;
+
+        Widget bodyContent;
+        if (widget.expandChild) {
+          bodyContent = Expanded(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: widget.child,
+            ),
+          );
+        } else if (widget.dockedRight) {
+          // 贴边抽屉内部可能直接传入 Expanded(child: SingleChildScrollView(...))
+          bodyContent = widget.child is Expanded
+              ? Expanded(
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: (widget.child as Expanded).child,
+                  ),
+                )
+              : Expanded(
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: SingleChildScrollView(child: widget.child),
+                  ),
+                );
+        } else {
+          // 锚点气泡受外层最大可用高度约束，高度不足时自动内部滚动，标题栏始终固定不动
+          bodyContent = Flexible(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: widget.child,
               ),
-              if (badge != null && badge!.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: accentBadge ? PlayerColors.accentSoft : colors.secondary,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: accentBadge ? PlayerColors.accentBorder : colors.border,
-                    ),
-                  ),
-                  child: Text(
-                    badge!,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: accentBadge ? PlayerColors.accentText : colors.mutedForeground,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
+            ),
+          );
+        }
+
+        final headerAndBody = Column(
+          mainAxisSize: (widget.expandChild || widget.dockedRight)
+              ? MainAxisSize.max
+              : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  widget.title,
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: colors.foreground),
+                ),
+                if (widget.badge != null && widget.badge!.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  widget.accentBadge
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: PlayerColors.accentSoft,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: PlayerColors.accentBorder),
+                          ),
+                          child: Text(
+                            widget.badge!,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: PlayerColors.accentText,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        )
+                      : Text(
+                          widget.badge!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w400,
+                            color: colors.mutedForeground,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                ],
+                const Spacer(),
+                ?widget.trailing,
+                IconButton(
+                  onPressed: widget.onClose,
+                  icon: Icon(LucideIcons.x, size: 14, color: colors.mutedForeground),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  tooltip: '关闭',
                 ),
               ],
-              const Spacer(),
-              ?trailing,
-              IconButton(
-                onPressed: onClose,
-                icon: Icon(LucideIcons.x, size: 14, color: colors.mutedForeground),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                tooltip: '关闭',
+            ),
+            // 仅在内容滚离顶部时渐显 1px 分隔线，静止顶部时与标题栏无缝衔接
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              height: 1,
+              margin: const EdgeInsets.only(top: 9, bottom: 9),
+              color: _scrolled ? const Color(0x2AFFFFFF) : const Color(0x10FFFFFF),
+            ),
+            bodyContent,
+          ],
+        );
+
+        final radius = BorderRadius.circular(16);
+        final glassShell = Container(
+          width: resolvedWidth,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x88000000),
+                blurRadius: 36,
+                offset: Offset(0, 14),
               ),
             ],
           ),
-          Divider(color: colors.border, height: 18),
-          if (expandChild) Expanded(child: child) else child,
-        ],
-      ),
-    )
-        .animate()
-        .fadeIn(duration: 180.ms, curve: Curves.easeOutCubic)
-        .scale(
-          alignment: origin,
-          begin: const Offset(0.95, 0.95),
-          end: const Offset(1, 1),
-          duration: 180.ms,
-          curve: Curves.easeOutCubic,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+              child: Container(
+                padding: EdgeInsets.fromLTRB(
+                  widget.dockedRight ? 18 : 16,
+                  widget.dockedRight ? 16 : 14,
+                  widget.dockedRight ? 18 : 16,
+                  14,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xBD101015),
+                  borderRadius: radius,
+                  border: Border.all(color: const Color(0x1CFFFFFF), width: 0.8),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.0, 0.16, 1.0],
+                    colors: [
+                      Color(0x14FFFFFF),
+                      Color(0x00FFFFFF),
+                      Color(0x00000000),
+                    ],
+                  ),
+                ),
+                child: headerAndBody,
+              ),
+            ),
+          ),
         );
+
+        if (widget.dockedRight) {
+          return glassShell
+              .animate()
+              .fadeIn(duration: 180.ms, curve: Curves.easeOutCubic)
+              .slideX(begin: 0.05, end: 0, duration: 220.ms, curve: Curves.easeOutCubic);
+        }
+
+        return glassShell
+            .animate()
+            .fadeIn(duration: 160.ms, curve: Curves.easeOutCubic)
+            .scale(
+              alignment: widget.origin,
+              begin: const Offset(0.95, 0.95),
+              end: const Offset(1, 1),
+              duration: 180.ms,
+              curve: Curves.easeOutCubic,
+            );
+      },
+    );
   }
 }
 
@@ -306,36 +439,41 @@ class PlayerSegRow<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colors;
+    // 彻底去掉外描边黑盒，采用极轻无框微透槽 + 纯白高对比滑块（与选集/倍速同源）
     return Container(
-      padding: const EdgeInsets.all(2),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: colors.background.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.border),
+        color: const Color(0x0DFFFFFF),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         children: options.map((opt) {
           final active = opt.$1 == value;
           return Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: () => onSelect(opt.$1),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
-                curve: Curves.easeOutCubic,
-                height: 26,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: active ? colors.secondary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  opt.$2,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: active ? FontWeight.w500 : FontWeight.w400,
-                    color: active ? colors.foreground : colors.mutedForeground,
+            child: PressScale(
+              pressedScale: 0.96,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onSelect(opt.$1),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    curve: Curves.easeOutCubic,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: active ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      opt.$2,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                        color: active ? const Color(0xFF0E0E12) : const Color(0xFFA0A0AE),
+                      ),
+                    ),
                   ),
                 ),
               ),

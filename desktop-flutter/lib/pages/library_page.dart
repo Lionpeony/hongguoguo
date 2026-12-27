@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../widgets/scroll_reveal.dart';
 import '../local_store.dart';
 import '../widgets/studio_motion.dart';
+import '../widgets/studio_skeleton.dart';
 
 class LibraryPage extends StatefulWidget {
   final HongguoCoreClient core;
@@ -47,7 +48,6 @@ class _LibraryPageState extends State<LibraryPage> {
   String _error = '';
   List<DramaItem> _items = const [];
   List<GenreTag> _genres = const [];
-  int _heroIndex = 0;
   final Set<String> _revealedIds = {};
   final Random _rng = Random();
 
@@ -122,7 +122,6 @@ class _LibraryPageState extends State<LibraryPage> {
       setState(() {
         if (reset) {
           _items = res.items;
-          _heroIndex = 0;
           _revealedIds.clear();
         } else {
           final seen = _items.map((e) => e.seriesId).toSet();
@@ -151,11 +150,6 @@ class _LibraryPageState extends State<LibraryPage> {
     widget.onOpenDetail(picked);
   }
 
-  void _stepHero(int delta, int count) {
-    if (count <= 1) return;
-    setState(() => _heroIndex = (_heroIndex + delta + count) % count);
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.appPalette;
@@ -172,15 +166,8 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     }
     if (_loading && _items.isEmpty) {
-      return Center(
-        child: CircularProgressIndicator(color: p.textSecondary, strokeWidth: 2),
-      );
+      return const StudioPosterGridSkeleton();
     }
-
-    final heroPool = _items.take(4).toList();
-    final safeHeroIdx = heroPool.isEmpty ? 0 : (_heroIndex % heroPool.length);
-    final heroItem = heroPool.isNotEmpty ? heroPool[safeHeroIdx] : null;
-    final followed = heroItem != null && widget.store.isFollowing(heroItem.seriesId);
 
     return Stack(
       children: [
@@ -193,183 +180,10 @@ class _LibraryPageState extends State<LibraryPage> {
           },
           child: CustomScrollView(
       slivers: [
-        // 1. Hero 三叠封面轮播（自适应深色中性炭 / 浅色纯白）
-        if (heroItem != null)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(28, 16, 28, 14),
-              child: Container(
-                height: 300,
-                decoration: BoxDecoration(
-                  color: p.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: p.border),
-                  gradient: RadialGradient(
-                    center: const Alignment(0.36, 0.0),
-                    radius: 0.9,
-                    colors: [
-                      p.isDark ? const Color(0x1EE50914) : const Color(0x0CD93025),
-                      p.surface,
-                    ],
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 24),
-                child: Row(
-                  children: [
-                    // 左侧文案与主操作
-                    Expanded(
-                      flex: 11,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            [
-                              '本期主推',
-                              if (heroItem.total > 0) '全 ${heroItem.total} 集',
-                            ].join(' · '),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: p.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            heroItem.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 34,
-                              fontWeight: FontWeight.w700,
-                              color: p.textPrimary,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            heroItem.description.isNotEmpty
-                                ? heroItem.description
-                                : '点击「立即播放」开启 1080P 原生硬解，无需等待缓冲。',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              height: 1.6,
-                              color: p.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 22),
-                          Row(
-                            children: [
-                              FilledButton.icon(
-                                onPressed: () => widget.onPlay(heroItem),
-                                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                                label: const Text('立即播放'),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: p.isDark
-                                      ? const Color(0xFFECECEE)
-                                      : const Color(0xFF1C1C1E),
-                                  foregroundColor: p.isDark
-                                      ? const Color(0xFF0F0F11)
-                                      : Colors.white,
-                                  fixedSize: const Size(124, 42),
-                                  padding: EdgeInsets.zero,
-                                  shape: const StadiumBorder(),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              OutlinedButton.icon(
-                                onPressed: () => widget.store.toggleFollow(heroItem),
-                                icon: Icon(
-                                  followed ? Icons.bookmark_rounded : Icons.add_rounded,
-                                  size: 16,
-                                ),
-                                label: Text(followed ? '已追剧' : '加入追剧'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: p.textPrimary,
-                                  side: BorderSide(color: p.borderStrong),
-                                  fixedSize: const Size(118, 42),
-                                  padding: EdgeInsets.zero,
-                                  shape: const StadiumBorder(),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              OutlinedButton.icon(
-                                onPressed: () => widget.onOpenDetail(heroItem),
-                                icon: const Icon(Icons.info_outline_rounded, size: 16),
-                                label: const Text('详情'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: p.textSecondary,
-                                  side: BorderSide(color: p.border),
-                                  fixedSize: const Size(86, 42),
-                                  padding: EdgeInsets.zero,
-                                  shape: const StadiumBorder(),
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              _CircleStepBtn(
-                                icon: Icons.chevron_left_rounded,
-                                onTap: () => _stepHero(-1, heroPool.length),
-                              ),
-                              const SizedBox(width: 8),
-                              for (int i = 0; i < heroPool.length; i++)
-                                GestureDetector(
-                                  onTap: () => setState(() => _heroIndex = i),
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 180),
-                                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                                    width: i == safeHeroIdx ? 18 : 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(999),
-                                      color: i == safeHeroIdx
-                                          ? p.textPrimary
-                                          : p.textMuted.withValues(alpha: 0.45),
-                                    ),
-                                  ),
-                                ),
-                              const SizedBox(width: 8),
-                              _CircleStepBtn(
-                                icon: Icons.chevron_right_rounded,
-                                onTap: () => _stepHero(1, heroPool.length),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(width: 36),
-
-                    // 右侧：错落三叠立体海报舞台
-                    SizedBox(
-                      width: 340,
-                      height: 256,
-                      child: Stack(
-                        alignment: Alignment.centerRight,
-                        clipBehavior: Clip.none,
-                        children: [
-                          for (final depth in const [2, 1, 0])
-                            if (heroPool.length > depth)
-                              _buildHeroPoster(
-                                heroPool[(safeHeroIdx + depth) % heroPool.length],
-                                depth,
-                              ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-        // 2. 体裁 + 题材多维筛选条 + 随机抽剧
+        // 1. 体裁 + 题材多维筛选条 + 随机抽剧（极简高效，首屏直达片库内容）
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 2, 28, 12),
+            padding: const EdgeInsets.fromLTRB(28, 16, 28, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -377,36 +191,43 @@ class _LibraryPageState extends State<LibraryPage> {
                   children: [
                     for (final (slug, label) in _categories)
                       Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Material(
-                          color: _category == slug ? p.surfaceElevated : Colors.transparent,
-                          shape: StadiumBorder(
-                            side: BorderSide(
-                              color: _category == slug ? p.borderStrong : Colors.transparent,
-                            ),
-                          ),
-                          child: InkWell(
-                            customBorder: const StadiumBorder(),
-                            onTap: () {
-                              if (_category == slug) return;
-                              widget.core.savePrefs({'libraryCategory': slug}).catchError((_) => <String, dynamic>{});
-                              setState(() {
-                                _category = slug;
-                                _genre = '';
-                                _extraFilters.clear();
-                              });
-                              _load(reset: true);
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                              child: Text(
-                                label,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: _category == slug ? FontWeight.w600 : FontWeight.w500,
-                                  color: _category == slug ? p.textPrimary : p.textSecondary,
+                        padding: const EdgeInsets.only(right: 20),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () {
+                            if (_category == slug) return;
+                            widget.core.savePrefs({'libraryCategory': slug}).catchError((_) => <String, dynamic>{});
+                            setState(() {
+                              _category = slug;
+                              _genre = '';
+                              _extraFilters.clear();
+                            });
+                            _load(reset: true);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: _category == slug ? FontWeight.w600 : FontWeight.w400,
+                                    color: _category == slug ? p.textPrimary : p.textSecondary,
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(height: 5),
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  width: _category == slug ? 20 : 0,
+                                  height: 2,
+                                  decoration: BoxDecoration(
+                                    color: p.textPrimary,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -720,7 +541,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   crossAxisCount: cols,
                   crossAxisSpacing: _compact ? 10 : 14,
                   mainAxisSpacing: _compact ? 16 : 22,
-                  childAspectRatio: _compact ? 0.56 : 0.60,
+                  childAspectRatio: _compact ? 0.54 : 0.58,
                 ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -791,93 +612,6 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           ),
       ],
-    );
-  }
-
-  Widget _buildHeroPoster(DramaItem item, int depth) {
-    final leftOffset = depth == 0 ? 0.0 : (depth == 1 ? 82.0 : 152.0);
-    final angle = depth == 0 ? 0.0 : (depth == 1 ? 0.055 : 0.11);
-    final scale = depth == 0 ? 1.0 : (depth == 1 ? 0.88 : 0.78);
-    final opacity = depth == 0 ? 1.0 : (depth == 1 ? 0.76 : 0.48);
-
-    return AnimatedPositioned(
-      key: ValueKey('hero-${item.seriesId}'),
-      duration: StudioMotion.switchDur,
-      curve: StudioMotion.easeOut,
-      left: leftOffset,
-      child: GestureDetector(
-        onTap: () {
-          if (depth == 0) {
-            widget.onOpenDetail(item);
-          } else {
-            _stepHero(depth, _items.take(4).length);
-          }
-        },
-        child: AnimatedScale(
-          duration: StudioMotion.switchDur,
-          curve: StudioMotion.easeOut,
-          scale: scale,
-          child: AnimatedRotation(
-            duration: StudioMotion.switchDur,
-            curve: StudioMotion.easeOut,
-            turns: angle / (2 * 3.1415926535),
-            child: AnimatedOpacity(
-              duration: StudioMotion.switchDur,
-              curve: StudioMotion.easeOut,
-              opacity: opacity,
-              child: Container(
-                width: 174,
-                height: 248,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: depth == 0
-                        ? context.appPalette.borderStrong
-                        : context.appPalette.border,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: context.appPalette.isDark ? 0.58 : 0.16),
-                      blurRadius: context.appPalette.isDark ? 28 : 18,
-                      offset: Offset(0, context.appPalette.isDark ? 14 : 8),
-                    ),
-                  ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: StudioFadeImage(
-                  url: item.cover.isNotEmpty ? widget.core.coverUrl(item.cover) : '',
-                  cacheWidth: 360,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CircleStepBtn extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  const _CircleStepBtn({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.appPalette;
-    return InkWell(
-      customBorder: const CircleBorder(),
-      onTap: onTap,
-      child: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: p.surfaceElevated.withValues(alpha: 0.72),
-          border: Border.all(color: p.border),
-        ),
-        child: Icon(icon, size: 17, color: p.textPrimary),
-      ),
     );
   }
 }

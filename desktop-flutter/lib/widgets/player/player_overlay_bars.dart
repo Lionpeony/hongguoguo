@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:window_manager/legacy.dart';
 import '../cinema_surface.dart';
 import '../mini_window_controller.dart';
 import 'player_chrome.dart';
@@ -10,7 +11,6 @@ class PlayerTopBar extends StatelessWidget {
   final int currentIndex;
   final VoidCallback onClose;
   final VoidCallback onToggleMini;
-  final VoidCallback onDownload;
 
   const PlayerTopBar({
     super.key,
@@ -19,7 +19,6 @@ class PlayerTopBar extends StatelessWidget {
     required this.currentIndex,
     required this.onClose,
     required this.onToggleMini,
-    required this.onDownload,
   });
 
   @override
@@ -34,9 +33,19 @@ class PlayerTopBar extends StatelessWidget {
         opacity: visible ? 1.0 : 0.0,
         child: IgnorePointer(
           ignoring: !visible,
-          child: Container(
-            height: 82,
-            padding: const EdgeInsets.only(bottom: 22),
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onPanStart: (_) => windowManager.startDragging(),
+            onDoubleTap: () async {
+              if (await windowManager.isMaximized()) {
+                await windowManager.unmaximize();
+              } else {
+                await windowManager.maximize();
+              }
+            },
+            child: Container(
+              height: 82,
+              padding: const EdgeInsets.only(bottom: 22),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
@@ -106,27 +115,18 @@ class PlayerTopBar extends StatelessWidget {
                 ),
                 Positioned(
                   right: 176,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        onPressed: onToggleMini,
-                        icon: Icon(
-                          LucideIcons.pictureInPicture2,
-                          size: 16,
-                          color: isMini ? PlayerColors.accentText : const Color(0xCCF4EFE6),
-                        ),
-                        tooltip: isMini ? '恢复窗口' : '置顶小窗',
-                      ),
-                      IconButton(
-                        onPressed: onDownload,
-                        icon: const Icon(LucideIcons.download, size: 16, color: Color(0xCCF4EFE6)),
-                        tooltip: '下载当前集',
-                      ),
-                    ],
+                  child: IconButton(
+                    onPressed: onToggleMini,
+                    icon: Icon(
+                      LucideIcons.pictureInPicture2,
+                      size: 16,
+                      color: isMini ? PlayerColors.accentText : const Color(0xCCF4EFE6),
+                    ),
+                    tooltip: isMini ? '恢复窗口' : '置顶小窗',
                   ),
                 ),
               ],
+            ),
             ),
           ),
         ),
@@ -172,7 +172,7 @@ class PlayerRightRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Positioned(
-      right: 24,
+      right: 18,
       top: 0,
       bottom: 72,
       child: AnimatedOpacity(
@@ -180,44 +180,52 @@ class PlayerRightRail extends StatelessWidget {
         opacity: visible ? 1.0 : 0.0,
         child: IgnorePointer(
           ignoring: !visible,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              PlayerRightAction(
-                icon: LucideIcons.heart,
-                label: displayLikes > 0 ? fmtCount(displayLikes) : (liked ? '已赞' : '点赞'),
-                active: liked,
-                accentRed: liked,
-                onTap: onToggleLike,
+          child: Center(
+            child: OpticalGlassBox(
+              borderRadius: 24,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              color: const Color(0x780B0B0F),
+              blurSigma: 14,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PlayerRightAction(
+                    icon: LucideIcons.heart,
+                    label: displayLikes > 0 ? fmtCount(displayLikes) : (liked ? '已赞' : '点赞'),
+                    active: liked,
+                    accentRed: liked,
+                    onTap: onToggleLike,
+                  ),
+                  const SizedBox(height: 8),
+                  PlayerRightAction(
+                    icon: LucideIcons.messageCircle,
+                    label: commentTotal > 0 ? fmtCount(commentTotal) : '评论',
+                    active: commentsActive,
+                    onTap: onToggleComments,
+                  ),
+                  const SizedBox(height: 8),
+                  PlayerRightAction(
+                    icon: LucideIcons.bookmark,
+                    label: favCount > 0 ? fmtCount(favCount) : (followed ? '已追剧' : '追剧'),
+                    active: followed,
+                    onTap: onToggleFollow,
+                  ),
+                  const SizedBox(height: 8),
+                  PlayerRightAction(
+                    icon: LucideIcons.info,
+                    label: '简介',
+                    active: infoActive,
+                    onTap: onToggleInfo,
+                  ),
+                  const SizedBox(height: 8),
+                  PlayerRightAction(
+                    icon: LucideIcons.share2,
+                    label: '分享',
+                    onTap: onShare,
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              PlayerRightAction(
-                icon: LucideIcons.messageCircle,
-                label: commentTotal > 0 ? fmtCount(commentTotal) : '评论',
-                active: commentsActive,
-                onTap: onToggleComments,
-              ),
-              const SizedBox(height: 16),
-              PlayerRightAction(
-                icon: LucideIcons.bookmark,
-                label: favCount > 0 ? fmtCount(favCount) : (followed ? '已追剧' : '追剧'),
-                active: followed,
-                onTap: onToggleFollow,
-              ),
-              const SizedBox(height: 16),
-              PlayerRightAction(
-                icon: LucideIcons.info,
-                label: '简介',
-                active: infoActive,
-                onTap: onToggleInfo,
-              ),
-              const SizedBox(height: 16),
-              PlayerRightAction(
-                icon: LucideIcons.share2,
-                label: '分享',
-                onTap: onShare,
-              ),
-            ],
+            ),
           ),
         ),
       ),

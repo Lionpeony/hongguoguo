@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../local_store.dart';
 import '../theme/app_theme.dart';
-import '../widgets/comment_text.dart';
+import '../widgets/rank_podium.dart';
 import '../widgets/scroll_reveal.dart';
 import '../widgets/studio_motion.dart';
+import '../widgets/studio_skeleton.dart';
 
 class RankingsPage extends StatefulWidget {
   final HongguoCoreClient core;
@@ -149,9 +150,7 @@ class _RankingsPageState extends State<RankingsPage> {
       );
     }
     if (_loading && _items.isEmpty) {
-      return Center(
-        child: CircularProgressIndicator(color: p.textSecondary, strokeWidth: 2),
-      );
+      return const StudioListRowsSkeleton();
     }
 
     final top1 = _items.isNotEmpty ? _items[0] : null;
@@ -306,58 +305,22 @@ class _RankingsPageState extends State<RankingsPage> {
           ),
         ),
 
-        // TOP 1–3 阶梯大卡（左 1 大卡 + 右 2/3 叠卡）
+        // TOP 1–3 三强领奖台（完整 2:3 竖版海报 + 紧凑三列统一卡片）
         if (top1 != null)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(28, 0, 28, 22),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 12,
-                    child: _Top1Card(
-                      item: top1,
-                      coverUrl: widget.core.coverUrl(top1.cover),
-                      followed: widget.store.isFollowing(top1.seriesId),
-                      onPlay: () => widget.onPlay(top1),
-                      onToggleFollow: () => widget.store.toggleFollow(top1),
-                      onOpenDetail: () => widget.onOpenDetail(top1),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    flex: 9,
-                    child: Column(
-                      children: [
-                        if (top2 != null)
-                          _TopSubCard(
-                            rank: 2,
-                            label: 'TOP 02 · 亚军',
-                            item: top2,
-                            coverUrl: widget.core.coverUrl(top2.cover),
-                            followed: widget.store.isFollowing(top2.seriesId),
-                            onPlay: () => widget.onPlay(top2),
-                            onToggleFollow: () => widget.store.toggleFollow(top2),
-                            onOpenDetail: () => widget.onOpenDetail(top2),
-                          ),
-                        if (top3 != null) ...[
-                          const SizedBox(height: 14),
-                          _TopSubCard(
-                            rank: 3,
-                            label: 'TOP 03 · 季军',
-                            item: top3,
-                            coverUrl: widget.core.coverUrl(top3.cover),
-                            followed: widget.store.isFollowing(top3.seriesId),
-                            onPlay: () => widget.onPlay(top3),
-                            onToggleFollow: () => widget.store.toggleFollow(top3),
-                            onOpenDetail: () => widget.onOpenDetail(top3),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+              padding: const EdgeInsets.fromLTRB(28, 2, 28, 20),
+              child: RankPodium(
+                topItems: [
+                  top1,
+                  if (top2 != null) top2,
+                  if (top3 != null) top3,
                 ],
+                coverUrl: widget.core.coverUrl,
+                isFollowing: widget.store.isFollowing,
+                onPlay: widget.onPlay,
+                onToggleFollow: widget.store.toggleFollow,
+                onOpenDetail: widget.onOpenDetail,
               ),
             ),
           ),
@@ -478,257 +441,6 @@ class _RankingsPageState extends State<RankingsPage> {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _Top1Card extends StatelessWidget {
-  final DramaItem item;
-  final String coverUrl;
-  final bool followed;
-  final VoidCallback onPlay;
-  final VoidCallback onToggleFollow;
-  final VoidCallback onOpenDetail;
-
-  const _Top1Card({
-    required this.item,
-    required this.coverUrl,
-    required this.followed,
-    required this.onPlay,
-    required this.onToggleFollow,
-    required this.onOpenDetail,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.appPalette;
-    return Container(
-      height: 238,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.border),
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: 4,
-            top: -8,
-            child: Text(
-              '01',
-              style: TextStyle(
-                fontSize: 64,
-                fontWeight: FontWeight.w800,
-                color: p.isDark ? const Color(0x0DFFFFFF) : const Color(0x0A000000),
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-          Row(
-            children: [
-              GestureDetector(
-                onTap: onOpenDetail,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                    width: 140,
-                    height: 196,
-                    child: coverUrl.isNotEmpty
-                        ? Image.network(coverUrl, fit: BoxFit.cover, cacheWidth: 320,
-                            errorBuilder: (_, __, ___) => ColoredBox(color: p.surfaceElevated))
-                        : ColoredBox(color: p.surfaceElevated),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 22),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: p.surfaceElevated,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: p.borderStrong),
-                      ),
-                      child: Text(
-                        'TOP 01 · 榜首领跑',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.textPrimary),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: p.textPrimary),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      [
-                        if (item.heat.isNotEmpty) item.heat,
-                        if (item.categoryLabel.isNotEmpty) item.categoryLabel,
-                        if (item.total > 0) '全 ${item.total} 集',
-                      ].join(' · '),
-                      style: TextStyle(fontSize: 12, color: p.textSecondary, fontWeight: FontWeight.w500),
-                    ),
-                    if (item.description.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      CommentRichText(
-                        text: item.description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12.5, height: 1.55, color: p.textSecondary),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        FilledButton.icon(
-                          onPressed: onPlay,
-                          icon: const Icon(Icons.play_arrow_rounded, size: 17),
-                          label: const Text('立即播放'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: p.isDark
-                                ? const Color(0xFFECECEE)
-                                : const Color(0xFF1C1C1E),
-                            foregroundColor: p.isDark
-                                ? const Color(0xFF0F0F11)
-                                : Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                            shape: const StadiumBorder(),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: onToggleFollow,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: p.textPrimary,
-                            side: BorderSide(color: p.borderStrong),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            shape: const StadiumBorder(),
-                          ),
-                          child: Text(followed ? '已追剧' : '+ 追剧', style: const TextStyle(fontSize: 12)),
-                        ),
-                        const SizedBox(width: 6),
-                        TextButton(
-                          onPressed: onOpenDetail,
-                          child: Text('选集', style: TextStyle(fontSize: 12, color: p.textSecondary)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TopSubCard extends StatelessWidget {
-  final int rank;
-  final String label;
-  final DramaItem item;
-  final String coverUrl;
-  final bool followed;
-  final VoidCallback onPlay;
-  final VoidCallback onToggleFollow;
-  final VoidCallback onOpenDetail;
-
-  const _TopSubCard({
-    required this.rank,
-    required this.label,
-    required this.item,
-    required this.coverUrl,
-    required this.followed,
-    required this.onPlay,
-    required this.onToggleFollow,
-    required this.onOpenDetail,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.appPalette;
-    return Container(
-      height: 112,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.border),
-      ),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: onOpenDetail,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                width: 64,
-                height: 88,
-                child: coverUrl.isNotEmpty
-                    ? Image.network(coverUrl, fit: BoxFit.cover, cacheWidth: 180,
-                        errorBuilder: (_, __, ___) => ColoredBox(color: p.surfaceElevated))
-                    : ColoredBox(color: p.surfaceElevated),
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(label, style: TextStyle(fontSize: 11, color: p.textSecondary, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 4),
-                Text(
-                  item.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: p.textPrimary),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    if (item.categoryLabel.isNotEmpty) item.categoryLabel,
-                    if (item.total > 0) '全 ${item.total} 集',
-                    if (item.heat.isNotEmpty) item.heat,
-                  ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: p.textMuted),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: onToggleFollow,
-            icon: Icon(
-              followed ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-              size: 18,
-              color: followed ? p.textPrimary : p.textSecondary,
-            ),
-            tooltip: followed ? '已追剧' : '加入追剧',
-          ),
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: p.surfaceElevated, shape: BoxShape.circle),
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              onPressed: onPlay,
-              icon: Icon(Icons.play_arrow_rounded, size: 18, color: p.textPrimary),
-              tooltip: '播放',
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

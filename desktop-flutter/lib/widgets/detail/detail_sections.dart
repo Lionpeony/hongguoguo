@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import '../../core_client.dart';
 import '../../theme/app_theme.dart';
+import '../press_scale.dart';
 
 class DetailSeasonsRow extends StatelessWidget {
   final List<SeasonItem> seasons;
@@ -231,48 +232,54 @@ class DetailRelatedSidebar extends StatelessWidget {
             itemCount: related.take(8).length,
             itemBuilder: (_, i) {
               final item = related[i];
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => onSwitchDrama(item),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: ClipSmoothRect(
-                        radius: SmoothBorderRadius(cornerRadius: 10, cornerSmoothing: 0.72),
-                        child: item.cover.isNotEmpty
-                            ? Image.network(
-                                core.coverUrl(item.cover),
-                                fit: BoxFit.cover,
-                                cacheWidth: 280,
-                                errorBuilder: (_, _, _) => ColoredBox(color: context.appPalette.surfaceElevated),
-                              )
-                            : ColoredBox(color: context.appPalette.surfaceElevated),
+              return PressScale(
+                pressedScale: 0.97,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => onSwitchDrama(item),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: ClipSmoothRect(
+                          radius: SmoothBorderRadius(cornerRadius: 10, cornerSmoothing: 0.72),
+                          child: item.cover.isNotEmpty
+                              ? Image.network(
+                                  core.coverUrl(item.cover),
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 280,
+                                  errorBuilder: (_, _, _) => ColoredBox(color: context.appPalette.surfaceElevated),
+                                )
+                              : ColoredBox(color: context.appPalette.surfaceElevated),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        height: 1.25,
-                        color: colors.foreground,
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        height: 32,
+                        child: Text(
+                          item.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            height: 1.28,
+                            color: colors.foreground,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        if (item.total > 0) '全 ${item.total} 集',
-                        if (item.categoryLabel.isNotEmpty) item.categoryLabel,
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: colors.mutedForeground),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (item.total > 0) '全 ${item.total} 集',
+                          if (item.categoryLabel.isNotEmpty) item.categoryLabel,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: colors.mutedForeground),
+                      ),
+                    ],
+                  ),
                 ),
               );
             },

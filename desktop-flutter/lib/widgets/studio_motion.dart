@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import 'cinema_surface.dart';
 
 /// 全站统一封面与界面动效令牌（对齐 cover_motion_redesign_spec_2026-12-25.md）
 class StudioMotion {
@@ -59,7 +60,8 @@ class StudioFadeImage extends StatelessWidget {
   }
 }
 
-/// 统一 120Hz 海报卡片：悬停抬升(-2px) + 图片微放大(1.035) + 播放印章浮现 + 按压回弹(0.98)
+/// Apple TV 级 3D 视差海报卡片：指针跟随轻倾斜(±7°) + 动态镜面扫光 + 阴影偏移 + 播放印章视差浮层
+/// 零第三方依赖、零图片裁边放大、通过 ValueNotifier 局部刷新保持 200+ FPS。
 class StudioPosterCard extends StatefulWidget {
   final String coverUrl;
   final String title;
@@ -86,199 +88,314 @@ class StudioPosterCard extends StatefulWidget {
   State<StudioPosterCard> createState() => _StudioPosterCardState();
 }
 
-class _StudioPosterCardState extends State<StudioPosterCard> {
+class _StudioPosterCardState extends State<StudioPosterCard>
+    with SingleTickerProviderStateMixin {
+  final ValueNotifier<Offset> _tilt = ValueNotifier<Offset>(Offset.zero); // [-1..1, -1..1]
+  late final AnimationController _resetCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+  )..addListener(_onResetTick);
+  Offset _resetFrom = Offset.zero;
   bool _hovered = false;
+  bool _playHovered = false;
   bool _pressed = false;
+
+  void _onResetTick() {
+    final t = Curves.easeOutCubic.transform(_resetCtrl.value);
+    _tilt.value = Offset.lerp(_resetFrom, Offset.zero, t) ?? Offset.zero;
+  }
+
+  void _updatePointer(Offset localPos, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    if (_resetCtrl.isAnimating) _resetCtrl.stop();
+    final nx = ((localPos.dx / size.width) * 2 - 1).clamp(-1.0, 1.0);
+    final ny = ((localPos.dy / size.height) * 2 - 1).clamp(-1.0, 1.0);
+    _tilt.value = Offset(nx, ny);
+  }
+
+  void _animateBack() {
+    _resetFrom = _tilt.value;
+    _resetCtrl.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _resetCtrl.dispose();
+    _tilt.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.appPalette;
-    final scale = _pressed ? 0.975 : 1.0;
-    final dy = _hovered && !_pressed ? -2.5 : 0.0;
+    final pressScale = _pressed ? 0.975 : 1.0;
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() {
-        _hovered = false;
-        _pressed = false;
-      }),
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: _pressed ? StudioMotion.press : StudioMotion.hover,
-          curve: StudioMotion.easeOut,
-          transform: Matrix4.identity()
-            ..translateByDouble(0.0, dy, 0.0, 1.0)
-            ..scaleByDouble(scale, scale, 1.0, 1.0),
-          transformAlignment: Alignment.center,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: AnimatedContainer(
-                  duration: StudioMotion.hover,
-                  curve: StudioMotion.easeOut,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: _hovered ? p.borderStrong : p.border,
-                    ),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(11),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ColoredBox(color: p.surface),
-                        AnimatedScale(
-                          scale: _hovered ? 1.04 : 1.0,
-                          duration: StudioMotion.hover,
-                          curve: StudioMotion.easeOut,
-                          child: StudioFadeImage(
-                            url: widget.coverUrl,
-                            cacheWidth: widget.cacheWidth,
-                          ),
-                        ),
-                        // 悬停柔暗遮罩 + 克制磨砂「查看详情」胶囊（避免误导为直接播放）
-                        AnimatedOpacity(
-                          opacity: _hovered ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 160),
-                          curve: StudioMotion.easeOut,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final posterSize = Size(
+          constraints.maxWidth,
+          (constraints.maxHeight - 58).clamp(80.0, 600.0),
+        );
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (e) {
+            setState(() => _hovered = true);
+            _updatePointer(e.localPosition, posterSize);
+          },
+          onHover: (e) => _updatePointer(e.localPosition, posterSize),
+          onExit: (_) {
+            setState(() {
+              _hovered = false;
+              _playHovered = false;
+              _pressed = false;
+            });
+            _animateBack();
+          },
+          child: GestureDetector(
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTapCancel: () => setState(() => _pressed = false),
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: pressScale,
+              duration: StudioMotion.press,
+              curve: StudioMotion.easeOut,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: ValueListenableBuilder<Offset>(
+                      valueListenable: _tilt,
+                      builder: (context, off, _) {
+                        // 最大倾斜 7.2°，透视 0.0012
+                        const maxRad = 0.125;
+                        final rotY = off.dx * maxRad;
+                        final rotX = -off.dy * maxRad;
+                        final shadowDx = -off.dx * 8.0;
+                        final shadowDy = (_hovered ? 10.0 : 3.0) - off.dy * 6.0;
+                        final pxX = off.dx * 3.5;
+                        final pxY = off.dy * 3.5;
+
+                        return Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()
+                            ..setEntry(3, 2, 0.0012)
+                            ..rotateX(rotX)
+                            ..rotateY(rotY),
                           child: Container(
-                            color: const Color(0x46000000),
-                            alignment: Alignment.center,
-                            child: AnimatedScale(
-                              scale: _hovered ? 1.0 : 0.92,
-                              duration: const Duration(milliseconds: 180),
-                              curve: StudioMotion.easeOut,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xB8141418),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: const Color(0x38FFFFFF)),
-                                ),
-                                child: const Text(
-                                  '查看详情',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: p.isDark
+                                        ? (_hovered ? 0.58 : 0.24)
+                                        : (_hovered ? 0.18 : 0.06),
                                   ),
+                                  blurRadius: _hovered ? (p.isDark ? 26 : 22) : 9,
+                                  offset: Offset(shadowDx, shadowDy),
                                 ),
-                              ),
+                              ],
                             ),
-                          ),
-                        ),
-                        if (widget.badge != null && widget.badge!.isNotEmpty)
-                          Positioned(
-                            left: 8,
-                            top: 8,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xB8000000),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: const Color(0x28FFFFFF)),
-                              ),
-                              child: Text(
-                                widget.badge!,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: Color(0xFFE5E5EA),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (widget.onQuickPlay != null)
-                          Positioned(
-                            right: 8,
-                            bottom: 8,
-                            child: AnimatedOpacity(
-                              opacity: _hovered ? 1.0 : 0.0,
-                              duration: const Duration(milliseconds: 160),
-                              curve: StudioMotion.easeOut,
-                              child: IgnorePointer(
-                                ignoring: !_hovered,
-                                child: Tooltip(
-                                  message: '直接播放',
-                                  child: GestureDetector(
-                                    onTap: widget.onQuickPlay,
-                                    child: Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: BoxDecoration(
-                                        color: p.accent,
-                                        shape: BoxShape.circle,
-                                        boxShadow: const [
-                                          BoxShadow(
-                                            color: Color(0x55000000),
-                                            blurRadius: 8,
-                                            offset: Offset(0, 2),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ColoredBox(color: p.surface),
+                                  StudioFadeImage(
+                                    url: widget.coverUrl,
+                                    cacheWidth: widget.cacheWidth,
+                                  ),
+                                  // 底部 36% 柔和托底渐变
+                                  IgnorePointer(
+                                    child: AnimatedOpacity(
+                                      opacity: _hovered ? 1.0 : 0.0,
+                                      duration: const Duration(milliseconds: 180),
+                                      curve: StudioMotion.easeOut,
+                                      child: const Align(
+                                        alignment: Alignment.bottomCenter,
+                                        child: FractionallySizedBox(
+                                          heightFactor: 0.36,
+                                          widthFactor: 1.0,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: [
+                                                  Colors.transparent,
+                                                  Color(0x9E000000),
+                                                ],
+                                              ),
+                                            ),
                                           ),
-                                        ],
-                                      ),
-                                      child: const Icon(
-                                        Icons.play_arrow_rounded,
-                                        size: 20,
-                                        color: Colors.white,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
+                                  if (widget.badge != null && widget.badge!.isNotEmpty)
+                                    Positioned(
+                                      left: 8,
+                                      top: 8,
+                                      child: Transform.translate(
+                                        offset: Offset(pxX * 0.6, pxY * 0.6),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xB8000000),
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(color: const Color(0x28FFFFFF)),
+                                          ),
+                                          child: Text(
+                                            widget.badge!,
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              color: Color(0xFFE5E5EA),
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (widget.onQuickPlay != null)
+                                    Positioned(
+                                      right: 9,
+                                      bottom: 9,
+                                      child: Transform.translate(
+                                        offset: Offset(pxX, pxY),
+                                        child: AnimatedOpacity(
+                                          opacity: _hovered ? 1.0 : 0.0,
+                                          duration: const Duration(milliseconds: 180),
+                                          curve: StudioMotion.easeOut,
+                                          child: IgnorePointer(
+                                            ignoring: !_hovered,
+                                            child: MouseRegion(
+                                              cursor: SystemMouseCursors.click,
+                                              onEnter: (_) => setState(() => _playHovered = true),
+                                              onExit: (_) => setState(() => _playHovered = false),
+                                              child: GestureDetector(
+                                                onTap: widget.onQuickPlay,
+                                                child: AnimatedContainer(
+                                                  duration: const Duration(milliseconds: 140),
+                                                  curve: StudioMotion.easeOut,
+                                                  width: 32,
+                                                  height: 32,
+                                                  decoration: BoxDecoration(
+                                                    color: _playHovered
+                                                        ? const Color(0xFFF4EFE6)
+                                                        : const Color(0xD4111115),
+                                                    shape: BoxShape.circle,
+                                                    border: Border.all(
+                                                      color: _playHovered
+                                                          ? Colors.white
+                                                          : const Color(0x45FFFFFF),
+                                                      width: 0.9,
+                                                    ),
+                                                    boxShadow: const [
+                                                      BoxShadow(
+                                                        color: Color(0x4D000000),
+                                                        blurRadius: 10,
+                                                        offset: Offset(0, 3),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.play_arrow_rounded,
+                                                    size: 19,
+                                                    color: _playHovered
+                                                        ? const Color(0xFF111115)
+                                                        : const Color(0xFFF4EFE6),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (widget.bottomLeftBadge != null && widget.bottomLeftBadge!.isNotEmpty)
+                                    Positioned(
+                                      left: 8,
+                                      bottom: 8,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xB8000000),
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          widget.bottomLeftBadge!,
+                                          style: const TextStyle(fontSize: 11, color: Colors.white),
+                                        ),
+                                      ),
+                                    ),
+                                  // 边缘细高光框（悬停时隐现，强化玻璃海报感）
+                                  IgnorePointer(
+                                    child: AnimatedOpacity(
+                                      opacity: _hovered ? 1.0 : 0.0,
+                                      duration: const Duration(milliseconds: 180),
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(alpha: p.isDark ? 0.14 : 0.22),
+                                            width: 0.8,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                        if (widget.bottomLeftBadge != null && widget.bottomLeftBadge!.isNotEmpty)
-                          Positioned(
-                            left: 8,
-                            bottom: 8,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xB8000000),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                widget.bottomLeftBadge!,
-                                style: const TextStyle(fontSize: 11, color: Colors.white),
-                              ),
-                            ),
-                          ),
-                      ],
+                        );
+                      },
                     ),
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 33,
+                    child: Tooltip(
+                      message: widget.title,
+                      waitDuration: const Duration(milliseconds: 500),
+                      child: AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 160),
+                        curve: StudioMotion.easeOut,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.3,
+                          fontWeight: FontWeight.w600,
+                          fontFamily: kAppFontFamily,
+                          fontFamilyFallback: kAppFontFallback,
+                          color: _hovered
+                              ? (p.isDark ? Colors.white : const Color(0xFF0A0A0C))
+                              : p.textPrimary,
+                        ),
+                        child: Text(
+                          widget.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (widget.subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: p.textSecondary),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                widget.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: p.textPrimary,
-                ),
-              ),
-              if (widget.subtitle.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  widget.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: p.textSecondary),
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -1,21 +1,22 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
-import 'package:figma_squircle/figma_squircle.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
-import 'package:forui/forui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../core_client.dart';
+import '../local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/cinema_surface.dart';
-import '../widgets/emoji_map.dart';
-import '../widgets/press_scale.dart';
+import '../widgets/comment_text.dart';
+import '../widgets/studio_motion.dart';
+import '../widgets/studio_skeleton.dart';
 
-/// 景深环形卡片漫游页（默认即图 1 同款「环内包围 5 卡剧场幕墙」，满血 GPU 合成层性能优化）
+/// 极简漫游发现页：左侧斜向错落叠卡舞台 + 右侧留白信息面板 + 弹簧惯性翻卡。
 class RoamPage extends StatefulWidget {
   final HongguoCoreClient core;
+  final LocalLibraryStore? store;
   final bool active;
   final ValueChanged<DramaItem> onPlay;
   final ValueChanged<DramaItem> onOpenDetail;
@@ -23,6 +24,7 @@ class RoamPage extends StatefulWidget {
   const RoamPage({
     super.key,
     required this.core,
+    this.store,
     this.active = true,
     required this.onPlay,
     required this.onOpenDetail,
@@ -32,11 +34,10 @@ class RoamPage extends StatefulWidget {
   State<RoamPage> createState() => _RoamPageState();
 }
 
-class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
+class _RoamPageState extends State<RoamPage>
+    with SingleTickerProviderStateMixin {
   static const int _targetCount = 22;
-  static const double _cardW = 192;
-  static const double _cardH = 316;
-  static const double _cardGap = 24;
+  static const double _dragUnit = 220.0;
 
   String _mode = 'all'; // all | live | comic
   bool _loading = true;
@@ -50,73 +51,32 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
   bool _liveHasMore = true;
   bool _comicHasMore = true;
   final Set<String> _seenIds = <String>{};
-
-  // 默认进入即图 1 的「环内包围」视角（一屏 5 张，左右更大向外张开形成环抱感）
-  bool _isInner = true;
-  bool _showControls = false;
-  double _innerPerspective = 820;
-  double _outerPerspective = 1500;
-  double _glassEdgeWidth = 140;
-  double _dispersion = 0.25;
-  double _maxBlur = 8; // 克制默认值，兼顾景深与 Windows 核显满帧
-  double _farFade = 0.45;
-  double _cardRadius = 26;
-
-  // 连续旋转位置（张数索引）
-  double _pos = 0.0;
-  double _vel = 0.0;
-  DateTime _lastWheel = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastWheelSample = DateTime.fromMillisecondsSinceEpoch(0);
-  double _wheelAccum = 0.0;
   int _poolGen = 0;
 
-  late final AnimationController _tickerCtrl;
-  late final AnimationController _curveCtrl; // 0 = 环外(+1), 1 = 环内(-1)
-  late final AnimationController _snapCtrl;
-  double _snapFrom = 0;
-  double _snapTo = 0;
+  // 连续卡位 + 弹簧惯性驱动（通过 ValueNotifier 局部刷新舞台）
+  final ValueNotifier<double> _posNotifier = ValueNotifier<double>(0.0);
+  late final AnimationController _springCtrl = AnimationController.unbounded(vsync: this)
+    ..addListener(() {
+      if (!mounted) return;
+      _posNotifier.value = _springCtrl.value;
+    });
+  DateTime _lastWheel = DateTime.fromMillisecondsSinceEpoch(0);
+  double _wheelAccum = 0.0;
+  int _activeIdx = 0;
+  int? _hoveredDeckIdx;
+  final ValueNotifier<Offset> _frontTilt = ValueNotifier<Offset>(Offset.zero);
 
   @override
   void initState() {
     super.initState();
-    // 按需驱动：仅在惯性滑动中才 tick，静止看封面零 CPU/GPU 空转！
-    _tickerCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 10))
-      ..addListener(_onTick);
-    _curveCtrl = AnimationController(vsync: this, value: 1.0, duration: const Duration(milliseconds: 560));
-    _snapCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 340))
-      ..addListener(() {
-        final t = Curves.easeOutCubic.transform(_snapCtrl.value);
-        setState(() => _pos = _snapFrom + (_snapTo - _snapFrom) * t);
-      });
     _loadPools();
-  }
-
-  void _onTick() {
-    if (!mounted) return;
-    if (_vel.abs() > 0.0015) {
-      _pos += _vel;
-      _vel *= 0.89;
-      setState(() {});
-      if (_vel.abs() <= 0.0025) {
-        _vel = 0;
-        _snapToNearest();
-      }
-    } else if (_tickerCtrl.isAnimating) {
-      _tickerCtrl.stop();
-    }
-  }
-
-  void _ensureTicking() {
-    if (!_tickerCtrl.isAnimating) {
-      _tickerCtrl.repeat();
-    }
   }
 
   @override
   void dispose() {
-    _tickerCtrl.dispose();
-    _curveCtrl.dispose();
-    _snapCtrl.dispose();
+    _springCtrl.dispose();
+    _posNotifier.dispose();
+    _frontTilt.dispose();
     super.dispose();
   }
 
@@ -125,9 +85,7 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
     final out = <DramaItem>[];
     for (final item in items) {
       if (item.seriesId.isEmpty) continue;
-      if (seen.add(item.seriesId)) {
-        out.add(item);
-      }
+      if (seen.add(item.seriesId)) out.add(item);
     }
     return out;
   }
@@ -145,7 +103,6 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
       _error = '';
     });
     try {
-      // 同时拉取热播榜与片库首页，保证三个模式首屏都有充足不重复短剧
       final results = await Future.wait([
         widget.core.fetchBrowseWithGenres(category: 'hot-real-drama', page: 1),
         widget.core.fetchBrowseWithGenres(category: 'real-drama', page: 1),
@@ -203,9 +160,7 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
     if (tasks.isNotEmpty) {
       try {
         await Future.wait(tasks);
-      } catch (_) {
-        // 翻页失败时静默回退现有去重池，避免打断漫游体验
-      }
+      } catch (_) {}
     }
   }
 
@@ -229,96 +184,60 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
     final pool = _currentPool();
     if (pool.isEmpty) {
       _deck = const [];
-      _pos = 0;
-      _vel = 0;
+      _activeIdx = 0;
+      _posNotifier.value = 0;
       return;
     }
 
-    // 严格按 seriesId 去重且取消取模硬凑：宁可少于 22 张也不重复展示同一部剧
-    final unseen = pool.where((e) => !_seenIds.contains(e.seriesId)).toList()..shuffle(rng);
-    List<DramaItem> out;
-    if (unseen.length >= _targetCount) {
-      out = unseen.take(_targetCount).toList();
-    } else if (unseen.isEmpty) {
+    var unseen = pool.where((e) => !_seenIds.contains(e.seriesId)).toList()..shuffle(rng);
+    if (unseen.length < 6) {
       _seenIds.clear();
-      final fresh = [...pool]..shuffle(rng);
-      out = fresh.take(_targetCount).toList();
-    } else {
-      final seenRest = pool.where((e) => _seenIds.contains(e.seriesId)).toList()..shuffle(rng);
-      out = [...unseen, ...seenRest].take(_targetCount).toList();
+      unseen = List<DramaItem>.from(pool)..shuffle(rng);
     }
-
-    _seenIds.addAll(out.map((e) => e.seriesId));
+    final out = unseen.take(_targetCount).toList();
+    for (final d in out) {
+      _seenIds.add(d.seriesId);
+    }
     _deck = out;
-    _pos = 0;
-    _vel = 0;
+    _activeIdx = 0;
+    _springCtrl.stop();
+    _posNotifier.value = 0;
   }
 
-  void _resetParams() {
-    setState(() {
-      _innerPerspective = 820;
-      _outerPerspective = 1500;
-      _glassEdgeWidth = 140;
-      _dispersion = 0.25;
-      _maxBlur = 8;
-      _farFade = 0.45;
-      _cardRadius = 26;
-    });
-  }
-
-  void _toggleViewMode(bool inner) {
-    if (_isInner == inner) return;
-    setState(() => _isInner = inner);
-    if (inner) {
-      _curveCtrl.animateTo(1.0, curve: Curves.easeInOutCubic);
-    } else {
-      _curveCtrl.animateTo(0.0, curve: Curves.easeInOutCubic);
+  void _animateToIndex(int targetIdx, {double velocity = 0}) {
+    if (_deck.isEmpty) return;
+    final clamped = targetIdx.clamp(0, _deck.length - 1);
+    if (_activeIdx != clamped) {
+      setState(() => _activeIdx = clamped);
     }
+    // 临界阻尼（c >= 2*sqrt(k)）：丝滑直达目标档位，零过冲回弹
+    const spring = SpringDescription(mass: 1.0, stiffness: 220, damping: 30);
+    final sim = SpringSimulation(
+      spring,
+      _posNotifier.value,
+      clamped.toDouble(),
+      velocity,
+    );
+    _springCtrl.animateWith(sim);
   }
-
-  int get _activeIndex {
-    if (_deck.isEmpty) return 0;
-    final n = _deck.length;
-    return ((_pos.round() % n) + n) % n;
-  }
-
-  void _animateToPos(double target) {
-    _vel = 0;
-    _snapFrom = _pos;
-    _snapTo = target;
-    _snapCtrl.forward(from: 0);
-  }
-
-  void _snapToNearest() => _animateToPos(_pos.roundToDouble());
 
   void _stepCard(int delta) {
     if (_deck.isEmpty) return;
-    _animateToPos(_pos.roundToDouble() + delta);
+    _animateToIndex(_activeIdx + delta);
   }
 
   void _onWheel(PointerSignalEvent event) {
-    if (!widget.active || _deck.length <= 1) return;
-    if (event is PointerScrollInertiaCancelEvent) {
-      _wheelAccum = 0.0;
-      return;
-    }
-    if (event is! PointerScrollEvent) return;
+    if (!widget.active || event is! PointerScrollEvent || _deck.isEmpty) return;
     final now = DateTime.now();
-    if (now.difference(_lastWheel).inMilliseconds < 280) {
-      _wheelAccum = 0.0;
-      return;
-    }
-    final dy = event.scrollDelta.dy;
-    if (dy.abs() < 0.5) return;
-    if (now.difference(_lastWheelSample).inMilliseconds > 360 ||
-        (_wheelAccum != 0.0 && _wheelAccum.sign != dy.sign)) {
-      _wheelAccum = 0.0;
-    }
-    _lastWheelSample = now;
-    _wheelAccum += dy;
-    if (_wheelAccum.abs() >= 32.0) {
+    if (now.difference(_lastWheel).inMilliseconds < 180) return;
+    final raw = event.scrollDelta.dy.abs() >= event.scrollDelta.dx.abs()
+        ? event.scrollDelta.dy
+        : event.scrollDelta.dx;
+    if (raw.abs() < 1) return;
+    _wheelAccum += raw;
+    if (_wheelAccum.abs() >= 36) {
       final dir = _wheelAccum > 0 ? 1 : -1;
-      _wheelAccum = 0.0;
+      _wheelAccum = 0;
       _lastWheel = now;
       _stepCard(dir);
     }
@@ -326,16 +245,55 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colors;
+    final p = context.appPalette;
+    final isDark = p.isDark;
+
     if (_loading) {
-      return Center(child: CircularProgressIndicator(color: colors.foreground, strokeWidth: 2));
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 40),
+        child: Row(
+          children: [
+            const Expanded(
+              flex: 11,
+              child: Center(
+                child: StudioSkeletonBox(width: 260, height: 380, radius: 18),
+              ),
+            ),
+            const SizedBox(width: 48),
+            Expanded(
+              flex: 9,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  StudioSkeletonBox(width: 72, height: 14, radius: 4),
+                  SizedBox(height: 16),
+                  StudioSkeletonBox(width: 280, height: 30, radius: 6),
+                  SizedBox(height: 12),
+                  StudioSkeletonBox(width: 180, height: 14, radius: 4),
+                  SizedBox(height: 22),
+                  StudioSkeletonBox(width: 360, height: 14, radius: 4),
+                  SizedBox(height: 8),
+                  StudioSkeletonBox(width: 320, height: 14, radius: 4),
+                  SizedBox(height: 28),
+                  StudioSkeletonBox(width: 220, height: 42, radius: 21),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
     }
+
     if (_error.isNotEmpty || _deck.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_error.isNotEmpty ? _error : '暂无可翻阅短剧', style: TextStyle(color: colors.mutedForeground)),
+            Text(
+              _error.isNotEmpty ? _error : '暂无可翻阅短剧',
+              style: TextStyle(color: p.textSecondary),
+            ),
             const SizedBox(height: 12),
             OutlinedButton(onPressed: _loadPools, child: const Text('重新加载')),
           ],
@@ -343,9 +301,8 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
       );
     }
 
-    final current = _deck[_activeIndex];
-    final p = context.appPalette;
-    final isDark = p.isDark;
+    final current = _deck[_activeIdx.clamp(0, _deck.length - 1)];
+    final total = _deck.length;
 
     return Focus(
       autofocus: widget.active,
@@ -359,7 +316,8 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
           _stepCard(-1);
           return KeyEventResult.handled;
         }
-        if (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space) {
+        if (event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.space) {
           widget.onPlay(current);
           return KeyEventResult.handled;
         }
@@ -369,26 +327,26 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
         onPointerSignal: _onWheel,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onHorizontalDragStart: (_) {
-            _snapCtrl.stop();
-            _vel = 0;
-          },
+          onHorizontalDragStart: (_) => _springCtrl.stop(),
           onHorizontalDragUpdate: (d) {
-            setState(() => _pos -= d.delta.dx / (_cardW + _cardGap));
+            final next = (_posNotifier.value - d.delta.dx / _dragUnit)
+                .clamp(-0.35, (total - 1) + 0.35);
+            _posNotifier.value = next;
           },
           onHorizontalDragEnd: (d) {
-            final vx = -d.velocity.pixelsPerSecond.dx / 2600.0;
-            if (vx.abs() > 0.04) {
-              _vel = vx.clamp(-0.5, 0.5);
-              _ensureTicking();
-            } else {
-              _snapToNearest();
+            final vx = -d.velocity.pixelsPerSecond.dx / _dragUnit;
+            var target = _posNotifier.value.round();
+            if (vx > 0.9) {
+              target = _posNotifier.value.ceil();
+            } else if (vx < -0.9) {
+              target = _posNotifier.value.floor();
             }
+            _animateToIndex(target, velocity: vx.clamp(-6.0, 6.0));
           },
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // 1. RepaintBoundary 隔离氛围背景，拖动/旋转卡片期间零重绘！
+              // 动态封面流体环境光晕（RepaintBoundary 隔离，拖卡零重绘，随当前剧柔和呼吸）
               RepaintBoundary(
                 child: ColoredBox(
                   color: p.bg,
@@ -396,22 +354,24 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
                     fit: StackFit.expand,
                     children: [
                       AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 420),
+                        duration: const Duration(milliseconds: 520),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
                         child: current.cover.isNotEmpty
                             ? ClipRect(
                                 key: ValueKey(current.seriesId),
                                 child: Transform.scale(
-                                  scale: 1.2,
+                                  scale: 1.24,
                                   child: ImageFiltered(
-                                    imageFilter: ImageFilter.blur(sigmaX: 46, sigmaY: 46),
+                                    imageFilter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
                                     child: Opacity(
-                                      opacity: isDark ? 0.22 : 0.14,
+                                      opacity: isDark ? 0.24 : 0.19,
                                       child: Image.network(
                                         widget.core.coverUrl(current.cover),
                                         fit: BoxFit.cover,
                                         width: double.infinity,
                                         height: double.infinity,
-                                        cacheWidth: 120,
+                                        cacheWidth: 96,
                                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                                       ),
                                     ),
@@ -420,238 +380,240 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
                               )
                             : const SizedBox.shrink(),
                       ),
+                      // 双层柔和遮罩：卡片背后留出透光情绪雾，四周平滑归于纯净画布
                       DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: RadialGradient(
-                            radius: 1.15,
-                            colors: isDark
-                                ? const [Color(0x280A0A0B), Color(0xF00A0A0B)]
-                                : [
-                                    p.bg.withValues(alpha: 0.22),
-                                    p.bg.withValues(alpha: 0.92),
-                                  ],
+                            center: const Alignment(-0.18, -0.04),
+                            radius: 0.92,
+                            colors: [
+                              p.bg.withValues(alpha: isDark ? 0.24 : 0.34),
+                              p.bg.withValues(alpha: isDark ? 0.78 : 0.84),
+                              p.bg.withValues(alpha: 0.97),
+                            ],
+                            stops: const [0.0, 0.58, 1.0],
                           ),
                         ),
                       ),
-                      CinemaFilmGrain(opacity: isDark ? 0.018 : 0.008),
                     ],
                   ),
                 ),
               ),
 
-              // 2. 核心 3D 环形幕墙（ClipRect 防止环内边缘大卡溢出遮挡左栏）
-              ClipRect(
-                child: AnimatedBuilder(
-                  animation: _curveCtrl,
-                  builder: (_, _) {
-                    final tCurve = _curveCtrl.value; // 0=环外, 1=环内
-                    final curvature = 1.0 - 2.0 * tCurve;
-                    final perspective = lerpDouble(_outerPerspective, _innerPerspective, tCurve)!;
-                    return LayoutBuilder(
-                      builder: (_, box) => _buildRingStage(
-                        box.maxWidth,
-                        box.maxHeight,
-                        curvature: curvature,
-                        tCurve: tCurve,
-                        perspective: perspective,
-                      ),
-                    );
-                  },
-                ),
-              ),
-
-              // 3. 环内模式专属：极轻量光学色散边缘（无每帧 BackdropFilter 拖慢核显）
-              AnimatedBuilder(
-                animation: _curveCtrl,
-                builder: (_, _) {
-                  final innerAlpha = _curveCtrl.value;
-                  if (!isDark || innerAlpha <= 0.02 || _glassEdgeWidth <= 2 || _dispersion <= 0.01) {
-                    return const SizedBox.shrink();
-                  }
-                  return IgnorePointer(
-                    child: Opacity(
-                      opacity: innerAlpha,
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            left: 0,
-                            top: 0,
-                            bottom: 0,
-                            width: _glassEdgeWidth,
-                            child: _GlassEdgeOverlay(isLeft: true, dispersion: _dispersion),
-                          ),
-                          Positioned(
-                            right: 0,
-                            top: 0,
-                            bottom: 0,
-                            width: _glassEdgeWidth,
-                            child: _GlassEdgeOverlay(isLeft: false, dispersion: _dispersion),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-
-              // 4. 顶部极简控制栏
-              Positioned(
-                top: 18,
-                left: 28,
-                right: 28,
-                child: Row(
+              // 主体布局：居中紧凑咬合舞台 + 底部悬浮胶囊 Dock（1:1 复刻视频空间重心）
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 20, 32, 22),
+                child: Column(
                   children: [
-                    _TinySegGroup<String>(
-                      options: const [('all', '全部'), ('live', '真人剧'), ('comic', '漫剧')],
-                      value: _mode,
-                      onSelect: (m) {
-                        if (_mode == m) return;
-                        setState(() {
-                          _mode = m;
-                          _rebuildDeck();
-                        });
-                      },
-                    ),
-                    const SizedBox(width: 12),
-                    _TinySegGroup<bool>(
-                      options: const [(true, '环内包围'), (false, '环外景深')],
-                      value: _isInner,
-                      onSelect: _toggleViewMode,
-                    ),
-                    const Spacer(),
-                    _TopPillBtn(
-                      icon: LucideIcons.shuffle,
-                      label: _shuffling ? '换剧中…' : '换一批',
-                      onTap: _handleShuffle,
-                    ),
-                    const SizedBox(width: 8),
-                    _TopPillBtn(
-                      icon: LucideIcons.slidersHorizontal,
-                      label: '参数',
-                      active: _showControls,
-                      onTap: () => setState(() => _showControls = !_showControls),
-                    ),
-                  ],
-                ),
-              ),
-
-              // 5. 右上可折叠参数调节面板
-              if (_showControls)
-                Positioned(
-                  top: 62,
-                  right: 28,
-                  child: _buildParameterPanel(colors),
-                ),
-
-              // 6. 底部极简焦点剧信息条
-              Positioned(
-                left: 36,
-                right: 36,
-                bottom: 24,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
+                    // 1. 中央居中咬合舞台（最大宽 980px 居中，右悬浮卡直接轻压在第 5–7 张实卡之上）
                     Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                '${(_activeIndex + 1).toString().padLeft(2, '0')} / ${_deck.length.toString().padLeft(2, '0')}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: colors.mutedForeground,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                              if (current.categoryLabel.isNotEmpty) ...[
-                                const SizedBox(width: 10),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: p.surfaceElevated.withValues(alpha: isDark ? 0.55 : 0.90),
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(color: p.borderStrong),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 980),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final wide = constraints.maxWidth >= 740;
+                              final cardH = (constraints.maxHeight * 0.78).clamp(320.0, 440.0);
+                              final cardW = (cardH * 0.62).clamp(210.0, 274.0);
+
+                              if (!wide) {
+                                return Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      height: cardH,
+                                      child: _buildDeckStage(cardW, cardH, stageWidth: constraints.maxWidth),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    _buildInfoPanel(current, total, p, isDark, width: constraints.maxWidth),
+                                  ],
+                                );
+                              }
+
+                              final infoW = (constraints.maxWidth * 0.30).clamp(284.0, 316.0);
+                              final infoMinH = cardH * 0.74;
+                              final infoMaxH = cardH * 0.88;
+                              return Stack(
+                                clipBehavior: Clip.none,
+                                alignment: Alignment.center,
+                                children: [
+                                  Positioned.fill(
+                                    child: _buildDeckStage(
+                                      cardW,
+                                      cardH,
+                                      stageWidth: constraints.maxWidth,
+                                    ),
                                   ),
-                                  child: Text(
-                                    current.categoryLabel,
-                                    style: TextStyle(fontSize: 10.5, color: p.textSecondary),
+                                  // 右卡自适应高度（短简介不空洞、长简介不溢出），第 5–8 张卡从右下方阶梯探出
+                                  Positioned(
+                                    right: 16,
+                                    top: (constraints.maxHeight - cardH) / 2 - 36,
+                                    child: _buildInfoPanel(
+                                      current,
+                                      total,
+                                      p,
+                                      isDark,
+                                      width: infoW,
+                                      minHeight: infoMinH,
+                                      maxHeight: infoMaxH,
+                                    ),
                                   ),
-                                ),
-                              ],
-                              if (current.total > 0) ...[
-                                const SizedBox(width: 10),
-                                Text('全 ${current.total} 集', style: TextStyle(fontSize: 11.5, color: p.textMuted)),
-                              ],
-                            ],
+                                ],
+                              );
+                            },
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            current.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.2,
-                              color: p.textPrimary,
-                            ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 14),
+                    // 2. 底部悬浮胶囊 Dock 栏（分类筛选 + 换一批 + 进度计数）
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1A1A1F) : Colors.white,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: isDark ? const Color(0x24FFFFFF) : const Color(0x16000000),
+                            width: 0.9,
                           ),
-                          if (current.description.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              replaceBracketEmojiWithUnicode(current.description),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12.5, color: p.textSecondary),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.08),
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
                             ),
                           ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 24),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          onPressed: () => _stepCard(-1),
-                          icon: Icon(LucideIcons.chevronLeft, size: 18, color: p.textSecondary),
-                          tooltip: '上一张 (←)',
                         ),
-                        IconButton(
-                          onPressed: () => _stepCard(1),
-                          icon: Icon(LucideIcons.chevronRight, size: 18, color: p.textSecondary),
-                          tooltip: '下一张 (→)',
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: () => widget.onOpenDetail(current),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: p.textPrimary,
-                            side: BorderSide(color: p.borderStrong),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                          ),
-                          child: const Text('查看详情', style: TextStyle(fontSize: 12.5)),
-                        ),
-                        const SizedBox(width: 10),
-                        PressScale(
-                          pressedScale: 0.96,
-                          child: FilledButton.icon(
-                            onPressed: () => widget.onPlay(current),
-                            icon: const Icon(LucideIcons.play, size: 15),
-                            label: const Text('立即播放', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500)),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: p.accent,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // 水银滑动胶囊分段器（点击时黑色胶囊丝滑流向目标选项）
+                            SizedBox(
+                              width: 198,
+                              height: 30,
+                              child: Stack(
+                                children: [
+                                  AnimatedAlign(
+                                    duration: const Duration(milliseconds: 260),
+                                    curve: Curves.easeOutCubic,
+                                    alignment: switch (_mode) {
+                                      'live' => Alignment.center,
+                                      'comic' => Alignment.centerRight,
+                                      _ => Alignment.centerLeft,
+                                    },
+                                    child: Container(
+                                      width: 66,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        color: isDark ? const Color(0xFFECECEE) : const Color(0xFF141416),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                    ),
+                                  ),
+                                  Row(
+                                    children: [
+                                      for (final (slug, label) in const [
+                                        ('all', '全部'),
+                                        ('live', '真人剧'),
+                                        ('comic', '漫剧'),
+                                      ])
+                                        Expanded(
+                                          child: MouseRegion(
+                                            cursor: SystemMouseCursors.click,
+                                            child: GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: () {
+                                                if (_mode == slug) return;
+                                                setState(() {
+                                                  _mode = slug;
+                                                  _hoveredDeckIdx = null;
+                                                  _rebuildDeck();
+                                                });
+                                              },
+                                              child: Center(
+                                                child: AnimatedDefaultTextStyle(
+                                                  duration: const Duration(milliseconds: 200),
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    fontFamily: kAppFontFamily,
+                                                    fontFamilyFallback: kAppFontFallback,
+                                                    fontWeight: _mode == slug ? FontWeight.w600 : FontWeight.w500,
+                                                    color: _mode == slug
+                                                        ? (isDark ? const Color(0xFF0F0F11) : Colors.white)
+                                                        : p.textSecondary,
+                                                  ),
+                                                  child: Text(label),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
+                            Container(
+                              width: 1,
+                              height: 16,
+                              margin: const EdgeInsets.symmetric(horizontal: 8),
+                              color: p.border,
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: _shuffling ? null : _handleShuffle,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(LucideIcons.refreshCw, size: 13, color: p.textSecondary),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      _shuffling ? '换片中…' : '换一批',
+                                      style: TextStyle(fontSize: 12, color: p.textSecondary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 16,
+                              margin: const EdgeInsets.symmetric(horizontal: 8),
+                              color: p.border,
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: p.accent,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    '${(_activeIdx + 1).toString().padLeft(2, '0')} / ${total.toString().padLeft(2, '0')}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: p.textPrimary,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
@@ -663,465 +625,509 @@ class _RoamPageState extends State<RoamPage> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildRingStage(
-    double width,
-    double height, {
-    required double curvature,
-    required double tCurve,
-    required double perspective,
-  }) {
-    final n = _deck.length;
-    final maxVisible = tCurve > 0.5 ? 3.5 : 4.5;
-    final radius = lerpDouble(680.0, 960.0, tCurve)!;
-    // 更柔和的每格倾角，保证 ±2 依然宽幅饱满向外张开
-    final stepRad = lerpDouble(0.24, 0.20, tCurve)!;
-    // 目标恒定屏幕缝隙（像素），彻底消除透视放大导致的 ±1 / ±2 之间裂开大洞
-    const double screenGap = 18.0;
+  Widget _buildDeckStage(double cardW, double cardH, {required double stageWidth}) {
+    final p = context.appPalette;
+    final isDark = p.isDark;
+    final cardSurface = isDark ? const Color(0xFF1A1A1F) : Colors.white;
 
-    final rawList = <_CardRenderItem>[];
-    for (var i = 0; i < n; i++) {
-      var rel = i - _pos;
-      while (rel > n / 2) {
-        rel -= n;
-      }
-      while (rel < -n / 2) {
-        rel += n;
-      }
-      if (rel.abs() > maxVisible) continue;
-
-      final theta = rel * stepRad;
-      final cosT = math.cos(theta);
-      final z = curvature * radius * (cosT - 1.0);
-      final rotY = -curvature * theta;
-      // 真实透视缩放系数与水平投影宽度
-      final pScale = (perspective / (perspective - z)).clamp(0.45, 2.2);
-      final projW = (_cardW * cosT.abs().clamp(0.35, 1.0)) * pScale;
-
-      final normDist = (rel.abs() / maxVisible).clamp(0.0, 1.0);
-      final blurSigma = (curvature > 0.25 && normDist > 0.35)
-          ? ((normDist - 0.35) / 0.65 * _maxBlur * curvature).clamp(0.0, _maxBlur)
-          : 0.0;
-      final opacity = curvature > 0
-          ? (1.0 - normDist * _farFade).clamp(0.28, 1.0)
-          : (1.0 - (normDist * 0.14)).clamp(0.82, 1.0);
-
-      rawList.add(_CardRenderItem(
-        index: i,
-        rel: rel,
-        x: 0,
-        z: z,
-        rotY: rotY,
-        blur: blurSigma,
-        opacity: opacity,
-        pScale: pScale,
-        projW: projW,
-      ));
-    }
-
-    // 按 rel 从中心向左右两侧累计屏幕位置，再反除 pScale 得到世界 x —— 保证所有相邻缝隙恒定锁定 18px！
-    final byRel = [...rawList]..sort((a, b) => a.rel.compareTo(b.rel));
-    final items = <_CardRenderItem>[];
-    if (byRel.isNotEmpty) {
-      // 找到最接近 0 的锚点索引
-      var anchorIdx = 0;
-      var bestAbs = 999.0;
-      for (var k = 0; k < byRel.length; k++) {
-        if (byRel[k].rel.abs() < bestAbs) {
-          bestAbs = byRel[k].rel.abs();
-          anchorIdx = k;
+    return ValueListenableBuilder<double>(
+      valueListenable: _posNotifier,
+      builder: (context, pos, _) {
+        final baseIdx = pos.floor();
+        final visibleIndices = <int>[];
+        for (int i = baseIdx + 7; i >= baseIdx - 1; i--) {
+          if (i >= 0 && i < _deck.length) visibleIndices.add(i);
         }
-      }
-      final screenXs = List<double>.filled(byRel.length, 0);
-      final a = byRel[anchorIdx];
-      screenXs[anchorIdx] = a.rel * (_cardW + screenGap);
-      for (var k = anchorIdx + 1; k < byRel.length; k++) {
-        final prev = byRel[k - 1];
-        final cur = byRel[k];
-        screenXs[k] = screenXs[k - 1] + prev.projW * 0.5 + screenGap + cur.projW * 0.5;
-      }
-      for (var k = anchorIdx - 1; k >= 0; k--) {
-        final next = byRel[k + 1];
-        final cur = byRel[k];
-        screenXs[k] = screenXs[k + 1] - next.projW * 0.5 - screenGap - cur.projW * 0.5;
-      }
-      for (var k = 0; k < byRel.length; k++) {
-        final it = byRel[k];
-        final worldX = screenXs[k] / it.pScale;
-        items.add(it.copyWithX(worldX));
-      }
-    }
 
-    // 远→近排序绘制
-    items.sort((a, b) => a.z.compareTo(b.z));
+        return LayoutBuilder(
+          builder: (context, box) {
+            const startLeft = 18.0;
+            // 让第 5–7 张卡自然延伸到右侧悬浮信息卡的下方，形成紧密咬合
+            final stepX = ((stageWidth - startLeft - cardW * 0.72) / 6.2).clamp(72.0, 112.0);
 
-    return Stack(
-      alignment: Alignment.center,
-      clipBehavior: Clip.none,
-      children: [
-        for (final it in items)
-          _buildSingleCard(it, perspective),
-      ],
+            return Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.centerLeft,
+              children: [
+                for (final idx in visibleIndices)
+                  Builder(
+                    builder: (_) {
+                      final rel = idx - pos; // 0=主卡, >0=后排队列, <0=左侧滑出
+                      final item = _deck[idx];
+                      double tx;
+                      double ty;
+                      double scale;
+                      double opacity;
+                      double rotZ;
+                      double rotY;
+
+                      if (rel < 0) {
+                        tx = rel * (cardW * 0.78);
+                        ty = rel.abs() * 14.0;
+                        scale = (1.0 + rel * 0.06).clamp(0.88, 1.0);
+                        opacity = (1.0 + rel * 1.25).clamp(0.0, 1.0);
+                        rotZ = rel * 0.04;
+                        rotY = 0;
+                      } else {
+                        final depth = rel.clamp(0.0, 7.0);
+                        // 曲线递减间距：近处舒展，远处自然收拢到右卡正下方
+                        tx = depth * stepX * (1.0 - depth * 0.028);
+                        // 平滑折扇弧线（无尖点突变）：第 2 张温和低过主卡底边，第 3–8 张柔和向上收起
+                        final smoothStep = depth <= 1.0
+                            ? Curves.easeInOutSine.transform(depth)
+                            : 1.0;
+                        ty = depth <= 1.0
+                            ? (-8.0 + smoothStep * 22.0) // 0 -> -8, 1 -> +14（平滑无顿挫）
+                            : (14.0 - (depth - 1.0) * 9.5);
+                        scale = (1.0 - depth * 0.048).clamp(0.64, 1.0);
+                        // 保持纯白实体卡质感，仅最远边缘略淡出
+                        opacity = depth <= 5.8 ? 1.0 : (1.0 - (depth - 5.8) * 0.45).clamp(0.30, 1.0);
+                        // 折扇展开倾角：主卡微左倾(-0.8°)，后排逐张向右展开(+1.6° -> +5.2°)
+                        rotZ = depth <= 1.0
+                            ? (-0.014 + depth * 0.042)
+                            : (0.028 + (depth - 1.0) * 0.010);
+                        rotY = -depth * 0.032;
+                      }
+
+                      final isFront = rel.abs() < 0.35;
+                      final isBackHovered = !isFront && _hoveredDeckIdx == idx;
+                      // 连续跟随位移插值透明度，彻底消除翻卡后剧名慢半拍闪烁
+                      final frontFade = (1.0 - rel.abs() * 1.45).clamp(0.0, 1.0);
+                      final cardNo = (idx + 1).toString().padLeft(2, '0');
+                      final pillBlackBg = isDark ? const Color(0xFFECECEE) : const Color(0xFF141416);
+                      final pillBlackFg = isDark ? const Color(0xFF0F0F11) : Colors.white;
+                      final kindBadge = item.contentType == 'comic_drama' ? '漫剧' : '短剧';
+                      return Positioned(
+                        left: startLeft + tx,
+                        top: (box.maxHeight - cardH) / 2 - 26 + ty,
+                        child: Opacity(
+                          opacity: opacity,
+                          child: ValueListenableBuilder<Offset>(
+                            valueListenable: _frontTilt,
+                            builder: (context, tilt, child) {
+                              final extraRotX = isFront ? -tilt.dy * 0.075 : 0.0;
+                              final extraRotY = isFront ? tilt.dx * 0.075 : 0.0;
+                              return Transform(
+                                alignment: Alignment.center,
+                                transform: Matrix4.identity()
+                                  ..setEntry(3, 2, 0.0012)
+                                  ..rotateX(extraRotX)
+                                  ..rotateY(rotY + extraRotY)
+                                  ..rotateZ(rotZ)
+                                  ..scaleByDouble(scale, scale, 1.0, 1.0),
+                                child: child,
+                              );
+                            },
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              onEnter: (_) {
+                                if (!isFront && _hoveredDeckIdx != idx) {
+                                  setState(() => _hoveredDeckIdx = idx);
+                                }
+                              },
+                              onHover: (e) {
+                                if (!isFront) return;
+                                final nx = ((e.localPosition.dx / cardW) * 2 - 1).clamp(-1.0, 1.0);
+                                final ny = ((e.localPosition.dy / cardH) * 2 - 1).clamp(-1.0, 1.0);
+                                _frontTilt.value = Offset(nx, ny);
+                              },
+                              onExit: (_) {
+                                if (isFront) {
+                                  _frontTilt.value = Offset.zero;
+                                } else if (_hoveredDeckIdx == idx) {
+                                  setState(() => _hoveredDeckIdx = null);
+                                }
+                              },
+                              child: GestureDetector(
+                                onTap: () {
+                                  if (isFront) {
+                                    widget.onPlay(item);
+                                  } else {
+                                    setState(() => _hoveredDeckIdx = null);
+                                    _animateToIndex(idx);
+                                  }
+                                },
+                                // 后排卡黑胶唱片架悬停探头（平滑上浮 -14px）
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  curve: Curves.easeOutCubic,
+                                  transform: Matrix4.translationValues(0, isBackHovered ? -14.0 : 0.0, 0),
+                                  width: cardW,
+                                  height: cardH,
+                                  padding: const EdgeInsets.fromLTRB(11, 11, 11, 14),
+                                  decoration: BoxDecoration(
+                                    color: cardSurface,
+                                    borderRadius: BorderRadius.circular(18),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: isDark
+                                              ? (isFront ? 0.56 : (isBackHovered ? 0.48 : 0.38))
+                                              : (isFront ? 0.14 : (isBackHovered ? 0.15 : 0.09)),
+                                        ),
+                                        blurRadius: isFront ? 30 : (isBackHovered ? 26 : 20),
+                                        offset: Offset(isFront ? -2 : 4, isFront ? 14 : (isBackHovered ? 16 : 10)),
+                                      ),
+                                    ],
+                                    border: Border.all(
+                                      color: isDark
+                                          ? (isFront ? const Color(0x28FFFFFF) : const Color(0x18FFFFFF))
+                                          : (isFront ? const Color(0x14000000) : const Color(0x12000000)),
+                                      width: 0.85,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      // 上半部分 72% 海报画面，下部留出 28% 干净白底（既压住花哨画面又不留白肚皮）
+                                      Expanded(
+                                        flex: 72,
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              ColoredBox(color: p.surfaceElevated),
+                                              StudioFadeImage(
+                                                url: item.cover.isNotEmpty
+                                                    ? widget.core.coverUrl(item.cover)
+                                                    : '',
+                                                cacheWidth: 420,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Expanded(
+                                        flex: 28,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            // 随卡位连续淡入，翻卡零闪烁、后排不露半截字
+                                            Opacity(
+                                              opacity: frontFade,
+                                              child: Text(
+                                                item.title,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 15,
+                                                  height: 1.28,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontFamily: kAppFontFamily,
+                                                  fontFamilyFallback: kAppFontFallback,
+                                                  color: p.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            Row(
+                                              children: [
+                                                Opacity(
+                                                  opacity: frontFade,
+                                                  child: Text(
+                                                    cardNo,
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: p.textMuted,
+                                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                                    ),
+                                                  ),
+                                                ),
+                                                const Spacer(),
+                                                // 主卡底部高对比黑胶囊视觉锚点（与右侧「立即播放」呼应）
+                                                Opacity(
+                                                  opacity: frontFade,
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                                    decoration: BoxDecoration(
+                                                      color: pillBlackBg,
+                                                      borderRadius: BorderRadius.circular(999),
+                                                    ),
+                                                    child: Text(
+                                                      item.total > 0 ? '${item.total}集' : kindBadge,
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight: FontWeight.w600,
+                                                        color: pillBlackFg,
+                                                        fontFeatures: const [FontFeature.tabularFigures()],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (item.categoryLabel.isNotEmpty) ...[
+                                                  const SizedBox(width: 6),
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                    decoration: BoxDecoration(
+                                                      color: p.surfaceElevated,
+                                                      borderRadius: BorderRadius.circular(6),
+                                                      border: Border.all(color: p.border, width: 0.7),
+                                                    ),
+                                                    child: Text(
+                                                      item.categoryLabel,
+                                                      style: TextStyle(
+                                                        fontSize: 10.5,
+                                                        fontWeight: FontWeight.w500,
+                                                        color: p.textSecondary,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
-  Widget _buildSingleCard(_CardRenderItem it, double perspective) {
-    final p = context.appPalette;
-    final drama = _deck[it.index];
-    final isCenter = it.rel.abs() < 0.35;
-    final matrix = Matrix4.identity()
-      ..setEntry(3, 2, -1.0 / perspective)
-      ..translateByDouble(it.x, -26.0, it.z, 1.0)
-      ..rotateY(it.rotY);
+  Widget _buildInfoPanel(
+    DramaItem current,
+    int total,
+    AppPalette p,
+    bool isDark, {
+    required double width,
+    double? minHeight,
+    double? maxHeight,
+  }) {
+    final cardSurface = isDark ? const Color(0xFF1A1A1F) : Colors.white;
+    final meta = [
+      if (current.total > 0) '全 ${current.total} 集',
+      if (current.heat.isNotEmpty) current.heat,
+    ].join(' · ');
 
-    final smoothRadius = SmoothBorderRadius(cornerRadius: _cardRadius, cornerSmoothing: 0.72);
-    Widget cardFace = ClipSmoothRect(
-      radius: smoothRadius,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (drama.cover.isNotEmpty)
-            Image.network(
-              widget.core.coverUrl(drama.cover),
-              fit: BoxFit.cover,
-              cacheWidth: 420,
-              errorBuilder: (_, _, _) => Container(color: p.surfaceElevated),
+    return Container(
+      width: width,
+      constraints: minHeight != null || maxHeight != null
+          ? BoxConstraints(
+              minHeight: minHeight ?? 0,
+              maxHeight: maxHeight ?? double.infinity,
             )
-          else
-            Container(color: p.surfaceElevated),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.transparent, Colors.transparent, Color(0xBA09090B)],
-                stops: [0.0, 0.58, 1.0],
-              ),
-            ),
-          ),
-          Positioned(
-            left: 14,
-            right: 14,
-            bottom: 14,
-            child: Text(
-              drama.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFFF4EFE6),
-              ),
-            ),
-          ),
-          Container(
-            decoration: ShapeDecoration(
-              shape: SmoothRectangleBorder(
-                borderRadius: smoothRadius,
-                side: BorderSide(
-                  color: p.isDark
-                      ? (isCenter ? const Color(0x38FFFFFF) : const Color(0x14FFFFFF))
-                      : (isCenter ? const Color(0x2A000000) : const Color(0x14000000)),
-                ),
-              ),
-            ),
+          : null,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: cardSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? const Color(0x26FFFFFF) : const Color(0x16000000),
+          width: 0.9,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.12),
+            blurRadius: 34,
+            offset: const Offset(0, 14),
           ),
         ],
       ),
-    );
-
-    if (it.blur > 0.8) {
-      cardFace = ClipSmoothRect(
-        radius: smoothRadius,
-        child: ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: it.blur, sigmaY: it.blur),
-          child: cardFace,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (child, prev) => Stack(
+          alignment: Alignment.topLeft,
+          children: [...prev, ?child],
         ),
-      );
-    }
-
-    return RepaintBoundary(
-      key: ValueKey('ring-${it.index}'),
-      child: Transform(
-        alignment: Alignment.center,
-        transform: matrix,
-        child: Opacity(
-          opacity: it.opacity,
-          child: GestureDetector(
-            onTap: () {
-              if (isCenter) {
-                widget.onPlay(drama);
-              } else {
-                _animateToPos(_pos + it.rel);
-              }
-            },
-            child: DecoratedBox(
-              decoration: p.isDark
-                  ? const BoxDecoration()
-                  : ShapeDecoration(
-                      shape: SmoothRectangleBorder(borderRadius: smoothRadius),
-                      shadows: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: isCenter ? 0.16 : 0.08),
-                          blurRadius: isCenter ? 24 : 14,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
+        child: IntrinsicHeight(
+          key: ValueKey(current.seriesId),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 顶行：红果绯红题材标 + 右上角「一键追剧 + 详情 ↗」
+              Row(
+                children: [
+                  if (current.categoryLabel.isNotEmpty)
+                    Text(
+                      current.categoryLabel,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: p.accent,
+                      ),
                     ),
-              child: SizedBox(
-                width: _cardW,
-                height: _cardH,
-                child: cardFace,
+                  const Spacer(),
+                  if (widget.store != null)
+                    ListenableBuilder(
+                      listenable: widget.store!,
+                      builder: (_, _) {
+                        final followed = widget.store!.isFollowing(current.seriesId);
+                        return Tooltip(
+                          message: followed ? '取消追剧' : '加入追剧',
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: () => widget.store!.toggleFollow(current),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                followed ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
+                                size: 16,
+                                color: followed ? p.accent : p.textSecondary,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => widget.onOpenDetail(current),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '详情',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: p.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Icon(LucideIcons.arrowUpRight, size: 13, color: p.textSecondary),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+              const SizedBox(height: 12),
 
-  Widget _buildParameterPanel(FColors colors) {
-    Widget sliderRow(String label, String valText, double val, double min, double max, ValueChanged<double> onChanged) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(label, style: TextStyle(fontSize: 11, color: colors.mutedForeground)),
-                const Spacer(),
-                Text(
-                  valText,
+              // 大剧名（20px + 微紧凑字距，消灭 12 字常见短剧名孤字换行）
+              Text(
+                current.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 20,
+                  height: 1.28,
+                  letterSpacing: -0.2,
+                  fontWeight: FontWeight.w700,
+                  fontFamily: kAppFontFamily,
+                  fontFamilyFallback: kAppFontFallback,
+                  color: p.textPrimary,
+                ),
+              ),
+
+              // 简介
+              if (current.description.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                CommentRichText(
+                  text: current.description,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
-                    color: colors.foreground,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                    fontSize: 13,
+                    height: 1.62,
+                    color: p.textSecondary,
                   ),
                 ),
               ],
-            ),
-            SizedBox(
-              height: 22,
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 2,
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
-                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 9),
-                  activeTrackColor: colors.foreground,
-                  inactiveTrackColor: colors.border,
-                  thumbColor: colors.foreground,
-                ),
-                child: Slider(value: val.clamp(min, max), min: min, max: max, onChanged: onChanged),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
 
-    final p = context.appPalette;
-    return OpticalGlassBox(
-      width: 268,
-      borderRadius: 12,
-      color: p.surface.withValues(alpha: 0.94),
-      borderColor: p.borderStrong,
-      shadowColor: Colors.black.withValues(alpha: p.isDark ? 0.36 : 0.12),
-      padding: const EdgeInsets.all(14),
-      elevated: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Text('景深参数', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.textPrimary)),
-              const Spacer(),
-              TextButton(
-                onPressed: _resetParams,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              const SizedBox(height: 22),
+              Divider(color: p.border, height: 1),
+              const SizedBox(height: 14),
+
+              if (meta.isNotEmpty) ...[
+                Text(
+                  meta,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: p.textMuted,
+                  ),
                 ),
-                child: Text('恢复默认', style: TextStyle(fontSize: 11, color: p.textSecondary)),
+                const SizedBox(height: 14),
+              ],
+
+              // 底行：左侧翻卡圆钮 + 右侧高对比「立即播放」主按钮
+              Row(
+                children: [
+                  _StepCircleBtn(
+                    icon: LucideIcons.chevronLeft,
+                    enabled: _activeIdx > 0,
+                    onTap: () => _stepCard(-1),
+                  ),
+                  const SizedBox(width: 8),
+                  _StepCircleBtn(
+                    icon: LucideIcons.chevronRight,
+                    enabled: _activeIdx < total - 1,
+                    onTap: () => _stepCard(1),
+                  ),
+                  const Spacer(),
+                  FilledButton.icon(
+                    onPressed: () => widget.onPlay(current),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 17),
+                    label: const Text(
+                      '立即播放',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: isDark ? const Color(0xFFECECEE) : const Color(0xFF141416),
+                      foregroundColor: isDark ? const Color(0xFF0F0F11) : Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          Divider(color: colors.border, height: 14),
-          sliderRow('环内透视', '${_innerPerspective.round()}px', _innerPerspective, 500, 1400,
-              (v) => setState(() => _innerPerspective = v)),
-          sliderRow('环外透视', '${_outerPerspective.round()}px', _outerPerspective, 900, 2400,
-              (v) => setState(() => _outerPerspective = v)),
-          sliderRow('玻璃边宽', '${_glassEdgeWidth.round()}px', _glassEdgeWidth, 0, 220,
-              (v) => setState(() => _glassEdgeWidth = v)),
-          sliderRow('边缘色散', '${(_dispersion * 100).round()}%', _dispersion, 0, 0.6,
-              (v) => setState(() => _dispersion = v)),
-          sliderRow('最大模糊', '${_maxBlur.round()}px', _maxBlur, 0, 16,
-              (v) => setState(() => _maxBlur = v)),
-          sliderRow('远处淡化', '${(_farFade * 100).round()}%', _farFade, 0, 0.85,
-              (v) => setState(() => _farFade = v)),
-          sliderRow('连续圆角', '${_cardRadius.round()}px', _cardRadius, 8, 44,
-              (v) => setState(() => _cardRadius = v)),
-        ],
-      ),
-    );
-  }
-}
-
-class _CardRenderItem {
-  final int index;
-  final double rel;
-  final double x;
-  final double z;
-  final double rotY;
-  final double blur;
-  final double opacity;
-  final double pScale;
-  final double projW;
-
-  const _CardRenderItem({
-    required this.index,
-    required this.rel,
-    required this.x,
-    required this.z,
-    required this.rotY,
-    required this.blur,
-    required this.opacity,
-    required this.pScale,
-    required this.projW,
-  });
-
-  _CardRenderItem copyWithX(double newX) => _CardRenderItem(
-        index: index,
-        rel: rel,
-        x: newX,
-        z: z,
-        rotY: rotY,
-        blur: blur,
-        opacity: opacity,
-        pScale: pScale,
-        projW: projW,
-      );
-}
-
-/// 零 BackdropFilter 负担的光学色散渐变边缘
-class _GlassEdgeOverlay extends StatelessWidget {
-  final bool isLeft;
-  final double dispersion;
-
-  const _GlassEdgeOverlay({required this.isLeft, required this.dispersion});
-
-  @override
-  Widget build(BuildContext context) {
-    final begin = isLeft ? Alignment.centerLeft : Alignment.centerRight;
-    final end = isLeft ? Alignment.centerRight : Alignment.centerLeft;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: begin,
-          end: end,
-          colors: [
-            const Color(0xFFFF4D6D).withValues(alpha: dispersion * 0.24),
-            const Color(0xFF4CC9F0).withValues(alpha: dispersion * 0.16),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.30, 1.0],
         ),
       ),
     );
   }
 }
 
-class _TinySegGroup<T> extends StatelessWidget {
-  final List<(T, String)> options;
-  final T value;
-  final ValueChanged<T> onSelect;
-
-  const _TinySegGroup({
-    required this.options,
-    required this.value,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.appPalette;
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: p.surface.withValues(alpha: p.isDark ? 0.85 : 0.94),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: p.borderStrong),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: options.map((opt) {
-          final active = opt.$1 == value;
-          return InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: () => onSelect(opt.$1),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-              decoration: BoxDecoration(
-                color: active ? p.surfaceElevated : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                opt.$2,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: active ? FontWeight.w500 : FontWeight.w400,
-                  color: active ? p.textPrimary : p.textSecondary,
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-}
-
-class _TopPillBtn extends StatelessWidget {
+class _StepCircleBtn extends StatelessWidget {
   final IconData icon;
-  final String label;
-  final bool active;
+  final bool enabled;
   final VoidCallback onTap;
 
-  const _TopPillBtn({
+  const _StepCircleBtn({
     required this.icon,
-    required this.label,
-    this.active = false,
+    required this.enabled,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.appPalette;
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: active ? p.surfaceElevated : p.surface.withValues(alpha: p.isDark ? 0.82 : 0.94),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: p.borderStrong),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 13.5, color: active ? p.textPrimary : p.textSecondary),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: active ? p.textPrimary : p.textSecondary,
-              ),
-            ),
-          ],
+    return Material(
+      color: Colors.transparent,
+      shape: CircleBorder(side: BorderSide(color: enabled ? p.borderStrong : p.border)),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          width: 34,
+          height: 34,
+          child: Icon(
+            icon,
+            size: 16,
+            color: enabled ? p.textPrimary : p.textMuted.withValues(alpha: 0.45),
+          ),
         ),
       ),
     );
