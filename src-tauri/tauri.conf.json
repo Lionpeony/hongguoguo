@@ -4,10 +4,7 @@
   "version": "1.0.0",
   "identifier": "io.github.jackotom.hongguo-drama-mac",
   "build": {
-    "frontendDist": "../dist-react",
-    "devUrl": "http://localhost:5173",
-    "beforeDevCommand": "npm run dev:react",
-    "beforeBuildCommand": "npm run build:react"
+    "frontendDist": "../desktop-flutter/assets"
   },
   "app": {
     "windows": [],
@@ -19,10 +16,6 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "resources": [
-      "../source-packs/**/*",
-      "../announcements/**/*"
-    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
