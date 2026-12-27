@@ -160,7 +160,8 @@ class _SettingsPageState extends State<SettingsPage> {
     final modified = _modifiedItems();
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 22, 28, 32),
-      child: Center(
+      child: Align(
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1080),
           child: Row(

@@ -7,13 +7,16 @@ const String kAppVersion = String.fromEnvironment(
   defaultValue: '1.0.0',
 );
 
+/// GitHub 仓库路径（owner/repo）
+const String kGithubRepo = 'Lionpeony/hongguoying';
+
 /// GitHub Latest Release API 地址
 const String kReleaseApiUrl =
-    'https://api.github.com/repos/Lionpeony/hongguoguo/releases/latest';
+    'https://api.github.com/repos/$kGithubRepo/releases/latest';
 
 /// GitHub Releases 页面兜底地址
 const String kReleasesPageUrl =
-    'https://github.com/Lionpeony/hongguoguo/releases/latest';
+    'https://github.com/$kGithubRepo/releases/latest';
 
 class UpdateInfo {
   final String version;
@@ -108,6 +111,13 @@ class AppUpdater {
         return const UpdateCheckResult(error: '仓库暂未发布正式版本');
       }
       if (res.statusCode != 200) {
+        // API 限流（常见 403）或异常时，降级到网页 302 跳转检测
+        final fallback = await _checkViaWebRedirect(
+          client,
+          currentVersion: currentVersion,
+          timeout: timeout,
+        );
+        if (fallback != null) return fallback;
         return UpdateCheckResult(error: '检查更新失败（HTTP ${res.statusCode}）');
       }
 
@@ -169,11 +179,67 @@ class AppUpdater {
     } on SocketException {
       return const UpdateCheckResult(error: '无法连接 GitHub，请检查网络或代理设置');
     } on HttpException catch (e) {
+      final fallback = await _checkViaWebRedirect(
+        client,
+        currentVersion: currentVersion,
+        timeout: timeout,
+      );
+      if (fallback != null) return fallback;
       return UpdateCheckResult(error: '网络请求异常：${e.message}');
     } catch (e) {
       return UpdateCheckResult(error: '检查更新失败：$e');
     } finally {
       client.close(force: true);
+    }
+  }
+
+  /// 降级方案：通过 GitHub /releases/latest 302 跳转获取最新 tag（不受 REST API 60次/小时限流）
+  static Future<UpdateCheckResult?> _checkViaWebRedirect(
+    HttpClient client, {
+    required String currentVersion,
+    required Duration timeout,
+  }) async {
+    try {
+      var uri = Uri.parse(kReleasesPageUrl);
+      String? tagName;
+      // 最多跟随 3 次跳转（兼容仓库改名 301 → 版本 302）
+      for (var i = 0; i < 3; i++) {
+        final req = await client.headUrl(uri).timeout(timeout);
+        req.followRedirects = false;
+        req.headers.set(HttpHeaders.userAgentHeader, 'hongguo-drama/$currentVersion');
+        final res = await req.close().timeout(timeout);
+        await res.drain<void>();
+        final loc = res.headers.value(HttpHeaders.locationHeader);
+        if (loc == null || loc.isEmpty) break;
+        final nextUri = uri.resolve(loc);
+        final match = RegExp(r'/releases/tag/([^/?#]+)').firstMatch(nextUri.path);
+        if (match != null) {
+          tagName = Uri.decodeComponent(match.group(1)!);
+          break;
+        }
+        uri = nextUri;
+      }
+      if (tagName == null || tagName.isEmpty) return null;
+      final remoteVersion = tagName.replaceFirst(RegExp(r'^[vV]'), '');
+      if (!isNewerVersion(remoteVersion, currentVersion)) {
+        return UpdateCheckResult(latestVersion: remoteVersion);
+      }
+      final installerName = 'HongguoDrama-Setup-$tagName-x64.exe';
+      final base = 'https://github.com/$kGithubRepo/releases/download/$tagName';
+      return UpdateCheckResult(
+        latestVersion: remoteVersion,
+        update: UpdateInfo(
+          version: remoteVersion,
+          tagName: tagName,
+          notes: '检测到新版本 $tagName。\n\n（当前 GitHub API 触发匿名限流，暂未获取详细更新日志；点击「立即更新」仍可正常下载并校验 SHA-256 覆盖安装。）',
+          htmlUrl: 'https://github.com/$kGithubRepo/releases/tag/$tagName',
+          installerUrl: '$base/$installerName',
+          installerName: installerName,
+          sha256SumsUrl: '$base/SHA256SUMS.txt',
+        ),
+      );
+    } catch (_) {
+      return null;
     }
   }
 
