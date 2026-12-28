@@ -885,7 +885,7 @@ class _FeedPageState extends State<FeedPage> {
                                     },
                                   ),
 
-                                  // 顶部与底部渐暗遮罩保证文案清晰可读
+                                  // 仅在极窄顶底边缘做轻量渐暗（避开视频主体与字幕区，保持与播放页一致的通透亮度）
                                   const IgnorePointer(
                                     child: DecoratedBox(
                                       decoration: BoxDecoration(
@@ -893,12 +893,12 @@ class _FeedPageState extends State<FeedPage> {
                                           begin: Alignment.topCenter,
                                           end: Alignment.bottomCenter,
                                           colors: [
-                                            Color(0xA80B0B0D),
+                                            Color(0x52000000),
                                             Colors.transparent,
                                             Colors.transparent,
-                                            Color(0xE60B0B0D),
+                                            Color(0x8A000000),
                                           ],
-                                          stops: [0.0, 0.16, 0.58, 1.0],
+                                          stops: [0.0, 0.08, 0.82, 1.0],
                                         ),
                                       ),
                                     ),

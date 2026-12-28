@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -112,6 +113,7 @@ class _WorkstationShellState extends State<WorkstationShell>
   final HongguoCoreClient _core = HongguoCoreClient();
   final LocalLibraryStore _store = LocalLibraryStore();
   static const MethodChannel _trayPopupChannel = MethodChannel('hongguo/tray_popup');
+  static const MethodChannel _bossKeyChannel = MethodChannel('hongguo/boss_key');
   bool _ready = false;
   bool _hiddenToTray = false;
   bool _exiting = false;
@@ -188,6 +190,7 @@ class _WorkstationShellState extends State<WorkstationShell>
           durationSec: durationSec,
           total: total,
         );
+    _initBossKey();
     _store.load();
     _bootCore();
   }
@@ -257,6 +260,32 @@ class _WorkstationShellState extends State<WorkstationShell>
       _playingDrama = null;
       _tab = tab;
     });
+  }
+
+  Future<void> _initBossKey() async {
+    _bossKeyChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onPressed') {
+        await _toggleBossKey();
+      }
+    });
+    await _registerBossKey(_bossKey);
+  }
+
+  Future<void> _registerBossKey(String combo) async {
+    try {
+      await _bossKeyChannel.invokeMethod<bool>('register', combo);
+    } catch (e) {
+      debugPrint('[BossKey] register($combo) failed: $e');
+    }
+  }
+
+  Future<void> _toggleBossKey() async {
+    if (_exiting) return;
+    if (_hiddenToTray) {
+      await _restoreFromTray();
+    } else {
+      await _hideToTray();
+    }
   }
 
   Future<void> _hideToTray() async {
@@ -353,7 +382,10 @@ class _WorkstationShellState extends State<WorkstationShell>
         }
         if (prefs.containsKey('bossKey')) {
           final saved = '${prefs['bossKey'] ?? ''}'.trim();
-          if (saved.isNotEmpty) setState(() => _bossKey = saved);
+          if (saved.isNotEmpty) {
+            setState(() => _bossKey = saved);
+            unawaited(_registerBossKey(saved));
+          }
         }
         final mode = '${prefs['themeMode'] ?? 'dark'}';
         AppThemeController.instance.setDark(mode != 'light');
@@ -534,7 +566,6 @@ class _WorkstationShellState extends State<WorkstationShell>
         const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => goTab(4),
         const SingleActivator(LogicalKeyboardKey.digit7, control: true): () => goTab(9),
         const SingleActivator(LogicalKeyboardKey.comma, control: true): () => goTab(8),
-        BossKeyBinding.parseActivator(_bossKey): _hideToTray,
       },
       child: Scaffold(
         backgroundColor: bg,
@@ -692,7 +723,10 @@ class _WorkstationShellState extends State<WorkstationShell>
                                 core: _core,
                                 store: _store,
                                 onSurfaceChanged: (idx) => setState(() => _surfaceIdx = idx.clamp(0, 2)),
-                                onBossKeyChanged: (combo) => setState(() => _bossKey = combo),
+                                onBossKeyChanged: (combo) {
+                                  setState(() => _bossKey = combo);
+                                  unawaited(_registerBossKey(combo));
+                                },
                                 onInstallReady: _exitApp,
                               ),
                             ),

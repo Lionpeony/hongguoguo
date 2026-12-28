@@ -1,6 +1,8 @@
 #include "flutter_window.h"
 
+#include <cctype>
 #include <optional>
+#include <sstream>
 #include <string>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -32,6 +34,76 @@ std::wstring GetStringArg(const flutter::EncodableMap& map, const char* key) {
     return Utf8ToWide(*v);
   }
   return std::wstring();
+}
+
+std::string ToUpperAscii(std::string s) {
+  for (char& ch : s) {
+    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+  }
+  return s;
+}
+
+std::string TrimAscii(const std::string& s) {
+  size_t start = 0;
+  while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) start++;
+  size_t end = s.size();
+  while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1]))) end--;
+  return s.substr(start, end - start);
+}
+
+bool ParseBossKeyCombo(const std::string& raw, UINT& mods, UINT& vk) {
+  mods = MOD_NOREPEAT;
+  vk = 0;
+  bool has_mod = false;
+  bool is_fn = false;
+
+  std::stringstream ss(raw);
+  std::string part;
+  while (std::getline(ss, part, '+')) {
+    std::string token = ToUpperAscii(TrimAscii(part));
+    if (token.empty()) continue;
+    if (token == "CTRL" || token == "CONTROL") {
+      mods |= MOD_CONTROL;
+      has_mod = true;
+    } else if (token == "ALT") {
+      mods |= MOD_ALT;
+      has_mod = true;
+    } else if (token == "SHIFT") {
+      mods |= MOD_SHIFT;
+      has_mod = true;
+    } else if (token.size() == 1 && token[0] >= 'A' && token[0] <= 'Z') {
+      vk = static_cast<UINT>(token[0]);
+    } else if (token.size() == 1 && token[0] >= '0' && token[0] <= '9') {
+      vk = static_cast<UINT>(token[0]);
+    } else if (token.size() >= 2 && token[0] == 'F') {
+      int n = std::atoi(token.c_str() + 1);
+      if (n >= 1 && n <= 12) {
+        vk = VK_F1 + (n - 1);
+        is_fn = true;
+      }
+    } else if (token == "`") {
+      vk = VK_OEM_3;
+    } else if (token == "-") {
+      vk = VK_OEM_MINUS;
+    } else if (token == "=") {
+      vk = VK_OEM_PLUS;
+    } else if (token == "[") {
+      vk = VK_OEM_4;
+    } else if (token == "]") {
+      vk = VK_OEM_6;
+    } else if (token == ";") {
+      vk = VK_OEM_1;
+    } else if (token == "'") {
+      vk = VK_OEM_7;
+    } else if (token == ",") {
+      vk = VK_OEM_COMMA;
+    } else if (token == ".") {
+      vk = VK_OEM_PERIOD;
+    } else if (token == "/") {
+      vk = VK_OEM_2;
+    }
+  }
+  return vk != 0 && (has_mod || is_fn);
 }
 
 }  // namespace
@@ -96,6 +168,43 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  // Wire system-wide global hotkey channel for Boss Key.
+  boss_key_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "hongguo/boss_key",
+          &flutter::StandardMethodCodec::GetInstance());
+  boss_key_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "register") {
+          std::string combo;
+          if (const auto* s = std::get_if<std::string>(call.arguments())) {
+            combo = *s;
+          }
+          if (boss_key_registered_) {
+            ::UnregisterHotKey(GetHandle(), kBossKeyId);
+            boss_key_registered_ = false;
+          }
+          UINT mods = 0;
+          UINT vk = 0;
+          bool ok = false;
+          if (ParseBossKeyCombo(combo, mods, vk)) {
+            ok = ::RegisterHotKey(GetHandle(), kBossKeyId, mods, vk) != 0;
+            boss_key_registered_ = ok;
+          }
+          result->Success(flutter::EncodableValue(ok));
+        } else if (call.method_name() == "unregister") {
+          if (boss_key_registered_) {
+            ::UnregisterHotKey(GetHandle(), kBossKeyId);
+            boss_key_registered_ = false;
+          }
+          result->Success(flutter::EncodableValue(true));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -109,6 +218,11 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (boss_key_registered_) {
+    ::UnregisterHotKey(GetHandle(), kBossKeyId);
+    boss_key_registered_ = false;
+  }
+  boss_key_channel_.reset();
   tray_popup_.reset();
   tray_channel_.reset();
   if (flutter_controller_) {
@@ -133,6 +247,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_HOTKEY:
+      if (static_cast<int>(wparam) == kBossKeyId && boss_key_channel_) {
+        boss_key_channel_->InvokeMethod("onPressed", nullptr);
+        return 0;
+      }
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
