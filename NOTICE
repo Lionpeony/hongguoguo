@@ -1,10 +1,8 @@
-# 8.5 official release.
+# 红果映 (HongguoYing) — Flutter Windows + Rust core
 NOTICE —— 来源与修改说明
 =========================
 
-当前正式版：8.5（上一正式版为 8.4）；实际状态与验收边界见 docs/release-8.5.md。
-
-本软件（红果短剧下载器 / hongguo-downloader）是基于他人开源项目的**修改版本**。
+本软件（红果映 / HongguoYing）是基于他人开源项目的**修改版本**（当前架构：Flutter Windows 桌面端 + Rust 本地核心服务）。
 依照 GNU General Public License v3.0 第 5(a) 条，特此声明如下。
 
 一、上游项目

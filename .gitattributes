@@ -1,2 +1,12 @@
-# Hongguo Drama 8.5: official release source.
-scripts/sdk-playback/vendor/** -whitespace
+# HongguoYing (红果映) — Flutter Windows + Rust core
+* text=auto
+*.dart text eol=lf
+*.rs text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.cpp text eol=crlf
+*.h text eol=crlf
+*.ico binary
+*.png binary
+*.jpg binary
