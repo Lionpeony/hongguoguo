@@ -20,10 +20,12 @@ import 'pages/roam_page.dart';
 import 'pages/search_page.dart';
 import 'pages/settings_page.dart';
 import 'services/app_updater.dart';
+import 'services/boss_key.dart';
 import 'services/shared_player_lease.dart';
 import 'theme/app_theme.dart';
 import 'widgets/cinema_surface.dart';
 import 'widgets/perf_hud.dart';
+import 'widgets/mini_window_controller.dart';
 import 'widgets/studio_motion.dart';
 import 'widgets/studio_rail.dart';
 import 'widgets/studio_topbar.dart';
@@ -117,6 +119,7 @@ class _WorkstationShellState extends State<WorkstationShell>
   int _tab = 0; // 0: 推荐, 1: 漫游, 2: 片库, 3: 榜单, 4: 追剧, 5: 搜索, 6: 新剧, 7: 账号, 8: 设置
   final Set<int> _mountedTabs = {0}; // 懒挂载：仅访问过的 Tab 才初始化，避免冷启动 7 个隐藏页抢网
   int _surfaceIdx = 2; // 0: 纯黑, 1: 冷灰, 2: 沉浸
+  String _bossKey = BossKeyBinding.defaultCombo;
   DramaItem? _detailDrama;
   DramaItem? _playingDrama;
   String? _playingVid;
@@ -129,6 +132,11 @@ class _WorkstationShellState extends State<WorkstationShell>
   int? _playingLikeCount;
   int? _playingFavoriteCount;
   int? _playingCommentCount;
+  final Set<String> _recentFinishedIds = {};
+  DramaItem? _previousDrama;
+  String? _previousVid;
+  int? _previousVidIndex;
+  String? _playingNotice;
   DramaItem? _pendingPlay;
   int _playNonce = 0;
   String? _feedResumeSeriesId;
@@ -343,6 +351,10 @@ class _WorkstationShellState extends State<WorkstationShell>
         if (prefs.containsKey('surfaceIdx')) {
           setState(() => _surfaceIdx = ((prefs['surfaceIdx'] as num?)?.toInt() ?? 2).clamp(0, 2));
         }
+        if (prefs.containsKey('bossKey')) {
+          final saved = '${prefs['bossKey'] ?? ''}'.trim();
+          if (saved.isNotEmpty) setState(() => _bossKey = saved);
+        }
         final mode = '${prefs['themeMode'] ?? 'dark'}';
         AppThemeController.instance.setDark(mode != 'light');
       }
@@ -383,6 +395,10 @@ class _WorkstationShellState extends State<WorkstationShell>
     int? likeCount,
     int? favoriteCount,
     int? commentCount,
+    String? autoSwitchNotice,
+    DramaItem? previousDrama,
+    String? previousVid,
+    int? previousVidIndex,
   }) {
     // 播放页内切换到另一部剧（新请求未携带同一共享租借）时，立刻暂停旧的推荐流借出槽，杜绝双声道同时出声
     final oldLease = _playingLease;
@@ -402,6 +418,10 @@ class _WorkstationShellState extends State<WorkstationShell>
       _playingLikeCount = likeCount;
       _playingFavoriteCount = favoriteCount;
       _playingCommentCount = commentCount;
+      _playingNotice = autoSwitchNotice;
+      _previousDrama = previousDrama;
+      _previousVid = previousVid;
+      _previousVidIndex = previousVidIndex;
     });
   }
 
@@ -514,23 +534,31 @@ class _WorkstationShellState extends State<WorkstationShell>
         const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => goTab(4),
         const SingleActivator(LogicalKeyboardKey.digit7, control: true): () => goTab(9),
         const SingleActivator(LogicalKeyboardKey.comma, control: true): () => goTab(8),
-        const SingleActivator(LogicalKeyboardKey.keyB, alt: true): _hideToTray,
+        BossKeyBinding.parseActivator(_bossKey): _hideToTray,
       },
       child: Scaffold(
         backgroundColor: bg,
-        body: Stack(
-          children: [
+        body: MouseRegion(
+          onEnter: (_) => MiniWindowController.instance.setPointerInside(true),
+          onExit: (_) => MiniWindowController.instance.setPointerInside(false),
+          child: Stack(
+            children: [
             Row(
               children: [
-                StudioRail(
-                  activeTab: _detailDrama != null ? -1 : _tab,
-                  onSelectTab: goTab,
-                  onToggleTheme: () {
-                    AppThemeController.instance.toggle();
-                    _core.savePrefs({
-                      'themeMode': AppThemeController.instance.isDark ? 'dark' : 'light',
-                    });
-                  },
+                ListenableBuilder(
+                  listenable: MiniWindowController.instance,
+                  builder: (_, _) => MiniWindowController.instance.isMini
+                      ? const SizedBox.shrink()
+                      : StudioRail(
+                          activeTab: _detailDrama != null ? -1 : _tab,
+                          onSelectTab: goTab,
+                          onToggleTheme: () {
+                            AppThemeController.instance.toggle();
+                            _core.savePrefs({
+                              'themeMode': AppThemeController.instance.isDark ? 'dark' : 'light',
+                            });
+                          },
+                        ),
                 ),
                 Expanded(
                   child: Stack(
@@ -664,6 +692,7 @@ class _WorkstationShellState extends State<WorkstationShell>
                                 core: _core,
                                 store: _store,
                                 onSurfaceChanged: (idx) => setState(() => _surfaceIdx = idx.clamp(0, 2)),
+                                onBossKeyChanged: (combo) => setState(() => _bossKey = combo),
                                 onInstallReady: _exitApp,
                               ),
                             ),
@@ -687,8 +716,23 @@ class _WorkstationShellState extends State<WorkstationShell>
                     Positioned(
                       top: 13,
                       right: 12,
-                      child: StudioWindowControls(
-                        forceDark: true,
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([
+                          MiniWindowController.instance,
+                          MiniWindowController.instance.pointerInside,
+                        ]),
+                        builder: (_, _) {
+                          final hide = MiniWindowController.instance.isMini &&
+                              !MiniWindowController.instance.pointerInside.value;
+                          return AnimatedOpacity(
+                            duration: const Duration(milliseconds: 160),
+                            opacity: hide ? 0.0 : 1.0,
+                            child: IgnorePointer(
+                              ignoring: hide,
+                              child: const StudioWindowControls(forceDark: true),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   if (_detailDrama != null)
@@ -736,6 +780,7 @@ class _WorkstationShellState extends State<WorkstationShell>
                         child: Stack(
                           children: [
                             PlayerPage(
+                              key: ValueKey('player-${_playingDrama!.seriesId}-${_playingVidIndex ?? 1}'),
                               core: _core,
                               store: _store,
                               drama: _playingDrama!,
@@ -770,12 +815,48 @@ class _WorkstationShellState extends State<WorkstationShell>
                                 });
                               },
                               onOpenDetail: () => _openDetail(_playingDrama!),
+                              skipSeriesIds: _recentFinishedIds,
+                              initialNotice: _playingNotice,
+                              onBackPreviousDrama: _previousDrama != null
+                                  ? () {
+                                      final prev = _previousDrama!;
+                                      _playDrama(
+                                        prev,
+                                        vid: _previousVid,
+                                        vidIndex: _previousVidIndex ?? (prev.total > 0 ? prev.total : prev.firstVidIndex),
+                                      );
+                                    }
+                                  : null,
                               onSwitchDrama: (next) => _playDrama(next, vidIndex: 1),
+                              onAutoSwitchDrama: (
+                                next,
+                                reason,
+                                prevVid,
+                                prevIdx, {
+                                String? preloadedVid,
+                                PlayInfo? preloadedPlayInfo,
+                              }) {
+                                final prev = _playingDrama!;
+                                _recentFinishedIds.add(prev.seriesId);
+                                if (_recentFinishedIds.length > 40) {
+                                  _recentFinishedIds.remove(_recentFinishedIds.first);
+                                }
+                                _playDrama(
+                                  next,
+                                  vid: preloadedVid,
+                                  vidIndex: 1,
+                                  playInfo: preloadedPlayInfo,
+                                  previousDrama: prev,
+                                  previousVid: prevVid,
+                                  previousVidIndex: prevIdx,
+                                  autoSwitchNotice: '《${prev.title}》已完结 · 已连播$reason《${next.title}》',
+                                );
+                              },
                             ),
                             const Positioned(
                               top: 13,
                               right: 12,
-                              child: StudioWindowControls(forceDark: true),
+                              child: _MiniAwareWindowControls(),
                             ),
                           ],
                         ),
@@ -787,7 +868,34 @@ class _WorkstationShellState extends State<WorkstationShell>
             const PerfHudOverlay(),
           ],
         ),
+        ),
       ),
+    );
+  }
+}
+
+class _MiniAwareWindowControls extends StatelessWidget {
+  const _MiniAwareWindowControls();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        MiniWindowController.instance,
+        MiniWindowController.instance.pointerInside,
+      ]),
+      builder: (_, _) {
+        final hide = MiniWindowController.instance.isMini &&
+            !MiniWindowController.instance.pointerInside.value;
+        return AnimatedOpacity(
+          duration: const Duration(milliseconds: 160),
+          opacity: hide ? 0.0 : 1.0,
+          child: IgnorePointer(
+            ignoring: hide,
+            child: const StudioWindowControls(forceDark: true),
+          ),
+        );
+      },
     );
   }
 }

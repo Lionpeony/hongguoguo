@@ -21,6 +21,8 @@ class PlayerControlsBar extends StatelessWidget {
   final bool muted;
   final double volume;
   final bool fullscreen;
+  final bool miniMode;
+  final VoidCallback? onExitMini;
   final Duration duration;
   final ValueListenable<Duration> positionNotifier;
   final bool draggingSeek;
@@ -68,6 +70,8 @@ class PlayerControlsBar extends StatelessWidget {
     required this.muted,
     required this.volume,
     required this.fullscreen,
+    this.miniMode = false,
+    this.onExitMini,
     required this.duration,
     required this.positionNotifier,
     required this.draggingSeek,
@@ -295,20 +299,90 @@ class PlayerControlsBar extends StatelessWidget {
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-                child: Row(
-                  children: [
-                    PlayerGlassIsland(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PlayerIconBtn(
-                            icon: LucideIcons.skipBack,
-                            size: 15,
-                            tooltip: '上一集',
-                            onTap: hasPrev ? onPrev : null,
-                          ),
+              if (miniMode)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final showTime = box.maxWidth >= 260;
+                      return PlayerGlassIsland(
+                        child: Row(
+                          children: [
+                            Material(
+                              color: playing ? PlayerColors.activeBg : PlayerColors.accent,
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: onPlayOrPause,
+                                child: SizedBox(
+                                  width: 28,
+                                  height: 28,
+                                  child: Icon(
+                                    playing ? LucideIcons.pause : LucideIcons.play,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            PlayerIconBtn(
+                              icon: LucideIcons.skipForward,
+                              size: 14,
+                              tooltip: '下一集',
+                              onTap: hasNext ? onNext : null,
+                            ),
+                            if (showTime) ...[
+                              const SizedBox(width: 6),
+                              ValueListenableBuilder<Duration>(
+                                valueListenable: positionNotifier,
+                                builder: (_, pos, _) => Text(
+                                  '${fmt(pos)} / ${fmt(duration)}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xCCFFFFFF),
+                                    fontFeatures: [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const Spacer(),
+                            PlayerIconBtn(
+                              icon: muted || volume <= 0
+                                  ? LucideIcons.volumeX
+                                  : LucideIcons.volume2,
+                              size: 14,
+                              active: muted || volume <= 0,
+                              tooltip: muted ? '取消静音 (M)' : '静音 (M)',
+                              onTap: onToggleMute,
+                            ),
+                            PlayerIconBtn(
+                              icon: LucideIcons.maximize2,
+                              size: 14,
+                              tooltip: '退出小窗',
+                              onTap: onExitMini,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                  child: Row(
+                    children: [
+                      PlayerGlassIsland(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PlayerIconBtn(
+                              icon: LucideIcons.skipBack,
+                              size: 15,
+                              tooltip: '上一集',
+                              onTap: hasPrev ? onPrev : null,
+                            ),
                           const SizedBox(width: 4),
                           Material(
                             color: playing ? PlayerColors.activeBg : PlayerColors.accent,

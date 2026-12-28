@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:window_manager/legacy.dart';
 import 'studio_topbar.dart';
@@ -12,21 +11,46 @@ class MiniWindowController extends ChangeNotifier {
   bool _isMini = false;
   bool _busy = false;
   Size? _savedSize;
+  Offset? _savedPosition;
+  bool _savedMaximized = false;
   bool _savedAlwaysOnTop = false;
+  final ValueNotifier<bool> pointerInside = ValueNotifier<bool>(true);
 
   bool get isMini => _isMini;
 
-  Future<bool> enter() async {
+  void setPointerInside(bool inside) {
+    if (pointerInside.value != inside) {
+      pointerInside.value = inside;
+    }
+  }
+
+  Future<bool> enter({double? aspectRatio}) async {
     if (_isMini || _busy) return _isMini;
     _busy = true;
     try {
-      _savedSize = await windowManager.getSize();
+      _savedMaximized = await windowManager.isMaximized();
+      if (!_savedMaximized) {
+        _savedSize = await windowManager.getSize();
+        _savedPosition = await windowManager.getPosition();
+      } else {
+        await windowManager.unmaximize();
+      }
       _savedAlwaysOnTop = await windowManager.isAlwaysOnTop();
-      await windowManager.setMinimumSize(const Size(300, 220));
-      await windowManager.setSize(const Size(380, 620));
+      final ratio = (aspectRatio != null && aspectRatio.isFinite && aspectRatio > 0)
+          ? aspectRatio.clamp(0.4, 2.5)
+          : (9.0 / 16.0);
+      final isLandscape = ratio >= 1.0;
+      final minW = isLandscape ? 320.0 : 220.0;
+      final minH = (minW / ratio).roundToDouble();
+      final initW = isLandscape ? 560.0 : 360.0;
+      final initH = (initW / ratio).roundToDouble();
+      await windowManager.setMinimumSize(Size(minW, minH));
+      await windowManager.setAspectRatio(ratio);
+      await windowManager.setSize(Size(initW, initH));
       await windowManager.setAlwaysOnTop(true);
       studioWindowPinned.value = true;
       _isMini = true;
+      pointerInside.value = true;
       notifyListeners();
       return true;
     } catch (e) {
@@ -37,17 +61,42 @@ class MiniWindowController extends ChangeNotifier {
     }
   }
 
+  /// 小窗状态下切剧时按新视频比例同步锁定窗口比例
+  Future<void> updateAspectRatio(double aspectRatio) async {
+    if (!_isMini || _busy || !aspectRatio.isFinite || aspectRatio <= 0) return;
+    try {
+      final ratio = aspectRatio.clamp(0.4, 2.5);
+      final isLandscape = ratio >= 1.0;
+      final curSize = await windowManager.getSize();
+      final nextW = isLandscape ? curSize.width.clamp(320.0, 960.0) : curSize.width.clamp(220.0, 600.0);
+      final nextH = (nextW / ratio).roundToDouble();
+      final minW = isLandscape ? 320.0 : 220.0;
+      await windowManager.setMinimumSize(Size(minW, (minW / ratio).roundToDouble()));
+      await windowManager.setAspectRatio(ratio);
+      await windowManager.setSize(Size(nextW, nextH));
+    } catch (_) {}
+  }
+
   Future<void> restore() async {
     if (!_isMini || _busy) return;
     _busy = true;
     try {
+      await windowManager.setAspectRatio(0.0);
       await windowManager.setAlwaysOnTop(_savedAlwaysOnTop);
       studioWindowPinned.value = _savedAlwaysOnTop;
-      if (_savedSize != null) {
-        await windowManager.setSize(_savedSize!);
-      }
       await windowManager.setMinimumSize(const Size(640, 440));
+      if (_savedMaximized) {
+        await windowManager.maximize();
+      } else {
+        if (_savedSize != null) {
+          await windowManager.setSize(_savedSize!);
+        }
+        if (_savedPosition != null) {
+          await windowManager.setPosition(_savedPosition!);
+        }
+      }
       _isMini = false;
+      pointerInside.value = true;
       notifyListeners();
     } catch (e) {
       debugPrint('[MiniWindow] restore failed: $e');
@@ -56,11 +105,11 @@ class MiniWindowController extends ChangeNotifier {
     }
   }
 
-  Future<bool> toggle() async {
+  Future<bool> toggle({double? aspectRatio}) async {
     if (_isMini) {
       await restore();
       return false;
     }
-    return enter();
+    return enter(aspectRatio: aspectRatio);
   }
 }

@@ -106,25 +106,26 @@ class PlayerTopBar extends StatelessWidget {
                   ),
                 ),
                 Positioned(
-                  left: 20,
+                  left: 12,
                   child: IconButton(
                     onPressed: onClose,
                     icon: const Icon(LucideIcons.arrowLeft, size: 18, color: PlayerColors.paper),
                     tooltip: '返回 (Esc)',
                   ),
                 ),
-                Positioned(
-                  right: 176,
-                  child: IconButton(
-                    onPressed: onToggleMini,
-                    icon: Icon(
-                      LucideIcons.pictureInPicture2,
-                      size: 16,
-                      color: isMini ? PlayerColors.accentText : const Color(0xCCF4EFE6),
+                if (!isMini)
+                  Positioned(
+                    right: 176,
+                    child: IconButton(
+                      onPressed: onToggleMini,
+                      icon: const Icon(
+                        LucideIcons.pictureInPicture2,
+                        size: 16,
+                        color: Color(0xCCF4EFE6),
+                      ),
+                      tooltip: '置顶小窗',
                     ),
-                    tooltip: isMini ? '恢复窗口' : '置顶小窗',
                   ),
-                ),
               ],
             ),
             ),

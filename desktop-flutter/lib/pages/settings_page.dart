@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core_client.dart';
 import '../local_store.dart';
 import '../services/app_updater.dart';
+import '../services/boss_key.dart';
 import '../theme/app_theme.dart';
 import '../widgets/perf_hud.dart';
 import '../widgets/studio_topbar.dart';
@@ -12,6 +14,7 @@ class SettingsPage extends StatefulWidget {
   final HongguoCoreClient core;
   final LocalLibraryStore store;
   final ValueChanged<int>? onSurfaceChanged;
+  final ValueChanged<String>? onBossKeyChanged;
   final Future<void> Function()? onInstallReady;
 
   const SettingsPage({
@@ -19,6 +22,7 @@ class SettingsPage extends StatefulWidget {
     required this.core,
     required this.store,
     this.onSurfaceChanged,
+    this.onBossKeyChanged,
     this.onInstallReady,
   });
 
@@ -29,7 +33,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   int _section = 0;
   bool _loaded = false;
-  int _surfaceIdx = 2; // 0: 纯黑, 1: 冷灰, 2: 沉浸
+  int _surfaceIdx = 2; // 0: 纯黑, 1: 柔和炭灰, 2: 默认冷黑
   String _defaultQuality = 'auto';
   bool _autoNext = true;
   int _skipIntroSec = 0;
@@ -41,18 +45,19 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _hideFullscreenProgress = false;
   bool _searchHistoryEnabled = true;
   String _detailViewMode = 'classic'; // classic | studio
+  String _bossKey = BossKeyBinding.defaultCombo;
+  bool _recordingBossKey = false;
+  final FocusNode _bossKeyFocus = FocusNode();
   String _notice = '';
   bool _isError = false;
   bool _checkingUpdate = false;
   String _updateStatus = '';
 
   static const _sections = [
-    (Icons.palette_outlined, '外观与材质'),
-    (Icons.play_circle_outline_rounded, '播放与解码'),
-    (Icons.manage_search_rounded, '搜索与浏览'),
-    (Icons.storage_outlined, '缓存与存储'),
-    (Icons.tune_rounded, '已修改'),
-    (Icons.monitor_heart_outlined, '系统与诊断'),
+    (Icons.palette_outlined, '外观与显示', '主题模式、深色底板色调与布局显示。'),
+    (Icons.play_circle_outline_rounded, '播放与控制', '画质、自动连播、弹幕、滚轮与解码策略。'),
+    (Icons.storage_outlined, '数据与存储', '本机记录统计、搜索历史与清理操作。'),
+    (Icons.info_outline_rounded, '系统与关于', '版本更新、运行组件与实时性能诊断。'),
   ];
 
   @override
@@ -61,12 +66,18 @@ class _SettingsPageState extends State<SettingsPage> {
     _loadPrefs();
   }
 
+  @override
+  void dispose() {
+    _bossKeyFocus.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadPrefs() async {
     try {
       final prefs = await widget.core.fetchPrefs();
       if (!mounted) return;
       setState(() {
-        _surfaceIdx = (prefs['surfaceIdx'] as num?)?.toInt() ?? 2;
+        _surfaceIdx = ((prefs['surfaceIdx'] as num?)?.toInt() ?? 2).clamp(0, 2);
         _defaultQuality = '${prefs['defaultQuality'] ?? 'auto'}';
         _autoNext = prefs['autoNext'] != false;
         _skipIntroSec = (prefs['skipIntroSec'] as num?)?.toInt() ?? 0;
@@ -78,6 +89,8 @@ class _SettingsPageState extends State<SettingsPage> {
         _hideFullscreenProgress = prefs['hideFullscreenProgress'] == true;
         _searchHistoryEnabled = prefs['searchHistoryEnabled'] != false;
         _detailViewMode = '${prefs['detailViewMode'] ?? 'classic'}' == 'studio' ? 'studio' : 'classic';
+        final savedBossKey = '${prefs['bossKey'] ?? ''}'.trim();
+        _bossKey = savedBossKey.isNotEmpty ? savedBossKey : BossKeyBinding.defaultCombo;
         _loaded = true;
       });
     } catch (_) {
@@ -105,27 +118,31 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  List<(String, String)> _modifiedItems() {
-    final list = <(String, String)>[];
-    if (_surfaceIdx != 2) list.add(('窗口底板风格', _surfaceIdx == 0 ? '纯黑' : '冷灰'));
-    if (_detailViewMode != 'classic') list.add(('详情页默认样式', '画廊版'));
-    if (_defaultQuality != 'auto') list.add(('默认清晰度', _defaultQuality.toUpperCase()));
-    if (!_autoNext) list.add(('自动连播', '已关闭'));
-    if (_skipIntroSec > 0) list.add(('跳过片头', '${_skipIntroSec}s'));
-    if (_skipOutroSec > 0) list.add(('跳过片尾', '${_skipOutroSec}s'));
-    if (!_danmakuEnabled) list.add(('默认弹幕', '已关闭'));
-    if (!_preloadNext) list.add(('预热下一条', '已关闭'));
-    if (_playerWheelMode != 'episode') list.add(('播放页滚轮功能', '调节音量'));
-    if (_hideFullscreenProgress) list.add(('全屏隐藏细进度条', '已开启'));
-    if (_hwdecMode != 'auto-safe') list.add(('硬件解码策略', '强制软解'));
-    if (!_searchHistoryEnabled) list.add(('搜索历史', '已关闭'));
-    return list;
+  int _modifiedCount() {
+    int count = 0;
+    if (!AppThemeController.instance.isDark) count++;
+    if (_surfaceIdx != 2) count++;
+    if (_detailViewMode != 'classic') count++;
+    if (_hideFullscreenProgress) count++;
+    if (_defaultQuality != 'auto') count++;
+    if (!_autoNext) count++;
+    if (_skipIntroSec > 0) count++;
+    if (_skipOutroSec > 0) count++;
+    if (!_danmakuEnabled) count++;
+    if (!_preloadNext) count++;
+    if (_playerWheelMode != 'episode') count++;
+    if (_hwdecMode != 'auto-safe') count++;
+    if (!_searchHistoryEnabled) count++;
+    if (_bossKey != BossKeyBinding.defaultCombo) count++;
+    return count;
   }
 
   Future<void> _resetDefaults() async {
+    AppThemeController.instance.setDark(true);
     setState(() {
       _surfaceIdx = 2;
       _detailViewMode = 'classic';
+      _hideFullscreenProgress = false;
       _defaultQuality = 'auto';
       _autoNext = true;
       _skipIntroSec = 0;
@@ -133,15 +150,19 @@ class _SettingsPageState extends State<SettingsPage> {
       _danmakuEnabled = true;
       _preloadNext = true;
       _playerWheelMode = 'episode';
-      _hideFullscreenProgress = false;
       _hwdecMode = 'auto-safe';
       _searchHistoryEnabled = true;
+      _bossKey = BossKeyBinding.defaultCombo;
+      _recordingBossKey = false;
     });
     widget.onSurfaceChanged?.call(2);
+    widget.onBossKeyChanged?.call(BossKeyBinding.defaultCombo);
     StudioSearchHistory.setEnabled(true);
     await _persist({
+      'themeMode': 'dark',
       'surfaceIdx': 2,
       'detailViewMode': 'classic',
+      'hideFullscreenProgress': false,
       'defaultQuality': 'auto',
       'autoNext': true,
       'skipIntroSec': 0,
@@ -149,15 +170,18 @@ class _SettingsPageState extends State<SettingsPage> {
       'danmakuEnabled': true,
       'preloadNext': true,
       'playerWheelMode': 'episode',
-      'hideFullscreenProgress': false,
       'hwdecMode': 'auto-safe',
       'searchHistoryEnabled': true,
+      'bossKey': BossKeyBinding.defaultCombo,
     }, msg: '已恢复全部默认设置');
   }
 
   @override
   Widget build(BuildContext context) {
-    final modified = _modifiedItems();
+    final p = context.appPalette;
+    final modifiedCount = _modifiedCount();
+    final activeMeta = _sections[_section];
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 22, 28, 32),
       child: Align(
@@ -167,11 +191,9 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 左侧设置分类卡片
-              Builder(builder: (context) {
-                final p = context.appPalette;
-                return Container(
-                width: 220,
+              // 左侧设置分类卡片（4 个真实菜单 + 底部恢复默认）
+              Container(
+                width: 224,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: p.surface,
@@ -188,7 +210,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         children: [
                           Icon(Icons.settings_outlined, size: 16, color: p.textSecondary),
                           const SizedBox(width: 8),
-                          Text('设置', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.textPrimary)),
+                          Text(
+                            '设置',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.textPrimary),
+                          ),
                         ],
                       ),
                     ),
@@ -226,52 +251,63 @@ class _SettingsPageState extends State<SettingsPage> {
                                       ),
                                     ),
                                   ),
-                                  if (i == 4 && modified.isNotEmpty)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                      decoration: BoxDecoration(
-                                        color: p.surfaceElevated,
-                                        borderRadius: BorderRadius.circular(999),
-                                      ),
-                                      child: Text(
-                                        '${modified.length}',
-                                        style: TextStyle(fontSize: 10, color: p.textPrimary),
-                                      ),
-                                    ),
                                 ],
                               ),
                             ),
                           ),
                         ),
                       ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Divider(color: p.border, height: 1),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            modifiedCount > 0 ? '已修改 $modifiedCount 项' : '当前为默认配置',
+                            style: TextStyle(fontSize: 11.5, color: p.textMuted),
+                          ),
+                        ),
+                        if (modifiedCount > 0)
+                          TextButton(
+                            onPressed: _resetDefaults,
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              foregroundColor: p.accent,
+                            ),
+                            child: const Text('恢复默认', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
-              );
-              }),
+              ),
 
               const SizedBox(width: 24),
 
               // 右侧设置详情面板
               Expanded(
                 child: !_loaded
-                    ? Center(child: CircularProgressIndicator(color: context.appPalette.textSecondary, strokeWidth: 2))
+                    ? Center(child: CircularProgressIndicator(color: p.textSecondary, strokeWidth: 2))
                     : SingleChildScrollView(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              _sections[_section].$2,
-                              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: context.appPalette.textPrimary),
+                              activeMeta.$2,
+                              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: p.textPrimary),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '偏好通过 hongguo-core 持久化到本机 prefs.json，重启保留。',
-                              style: TextStyle(fontSize: 12.5, color: context.appPalette.textSecondary),
+                              activeMeta.$3,
+                              style: TextStyle(fontSize: 12.5, color: p.textSecondary),
                             ),
                             if (_notice.isNotEmpty) ...[
                               const SizedBox(height: 12),
                               Builder(builder: (_) {
-                                final p = context.appPalette;
                                 final fg = _isError
                                     ? p.accent
                                     : (p.isDark ? const Color(0xFF6EE7A8) : const Color(0xFF15803D));
@@ -282,10 +318,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(color: fg.withValues(alpha: 0.28)),
                                   ),
-                                  child: Text(
-                                    _notice,
-                                    style: TextStyle(fontSize: 12, color: fg),
-                                  ),
+                                  child: Text(_notice, style: TextStyle(fontSize: 12, color: fg)),
                                 );
                               }),
                             ],
@@ -293,10 +326,8 @@ class _SettingsPageState extends State<SettingsPage> {
                             switch (_section) {
                               0 => _buildAppearance(),
                               1 => _buildPlayback(),
-                              2 => _buildSearchAndBrowse(),
-                              3 => _buildStorage(),
-                              4 => _buildModified(modified),
-                              _ => _buildDiagnostics(),
+                              2 => _buildStorage(),
+                              _ => _buildSystemAndAbout(),
                             },
                           ],
                         ),
@@ -309,93 +340,185 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  // ===== 1. 外观与显示 =====
   Widget _buildAppearance() {
     final p = context.appPalette;
+    final isDark = p.isDark;
+
     return Column(
       children: [
         _Panel(
-          title: '窗口底板风格',
-          subtitle: '深色模式下可调整实体底板层次，浅色模式为统一护眼浅灰。',
-          child: Row(
+          title: '主题与底板色调',
+          subtitle: '当前使用纯色实体底板渲染，未启用系统 Mica / 云母透明材质。',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (idx, name, desc) in const [
-                (0, '纯色', '纯黑实体底板'),
-                (1, '冷灰', '层次感冷炭黑'),
-                (2, '沉浸', '电影暗房默认（推荐）'),
-              ])
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(right: idx < 2 ? 12 : 0),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        setState(() => _surfaceIdx = idx);
-                        widget.onSurfaceChanged?.call(idx);
-                        unawaited(_persist({'surfaceIdx': idx}, msg: '已保存窗口底板风格'));
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: _surfaceIdx == idx ? p.surfaceElevated : p.bg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: _surfaceIdx == idx ? p.borderStrong : p.border,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: p.isDark
-                                    ? (idx == 0 ? const Color(0xFF08080A) : (idx == 1 ? const Color(0xFF16161B) : const Color(0xFF111116)))
-                                    : (idx == 0 ? const Color(0xFFFFFFFF) : (idx == 1 ? const Color(0xFFEBECEF) : const Color(0xFFF5F5F7))),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: p.border),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.textPrimary)),
-                            const SizedBox(height: 2),
-                            Text(desc, style: TextStyle(fontSize: 11, color: p.textMuted)),
-                          ],
-                        ),
-                      ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('主题模式', style: TextStyle(fontSize: 13, color: p.textPrimary)),
+                        const SizedBox(height: 2),
+                        Text('与左下角深浅色快捷按钮实时同步', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                      ],
                     ),
                   ),
+                  for (final (dark, label, icon) in const [
+                    (false, '浅色', Icons.light_mode_outlined),
+                    (true, '深色', Icons.dark_mode_outlined),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ChoiceChip(
+                        avatar: Icon(icon, size: 15, color: isDark == dark ? p.textPrimary : p.textSecondary),
+                        label: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark == dark ? p.textPrimary : p.textSecondary,
+                          ),
+                        ),
+                        selected: isDark == dark,
+                        onSelected: (_) {
+                          AppThemeController.instance.setDark(dark);
+                          unawaited(_persist(
+                            {'themeMode': dark ? 'dark' : 'light'},
+                            msg: dark ? '已切换为深色模式' : '已切换为浅色模式',
+                          ));
+                        },
+                        selectedColor: p.surfaceElevated,
+                        backgroundColor: p.bg,
+                        side: BorderSide(color: isDark == dark ? p.borderStrong : p.border),
+                      ),
+                    ),
+                ],
+              ),
+              Divider(color: p.border, height: 24),
+              Row(
+                children: [
+                  Text('深色底板色调', style: TextStyle(fontSize: 13, color: isDark ? p.textPrimary : p.textMuted)),
+                  if (!isDark) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '浅色模式下统一使用护眼浅灰，切换至深色后生效',
+                      style: TextStyle(fontSize: 11, color: p.textMuted),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+              Opacity(
+                opacity: isDark ? 1.0 : 0.48,
+                child: IgnorePointer(
+                  ignoring: !isDark,
+                  child: Row(
+                    children: [
+                      for (final (idx, name, desc, preview) in const [
+                        (0, '纯黑', '#08080A · 高对比', Color(0xFF08080A)),
+                        (2, '默认冷黑', '#0F0F11 · 平衡护眼', Color(0xFF0F0F11)),
+                        (1, '柔和炭灰', '#141417 · 低眩光', Color(0xFF141417)),
+                      ])
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(right: idx == 1 ? 0 : 12),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                setState(() => _surfaceIdx = idx);
+                                widget.onSurfaceChanged?.call(idx);
+                                unawaited(_persist({'surfaceIdx': idx}, msg: '已切换底板色调：$name'));
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: _surfaceIdx == idx ? p.surfaceElevated : p.bg,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: _surfaceIdx == idx ? p.borderStrong : p.border,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        color: preview,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: p.border),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.textPrimary)),
+                                    const SizedBox(height: 2),
+                                    Text(desc, style: TextStyle(fontSize: 11, color: p.textMuted)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
+              ),
             ],
           ),
         ),
         const SizedBox(height: 14),
         _Panel(
-          title: '详情页默认样式',
-          subtitle: '切换点进短剧详情页时默认使用的布局风格，也可在详情页右上角随时切换。',
-          child: Row(
+          title: '界面布局与显示',
+          subtitle: '影响详情页默认排版及全屏沉浸观感。',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (mode, label) in const [('classic', '经典版'), ('studio', '画廊版')])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(
-                      label,
-                      style: TextStyle(
-                        color: _detailViewMode == mode ? p.textPrimary : p.textSecondary,
-                      ),
-                    ),
-                    selected: _detailViewMode == mode,
-                    onSelected: (_) {
-                      setState(() => _detailViewMode = mode);
-                      unawaited(_persist({'detailViewMode': mode}, msg: '详情页默认样式：$label'));
-                    },
-                    selectedColor: p.surfaceElevated,
-                    backgroundColor: p.bg,
-                    side: BorderSide(
-                      color: _detailViewMode == mode ? p.borderStrong : p.border,
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('详情页默认样式', style: TextStyle(fontSize: 13, color: p.textPrimary)),
+                        const SizedBox(height: 2),
+                        Text('点进短剧详情页时的默认视图，右上角也可随时切换', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                      ],
                     ),
                   ),
-                ),
+                  for (final (mode, label) in const [('classic', '经典版'), ('studio', '画廊版')])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ChoiceChip(
+                        label: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: _detailViewMode == mode ? p.textPrimary : p.textSecondary,
+                          ),
+                        ),
+                        selected: _detailViewMode == mode,
+                        onSelected: (_) {
+                          setState(() => _detailViewMode = mode);
+                          unawaited(_persist({'detailViewMode': mode}, msg: '详情页默认样式：$label'));
+                        },
+                        selectedColor: p.surfaceElevated,
+                        backgroundColor: p.bg,
+                        side: BorderSide(color: _detailViewMode == mode ? p.borderStrong : p.border),
+                      ),
+                    ),
+                ],
+              ),
+              Divider(color: p.border, height: 22),
+              _SwitchRow(
+                title: '全屏隐藏底部细进度条',
+                subtitle: '全屏且隐藏播控栏时，不保留底缘 2px 进度细线',
+                value: _hideFullscreenProgress,
+                onChanged: (v) {
+                  setState(() => _hideFullscreenProgress = v);
+                  unawaited(_persist({'hideFullscreenProgress': v}, msg: v ? '已开启全屏隐藏细进度条' : '已关闭全屏隐藏细进度条'));
+                },
+              ),
             ],
           ),
         ),
@@ -403,19 +526,20 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  // ===== 2. 播放与控制 =====
   Widget _buildPlayback() {
     final p = context.appPalette;
     return Column(
       children: [
         _Panel(
-          title: '播放偏好',
-          subtitle: '配置默认清晰度、连播与弹幕开关，重启后保留。',
+          title: '连播与画质',
+          subtitle: '配置默认清晰度、集末/整剧完结自动连播及片头片尾跳过。',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Text('默认清晰度', style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                  Text('默认清晰度', style: TextStyle(fontSize: 13, color: p.textPrimary)),
                   const Spacer(),
                   for (final (v, label) in const [
                     ('auto', '自动'),
@@ -441,27 +565,25 @@ class _SettingsPageState extends State<SettingsPage> {
                         },
                         selectedColor: p.surfaceElevated,
                         backgroundColor: p.bg,
-                        side: BorderSide(
-                          color: _defaultQuality == v ? p.borderStrong : p.border,
-                        ),
+                        side: BorderSide(color: _defaultQuality == v ? p.borderStrong : p.border),
                       ),
                     ),
                 ],
               ),
-              Divider(color: context.appPalette.border, height: 22),
+              Divider(color: p.border, height: 22),
               _SwitchRow(
-                title: '自动连播下一集',
-                subtitle: '当前集播放结束后自动跳转下一集',
+                title: '自动连播（含整剧完结直跳下一部）',
+                subtitle: '集末自动切下一集；全剧完结后按「下一季 → 同题材 → 推荐流」无缝连播',
                 value: _autoNext,
                 onChanged: (v) {
                   setState(() => _autoNext = v);
                   unawaited(_persist({'autoNext': v}, msg: v ? '已开启自动连播' : '已关闭自动连播'));
                 },
               ),
-              Divider(color: context.appPalette.border, height: 22),
+              Divider(color: p.border, height: 22),
               Row(
                 children: [
-                  Text('跳过片头', style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                  Text('跳过片头', style: TextStyle(fontSize: 13, color: p.textPrimary)),
                   const Spacer(),
                   for (final sec in const [0, 5, 10, 15, 30])
                     Padding(
@@ -484,7 +606,7 @@ class _SettingsPageState extends State<SettingsPage> {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Text('跳过片尾', style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                  Text('跳过片尾', style: TextStyle(fontSize: 13, color: p.textPrimary)),
                   const Spacer(),
                   for (final sec in const [0, 5, 10, 15, 30])
                     Padding(
@@ -504,7 +626,15 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                 ],
               ),
-              Divider(color: context.appPalette.border, height: 22),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          title: '弹幕与操控',
+          subtitle: '控制默认弹幕显示及播放器鼠标滚轮行为。',
+          child: Column(
+            children: [
               _SwitchRow(
                 title: '默认开启官方弹幕',
                 subtitle: '独立播放页默认加载 120Hz 弹幕层',
@@ -514,17 +644,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   unawaited(_persist({'danmakuEnabled': v}, msg: v ? '已默认开启弹幕' : '已默认关闭弹幕'));
                 },
               ),
-              Divider(color: context.appPalette.border, height: 22),
-              _SwitchRow(
-                title: '预热下一条片源',
-                subtitle: '推荐流启用双槽 libmpv 预加载，减少切集等待',
-                value: _preloadNext,
-                onChanged: (v) {
-                  setState(() => _preloadNext = v);
-                  unawaited(_persist({'preloadNext': v}, msg: v ? '已开启预热下一条' : '已关闭预热下一条'));
-                },
-              ),
-              Divider(color: context.appPalette.border, height: 22),
+              Divider(color: p.border, height: 22),
               Row(
                 children: [
                   Expanded(
@@ -533,7 +653,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       children: [
                         Text('播放页滚轮功能', style: TextStyle(fontSize: 13, color: p.textPrimary)),
                         const SizedBox(height: 2),
-                        Text('默认上下切集，按住 Alt + 滚轮临时反转为另一模式', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                        Text('按住 Alt + 滚轮可临时切换为另一模式', style: TextStyle(fontSize: 11, color: p.textMuted)),
                       ],
                     ),
                   ),
@@ -558,32 +678,30 @@ class _SettingsPageState extends State<SettingsPage> {
                         },
                         selectedColor: p.surfaceElevated,
                         backgroundColor: p.bg,
-                        side: BorderSide(
-                          color: _playerWheelMode == v ? p.borderStrong : p.border,
-                        ),
+                        side: BorderSide(color: _playerWheelMode == v ? p.borderStrong : p.border),
                       ),
                     ),
                 ],
-              ),
-              Divider(color: context.appPalette.border, height: 22),
-              _SwitchRow(
-                title: '全屏隐藏底部细进度条',
-                subtitle: '全屏且隐藏播控栏时，不保留底缘 2px 进度细线',
-                value: _hideFullscreenProgress,
-                onChanged: (v) {
-                  setState(() => _hideFullscreenProgress = v);
-                  unawaited(_persist({'hideFullscreenProgress': v}, msg: v ? '已开启全屏隐藏细进度条' : '已关闭全屏隐藏细进度条'));
-                },
               ),
             ],
           ),
         ),
         const SizedBox(height: 14),
         _Panel(
-          title: '原生播放引擎（libmpv）',
-          subtitle: '遇到黑屏或卡顿时可切换为软解。',
+          title: '解码与预加载（libmpv）',
+          subtitle: '遇到黑屏、花屏或驱动异常时可切换为强制软解。',
           child: Column(
             children: [
+              _SwitchRow(
+                title: '预热下一条片源',
+                subtitle: '推荐流启用双槽 libmpv 预加载，减少切集等待',
+                value: _preloadNext,
+                onChanged: (v) {
+                  setState(() => _preloadNext = v);
+                  unawaited(_persist({'preloadNext': v}, msg: v ? '已开启预热下一条' : '已关闭预热下一条'));
+                },
+              ),
+              Divider(color: p.border, height: 22),
               Row(
                 children: [
                   Expanded(
@@ -594,8 +712,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         const SizedBox(height: 2),
                         Text(
                           _hwdecMode == 'no'
-                              ? '当前：强制软解（兼容老核显/驱动异常，重开播放页生效）'
-                              : '当前：auto-safe（优先 D3D11VA / DXVA2 硬解，重开播放页生效）',
+                              ? '当前：强制软解（重开播放页生效）'
+                              : '当前：auto-safe（优先 D3D11VA / DXVA2，重开播放页生效）',
                           style: TextStyle(fontSize: 11, color: p.textMuted),
                         ),
                       ],
@@ -622,14 +740,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         },
                         selectedColor: p.surfaceElevated,
                         backgroundColor: p.bg,
-                        side: BorderSide(
-                          color: _hwdecMode == v ? p.borderStrong : p.border,
-                        ),
+                        side: BorderSide(color: _hwdecMode == v ? p.borderStrong : p.border),
                       ),
                     ),
                 ],
               ),
-              Divider(color: context.appPalette.border, height: 22),
+              Divider(color: p.border, height: 22),
               const _SettingKV('加密媒体解密', 'hongguo-core AES-CTR 本地流式代理'),
             ],
           ),
@@ -638,70 +754,77 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _buildSearchAndBrowse() {
-    return _Panel(
-      title: '搜索历史',
-      subtitle: '管理顶栏搜索框的本机检索历史记录。',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SwitchRow(
-            title: '保存本地搜索历史',
-            subtitle: '在顶栏搜索框下拉面板快速回看近期搜索关键词',
-            value: _searchHistoryEnabled,
-            onChanged: (v) {
-              setState(() => _searchHistoryEnabled = v);
-              StudioSearchHistory.setEnabled(v);
-              unawaited(_persist({'searchHistoryEnabled': v}, msg: v ? '已开启搜索历史保存' : '已关闭搜索历史保存'));
-            },
-          ),
-          Divider(color: context.appPalette.border, height: 22),
-          OutlinedButton.icon(
-            onPressed: () {
-              StudioSearchHistory.clear(widget.core);
-              _showMsg('已清空本地搜索历史');
-            },
-            icon: const Icon(Icons.delete_outline_rounded, size: 15),
-            label: const Text('清空搜索历史', style: TextStyle(fontSize: 12)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: context.appPalette.textSecondary,
-              side: BorderSide(color: context.appPalette.borderStrong),
-              shape: const StadiumBorder(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
+  // ===== 3. 数据与存储 =====
   Widget _buildStorage() {
-    return _Panel(
-      title: '本机记录管理',
-      subtitle: '观看历史存储在 flutter-local-store.json；偏好存储在 flutter-core/prefs.json。',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SettingKV('观看历史条目', '${widget.store.history.length} 部（最多保留 120 部）'),
-          Divider(color: context.appPalette.border, height: 22),
-          _SettingKV('追剧收藏条目', '${widget.store.following.length} 部（最多保留 1000 部）'),
-          Divider(color: context.appPalette.border, height: 22),
-          _SettingKV('新剧预约条目', '${widget.store.reservations.length} 部（最多保留 200 部）'),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
+    final p = context.appPalette;
+    return Column(
+      children: [
+        _Panel(
+          title: '本机记录统计',
+          subtitle: '历史与追剧保存在 flutter-local-store.json；偏好保存在 flutter-core/prefs.json。',
+          child: Column(
+            children: [
+              _SettingKV('观看历史条目', '${widget.store.history.length} 部（最多保留 120 部）'),
+              Divider(color: p.border, height: 22),
+              _SettingKV('追剧收藏条目', '${widget.store.following.length} 部（最多保留 1000 部）'),
+              Divider(color: p.border, height: 22),
+              _SettingKV('新剧预约条目', '${widget.store.reservations.length} 部（最多保留 200 部）'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          title: '搜索历史',
+          subtitle: '管理顶栏搜索框的本机检索关键词记录。',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SwitchRow(
+                title: '保存本地搜索历史',
+                subtitle: '在顶栏搜索框下拉面板快速回看近期关键词',
+                value: _searchHistoryEnabled,
+                onChanged: (v) {
+                  setState(() => _searchHistoryEnabled = v);
+                  StudioSearchHistory.setEnabled(v);
+                  unawaited(_persist({'searchHistoryEnabled': v}, msg: v ? '已开启搜索历史保存' : '已关闭搜索历史保存'));
+                },
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () {
+                  StudioSearchHistory.clear(widget.core);
+                  _showMsg('已清空本地搜索历史');
+                },
+                icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                label: const Text('清空搜索历史', style: TextStyle(fontSize: 12)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: p.textSecondary,
+                  side: BorderSide(color: p.borderStrong),
+                  shape: const StadiumBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          title: '清理本机观看记录',
+          subtitle: '仅清理本机历史，不影响追剧收藏与新剧预约。',
+          child: OutlinedButton.icon(
             onPressed: () async {
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (ctx) {
-                  final p = ctx.appPalette;
+                  final dp = ctx.appPalette;
                   return AlertDialog(
-                    backgroundColor: p.surface,
-                    title: Text('清空观看历史', style: TextStyle(fontSize: 16, color: p.textPrimary)),
-                    content: Text('确定清空全部本机观看记录吗？此操作不可撤销。', style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                    backgroundColor: dp.surface,
+                    title: Text('清空观看历史', style: TextStyle(fontSize: 16, color: dp.textPrimary)),
+                    content: Text('确定清空全部本机观看记录吗？此操作不可撤销。', style: TextStyle(fontSize: 13, color: dp.textSecondary)),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
                       FilledButton(
                         onPressed: () => Navigator.pop(ctx, true),
-                        style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: Colors.white),
+                        style: FilledButton.styleFrom(backgroundColor: dp.accent, foregroundColor: Colors.white),
                         child: const Text('清空'),
                       ),
                     ],
@@ -716,40 +839,17 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: const Icon(Icons.delete_outline_rounded, size: 15),
             label: const Text('清空观看历史', style: TextStyle(fontSize: 12)),
             style: OutlinedButton.styleFrom(
-              foregroundColor: context.appPalette.accent,
-              side: BorderSide(color: context.appPalette.accent.withValues(alpha: 0.35)),
+              foregroundColor: p.accent,
+              side: BorderSide(color: p.accent.withValues(alpha: 0.35)),
               shape: const StadiumBorder(),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildModified(List<(String, String)> modified) {
-    return _Panel(
-      title: '已修改的偏好',
-      subtitle: '当前与默认值不同的配置项汇总，可一键重置。',
-      child: modified.isEmpty
-          ? Text('所有设置均为默认值。', style: TextStyle(fontSize: 13, color: context.appPalette.textMuted))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (k, v) in modified) ...[
-                  _SettingKV(k, v),
-                  Divider(color: context.appPalette.border, height: 18),
-                ],
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _resetDefaults,
-                  icon: const Icon(Icons.restore_rounded, size: 16),
-                  label: const Text('全部恢复默认', style: TextStyle(fontSize: 12)),
-                ),
-              ],
-            ),
-    );
-  }
-
+  // ===== 4. 系统与关于 =====
   Future<void> _checkUpdate() async {
     if (_checkingUpdate) return;
     setState(() {
@@ -786,14 +886,14 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  Widget _buildDiagnostics() {
+  Widget _buildSystemAndAbout() {
     final p = context.appPalette;
-    return _Panel(
-      title: '系统与诊断信息',
-      subtitle: '用于核对客户端与本地服务版本。',
-      child: Column(
-        children: [
-          Row(
+    return Column(
+      children: [
+        _Panel(
+          title: '版本与更新',
+          subtitle: '从 GitHub Releases 检查并校验新版本安装包。',
+          child: Row(
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -836,26 +936,125 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ],
           ),
-          Divider(color: p.border, height: 22),
-          const _SettingKV('前端框架', 'Flutter 3.50.4 (Desktop Windows x64)'),
-          Divider(color: context.appPalette.border, height: 22),
-          const _SettingKV('播放器内核', 'media_kit 1.2.6 / libmpv'),
-          Divider(color: context.appPalette.border, height: 22),
-          const _SettingKV('后端核心', 'hongguo-drama.exe --core-server (Loopback HTTP)'),
-          Divider(color: context.appPalette.border, height: 22),
-          const _SettingKV('窗口管理', 'window_manager 0.7.2（无边框深色 DWM）'),
-          Divider(color: context.appPalette.border, height: 22),
-          ValueListenableBuilder<bool>(
-            valueListenable: showPerfHud,
-            builder: (context, visible, _) => _SwitchRow(
-              title: '显示实时帧率诊断浮标',
-              subtitle: '在左下角显示实际渲染 FPS、CPU 构建与 GPU 光栅化耗时（默认关闭，零开销）。',
-              value: visible,
-              onChanged: (v) => showPerfHud.value = v,
-            ),
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          title: '快捷键与老板键',
+          subtitle: '一键暂停播放并隐藏窗口至系统托盘（支持 Ctrl / Alt / Shift 组合键或 F1–F12）。',
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('老板键', style: TextStyle(fontSize: 13, color: p.textPrimary)),
+                    const SizedBox(height: 2),
+                    Text(
+                      _recordingBossKey ? '请直接按下目标组合键，按 Esc 取消' : '点击右侧按钮即可重新录制组合键',
+                      style: TextStyle(fontSize: 11, color: _recordingBossKey ? p.accent : p.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              Focus(
+                focusNode: _bossKeyFocus,
+                onFocusChange: (focused) {
+                  if (!focused && _recordingBossKey && mounted) {
+                    setState(() => _recordingBossKey = false);
+                  }
+                },
+                onKeyEvent: (_, event) {
+                  if (!_recordingBossKey) return KeyEventResult.ignored;
+                  if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+                    setState(() => _recordingBossKey = false);
+                    return KeyEventResult.handled;
+                  }
+                  final combo = BossKeyBinding.recordEvent(event);
+                  if (combo == null) return KeyEventResult.handled;
+                  setState(() {
+                    _bossKey = combo;
+                    _recordingBossKey = false;
+                  });
+                  widget.onBossKeyChanged?.call(combo);
+                  unawaited(_persist({'bossKey': combo}, msg: '老板键已设为：$combo'));
+                  return KeyEventResult.handled;
+                },
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    setState(() => _recordingBossKey = !_recordingBossKey);
+                    if (_recordingBossKey) {
+                      _bossKeyFocus.requestFocus();
+                    }
+                  },
+                  icon: Icon(
+                    _recordingBossKey ? Icons.keyboard_alt_rounded : Icons.keyboard_outlined,
+                    size: 15,
+                  ),
+                  label: Text(
+                    _recordingBossKey ? '等待按键…' : _bossKey,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _recordingBossKey ? p.accent : p.textPrimary,
+                    side: BorderSide(color: _recordingBossKey ? p.accent : p.borderStrong),
+                    backgroundColor: _recordingBossKey ? p.accentSoft : p.bg,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+              if (_bossKey != BossKeyBinding.defaultCombo) ...[
+                const SizedBox(width: 6),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _bossKey = BossKeyBinding.defaultCombo;
+                      _recordingBossKey = false;
+                    });
+                    widget.onBossKeyChanged?.call(BossKeyBinding.defaultCombo);
+                    unawaited(_persist({'bossKey': BossKeyBinding.defaultCombo}, msg: '已恢复默认老板键 Alt+B'));
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: p.textSecondary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  ),
+                  child: const Text('恢复 Alt+B', style: TextStyle(fontSize: 11.5)),
+                ),
+              ],
+            ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          title: '运行与诊断',
+          subtitle: '用于核对客户端组件版本与渲染帧率。',
+          child: Column(
+            children: [
+              const _SettingKV('前端框架', 'Flutter 3.50.4 (Desktop Windows x64)'),
+              Divider(color: p.border, height: 22),
+              const _SettingKV('播放器内核', 'media_kit 1.2.6 / libmpv'),
+              Divider(color: p.border, height: 22),
+              const _SettingKV('后端核心', 'hongguo-drama.exe --core-server (Loopback HTTP)'),
+              Divider(color: p.border, height: 22),
+              const _SettingKV('窗口管理', 'window_manager 0.7.2（无边框深色 DWM）'),
+              Divider(color: p.border, height: 22),
+              ValueListenableBuilder<bool>(
+                valueListenable: showPerfHud,
+                builder: (context, visible, _) => _SwitchRow(
+                  title: '显示实时帧率诊断浮标',
+                  subtitle: '在左下角显示实际渲染 FPS、CPU 构建与 GPU 光栅化耗时（默认关闭，零开销）。',
+                  value: visible,
+                  onChanged: (v) => showPerfHud.value = v,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

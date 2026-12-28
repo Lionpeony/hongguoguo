@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn matches_golden_vectors_byte_for_byte() {
-        let raw = include_str!("../../../scripts/fixtures/danmaku-sign-vectors.json");
+        let raw = include_str!("../../tests/fixtures/danmaku-sign-vectors.json");
         let fixture: Value = serde_json::from_str(raw).unwrap();
         let vectors = fixture["vectors"].as_array().unwrap();
         assert!(vectors.len() >= 3);

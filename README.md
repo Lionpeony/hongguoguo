@@ -167,6 +167,8 @@ cargo build --release
 - [327044572/hongguo-downloader](https://github.com/327044572/hongguo-downloader)
 - [woshishiq1/drpys](https://github.com/woshishiq1/drpys)、[N3urda/hongguoTV](https://github.com/N3urda/hongguoTV)、[Hululu007/drpy-node](https://github.com/Hululu007/drpy-node)
 
+> 界面交互参考了常见卡片叠放与桌面媒体播放器设计思路，所有界面代码、样式与动效均为本项目独立实现；本项目为非官方开源客户端，与官方平台无隶属关系。
+
 ### 使用说明
 
 开源许可仅适用于代码本身，不包含任何剧集媒体内容。相关作品版权归原平台及创作者所有，请仅在合规范围内使用。反馈问题前请移除日志或截图中的账号、Cookie、Token 及个人本地路径信息。

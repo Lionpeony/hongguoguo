@@ -54,6 +54,17 @@ class PlayerPage extends StatefulWidget {
   )? onCloseWithState;
   final VoidCallback? onOpenDetail;
   final ValueChanged<DramaItem>? onSwitchDrama;
+  final void Function(
+    DramaItem next,
+    String reason,
+    String prevVid,
+    int prevIndex, {
+    String? preloadedVid,
+    PlayInfo? preloadedPlayInfo,
+  })? onAutoSwitchDrama;
+  final Set<String> skipSeriesIds;
+  final String? initialNotice;
+  final VoidCallback? onBackPreviousDrama;
 
   const PlayerPage({
     super.key,
@@ -75,6 +86,10 @@ class PlayerPage extends StatefulWidget {
     this.onCloseWithState,
     this.onOpenDetail,
     this.onSwitchDrama,
+    this.onAutoSwitchDrama,
+    this.skipSeriesIds = const {},
+    this.initialNotice,
+    this.onBackPreviousDrama,
   });
 
   @override
@@ -158,6 +173,15 @@ class _PlayerPageState extends State<PlayerPage> {
   final Map<String, PlayInfo> _nextPlayCache = {};
   List<SeasonItem> _seasons = const [];
   List<DramaItem> _relatedWorks = const [];
+  bool _switchingNextDrama = false;
+  int _completedHandledGen = -1;
+  int _prefetchedNextDramaGen = -1;
+  DramaItem? _prefetchedNextDrama;
+  String _prefetchedNextDramaReason = '';
+  String _prefetchedNextDramaVid = '';
+  PlayInfo? _prefetchedNextDramaPlayInfo;
+  bool _autoBannerVisible = false;
+  Timer? _autoBannerTimer;
 
   @override
   void initState() {
@@ -227,6 +251,14 @@ class _PlayerPageState extends State<PlayerPage> {
           _positionNotifier.value = v;
         }
         if (_autoNext &&
+            !_hasNext &&
+            _prefetchedNextDramaGen != _reqGen &&
+            _duration.inSeconds > 15 &&
+            (_duration.inSeconds - v.inSeconds) <= 15) {
+          _prefetchedNextDramaGen = _reqGen;
+          unawaited(_prefetchNextDrama());
+        }
+        if (_autoNext &&
             _skipOutroSec > 0 &&
             _hasNext &&
             _duration.inSeconds > _skipOutroSec + 5 &&
@@ -254,6 +286,13 @@ class _PlayerPageState extends State<PlayerPage> {
         if (pendingSeek != null && v > Duration.zero) {
           _pendingSeekTo = null;
           _pendingSkipIntro = false;
+          // 历史进度已接近片尾（剩余 <= 5 秒）时归零从头播放，既避免卡在黑尾帧，也避免一打开就误跳剧
+          if (v.inSeconds > 8 && (v.inMilliseconds - pendingSeek.inMilliseconds) <= 5000) {
+            _position = Duration.zero;
+            _positionNotifier.value = Duration.zero;
+            unawaited(_player.seek(Duration.zero));
+            return;
+          }
           final maxMs = (v.inMilliseconds - 1000).clamp(0, v.inMilliseconds);
           final safeMs = pendingSeek.inMilliseconds.clamp(0, maxMs);
           if (safeMs > 0) {
@@ -305,13 +344,22 @@ class _PlayerPageState extends State<PlayerPage> {
           _showChrome();
           return;
         }
-        if (_autoNext) _playNext();
+        if (!_autoNext) return;
+        if (_completedHandledGen == _reqGen) return;
+        _completedHandledGen = _reqGen;
+        unawaited(_playNext(isAuto: true));
       }),
     ]);
 
     _initSmtc();
     _loadPrefsAndStart();
     _scheduleHide();
+    if (widget.initialNotice != null && widget.initialNotice!.isNotEmpty) {
+      _autoBannerVisible = true;
+      _autoBannerTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _autoBannerVisible = false);
+      });
+    }
   }
 
   void _initSmtc() {
@@ -467,13 +515,221 @@ class _PlayerPageState extends State<PlayerPage> {
     } catch (_) {}
   }
 
-  DramaItem? _findNextOnlineSeason() {
-    if (_seasons.length < 2) return null;
-    final curIdx = _seasons.indexWhere((s) => s.drama.seriesId == widget.drama.seriesId);
-    if (curIdx >= 0 && curIdx + 1 < _seasons.length) {
-      return _seasons[curIdx + 1].drama;
+  bool _isExcludedSeries(String id) {
+    return id.isEmpty ||
+        id == widget.drama.seriesId ||
+        widget.skipSeriesIds.contains(id);
+  }
+
+  String _inferBrowseCategory() {
+    final raw = '${widget.drama.contentType} ${widget.drama.categoryLabel}'.toLowerCase();
+    if (raw.contains('comic') || raw.contains('漫剧') || raw.contains('动画')) {
+      return 'hot-comic-drama';
+    }
+    if (raw.contains('real') || raw.contains('真人') || raw.contains('short_drama')) {
+      return 'hot-real-drama';
+    }
+    return 'all';
+  }
+
+  int? _parseChineseNumber(String raw) {
+    final direct = int.tryParse(raw);
+    if (direct != null) return direct;
+    const digits = {
+      '零': 0,
+      '一': 1,
+      '二': 2,
+      '两': 2,
+      '三': 3,
+      '四': 4,
+      '五': 5,
+      '六': 6,
+      '七': 7,
+      '八': 8,
+      '九': 9,
+    };
+    if (raw == '十') return 10;
+    final tenIdx = raw.indexOf('十');
+    if (tenIdx >= 0) {
+      final left = tenIdx == 0 ? 1 : (digits[raw.substring(0, tenIdx)] ?? -1);
+      final right = tenIdx == raw.length - 1 ? 0 : (digits[raw.substring(tenIdx + 1)] ?? -1);
+      if (left > 0 && right >= 0) return left * 10 + right;
+      return null;
+    }
+    if (raw.length == 1) return digits[raw];
+    return null;
+  }
+
+  (String, int)? _parseSeasonInfo(String title) {
+    final cleaned = title.trim();
+    final match = RegExp(
+      r'^(.*?)[\s：:·\-—_]*第\s*([0-9零一二两三四五六七八九十]+)\s*季',
+    ).firstMatch(cleaned);
+    if (match == null) return null;
+    final season = _parseChineseNumber(match.group(2) ?? '');
+    if (season == null || season <= 0) return null;
+    final base = (match.group(1) ?? '')
+        .replaceAll(RegExp(r'[\s：:·\-—_]+$'), '')
+        .toLowerCase();
+    if (base.isEmpty) return null;
+    return (base, season);
+  }
+
+  DramaItem? _findNextSeasonByTitle() {
+    final cur = _parseSeasonInfo(widget.drama.title);
+    if (cur == null) return null;
+    final (curBase, curSeason) = cur;
+    final targetSeason = curSeason + 1;
+
+    final pool = <DramaItem>[
+      ..._seasons.map((s) => s.drama),
+      ..._relatedWorks,
+    ];
+    for (final d in pool) {
+      if (_isExcludedSeries(d.seriesId)) continue;
+      final parsed = _parseSeasonInfo(d.title);
+      if (parsed != null && parsed.$1 == curBase && parsed.$2 == targetSeason) {
+        return d;
+      }
     }
     return null;
+  }
+
+  DramaItem? _findNextOnlineSeason() {
+    if (_seasons.length >= 2) {
+      final curIdx = _seasons.indexWhere((s) => s.drama.seriesId == widget.drama.seriesId);
+      if (curIdx >= 0 && curIdx + 1 < _seasons.length) {
+        final candidate = _seasons[curIdx + 1].drama;
+        if (!_isExcludedSeries(candidate.seriesId)) return candidate;
+      }
+    }
+    return _findNextSeasonByTitle();
+  }
+
+  Future<(DramaItem, String)?> _resolveNextDramaCandidate() async {
+    // 优先级 1：同系列下一季
+    final nextSeason = _findNextOnlineSeason();
+    if (nextSeason != null) {
+      return (nextSeason, '下一季');
+    }
+
+    final genre = widget.drama.categoryLabel.trim();
+    // 优先级 2：同题材 / 同类型热剧（先命中内存已加载的 _relatedWorks，零额外请求延迟）
+    final relatedPool = _relatedWorks.where((d) => !_isExcludedSeries(d.seriesId)).toList();
+    if (relatedPool.isNotEmpty) {
+      if (genre.isNotEmpty) {
+        final sameGenre = relatedPool.where((d) => d.categoryLabel.trim() == genre).firstOrNull;
+        if (sameGenre != null) {
+          return (sameGenre, '同题材');
+        }
+      }
+      return (relatedPool.first, '同系列/相似推荐');
+    }
+
+    final browseCategory = _inferBrowseCategory();
+    if (genre.isNotEmpty) {
+      try {
+        final list = await widget.core.fetchBrowse(category: browseCategory, genre: genre, page: 1);
+        final hit = list.where((d) => !_isExcludedSeries(d.seriesId)).firstOrNull;
+        if (hit != null) return (hit, '同题材热剧');
+      } catch (_) {}
+    }
+    try {
+      final list = await widget.core.fetchBrowse(category: browseCategory, page: 1);
+      final hit = list.where((d) => !_isExcludedSeries(d.seriesId)).firstOrNull;
+      if (hit != null) return (hit, '同类型热剧');
+    } catch (_) {}
+
+    // 优先级 3：推荐流兜底
+    try {
+      final rec = await widget.core.fetchRecommend(count: 10);
+      final hit = rec.where((d) => !_isExcludedSeries(d.seriesId)).firstOrNull;
+      if (hit != null) return (hit, '推荐流');
+    } catch (_) {}
+
+    return null;
+  }
+
+  Future<void> _prefetchNextDrama() async {
+    try {
+      final resolved = await _resolveNextDramaCandidate();
+      if (!mounted || resolved == null) return;
+      final (nextDrama, reason) = resolved;
+      String targetVid = nextDrama.firstVid;
+      if (targetVid.isEmpty) {
+        final eps = await widget.core.fetchEpisodes(nextDrama);
+        if (!mounted || eps.isEmpty) return;
+        targetVid = eps.first.vid;
+      }
+      final info = await widget.core.resolvePlay(
+        nextDrama,
+        vidOverride: targetVid,
+        vidIndexOverride: 1,
+        quality: _selectedQuality,
+      );
+      if (!mounted) return;
+      _prefetchedNextDrama = nextDrama;
+      _prefetchedNextDramaReason = reason;
+      _prefetchedNextDramaVid = targetVid;
+      _prefetchedNextDramaPlayInfo = info;
+    } catch (_) {}
+  }
+
+  Future<void> _advanceToNextDrama({required bool isAuto}) async {
+    if (_switchingNextDrama || !mounted) return;
+    if (widget.onAutoSwitchDrama == null && widget.onSwitchDrama == null) {
+      _showNotice('已是最后一集');
+      return;
+    }
+    if (isAuto && _popover == _PlayerPopover.comments) {
+      _showNotice('正在看评论，已暂缓自动连播下一部');
+      return;
+    }
+    if (isAuto && _popover == _PlayerPopover.episodes) {
+      _showNotice('正在选集，已暂缓自动连播下一部');
+      return;
+    }
+
+    _switchingNextDrama = true;
+    try {
+      DramaItem nextDrama;
+      String reason;
+      String? preloadedVid;
+      PlayInfo? preloadedPlayInfo;
+      if (_prefetchedNextDrama != null &&
+          !_isExcludedSeries(_prefetchedNextDrama!.seriesId)) {
+        nextDrama = _prefetchedNextDrama!;
+        reason = _prefetchedNextDramaReason;
+        preloadedVid = _prefetchedNextDramaVid.isNotEmpty ? _prefetchedNextDramaVid : null;
+        preloadedPlayInfo = _prefetchedNextDramaPlayInfo;
+      } else {
+        final resolved = await _resolveNextDramaCandidate();
+        if (!mounted) return;
+        if (isAuto && !_autoNext) return;
+        if (resolved == null) {
+          _showNotice('已是最后一集，暂无下一部可连播');
+          _showChrome();
+          return;
+        }
+        (nextDrama, reason) = resolved;
+      }
+      if (!mounted) return;
+      if (isAuto && !_autoNext) return;
+      if (widget.onAutoSwitchDrama != null) {
+        widget.onAutoSwitchDrama!(
+          nextDrama,
+          reason,
+          _currentVid,
+          _currentIndex,
+          preloadedVid: preloadedVid,
+          preloadedPlayInfo: preloadedPlayInfo,
+        );
+      } else {
+        widget.onSwitchDrama!(nextDrama);
+      }
+    } finally {
+      if (mounted) _switchingNextDrama = false;
+    }
   }
 
   Future<void> _loadCommentCount(String vid, int gen) async {
@@ -670,7 +926,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void _scheduleHide() {
     _hideTimer?.cancel();
     if (!_playing || _popover != _PlayerPopover.none || _draggingSeek) return;
-    _hideTimer = Timer(const Duration(seconds: 3), () {
+    _hideTimer = Timer(const Duration(seconds: 2), () {
       if (mounted && _playing && _popover == _PlayerPopover.none && !_draggingSeek) {
         setState(() => _chromeVisible = false);
       }
@@ -689,15 +945,9 @@ class _PlayerPageState extends State<PlayerPage> {
     unawaited(_resolveAndPlay(vid: ep?.vid ?? '', index: targetIdx, quality: _selectedQuality));
   }
 
-  void _playNext() {
+  Future<void> _playNext({bool isAuto = false}) async {
     if (!_hasNext) {
-      final nextSeason = _findNextOnlineSeason();
-      if (nextSeason != null && widget.onSwitchDrama != null) {
-        _showNotice('即将连播下一季：${nextSeason.title}');
-        widget.onSwitchDrama!(nextSeason);
-        return;
-      }
-      _showNotice('已是最后一集');
+      await _advanceToNextDrama(isAuto: isAuto);
       return;
     }
     final step = _groupTenEpisodes ? 10 : 1;
@@ -817,11 +1067,20 @@ class _PlayerPageState extends State<PlayerPage> {
     _showNotice('定时关闭：$mode 分钟后暂停');
   }
 
+  double _currentVideoAspectRatio() {
+    final w = _player.state.width ?? 0;
+    final h = _player.state.height ?? 0;
+    if (w > 0 && h > 0) return w / h;
+    return 9.0 / 16.0;
+  }
+
   Future<void> _toggleMiniMode() async {
     if (_fullscreen) {
       await _toggleFullscreen();
     }
-    final entered = await MiniWindowController.instance.toggle();
+    final entered = await MiniWindowController.instance.toggle(
+      aspectRatio: _currentVideoAspectRatio(),
+    );
     if (mounted) {
       setState(() {});
       _showNotice(entered ? '已进入置顶小窗模式' : '已恢复正常窗口');
@@ -858,6 +1117,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     _hideTimer?.cancel();
     _noticeTimer?.cancel();
+    _autoBannerTimer?.cancel();
     _volumeSaveTimer?.cancel();
     _sleepTimer?.cancel();
     _positionNotifier.dispose();
@@ -1079,13 +1339,67 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
 
               // 4. 极简顶栏（已拆至 player_overlay_bars.dart）
-              PlayerTopBar(
-                visible: _chromeVisible,
-                title: widget.drama.title,
-                currentIndex: _currentIndex,
-                onClose: _handleClose,
-                onToggleMini: _toggleMiniMode,
+              ValueListenableBuilder<bool>(
+                valueListenable: MiniWindowController.instance.pointerInside,
+                builder: (_, inside, _) => PlayerTopBar(
+                  visible: MiniWindowController.instance.isMini ? inside : _chromeVisible,
+                  title: widget.drama.title,
+                  currentIndex: _currentIndex,
+                  onClose: _handleClose,
+                  onToggleMini: _toggleMiniMode,
+                ),
               ),
+
+              // 4b. 跨剧自动连播顶部 4 秒轻提示（不阻断播放，可一键返回上一部）
+              if (_autoBannerVisible && widget.initialNotice != null)
+                Positioned(
+                  top: 62,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xE6141418),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0x2AFFFFFF)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.skip_next_rounded, size: 16, color: Color(0xFFE57379)),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              widget.initialNotice!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5, color: Color(0xFFF5F5F7)),
+                            ),
+                          ),
+                          if (widget.onBackPreviousDrama != null) ...[
+                            const SizedBox(width: 10),
+                            GestureDetector(
+                              onTap: () {
+                                _autoBannerTimer?.cancel();
+                                setState(() => _autoBannerVisible = false);
+                                widget.onBackPreviousDrama!();
+                              },
+                              child: const Text(
+                                '返回上一部',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFFE57379),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
 
               // 5. 右侧竖排互动轨（已拆至 player_overlay_bars.dart）
               Builder(
@@ -1098,6 +1412,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       : 0;
                   return PlayerRightRail(
                     visible: _chromeVisible &&
+                        !MiniWindowController.instance.isMini &&
                         _popover != _PlayerPopover.comments &&
                         _popover != _PlayerPopover.info &&
                         _popover != _PlayerPopover.episodes,
@@ -1222,8 +1537,10 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
 
               // 7. 底部进度光轨 + 双胶囊岛（已拆至 player_controls_bar.dart）
-              PlayerControlsBar(
-                visible: _chromeVisible,
+              ValueListenableBuilder<bool>(
+                valueListenable: MiniWindowController.instance.pointerInside,
+                builder: (_, inside, _) => PlayerControlsBar(
+                  visible: MiniWindowController.instance.isMini ? inside : _chromeVisible,
                 playing: _playing,
                 hasPrev: _hasPrev,
                 hasNext: _hasNext,
@@ -1242,6 +1559,8 @@ class _PlayerPageState extends State<PlayerPage> {
                 muted: _muted,
                 volume: _volume,
                 fullscreen: _fullscreen,
+                miniMode: MiniWindowController.instance.isMini,
+                onExitMini: _toggleMiniMode,
                 duration: _duration,
                 positionNotifier: _positionNotifier,
                 draggingSeek: _draggingSeek,
@@ -1299,6 +1618,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       .catchError((_) => <String, dynamic>{}),
                 ),
                 onToggleFullscreen: _toggleFullscreen,
+              ),
               ),
               // 沉浸态底缘 2px 细进度线（受「全屏隐藏底部细进度条」开关控制）
               if (!_chromeVisible && !(_fullscreen && _hideFullscreenProgress))

@@ -471,7 +471,7 @@ class _RoamPageState extends State<RoamPage>
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
                           color: isDark ? const Color(0xFF1A1A1F) : Colors.white,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isDark ? const Color(0x24FFFFFF) : const Color(0x16000000),
                             width: 0.9,
@@ -507,7 +507,7 @@ class _RoamPageState extends State<RoamPage>
                                       height: 30,
                                       decoration: BoxDecoration(
                                         color: isDark ? const Color(0xFFECECEE) : const Color(0xFF141416),
-                                        borderRadius: BorderRadius.circular(999),
+                                        borderRadius: BorderRadius.circular(10),
                                       ),
                                     ),
                                   ),
@@ -682,23 +682,15 @@ class _RoamPageState extends State<RoamPage>
                         scale = (1.0 - depth * 0.048).clamp(0.64, 1.0);
                         // 保持纯白实体卡质感，仅最远边缘略淡出
                         opacity = depth <= 5.8 ? 1.0 : (1.0 - (depth - 5.8) * 0.45).clamp(0.30, 1.0);
-                        // 折扇展开倾角：主卡微左倾(-0.8°)，后排逐张向右展开(+1.6° -> +5.2°)
+                        // 折扇展开倾角：主卡微左倾(-1.3°)，后排逐张向右展开
                         rotZ = depth <= 1.0
-                            ? (-0.014 + depth * 0.042)
-                            : (0.028 + (depth - 1.0) * 0.010);
-                        rotY = -depth * 0.032;
+                            ? (-0.022 + depth * 0.042)
+                            : (0.020 + (depth - 1.0) * 0.009);
+                        rotY = -depth * 0.028;
                       }
 
                       final isFront = rel.abs() < 0.35;
                       final isBackHovered = !isFront && _hoveredDeckIdx == idx;
-                      // 连续跟随位移插值透明度，彻底消除翻卡后剧名慢半拍闪烁
-                      final frontFade = (1.0 - rel.abs() * 1.45).clamp(0.0, 1.0);
-                      final cardNo = (idx + 1).toString().padLeft(2, '0');
-                      final pillBlackBg = isDark ? const Color(0xFFECECEE) : const Color(0xFF141416);
-                      final pillBlackFg = isDark ? const Color(0xFF0F0F11) : Colors.white;
-                      final kindBadge = (item.contentType == 'ai_drama' || item.contentType == 'ai_series' || item.contentType == 'ai_playlet')
-                          ? 'AI剧'
-                          : (item.contentType == 'comic_drama' ? '漫剧' : '短剧');
                       return Positioned(
                         left: startLeft + tx,
                         top: (box.maxHeight - cardH) / 2 - 26 + ty,
@@ -756,7 +748,6 @@ class _RoamPageState extends State<RoamPage>
                                   transform: Matrix4.translationValues(0, isBackHovered ? -14.0 : 0.0, 0),
                                   width: cardW,
                                   height: cardH,
-                                  padding: const EdgeInsets.fromLTRB(11, 11, 11, 14),
                                   decoration: BoxDecoration(
                                     color: cardSurface,
                                     borderRadius: BorderRadius.circular(18),
@@ -764,124 +755,24 @@ class _RoamPageState extends State<RoamPage>
                                       BoxShadow(
                                         color: Colors.black.withValues(
                                           alpha: isDark
-                                              ? (isFront ? 0.56 : (isBackHovered ? 0.48 : 0.38))
-                                              : (isFront ? 0.14 : (isBackHovered ? 0.15 : 0.09)),
+                                              ? (isFront ? 0.52 : (isBackHovered ? 0.44 : 0.34))
+                                              : (isFront ? 0.16 : (isBackHovered ? 0.16 : 0.10)),
                                         ),
-                                        blurRadius: isFront ? 30 : (isBackHovered ? 26 : 20),
+                                        blurRadius: isFront ? 28 : (isBackHovered ? 24 : 18),
                                         offset: Offset(isFront ? -2 : 4, isFront ? 14 : (isBackHovered ? 16 : 10)),
                                       ),
                                     ],
-                                    border: Border.all(
-                                      color: isDark
-                                          ? (isFront ? const Color(0x28FFFFFF) : const Color(0x18FFFFFF))
-                                          : (isFront ? const Color(0x14000000) : const Color(0x12000000)),
-                                      width: 0.85,
-                                    ),
                                   ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Stack(
+                                    fit: StackFit.expand,
                                     children: [
-                                      // 上半部分 72% 海报画面，下部留出 28% 干净白底（既压住花哨画面又不留白肚皮）
-                                      Expanded(
-                                        flex: 72,
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(12),
-                                          child: Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              ColoredBox(color: p.surfaceElevated),
-                                              StudioFadeImage(
-                                                url: item.cover.isNotEmpty
-                                                    ? widget.core.coverUrl(item.cover)
-                                                    : '',
-                                                cacheWidth: 420,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Expanded(
-                                        flex: 28,
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            // 随卡位连续淡入，翻卡零闪烁、后排不露半截字
-                                            Opacity(
-                                              opacity: frontFade,
-                                              child: Text(
-                                                item.title,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 15,
-                                                  height: 1.28,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontFamily: kAppFontFamily,
-                                                  fontFamilyFallback: kAppFontFallback,
-                                                  color: p.textPrimary,
-                                                ),
-                                              ),
-                                            ),
-                                            const Spacer(),
-                                            Row(
-                                              children: [
-                                                Opacity(
-                                                  opacity: frontFade,
-                                                  child: Text(
-                                                    cardNo,
-                                                    style: TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontWeight: FontWeight.w600,
-                                                      color: p.textMuted,
-                                                      fontFeatures: const [FontFeature.tabularFigures()],
-                                                    ),
-                                                  ),
-                                                ),
-                                                const Spacer(),
-                                                // 主卡底部高对比黑胶囊视觉锚点（与右侧「立即播放」呼应）
-                                                Opacity(
-                                                  opacity: frontFade,
-                                                  child: Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                                                    decoration: BoxDecoration(
-                                                      color: pillBlackBg,
-                                                      borderRadius: BorderRadius.circular(999),
-                                                    ),
-                                                    child: Text(
-                                                      item.total > 0 ? '${item.total}集' : kindBadge,
-                                                      style: TextStyle(
-                                                        fontSize: 10,
-                                                        fontWeight: FontWeight.w600,
-                                                        color: pillBlackFg,
-                                                        fontFeatures: const [FontFeature.tabularFigures()],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                if (item.categoryLabel.isNotEmpty) ...[
-                                                  const SizedBox(width: 6),
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                                    decoration: BoxDecoration(
-                                                      color: p.surfaceElevated,
-                                                      borderRadius: BorderRadius.circular(6),
-                                                      border: Border.all(color: p.border, width: 0.7),
-                                                    ),
-                                                    child: Text(
-                                                      item.categoryLabel,
-                                                      style: TextStyle(
-                                                        fontSize: 10.5,
-                                                        fontWeight: FontWeight.w500,
-                                                        color: p.textSecondary,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
-                                          ],
-                                        ),
+                                      ColoredBox(color: p.surfaceElevated),
+                                      StudioFadeImage(
+                                        url: item.cover.isNotEmpty
+                                            ? widget.core.coverUrl(item.cover)
+                                            : '',
+                                        cacheWidth: 420,
                                       ),
                                     ],
                                   ),
@@ -910,7 +801,6 @@ class _RoamPageState extends State<RoamPage>
     double? minHeight,
     double? maxHeight,
   }) {
-    final cardSurface = isDark ? const Color(0xFF1A1A1F) : Colors.white;
     final meta = [
       if (current.total > 0) '全 ${current.total} 集',
       if (current.heat.isNotEmpty) current.heat,
@@ -926,17 +816,13 @@ class _RoamPageState extends State<RoamPage>
           : null,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: cardSurface,
+        color: isDark ? const Color(0xE61A1A1F) : const Color(0xF7FFFFFF),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? const Color(0x26FFFFFF) : const Color(0x16000000),
-          width: 0.9,
-        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.12),
-            blurRadius: 34,
-            offset: const Offset(0, 14),
+            color: Colors.black.withValues(alpha: isDark ? 0.46 : 0.08),
+            blurRadius: 32,
+            offset: const Offset(0, 12),
           ),
         ],
       ),
@@ -1086,10 +972,10 @@ class _RoamPageState extends State<RoamPage>
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                     style: FilledButton.styleFrom(
-                      backgroundColor: isDark ? const Color(0xFFECECEE) : const Color(0xFF141416),
-                      foregroundColor: isDark ? const Color(0xFF0F0F11) : Colors.white,
+                      backgroundColor: p.accent,
+                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                      shape: const StadiumBorder(),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ],

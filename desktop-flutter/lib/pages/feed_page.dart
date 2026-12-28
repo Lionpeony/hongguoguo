@@ -684,8 +684,17 @@ class _FeedPageState extends State<FeedPage> {
     return '$m:$s';
   }
 
+  double _currentFeedAspectRatio() {
+    final w = _activePlayer.state.width ?? 0;
+    final h = _activePlayer.state.height ?? 0;
+    if (w > 0 && h > 0) return w / h;
+    return 9.0 / 16.0;
+  }
+
   Future<void> _toggleMiniMode() async {
-    final entered = await MiniWindowController.instance.toggle();
+    final entered = await MiniWindowController.instance.toggle(
+      aspectRatio: _currentFeedAspectRatio(),
+    );
     if (mounted) {
       setState(() {});
       _showNotice(entered ? '已进入置顶小窗模式' : '已恢复正常窗口');
@@ -895,12 +904,13 @@ class _FeedPageState extends State<FeedPage> {
                                     ),
                                   ),
 
-                                  // 左下文案内区（与右下控制舱统一 bottom: 28 水平中轴线）
-                                  Positioned(
-                                    left: 28,
-                                    bottom: 28,
-                                    width: sideSpace,
-                                    child: Column(
+                                  // 左下文案内区（与右下控制舱统一 bottom: 28 水平中轴线；小窗模式隐藏）
+                                  if (!MiniWindowController.instance.isMini)
+                                    Positioned(
+                                      left: 28,
+                                      bottom: 28,
+                                      width: sideSpace,
+                                      child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -1067,8 +1077,8 @@ class _FeedPageState extends State<FeedPage> {
                                 ),
                               ),
 
-                              // 右侧竖排互动轨（位置/尺寸/间距/磨砂材质与播放页 1:1 像素对齐；评论抽屉打开时自动隐藏防重叠）
-                              if (!_showComments)
+                              // 右侧竖排互动轨（小窗或评论抽屉打开时自动隐藏防遮挡）
+                              if (!_showComments && !MiniWindowController.instance.isMini)
                                 Positioned(
                                   right: 18,
                                   top: 0,
@@ -1188,7 +1198,7 @@ class _FeedPageState extends State<FeedPage> {
                         },
                       ),
 
-                      // 居中顶部频道切换栏（空白处支持拖动窗口与双击最大化）
+                      // 居中顶部频道切换栏（空白处支持拖动窗口与双击最大化；小窗模式下只保留拖拽热区）
                       Positioned(
                         top: 0,
                         left: 0,
@@ -1204,7 +1214,9 @@ class _FeedPageState extends State<FeedPage> {
                               await windowManager.maximize();
                             }
                           },
-                          child: Stack(
+                          child: MiniWindowController.instance.isMini
+                              ? const SizedBox.expand()
+                              : Stack(
                             alignment: Alignment.center,
                             children: [
                             Row(
@@ -1435,12 +1447,83 @@ class _FeedPageState extends State<FeedPage> {
                         ),
                       ),
 
-                      // 2. 右下角「放映机精密控制胶囊」（评论抽屉展开时自动平滑左移避让，绝不被压住）
-                      AnimatedPositioned(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        right: _showComments ? 376 : 24,
-                        bottom: 28,
+                      // 2. 右下角「放映机精密控制胶囊」（小窗模式下切为极简 4 键胶囊）
+                      if (MiniWindowController.instance.isMini)
+                        Positioned(
+                          left: 12,
+                          right: 12,
+                          bottom: 12,
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: MiniWindowController.instance.pointerInside,
+                            builder: (_, inside, child) => AnimatedOpacity(
+                              duration: const Duration(milliseconds: 160),
+                              opacity: inside ? 1.0 : 0.0,
+                              child: IgnorePointer(ignoring: !inside, child: child),
+                            ),
+                            child: OpticalGlassBox(
+                            height: 38,
+                            borderRadius: 18,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            color: const Color(0xBA121215),
+                            blurSigma: 18,
+                            child: Row(
+                              children: [
+                                Material(
+                                  color: _playing ? const Color(0x22FFFFFF) : const Color(0xFFE50914),
+                                  shape: const CircleBorder(),
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: () => _activePlayer.playOrPause(),
+                                    child: SizedBox(
+                                      width: 28,
+                                      height: 28,
+                                      child: Icon(
+                                        _playing ? LucideIcons.pause : LucideIcons.play,
+                                        size: 13,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  onPressed: () => _stepPage(1),
+                                  icon: const Icon(LucideIcons.skipForward, size: 15, color: Color(0xE6FFFFFF)),
+                                  tooltip: '下一条',
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                const Spacer(),
+                                IconButton(
+                                  onPressed: () async {
+                                    final next = !_muted;
+                                    setState(() => _muted = next);
+                                    await _activePlayer.setVolume(next ? 0 : _volume);
+                                  },
+                                  icon: Icon(
+                                    _muted ? LucideIcons.volumeX : LucideIcons.volume2,
+                                    size: 15,
+                                    color: _muted ? const Color(0xFFFF8F94) : const Color(0xE6FFFFFF),
+                                  ),
+                                  tooltip: _muted ? '取消静音' : '静音',
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                IconButton(
+                                  onPressed: _toggleMiniMode,
+                                  icon: const Icon(LucideIcons.maximize2, size: 14, color: Color(0xE6FFFFFF)),
+                                  tooltip: '退出小窗',
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        )
+                      else
+                        AnimatedPositioned(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          right: _showComments ? 376 : 24,
+                          bottom: 28,
                         child: OpticalGlassBox(
                           height: 40,
                           borderRadius: 18,
