@@ -40,6 +40,17 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> boss_key_channel_;
   bool boss_key_registered_ = false;
   static constexpr int kBossKeyId = 0x4847;
+
+  // Native stealth mode channel (auto-hide on cursor leave, reveal on return; session-only).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> stealth_channel_;
+  bool stealth_on_ = false;
+  bool stealth_hold_ = false;
+  bool stealth_hidden_ = false;
+  RECT stealth_rect_{};
+  ULONGLONG stealth_out_since_ = 0;
+  static constexpr UINT_PTR kStealthTimerId = 0x4848;
+  static constexpr int kStealthMarginPx = 6;
+  static constexpr ULONGLONG kStealthDelayMs = 150;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

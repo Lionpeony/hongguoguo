@@ -7,6 +7,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../theme/app_theme.dart';
+import 'mini_window_controller.dart';
+import '../services/stealth_mode.dart';
 
 /// 全局共享窗口置顶状态，保证推荐流/工作站/详情页/播放页右上角置顶图标实时一致。
 final ValueNotifier<bool> studioWindowPinned = ValueNotifier<bool>(false);
@@ -156,6 +158,71 @@ class _StudioWindowControlsState extends State<StudioWindowControls>
     final p = widget.forceDark ? AppPalette.dark : context.appPalette;
     final lineColor = p.textPrimary.withValues(alpha: 0.78);
     final pinned = studioWindowPinned.value;
+    final isMini = MiniWindowController.instance.isMini;
+    if (isMini) {
+      return ListenableBuilder(
+        listenable: StealthModeController.instance,
+        builder: (_, _) {
+          final stealthOn = StealthModeController.instance.enabled;
+          const iconFg = Color(0xEBFFFFFF);
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0x66000000),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _WinIconBtn(
+                  tooltip: stealthOn ? '关闭隐身模式' : '隐身模式（移出隐藏并暂停）',
+                  forceDark: true,
+                  onTap: () => StealthModeController.instance.toggle(),
+                  child: Icon(
+                    stealthOn ? LucideIcons.eyeOff : LucideIcons.eye,
+                    size: 16,
+                    color: stealthOn ? const Color(0xFFFF8F94) : iconFg,
+                  ),
+                ),
+                _WinIconBtn(
+                  tooltip: '退出小窗',
+                  forceDark: true,
+                  onTap: () => MiniWindowController.instance.restore(),
+                  child: const Icon(
+                    LucideIcons.pictureInPicture2,
+                    size: 15.5,
+                    color: iconFg,
+                  ),
+                ),
+                _WinIconBtn(
+                  tooltip: pinned ? '取消置顶' : '窗口置顶',
+                  forceDark: true,
+                  onTap: _togglePin,
+                  child: Icon(
+                    LucideIcons.pin,
+                    size: 15,
+                    color: pinned ? iconFg : const Color(0x99FFFFFF),
+                  ),
+                ),
+                _WinIconBtn(
+                  tooltip: '最小化',
+                  forceDark: true,
+                  onTap: () => windowManager.minimize(),
+                  child: CustomPaint(size: const Size(11, 11), painter: _MinPainter(iconFg)),
+                ),
+                _WinIconBtn(
+                  tooltip: '最小化到系统托盘',
+                  isClose: true,
+                  forceDark: true,
+                  onTap: () => windowManager.close(),
+                  child: CustomPaint(size: const Size(11, 11), painter: _ClosePainter(iconFg)),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

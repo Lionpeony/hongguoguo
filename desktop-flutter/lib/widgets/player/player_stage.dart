@@ -69,6 +69,9 @@ class PlayerVideoSurface extends StatelessWidget {
   final bool hasRenderedFirstFrame;
   final VoidCallback onTap;
   final VoidCallback onDoubleTap;
+  final VoidCallback? onLongPressStart;
+  final VoidCallback? onLongPressEnd;
+  final VoidCallback? onPanStart;
 
   const PlayerVideoSurface({
     super.key,
@@ -77,6 +80,9 @@ class PlayerVideoSurface extends StatelessWidget {
     required this.hasRenderedFirstFrame,
     required this.onTap,
     required this.onDoubleTap,
+    this.onLongPressStart,
+    this.onLongPressEnd,
+    this.onPanStart,
   });
 
   @override
@@ -98,6 +104,9 @@ class PlayerVideoSurface extends StatelessWidget {
         GestureDetector(
           onTap: onTap,
           onDoubleTap: onDoubleTap,
+          onLongPressStart: onLongPressStart != null ? (_) => onLongPressStart!() : null,
+          onLongPressEnd: onLongPressEnd != null ? (_) => onLongPressEnd!() : null,
+          onPanStart: onPanStart != null ? (_) => onPanStart!() : null,
           child: Center(
             child: Video(
               controller: controller,

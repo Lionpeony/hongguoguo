@@ -15,6 +15,8 @@ class MiniWindowController extends ChangeNotifier {
   bool _savedMaximized = false;
   bool _savedAlwaysOnTop = false;
   final ValueNotifier<bool> pointerInside = ValueNotifier<bool>(true);
+  final ValueNotifier<bool> chromeVisible = ValueNotifier<bool>(true);
+  Timer? _idleTimer;
 
   bool get isMini => _isMini;
 
@@ -22,6 +24,27 @@ class MiniWindowController extends ChangeNotifier {
     if (pointerInside.value != inside) {
       pointerInside.value = inside;
     }
+    if (!inside) {
+      _idleTimer?.cancel();
+      chromeVisible.value = false;
+    } else {
+      wakeChrome();
+    }
+  }
+
+  /// 小窗内鼠标移动/进入时唤醒控制栏，静止 2 秒后自动隐藏（修复开启隐身模式时控制栏常驻）
+  void wakeChrome() {
+    if (!_isMini) {
+      if (!chromeVisible.value) chromeVisible.value = true;
+      return;
+    }
+    if (!chromeVisible.value) chromeVisible.value = true;
+    _idleTimer?.cancel();
+    _idleTimer = Timer(const Duration(seconds: 2), () {
+      if (_isMini && chromeVisible.value) {
+        chromeVisible.value = false;
+      }
+    });
   }
 
   Future<bool> enter({double? aspectRatio}) async {
@@ -51,6 +74,7 @@ class MiniWindowController extends ChangeNotifier {
       studioWindowPinned.value = true;
       _isMini = true;
       pointerInside.value = true;
+      wakeChrome();
       notifyListeners();
       return true;
     } catch (e) {
@@ -96,7 +120,9 @@ class MiniWindowController extends ChangeNotifier {
         }
       }
       _isMini = false;
+      _idleTimer?.cancel();
       pointerInside.value = true;
+      chromeVisible.value = true;
       notifyListeners();
     } catch (e) {
       debugPrint('[MiniWindow] restore failed: $e');

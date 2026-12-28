@@ -22,6 +22,7 @@ import 'pages/search_page.dart';
 import 'pages/settings_page.dart';
 import 'services/app_updater.dart';
 import 'services/boss_key.dart';
+import 'services/stealth_mode.dart';
 import 'services/shared_player_lease.dart';
 import 'theme/app_theme.dart';
 import 'widgets/cinema_surface.dart';
@@ -59,6 +60,7 @@ Future<void> main() async {
     await windowManager.setPreventClose(true);
     await windowManager.show();
     await windowManager.focus();
+    StealthModeController.instance.setHold(false);
   });
 
   runApp(const HongguoFlutterApp());
@@ -191,6 +193,8 @@ class _WorkstationShellState extends State<WorkstationShell>
           total: total,
         );
     _initBossKey();
+    StealthModeController.instance.attach();
+    StealthModeController.instance.addListener(_onStealthChanged);
     _store.load();
     _bootCore();
   }
@@ -288,8 +292,13 @@ class _WorkstationShellState extends State<WorkstationShell>
     }
   }
 
+  void _onStealthChanged() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _hideToTray() async {
     if (_exiting) return;
+    StealthModeController.instance.setHold(true);
     _store.flushNow();
     try {
       if (await windowManager.isFullScreen()) {
@@ -311,6 +320,7 @@ class _WorkstationShellState extends State<WorkstationShell>
     }
     await windowManager.show();
     await windowManager.focus();
+    StealthModeController.instance.setHold(false);
   }
 
   Future<void> _exitApp() async {
@@ -482,6 +492,7 @@ class _WorkstationShellState extends State<WorkstationShell>
 
   @override
   void dispose() {
+    StealthModeController.instance.removeListener(_onStealthChanged);
     windowManager.removeListener(this);
     trayManager.removeListener(this);
     _store.flushNow();
@@ -571,6 +582,7 @@ class _WorkstationShellState extends State<WorkstationShell>
         backgroundColor: bg,
         body: MouseRegion(
           onEnter: (_) => MiniWindowController.instance.setPointerInside(true),
+          onHover: (_) => MiniWindowController.instance.wakeChrome(),
           onExit: (_) => MiniWindowController.instance.setPointerInside(false),
           child: Stack(
             children: [
@@ -631,7 +643,11 @@ class _WorkstationShellState extends State<WorkstationShell>
                                         child: FeedPage(
                                           core: _core,
                                           store: _store,
-                                          active: !_hiddenToTray && _detailDrama == null && _playingDrama == null && _tab == 0,
+                                          active: !_hiddenToTray &&
+                                  !StealthModeController.instance.hidden &&
+                                  _detailDrama == null &&
+                                  _playingDrama == null &&
+                                  _tab == 0,
                                           externalDrama: _pendingPlay,
                                           externalNonce: _playNonce,
                                           resumeSeriesId: _feedResumeSeriesId,
@@ -747,27 +763,10 @@ class _WorkstationShellState extends State<WorkstationShell>
                     ],
                   ),
                   if (_tab == 0 && _detailDrama == null && _playingDrama == null)
-                    Positioned(
-                      top: 13,
-                      right: 12,
-                      child: ListenableBuilder(
-                        listenable: Listenable.merge([
-                          MiniWindowController.instance,
-                          MiniWindowController.instance.pointerInside,
-                        ]),
-                        builder: (_, _) {
-                          final hide = MiniWindowController.instance.isMini &&
-                              !MiniWindowController.instance.pointerInside.value;
-                          return AnimatedOpacity(
-                            duration: const Duration(milliseconds: 160),
-                            opacity: hide ? 0.0 : 1.0,
-                            child: IgnorePointer(
-                              ignoring: hide,
-                              child: const StudioWindowControls(forceDark: true),
-                            ),
-                          );
-                        },
-                      ),
+                    const Positioned(
+                      top: 10,
+                      right: 10,
+                      child: _MiniAwareWindowControls(),
                     ),
                   if (_detailDrama != null)
                     Positioned.fill(
@@ -828,7 +827,9 @@ class _WorkstationShellState extends State<WorkstationShell>
                               initialLikeCount: _playingLikeCount,
                               initialFavoriteCount: _playingFavoriteCount,
                               initialCommentCount: _playingCommentCount,
-                              active: !_hiddenToTray && _detailDrama == null,
+                              active: !_hiddenToTray &&
+                                  !StealthModeController.instance.hidden &&
+                                  _detailDrama == null,
                               onClose: () => setState(() {
                                 _playingDrama = null;
                                 _playingLease = null;
@@ -916,11 +917,11 @@ class _MiniAwareWindowControls extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([
         MiniWindowController.instance,
-        MiniWindowController.instance.pointerInside,
+        MiniWindowController.instance.chromeVisible,
       ]),
       builder: (_, _) {
         final hide = MiniWindowController.instance.isMini &&
-            !MiniWindowController.instance.pointerInside.value;
+            !MiniWindowController.instance.chromeVisible.value;
         return AnimatedOpacity(
           duration: const Duration(milliseconds: 160),
           opacity: hide ? 0.0 : 1.0,

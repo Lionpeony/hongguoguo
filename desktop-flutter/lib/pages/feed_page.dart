@@ -15,6 +15,7 @@ import '../widgets/cinema_surface.dart';
 import '../widgets/comments_drawer.dart';
 import '../widgets/emoji_map.dart';
 import '../widgets/mini_window_controller.dart';
+import '../widgets/studio_topbar.dart';
 import '../widgets/press_scale.dart';
 
 class FeedPage extends StatefulWidget {
@@ -110,6 +111,12 @@ class _FeedPageState extends State<FeedPage> {
   bool _muted = false;
   double _volume = 80.0;
   bool _playing = false;
+  bool _holdSpeedActive = false;
+  double _rate = 1.0;
+  Timer? _arrowRightHoldTimer;
+  bool _arrowRightHeld = false;
+  Offset? _doubleTapHeartPos;
+  Timer? _doubleTapHeartTimer;
   bool _wasPlayingBeforeHide = false;
   bool _borrowed = false;
   bool _buffering = false;
@@ -213,6 +220,8 @@ class _FeedPageState extends State<FeedPage> {
 
   void _showNotice(String text) {
     _noticeTimer?.cancel();
+    _arrowRightHoldTimer?.cancel();
+    _doubleTapHeartTimer?.cancel();
     if (!mounted) return;
     setState(() => _notice = text);
     _noticeTimer = Timer(const Duration(milliseconds: 1800), () {
@@ -707,6 +716,8 @@ class _FeedPageState extends State<FeedPage> {
       unawaited(MiniWindowController.instance.restore());
     }
     _noticeTimer?.cancel();
+    _arrowRightHoldTimer?.cancel();
+    _doubleTapHeartTimer?.cancel();
     widget.store.removeListener(_onStoreChanged);
     for (final s in _subs) {
       s.cancel();
@@ -723,7 +734,26 @@ class _FeedPageState extends State<FeedPage> {
     return Focus(
       autofocus: widget.active,
       onKeyEvent: (_, event) {
-        if (!widget.active || event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (!widget.active) return KeyEventResult.ignored;
+        // 处理「长按 → 临时 2× 倍速」的松开事件
+        if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.arrowRight) {
+          _arrowRightHoldTimer?.cancel();
+          if (_arrowRightHeld) {
+            _arrowRightHeld = false;
+            if (_holdSpeedActive) {
+              setState(() => _holdSpeedActive = false);
+              unawaited(_activePlayer.setRate(_rate));
+            }
+          } else {
+            final target = _position + const Duration(seconds: 5);
+            if (_duration > Duration.zero && target < _duration) {
+              _activePlayer.seek(target);
+              _showNotice('快进 5 秒');
+            }
+          }
+          return KeyEventResult.handled;
+        }
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
         if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
           _stepPage(1);
           return KeyEventResult.handled;
@@ -734,6 +764,69 @@ class _FeedPageState extends State<FeedPage> {
         }
         if (event.logicalKey == LogicalKeyboardKey.space) {
           _activePlayer.playOrPause();
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+          final target = _position - const Duration(seconds: 5);
+          _activePlayer.seek(target.isNegative ? Duration.zero : target);
+          _showNotice('快退 5 秒');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+          if (!_arrowRightHeld) {
+            _arrowRightHoldTimer?.cancel();
+            _arrowRightHoldTimer = Timer(const Duration(milliseconds: 280), () {
+              if (!mounted || !_playing) return;
+              _arrowRightHeld = true;
+              setState(() => _holdSpeedActive = true);
+              unawaited(_activePlayer.setRate(2.0));
+            });
+          }
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyJ) {
+          final target = _position - const Duration(seconds: 15);
+          _activePlayer.seek(target.isNegative ? Duration.zero : target);
+          _showNotice('快退 15 秒');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyL) {
+          final target = _position + const Duration(seconds: 15);
+          if (_duration > Duration.zero) {
+            _activePlayer.seek(target < _duration ? target : _duration);
+          }
+          _showNotice('快进 15 秒');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.digit0) {
+          _activePlayer.seek(Duration.zero);
+          _showNotice('已从头播放');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyP) {
+          unawaited(_toggleMiniMode());
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyT &&
+            HardwareKeyboard.instance.isControlPressed) {
+          final next = !studioWindowPinned.value;
+          unawaited(windowManager.setAlwaysOnTop(next));
+          studioWindowPinned.value = next;
+          _showNotice(next ? '已置顶窗口' : '已取消置顶');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.bracketLeft ||
+            event.logicalKey == LogicalKeyboardKey.bracketRight) {
+          const allRates = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0];
+          int idx = allRates.indexWhere((r) => (r - _rate).abs() < 0.01);
+          if (idx < 0) idx = allRates.indexOf(1.0);
+          final delta = event.logicalKey == LogicalKeyboardKey.bracketRight ? 1 : -1;
+          final nextIdx = (idx + delta).clamp(0, allRates.length - 1);
+          if (nextIdx != idx) {
+            setState(() => _rate = allRates[nextIdx]);
+            unawaited(_activePlayer.setRate(_rate));
+            _showNotice('倍速已切换为 ${_rate}x');
+          }
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.keyM) {
@@ -843,6 +936,35 @@ class _FeedPageState extends State<FeedPage> {
                                       final videoWidget = (isCurrent && !_borrowed)
                                           ? GestureDetector(
                                               onTap: () => _activePlayer.playOrPause(),
+                                              onDoubleTapDown: (d) => _doubleTapHeartPos = d.globalPosition,
+                                              onDoubleTap: () {
+                                                if (_items.isEmpty) return;
+                                                final cur = _items[_index];
+                                                final curVid = _currentPlay?.vid ?? cur.firstVid;
+                                                if (!widget.store.isLiked(cur.seriesId, curVid)) {
+                                                  widget.store.toggleLike(cur.seriesId, curVid);
+                                                }
+                                                _doubleTapHeartTimer?.cancel();
+                                                setState(() {});
+                                                _doubleTapHeartTimer = Timer(const Duration(milliseconds: 650), () {
+                                                  if (mounted) setState(() => _doubleTapHeartPos = null);
+                                                });
+                                              },
+                                              onPanStart: (_) {
+                                                if (MiniWindowController.instance.isMini) {
+                                                  unawaited(windowManager.startDragging());
+                                                }
+                                              },
+                                              onLongPressStart: (_) {
+                                                if (!_playing || _holdSpeedActive) return;
+                                                setState(() => _holdSpeedActive = true);
+                                                unawaited(_activePlayer.setRate(2.0));
+                                              },
+                                              onLongPressEnd: (_) {
+                                                if (!_holdSpeedActive) return;
+                                                setState(() => _holdSpeedActive = false);
+                                                unawaited(_activePlayer.setRate(_rate));
+                                              },
                                               child: Video(
                                                 controller: _activeCtrl,
                                                 controls: NoVideoControls,
@@ -1297,6 +1419,56 @@ class _FeedPageState extends State<FeedPage> {
                       ),
 
                       // 轻量顶部提示（扣除频道栏高度 + 16px 安全呼吸边距）
+                      if (_doubleTapHeartPos != null)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: Center(
+                              child: Icon(
+                                Icons.favorite_rounded,
+                                size: 88,
+                                color: const Color(0xFFE50914).withValues(alpha: 0.92),
+                              )
+                                  .animate()
+                                  .scale(
+                                    begin: const Offset(0.5, 0.5),
+                                    end: const Offset(1.18, 1.18),
+                                    duration: 240.ms,
+                                    curve: Curves.easeOutBack,
+                                  )
+                                  .then(delay: 160.ms)
+                                  .fadeOut(duration: 250.ms),
+                            ),
+                          ),
+                        ),
+                      if (_holdSpeedActive)
+                        Positioned(
+                          top: 64,
+                          left: 0,
+                          right: 0,
+                          child: IgnorePointer(
+                            child: Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xCC121216),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: const Color(0x28FFFFFF)),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.fast_forward_rounded, size: 15, color: Color(0xFFE50914)),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      '2.0× 倍速播放中',
+                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (_notice.isNotEmpty)
                         Positioned(
                           top: 68,
@@ -1454,7 +1626,7 @@ class _FeedPageState extends State<FeedPage> {
                           right: 12,
                           bottom: 12,
                           child: ValueListenableBuilder<bool>(
-                            valueListenable: MiniWindowController.instance.pointerInside,
+                            valueListenable: MiniWindowController.instance.chromeVisible,
                             builder: (_, inside, child) => AnimatedOpacity(
                               duration: const Duration(milliseconds: 160),
                               opacity: inside ? 1.0 : 0.0,
@@ -1509,7 +1681,7 @@ class _FeedPageState extends State<FeedPage> {
                                 ),
                                 IconButton(
                                   onPressed: _toggleMiniMode,
-                                  icon: const Icon(LucideIcons.maximize2, size: 14, color: Color(0xE6FFFFFF)),
+                                  icon: const Icon(LucideIcons.maximize, size: 15, color: Color(0xE6FFFFFF)),
                                   tooltip: '退出小窗',
                                   visualDensity: VisualDensity.compact,
                                 ),

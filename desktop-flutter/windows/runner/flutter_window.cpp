@@ -205,6 +205,60 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  // Wire native stealth mode channel (auto-hide on cursor leave, reveal on return).
+  stealth_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "hongguo/stealth",
+          &flutter::StandardMethodCodec::GetInstance());
+  stealth_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "setEnabled") {
+          bool enable = false;
+          if (const auto* b = std::get_if<bool>(call.arguments())) {
+            enable = *b;
+          }
+          stealth_on_ = enable;
+          stealth_out_since_ = 0;
+          if (enable) {
+            ::SetTimer(GetHandle(), kStealthTimerId, 100, nullptr);
+          } else {
+            ::KillTimer(GetHandle(), kStealthTimerId);
+            if (stealth_hidden_) {
+              stealth_hidden_ = false;
+              if (!stealth_hold_) {
+                ::ShowWindow(GetHandle(), SW_SHOWNOACTIVATE);
+              }
+              if (stealth_channel_) {
+                stealth_channel_->InvokeMethod(
+                    "onHiddenChanged",
+                    std::make_unique<flutter::EncodableValue>(false));
+              }
+            }
+          }
+          result->Success(flutter::EncodableValue(true));
+        } else if (call.method_name() == "setHold") {
+          bool hold = false;
+          if (const auto* b = std::get_if<bool>(call.arguments())) {
+            hold = *b;
+          }
+          stealth_hold_ = hold;
+          stealth_out_since_ = 0;
+          if (hold && stealth_hidden_) {
+            stealth_hidden_ = false;
+            if (stealth_channel_) {
+              stealth_channel_->InvokeMethod(
+                  "onHiddenChanged",
+                  std::make_unique<flutter::EncodableValue>(false));
+            }
+          }
+          result->Success(flutter::EncodableValue(true));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -218,6 +272,11 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (stealth_on_) {
+    ::KillTimer(GetHandle(), kStealthTimerId);
+    stealth_on_ = false;
+  }
+  stealth_channel_.reset();
   if (boss_key_registered_) {
     ::UnregisterHotKey(GetHandle(), kBossKeyId);
     boss_key_registered_ = false;
@@ -247,6 +306,60 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_TIMER:
+      if (wparam == kStealthTimerId && stealth_on_ && !stealth_hold_) {
+        HWND target = GetHandle();
+        POINT pt{};
+        if (!::GetCursorPos(&pt)) break;
+        if (!stealth_hidden_) {
+          if (::IsIconic(target) || !::IsWindowVisible(target)) {
+            stealth_out_since_ = 0;
+            break;
+          }
+          RECT r{};
+          if (!::GetWindowRect(target, &r)) break;
+          bool inside = pt.x >= r.left - kStealthMarginPx &&
+                        pt.x < r.right + kStealthMarginPx &&
+                        pt.y >= r.top - kStealthMarginPx &&
+                        pt.y < r.bottom + kStealthMarginPx;
+          if (inside) {
+            stealth_out_since_ = 0;
+            break;
+          }
+          ULONGLONG now = ::GetTickCount64();
+          if (stealth_out_since_ == 0) {
+            stealth_out_since_ = now;
+            break;
+          }
+          if (now - stealth_out_since_ < kStealthDelayMs) break;
+          stealth_rect_ = r;
+          stealth_hidden_ = true;
+          stealth_out_since_ = 0;
+          ::ShowWindow(target, SW_HIDE);
+          if (stealth_channel_) {
+            stealth_channel_->InvokeMethod(
+                "onHiddenChanged",
+                std::make_unique<flutter::EncodableValue>(true));
+          }
+        } else {
+          bool inside = pt.x >= stealth_rect_.left - kStealthMarginPx &&
+                        pt.x < stealth_rect_.right + kStealthMarginPx &&
+                        pt.y >= stealth_rect_.top - kStealthMarginPx &&
+                        pt.y < stealth_rect_.bottom + kStealthMarginPx;
+          if (inside) {
+            stealth_hidden_ = false;
+            stealth_out_since_ = 0;
+            ::ShowWindow(target, SW_SHOWNOACTIVATE);
+            if (stealth_channel_) {
+              stealth_channel_->InvokeMethod(
+                  "onHiddenChanged",
+                  std::make_unique<flutter::EncodableValue>(false));
+            }
+          }
+        }
+        return 0;
+      }
+      break;
     case WM_HOTKEY:
       if (static_cast<int>(wparam) == kBossKeyId && boss_key_channel_) {
         boss_key_channel_->InvokeMethod("onPressed", nullptr);

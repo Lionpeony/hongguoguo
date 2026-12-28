@@ -10,7 +10,9 @@ import '../local_store.dart';
 import '../widgets/comments_drawer.dart';
 import '../widgets/danmaku_layer.dart';
 import '../widgets/mini_window_controller.dart';
+import '../widgets/studio_topbar.dart';
 import '../services/external_player.dart';
+import '../services/stealth_mode.dart';
 import '../services/player_formatters.dart';
 import '../services/player_smtc.dart';
 import '../services/shared_player_lease.dart';
@@ -182,6 +184,10 @@ class _PlayerPageState extends State<PlayerPage> {
   PlayInfo? _prefetchedNextDramaPlayInfo;
   bool _autoBannerVisible = false;
   Timer? _autoBannerTimer;
+  bool _holdSpeedActive = false;
+  double _rateBeforeHold = 1.0;
+  Timer? _arrowRightHoldTimer;
+  bool _arrowRightHeld = false;
 
   @override
   void initState() {
@@ -1118,6 +1124,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _hideTimer?.cancel();
     _noticeTimer?.cancel();
     _autoBannerTimer?.cancel();
+    _arrowRightHoldTimer?.cancel();
     _volumeSaveTimer?.cancel();
     _sleepTimer?.cancel();
     _positionNotifier.dispose();
@@ -1135,6 +1142,28 @@ class _PlayerPageState extends State<PlayerPage> {
     super.dispose();
   }
 
+  void _startHoldSpeed() {
+    if (_holdSpeedActive || !_playing) return;
+    _rateBeforeHold = _rate;
+    setState(() => _holdSpeedActive = true);
+    unawaited(_player.setRate(2.0));
+  }
+
+  void _stopHoldSpeed() {
+    if (!_holdSpeedActive) return;
+    setState(() => _holdSpeedActive = false);
+    unawaited(_player.setRate(_rateBeforeHold));
+  }
+
+  void _stepSpeed(int delta) {
+    const allRates = [..._normalRates, ..._fastRates];
+    int idx = allRates.indexWhere((r) => (r - _rate).abs() < 0.01);
+    if (idx < 0) idx = allRates.indexOf(1.0);
+    final nextIdx = (idx + delta).clamp(0, allRates.length - 1);
+    if (nextIdx == idx) return;
+    unawaited(_setRate(allRates[nextIdx]));
+  }
+
   @override
   Widget build(BuildContext context) {
     final followed = widget.store.isFollowing(widget.drama.seriesId);
@@ -1146,10 +1175,28 @@ class _PlayerPageState extends State<PlayerPage> {
     return Focus(
       autofocus: true,
       onKeyEvent: (_, event) {
-        if (!widget.active || event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (!widget.active) return KeyEventResult.ignored;
         // 跳集输入框聚焦时不拦截方向键/空格等快捷键
         final focusedWidget = FocusManager.instance.primaryFocus?.context?.widget;
         if (focusedWidget is EditableText) return KeyEventResult.ignored;
+
+        // 处理「长按 → 临时 2× 倍速」的松开事件
+        if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.arrowRight) {
+          _arrowRightHoldTimer?.cancel();
+          if (_arrowRightHeld) {
+            _arrowRightHeld = false;
+            _stopHoldSpeed();
+          } else {
+            final target = _position + const Duration(seconds: 5);
+            if (_duration > Duration.zero && target < _duration) {
+              _player.seek(target);
+              _showNotice('快进 5 秒');
+            }
+          }
+          return KeyEventResult.handled;
+        }
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
         _showChrome();
         if (event.logicalKey == LogicalKeyboardKey.escape) {
           if (_popover != _PlayerPopover.none) {
@@ -1168,11 +1215,37 @@ class _PlayerPageState extends State<PlayerPage> {
         if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
           final target = _position - const Duration(seconds: 5);
           _player.seek(target.isNegative ? Duration.zero : target);
+          _showNotice('快退 5 秒');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.digit0) {
+          _player.seek(Duration.zero);
+          _showNotice('已从头播放');
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
-          final target = _position + const Duration(seconds: 5);
-          if (_duration > Duration.zero && target < _duration) _player.seek(target);
+          if (!_arrowRightHeld) {
+            _arrowRightHoldTimer?.cancel();
+            _arrowRightHoldTimer = Timer(const Duration(milliseconds: 280), () {
+              if (!mounted) return;
+              _arrowRightHeld = true;
+              _startHoldSpeed();
+            });
+          }
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyJ) {
+          final target = _position - const Duration(seconds: 15);
+          _player.seek(target.isNegative ? Duration.zero : target);
+          _showNotice('快退 15 秒');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyL) {
+          final target = _position + const Duration(seconds: 15);
+          if (_duration > Duration.zero) {
+            _player.seek(target < _duration ? target : _duration);
+          }
+          _showNotice('快进 15 秒');
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
@@ -1183,8 +1256,29 @@ class _PlayerPageState extends State<PlayerPage> {
           _playNext();
           return KeyEventResult.handled;
         }
-        if (event.logicalKey == LogicalKeyboardKey.keyF) {
+        if (event.logicalKey == LogicalKeyboardKey.keyF ||
+            event.logicalKey == LogicalKeyboardKey.f11) {
           unawaited(_toggleFullscreen());
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyP) {
+          unawaited(_toggleMiniMode());
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyT &&
+            HardwareKeyboard.instance.isControlPressed) {
+          final next = !studioWindowPinned.value;
+          unawaited(windowManager.setAlwaysOnTop(next));
+          studioWindowPinned.value = next;
+          _showNotice(next ? '已置顶窗口' : '已取消置顶');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.bracketLeft) {
+          _stepSpeed(-1);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.bracketRight) {
+          _stepSpeed(1);
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.keyM) {
@@ -1198,9 +1292,13 @@ class _PlayerPageState extends State<PlayerPage> {
           _showNotice(next ? '已静音' : '已取消静音');
           return KeyEventResult.handled;
         }
-        if (event.logicalKey == LogicalKeyboardKey.keyC) {
+        if (event.logicalKey == LogicalKeyboardKey.keyD) {
           setState(() => _danmakuEnabled = !_danmakuEnabled);
           _showNotice(_danmakuEnabled ? '已开启弹幕' : '已关闭弹幕');
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.keyC) {
+          _togglePopover(_PlayerPopover.comments);
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.keyE) {
@@ -1252,7 +1350,9 @@ class _PlayerPageState extends State<PlayerPage> {
           final dy = signal.scrollDelta.dy;
           if (dy == 0) return;
           final altPressed = HardwareKeyboard.instance.isAltPressed;
-          final isEpisodeAction = (_wheelMode == 'episode') != altPressed;
+          final isEpisodeAction = MiniWindowController.instance.isMini
+              ? !altPressed
+              : ((_wheelMode == 'episode') != altPressed);
           if (isEpisodeAction) {
             final now = DateTime.now();
             if (now.difference(_lastWheelSwitch).inMilliseconds < 360) return;
@@ -1313,7 +1413,45 @@ class _PlayerPageState extends State<PlayerPage> {
                   _player.playOrPause();
                 },
                 onDoubleTap: _toggleFullscreen,
+                onLongPressStart: _startHoldSpeed,
+                onLongPressEnd: _stopHoldSpeed,
+                onPanStart: () {
+                  if (MiniWindowController.instance.isMini) {
+                    unawaited(windowManager.startDragging());
+                  }
+                },
               ),
+
+              // 2b. 长按加速轻量指示胶囊
+              if (_holdSpeedActive)
+                Positioned(
+                  top: 64,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC121216),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: const Color(0x28FFFFFF)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.fast_forward_rounded, size: 15, color: Color(0xFFE50914)),
+                            SizedBox(width: 6),
+                            Text(
+                              '2.0× 倍速播放中',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
 
               // 3. 120Hz 弹幕层（真实响应弹幕设置弹窗）
               DanmakuLayer(
@@ -1347,6 +1485,14 @@ class _PlayerPageState extends State<PlayerPage> {
                   currentIndex: _currentIndex,
                   onClose: _handleClose,
                   onToggleMini: _toggleMiniMode,
+                  stealthEnabled: StealthModeController.instance.enabled,
+                  onToggleStealth: () async {
+                    final on = await StealthModeController.instance.toggle();
+                    if (mounted) {
+                      setState(() {});
+                      _showNotice(on ? '隐身模式已开启：移出窗口自动隐藏并暂停' : '隐身模式已关闭');
+                    }
+                  },
                 ),
               ),
 
@@ -1538,7 +1684,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
               // 7. 底部进度光轨 + 双胶囊岛（已拆至 player_controls_bar.dart）
               ValueListenableBuilder<bool>(
-                valueListenable: MiniWindowController.instance.pointerInside,
+                valueListenable: MiniWindowController.instance.chromeVisible,
                 builder: (_, inside, _) => PlayerControlsBar(
                   visible: MiniWindowController.instance.isMini ? inside : _chromeVisible,
                 playing: _playing,

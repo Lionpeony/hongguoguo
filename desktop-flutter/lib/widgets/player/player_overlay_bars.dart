@@ -11,6 +11,8 @@ class PlayerTopBar extends StatelessWidget {
   final int currentIndex;
   final VoidCallback onClose;
   final VoidCallback onToggleMini;
+  final VoidCallback? onToggleStealth;
+  final bool stealthEnabled;
 
   const PlayerTopBar({
     super.key,
@@ -19,11 +21,14 @@ class PlayerTopBar extends StatelessWidget {
     required this.currentIndex,
     required this.onClose,
     required this.onToggleMini,
+    this.onToggleStealth,
+    this.stealthEnabled = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final isMini = MiniWindowController.instance.isMini;
+    if (isMini) return const SizedBox.shrink();
     return Positioned(
       top: 0,
       left: 0,
@@ -113,19 +118,18 @@ class PlayerTopBar extends StatelessWidget {
                     tooltip: '返回 (Esc)',
                   ),
                 ),
-                if (!isMini)
-                  Positioned(
-                    right: 176,
-                    child: IconButton(
-                      onPressed: onToggleMini,
-                      icon: const Icon(
-                        LucideIcons.pictureInPicture2,
-                        size: 16,
-                        color: Color(0xCCF4EFE6),
-                      ),
-                      tooltip: '置顶小窗',
+                Positioned(
+                  right: 176,
+                  child: IconButton(
+                    onPressed: onToggleMini,
+                    icon: const Icon(
+                      LucideIcons.pictureInPicture2,
+                      size: 16,
+                      color: Color(0xCCF4EFE6),
                     ),
+                    tooltip: '置顶小窗',
                   ),
+                ),
               ],
             ),
             ),

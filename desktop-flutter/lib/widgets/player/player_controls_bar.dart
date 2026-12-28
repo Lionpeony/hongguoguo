@@ -357,8 +357,8 @@ class PlayerControlsBar extends StatelessWidget {
                               onTap: onToggleMute,
                             ),
                             PlayerIconBtn(
-                              icon: LucideIcons.maximize2,
-                              size: 14,
+                              icon: LucideIcons.maximize,
+                              size: 15,
                               tooltip: '退出小窗',
                               onTap: onExitMini,
                             ),
@@ -534,9 +534,9 @@ class PlayerControlsBar extends StatelessWidget {
                           ),
                           const SizedBox(width: 2),
                           PlayerIconBtn(
-                            icon: fullscreen ? LucideIcons.minimize2 : LucideIcons.maximize2,
+                            icon: fullscreen ? LucideIcons.minimize : LucideIcons.maximize,
                             size: 15,
-                            tooltip: fullscreen ? '退出全屏 (F)' : '全屏 (F)',
+                            tooltip: fullscreen ? '退出全屏 (F / F11)' : '全屏 (F / F11)',
                             onTap: onToggleFullscreen,
                           ),
                         ],
