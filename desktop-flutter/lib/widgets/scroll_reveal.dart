@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -177,59 +176,10 @@ class ScrollRevealItem extends StatefulWidget {
   State<ScrollRevealItem> createState() => _ScrollRevealItemState();
 }
 
-class _ScrollRevealItemState extends State<ScrollRevealItem>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _ctrl;
-  Animation<double>? _curve;
-  Timer? _delayTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    final alreadySeen = widget.seenKeys.contains(widget.revealKey);
-    if (!alreadySeen) {
-      widget.seenKeys.add(widget.revealKey);
-      final ctrl = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 240),
-      );
-      _ctrl = ctrl;
-      _curve = CurvedAnimation(parent: ctrl, curve: Curves.easeOutCubic);
-      final delayMs = (widget.index % widget.maxStagger) * 28;
-      if (delayMs == 0) {
-        ctrl.forward();
-      } else {
-        _delayTimer = Timer(Duration(milliseconds: delayMs), () {
-          if (mounted) ctrl.forward();
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _delayTimer?.cancel();
-    _ctrl?.dispose();
-    super.dispose();
-  }
-
+class _ScrollRevealItemState extends State<ScrollRevealItem> {
   @override
   Widget build(BuildContext context) {
-    final curve = _curve;
-    if (curve == null) return widget.child;
-    return AnimatedBuilder(
-      animation: curve,
-      builder: (_, child) {
-        final t = curve.value;
-        return Opacity(
-          opacity: 0.35 + 0.65 * t,
-          child: Transform.translate(
-            offset: Offset(0, 12.0 * (1.0 - t)),
-            child: child,
-          ),
-        );
-      },
-      child: widget.child,
-    );
+    widget.seenKeys.add(widget.revealKey);
+    return widget.child;
   }
 }

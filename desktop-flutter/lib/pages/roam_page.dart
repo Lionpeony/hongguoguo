@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../services/render_quality_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/cinema_surface.dart';
 import '../widgets/comment_text.dart';
@@ -360,8 +361,16 @@ class _RoamPageState extends State<RoamPage>
                                 key: ValueKey(current.seriesId),
                                 child: Transform.scale(
                                   scale: 1.24,
-                                  child: ImageFiltered(
-                                    imageFilter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+                                  child: ListenableBuilder(
+                                    listenable: RenderQualityController.instance,
+                                    builder: (_, child) {
+                                      final sigma = RenderQualityController.instance.effectiveSigma(34);
+                                      if (sigma <= 0) return child!;
+                                      return ImageFiltered(
+                                        imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                                        child: child,
+                                      );
+                                    },
                                     child: Opacity(
                                       opacity: isDark ? 0.24 : 0.19,
                                       child: Image.network(
@@ -628,7 +637,6 @@ class _RoamPageState extends State<RoamPage>
   Widget _buildDeckStage(double cardW, double cardH, {required double stageWidth}) {
     final p = context.appPalette;
     final isDark = p.isDark;
-    final cardSurface = isDark ? const Color(0xFF1A1A1F) : Colors.white;
 
     return ValueListenableBuilder<double>(
       valueListenable: _posNotifier,
@@ -741,38 +749,101 @@ class _RoamPageState extends State<RoamPage>
                                     _animateToIndex(idx);
                                   }
                                 },
-                                // 后排卡黑胶唱片架悬停探头（平滑上浮 -14px）
+                                // 后排卡黑胶唱片架悬停探头（平滑上浮 -14px）· 紧凑拍立得白卡风，完整展示竖版封面（方案 A 去重）
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 180),
                                   curve: Curves.easeOutCubic,
                                   transform: Matrix4.translationValues(0, isBackHovered ? -14.0 : 0.0, 0),
                                   width: cardW,
                                   height: cardH,
+                                  padding: const EdgeInsets.fromLTRB(9, 9, 9, 10),
                                   decoration: BoxDecoration(
-                                    color: cardSurface,
+                                    color: isDark ? const Color(0xFF1D1D22) : Colors.white,
                                     borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: isDark ? const Color(0x1EFFFFFF) : const Color(0x12000000),
+                                      width: 0.8,
+                                    ),
                                     boxShadow: [
                                       BoxShadow(
                                         color: Colors.black.withValues(
                                           alpha: isDark
                                               ? (isFront ? 0.52 : (isBackHovered ? 0.44 : 0.34))
-                                              : (isFront ? 0.16 : (isBackHovered ? 0.16 : 0.10)),
+                                              : (isFront ? 0.14 : (isBackHovered ? 0.14 : 0.08)),
                                         ),
                                         blurRadius: isFront ? 28 : (isBackHovered ? 24 : 18),
                                         offset: Offset(isFront ? -2 : 4, isFront ? 14 : (isBackHovered ? 16 : 10)),
                                       ),
                                     ],
                                   ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: Stack(
-                                    fit: StackFit.expand,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
-                                      ColoredBox(color: p.surfaceElevated),
-                                      StudioFadeImage(
-                                        url: item.cover.isNotEmpty
-                                            ? widget.core.coverUrl(item.cover)
-                                            : '',
-                                        cacheWidth: 420,
+                                      Expanded(
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(11),
+                                          child: ColoredBox(
+                                            color: p.surfaceElevated,
+                                            child: StudioFadeImage(
+                                              url: item.cover.isNotEmpty
+                                                  ? widget.core.coverUrl(item.cover)
+                                                  : '',
+                                              fit: BoxFit.cover,
+                                              cacheWidth: 420,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                                        child: Row(
+                                          children: [
+                                            Text(
+                                              (idx + 1).toString().padLeft(2, '0'),
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w500,
+                                                color: p.textMuted,
+                                                fontFeatures: const [FontFeature.tabularFigures()],
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            if (item.total > 0)
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: isDark ? const Color(0xFFECECEE) : const Color(0xFF141416),
+                                                  borderRadius: BorderRadius.circular(999),
+                                                ),
+                                                child: Text(
+                                                  '${item.total}集',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isDark ? const Color(0xFF111114) : Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            if (item.categoryLabel.isNotEmpty) ...[
+                                              const SizedBox(width: 4),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: isDark ? const Color(0x20FFFFFF) : const Color(0x0E000000),
+                                                  borderRadius: BorderRadius.circular(999),
+                                                ),
+                                                child: Text(
+                                                  item.categoryLabel,
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    color: p.textSecondary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -802,7 +873,6 @@ class _RoamPageState extends State<RoamPage>
     double? maxHeight,
   }) {
     final meta = [
-      if (current.total > 0) '全 ${current.total} 集',
       if (current.heat.isNotEmpty) current.heat,
     ].join(' · ');
 

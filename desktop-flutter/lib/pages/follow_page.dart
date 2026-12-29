@@ -4,6 +4,7 @@ import '../local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/book_flip_stack.dart';
 import '../widgets/scroll_reveal.dart';
+import '../widgets/smooth_wheel_scroll.dart';
 import '../widgets/studio_motion.dart';
 
 enum FollowPageMode { collection, history }
@@ -42,6 +43,8 @@ class _FollowPageState extends State<FollowPage> {
   bool _checkingUpdates = false;
   final Map<String, int> _updatedTotals = {};
   String _updateNotice = '';
+  final SmoothScrollController _historyScrollCtrl = SmoothScrollController();
+  final SmoothScrollController _collectionScrollCtrl = SmoothScrollController();
 
   static final RegExp _seasonSuffixRe = RegExp(
     r'[\s:：·\-—_]*(?:第[一二三四五六七八九十百\d]+[季部]|Season\s*\d+|S\d+)\s*$',
@@ -77,6 +80,8 @@ class _FollowPageState extends State<FollowPage> {
 
   @override
   void dispose() {
+    _historyScrollCtrl.dispose();
+    _collectionScrollCtrl.dispose();
     widget.store.removeListener(_onStoreChanged);
     super.dispose();
   }
@@ -411,6 +416,8 @@ class _FollowPageState extends State<FollowPage> {
       builder: (context, constraints) {
         final cols = constraints.maxWidth >= 900 ? 2 : 1;
         return GridView.builder(
+          controller: _historyScrollCtrl,
+          cacheExtent: 900,
           padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: cols,
@@ -545,6 +552,8 @@ class _FollowPageState extends State<FollowPage> {
       builder: (context, constraints) {
         final cols = (constraints.maxWidth / 190).floor().clamp(3, 7);
         return GridView.builder(
+          controller: _collectionScrollCtrl,
+          cacheExtent: 900,
           padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: cols,
@@ -630,7 +639,7 @@ class _FollowPageState extends State<FollowPage> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '共 $seasonCount 季${item.total > 0 ? ' · 全 ${item.total} 集' : ''}',
+                            item.total > 0 ? '全 ${item.total} 集' : item.categoryLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

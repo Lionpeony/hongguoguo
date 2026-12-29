@@ -166,8 +166,21 @@ class _StudioPosterCardState extends State<StudioPosterCard>
                   Expanded(
                     child: ValueListenableBuilder<Offset>(
                       valueListenable: _tilt,
-                      builder: (context, off, _) {
-                        // 最大倾斜 7.2°，透视 0.0012
+                      child: RepaintBoundary(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: p.surface),
+                            StudioFadeImage(
+                              url: widget.coverUrl,
+                              cacheWidth: widget.cacheWidth,
+                            ),
+                          ],
+                        ),
+                      ),
+                      builder: (context, off, posterChild) {
+                        final isTilting = _hovered || off != Offset.zero;
+                        // 最大倾斜 7.2°，透视 0.0012（静止时跳过 3D 透视变换与模糊阴影，显著降低高刷 GPU 开销）
                         const maxRad = 0.125;
                         final rotY = off.dx * maxRad;
                         final rotX = -off.dy * maxRad;
@@ -176,58 +189,54 @@ class _StudioPosterCardState extends State<StudioPosterCard>
                         final pxX = off.dx * 3.5;
                         final pxY = off.dy * 3.5;
 
-                        return Transform(
-                          alignment: Alignment.center,
-                          transform: Matrix4.identity()
-                            ..setEntry(3, 2, 0.0012)
-                            ..rotateX(rotX)
-                            ..rotateY(rotY),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(
-                                    alpha: p.isDark
-                                        ? (_hovered ? 0.58 : 0.24)
-                                        : (_hovered ? 0.18 : 0.06),
+                        final content = Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: isTilting
+                                ? null
+                                : Border.all(
+                                    color: p.isDark
+                                        ? const Color(0x14FFFFFF)
+                                        : const Color(0x12000000),
+                                    width: 0.8,
                                   ),
-                                  blurRadius: _hovered ? (p.isDark ? 26 : 22) : 9,
-                                  offset: Offset(shadowDx, shadowDy),
-                                ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  ColoredBox(color: p.surface),
-                                  StudioFadeImage(
-                                    url: widget.coverUrl,
-                                    cacheWidth: widget.cacheWidth,
-                                  ),
-                                  // 底部 36% 柔和托底渐变
+                            boxShadow: isTilting
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: p.isDark
+                                            ? (_hovered ? 0.58 : 0.24)
+                                            : (_hovered ? 0.18 : 0.06),
+                                      ),
+                                      blurRadius: _hovered ? (p.isDark ? 26 : 22) : 9,
+                                      offset: Offset(shadowDx, shadowDy),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                posterChild!,
+                                // 底部 36% 柔和托底渐变（仅悬停时挂载，避免滚动时每张卡片额外合成图层）
+                                if (_hovered)
                                   IgnorePointer(
-                                    child: AnimatedOpacity(
-                                      opacity: _hovered ? 1.0 : 0.0,
-                                      duration: const Duration(milliseconds: 180),
-                                      curve: StudioMotion.easeOut,
-                                      child: const Align(
-                                        alignment: Alignment.bottomCenter,
-                                        child: FractionallySizedBox(
-                                          heightFactor: 0.36,
-                                          widthFactor: 1.0,
-                                          child: DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              gradient: LinearGradient(
-                                                begin: Alignment.topCenter,
-                                                end: Alignment.bottomCenter,
-                                                colors: [
-                                                  Colors.transparent,
-                                                  Color(0x9E000000),
-                                                ],
-                                              ),
+                                    child: const Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: FractionallySizedBox(
+                                        heightFactor: 0.36,
+                                        widthFactor: 1.0,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                Colors.transparent,
+                                                Color(0x9E000000),
+                                              ],
                                             ),
                                           ),
                                         ),
@@ -330,11 +339,9 @@ class _StudioPosterCardState extends State<StudioPosterCard>
                                         ),
                                       ),
                                     ),
-                                  // 边缘细高光框（悬停时隐现，强化玻璃海报感）
-                                  IgnorePointer(
-                                    child: AnimatedOpacity(
-                                      opacity: _hovered ? 1.0 : 0.0,
-                                      duration: const Duration(milliseconds: 180),
+                                  // 边缘细高光框（仅悬停时挂载，强化玻璃海报感）
+                                  if (_hovered)
+                                    IgnorePointer(
                                       child: DecoratedBox(
                                         decoration: BoxDecoration(
                                           borderRadius: BorderRadius.circular(12),
@@ -345,12 +352,20 @@ class _StudioPosterCardState extends State<StudioPosterCard>
                                         ),
                                       ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
-                          ),
-                        );
+                          );
+                        return isTilting
+                            ? Transform(
+                                alignment: Alignment.center,
+                                transform: Matrix4.identity()
+                                  ..setEntry(3, 2, 0.0012)
+                                  ..rotateX(rotX)
+                                  ..rotateY(rotY),
+                                child: content,
+                              )
+                            : content;
                       },
                     ),
                   ),

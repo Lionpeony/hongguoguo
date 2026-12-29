@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core_client.dart';
 import '../theme/app_theme.dart';
 import '../widgets/studio_motion.dart';
+import '../widgets/smooth_wheel_scroll.dart';
 import '../widgets/studio_skeleton.dart';
 
 class SearchPage extends StatefulWidget {
@@ -33,6 +34,13 @@ class _SearchPageState extends State<SearchPage> {
   String _error = '';
   String _typeFilter = 'all'; // all | live | comic
   List<DramaItem> _results = const [];
+  final SmoothScrollController _scrollCtrl = SmoothScrollController();
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -219,6 +227,8 @@ class _SearchPageState extends State<SearchPage> {
                                 builder: (context, constraints) {
                                   final cols = (constraints.maxWidth / 220).floor().clamp(3, 5);
                                   return CustomScrollView(
+                                    controller: _scrollCtrl,
+                                    cacheExtent: 900,
                                     slivers: [
                                       SliverPadding(
                                         padding: const EdgeInsets.fromLTRB(28, 4, 28, 16),

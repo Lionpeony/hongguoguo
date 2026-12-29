@@ -57,6 +57,7 @@ class MiniWindowController extends ChangeNotifier {
         _savedPosition = await windowManager.getPosition();
       } else {
         await windowManager.unmaximize();
+        await Future<void>.delayed(const Duration(milliseconds: 80));
       }
       _savedAlwaysOnTop = await windowManager.isAlwaysOnTop();
       final ratio = (aspectRatio != null && aspectRatio.isFinite && aspectRatio > 0)
@@ -68,8 +69,8 @@ class MiniWindowController extends ChangeNotifier {
       final initW = isLandscape ? 560.0 : 360.0;
       final initH = (initW / ratio).roundToDouble();
       await windowManager.setMinimumSize(Size(minW, minH));
-      await windowManager.setAspectRatio(ratio);
       await windowManager.setSize(Size(initW, initH));
+      await windowManager.setAspectRatio(ratio);
       await windowManager.setAlwaysOnTop(true);
       studioWindowPinned.value = true;
       _isMini = true;
@@ -79,6 +80,9 @@ class MiniWindowController extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('[MiniWindow] enter failed: $e');
+      try {
+        await windowManager.setAspectRatio(0.0);
+      } catch (_) {}
       return false;
     } finally {
       _busy = false;
@@ -104,28 +108,43 @@ class MiniWindowController extends ChangeNotifier {
   Future<void> restore() async {
     if (!_isMini || _busy) return;
     _busy = true;
+    // 立即退出小窗 UI 状态，避免窗口还原动画期间残留小窗底栏与右上角黑底胶囊
+    _isMini = false;
+    _idleTimer?.cancel();
+    pointerInside.value = true;
+    chromeVisible.value = true;
+    notifyListeners();
     try {
-      await windowManager.setAspectRatio(0.0);
-      await windowManager.setAlwaysOnTop(_savedAlwaysOnTop);
-      studioWindowPinned.value = _savedAlwaysOnTop;
-      await windowManager.setMinimumSize(const Size(640, 440));
-      if (_savedMaximized) {
-        await windowManager.maximize();
-      } else {
-        if (_savedSize != null) {
-          await windowManager.setSize(_savedSize!);
-        }
-        if (_savedPosition != null) {
-          await windowManager.setPosition(_savedPosition!);
-        }
+      try {
+        await windowManager.setAspectRatio(0.0);
+      } catch (e) {
+        debugPrint('[MiniWindow] reset aspect ratio failed: $e');
       }
-      _isMini = false;
-      _idleTimer?.cancel();
-      pointerInside.value = true;
-      chromeVisible.value = true;
-      notifyListeners();
-    } catch (e) {
-      debugPrint('[MiniWindow] restore failed: $e');
+      try {
+        await windowManager.setAlwaysOnTop(_savedAlwaysOnTop);
+        studioWindowPinned.value = _savedAlwaysOnTop;
+      } catch (e) {
+        debugPrint('[MiniWindow] restore alwaysOnTop failed: $e');
+      }
+      try {
+        await windowManager.setMinimumSize(const Size(960, 620));
+      } catch (e) {
+        debugPrint('[MiniWindow] restore minimumSize failed: $e');
+      }
+      try {
+        if (_savedMaximized) {
+          await windowManager.maximize();
+        } else {
+          if (_savedSize != null) {
+            await windowManager.setSize(_savedSize!);
+          }
+          if (_savedPosition != null) {
+            await windowManager.setPosition(_savedPosition!);
+          }
+        }
+      } catch (e) {
+        debugPrint('[MiniWindow] restore bounds failed: $e');
+      }
     } finally {
       _busy = false;
     }

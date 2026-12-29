@@ -5,6 +5,7 @@ import '../core_client.dart';
 import '../local_store.dart';
 import '../services/app_updater.dart';
 import '../services/boss_key.dart';
+import '../services/render_quality_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/perf_hud.dart';
 import '../widgets/studio_topbar.dart';
@@ -41,8 +42,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _danmakuEnabled = true;
   bool _preloadNext = true;
   String _hwdecMode = 'auto-safe'; // auto-safe | no
-  String _playerWheelMode = 'episode'; // episode | volume
   bool _hideFullscreenProgress = false;
+  RenderQualityMode _renderQualityMode = RenderQualityMode.auto;
   bool _searchHistoryEnabled = true;
   String _detailViewMode = 'classic'; // classic | studio
   String _bossKey = BossKeyBinding.defaultCombo;
@@ -85,8 +86,9 @@ class _SettingsPageState extends State<SettingsPage> {
         _danmakuEnabled = prefs['danmakuEnabled'] != false;
         _preloadNext = prefs['preloadNext'] != false;
         _hwdecMode = '${prefs['hwdecMode'] ?? 'auto-safe'}' == 'no' ? 'no' : 'auto-safe';
-        _playerWheelMode = '${prefs['playerWheelMode'] ?? 'episode'}' == 'volume' ? 'volume' : 'episode';
         _hideFullscreenProgress = prefs['hideFullscreenProgress'] == true;
+        _renderQualityMode = RenderQualityMode.fromKey(prefs['renderQualityMode']?.toString());
+        RenderQualityController.instance.setMode(_renderQualityMode);
         _searchHistoryEnabled = prefs['searchHistoryEnabled'] != false;
         _detailViewMode = '${prefs['detailViewMode'] ?? 'classic'}' == 'studio' ? 'studio' : 'classic';
         final savedBossKey = '${prefs['bossKey'] ?? ''}'.trim();
@@ -130,8 +132,8 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_skipOutroSec > 0) count++;
     if (!_danmakuEnabled) count++;
     if (!_preloadNext) count++;
-    if (_playerWheelMode != 'episode') count++;
     if (_hwdecMode != 'auto-safe') count++;
+    if (_renderQualityMode != RenderQualityMode.auto) count++;
     if (!_searchHistoryEnabled) count++;
     if (_bossKey != BossKeyBinding.defaultCombo) count++;
     return count;
@@ -149,13 +151,14 @@ class _SettingsPageState extends State<SettingsPage> {
       _skipOutroSec = 0;
       _danmakuEnabled = true;
       _preloadNext = true;
-      _playerWheelMode = 'episode';
       _hwdecMode = 'auto-safe';
+      _renderQualityMode = RenderQualityMode.auto;
       _searchHistoryEnabled = true;
       _bossKey = BossKeyBinding.defaultCombo;
       _recordingBossKey = false;
     });
     widget.onSurfaceChanged?.call(2);
+    RenderQualityController.instance.setMode(RenderQualityMode.auto);
     widget.onBossKeyChanged?.call(BossKeyBinding.defaultCombo);
     StudioSearchHistory.setEnabled(true);
     await _persist({
@@ -169,8 +172,8 @@ class _SettingsPageState extends State<SettingsPage> {
       'skipOutroSec': 0,
       'danmakuEnabled': true,
       'preloadNext': true,
-      'playerWheelMode': 'episode',
       'hwdecMode': 'auto-safe',
+      'renderQualityMode': 'auto',
       'searchHistoryEnabled': true,
       'bossKey': BossKeyBinding.defaultCombo,
     }, msg: '已恢复全部默认设置');
@@ -519,6 +522,58 @@ class _SettingsPageState extends State<SettingsPage> {
                   unawaited(_persist({'hideFullscreenProgress': v}, msg: v ? '已开启全屏隐藏细进度条' : '已关闭全屏隐藏细进度条'));
                 },
               ),
+              Divider(color: p.border, height: 22),
+              ListenableBuilder(
+                listenable: RenderQualityController.instance,
+                builder: (_, _) {
+                  final rq = RenderQualityController.instance;
+                  final hz = rq.refreshRateHz.round();
+                  final tierLabel = switch (rq.effectiveTier) {
+                    EffectiveBlurTier.full => '完整模糊',
+                    EffectiveBlurTier.reduced => '轻度模糊',
+                    EffectiveBlurTier.off => '纯色极速',
+                  };
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('高刷自适应渲染', style: TextStyle(fontSize: 13, color: p.textPrimary)),
+                            const SizedBox(height: 2),
+                            Text(
+                              '当前显示器 $hz Hz · 生效：$tierLabel（掉帧自动降级模糊，流畅后恢复）',
+                              style: TextStyle(fontSize: 11, color: p.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      for (final mode in RenderQualityMode.values)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: ChoiceChip(
+                            label: Text(
+                              mode.label,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: _renderQualityMode == mode ? p.textPrimary : p.textSecondary,
+                              ),
+                            ),
+                            selected: _renderQualityMode == mode,
+                            onSelected: (_) {
+                              setState(() => _renderQualityMode = mode);
+                              RenderQualityController.instance.setMode(mode);
+                              unawaited(_persist({'renderQualityMode': mode.key}, msg: '渲染质量：${mode.label}'));
+                            },
+                            selectedColor: p.surfaceElevated,
+                            backgroundColor: p.bg,
+                            side: BorderSide(color: _renderQualityMode == mode ? p.borderStrong : p.border),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -643,45 +698,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   setState(() => _danmakuEnabled = v);
                   unawaited(_persist({'danmakuEnabled': v}, msg: v ? '已默认开启弹幕' : '已默认关闭弹幕'));
                 },
-              ),
-              Divider(color: p.border, height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('播放页滚轮功能', style: TextStyle(fontSize: 13, color: p.textPrimary)),
-                        const SizedBox(height: 2),
-                        Text('按住 Alt + 滚轮可临时切换为另一模式', style: TextStyle(fontSize: 11, color: p.textMuted)),
-                      ],
-                    ),
-                  ),
-                  for (final (v, label) in const [
-                    ('episode', '切换上下集'),
-                    ('volume', '调节音量'),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: ChoiceChip(
-                        label: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: _playerWheelMode == v ? p.textPrimary : p.textSecondary,
-                          ),
-                        ),
-                        selected: _playerWheelMode == v,
-                        onSelected: (_) {
-                          setState(() => _playerWheelMode = v);
-                          unawaited(_persist({'playerWheelMode': v}, msg: '播放页滚轮：$label'));
-                        },
-                        selectedColor: p.surfaceElevated,
-                        backgroundColor: p.bg,
-                        side: BorderSide(color: _playerWheelMode == v ? p.borderStrong : p.border),
-                      ),
-                    ),
-                ],
               ),
             ],
           ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../core_client.dart';
+import '../services/render_quality_controller.dart';
 import 'comment_reply_thread.dart';
 import 'comment_text.dart';
 import 'studio_skeleton.dart';
@@ -198,8 +199,16 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
         ),
         child: ClipRRect(
           borderRadius: radius,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+          child: ListenableBuilder(
+            listenable: RenderQualityController.instance,
+            builder: (_, child) {
+              final sigma = RenderQualityController.instance.effectiveSigma(28);
+              if (sigma <= 0) return child!;
+              return BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                child: child,
+              );
+            },
             child: Container(
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
               decoration: BoxDecoration(

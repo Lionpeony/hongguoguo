@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../services/render_quality_controller.dart';
 
 /// 全站统一现代无衬线中文字体栈（本机已实装 Noto Sans SC 与 MiSans，零伪粗体/零老宋体回退）。
 const String kAppFontFamily = 'Noto Sans SC';
@@ -68,8 +69,16 @@ class OpticalGlassBox extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: rrect,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: ListenableBuilder(
+          listenable: RenderQualityController.instance,
+          builder: (_, child) {
+            final sigma = RenderQualityController.instance.effectiveSigma(blurSigma);
+            if (sigma <= 0) return child!;
+            return BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+              child: child,
+            );
+          },
           child: Container(
             padding: padding,
             decoration: BoxDecoration(

@@ -9,6 +9,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../services/render_quality_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/detail/detail_sections.dart';
 import '../widgets/detail/detail_studio_view.dart';
@@ -676,8 +677,16 @@ class _DetailPageState extends State<DetailPage> {
               child: ClipRect(
                 child: Transform.scale(
                   scale: 1.18,
-                  child: ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                  child: ListenableBuilder(
+                    listenable: RenderQualityController.instance,
+                    builder: (_, child) {
+                      final sigma = RenderQualityController.instance.effectiveSigma(28);
+                      if (sigma <= 0) return child!;
+                      return ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                        child: child,
+                      );
+                    },
                     child: Opacity(
                       opacity: 0.18,
                       child: Image.network(

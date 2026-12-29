@@ -3,6 +3,7 @@ import '../core_client.dart';
 import '../local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/studio_motion.dart';
+import '../widgets/smooth_wheel_scroll.dart';
 import '../widgets/studio_skeleton.dart';
 
 class NewDramaPage extends StatefulWidget {
@@ -32,6 +33,7 @@ class _NewDramaPageState extends State<NewDramaPage> {
   int _reqSeq = 0;
   String _error = '';
   List<DramaItem> _items = const [];
+  final SmoothScrollController _scrollCtrl = SmoothScrollController();
 
   @override
   void initState() {
@@ -54,6 +56,7 @@ class _NewDramaPageState extends State<NewDramaPage> {
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     widget.store.removeListener(_onStoreChanged);
     super.dispose();
   }
@@ -133,6 +136,8 @@ class _NewDramaPageState extends State<NewDramaPage> {
         return false;
       },
       child: CustomScrollView(
+      controller: _scrollCtrl,
+      cacheExtent: 900,
       slivers: [
         SliverToBoxAdapter(
           child: Padding(

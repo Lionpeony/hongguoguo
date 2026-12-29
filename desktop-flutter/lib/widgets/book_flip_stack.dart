@@ -85,52 +85,59 @@ class _BookFlipStackState extends State<BookFlipStack>
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  // 书页厚度底托（仅多层时显示，跟随深浅主题自适应纸边）
+                  // 轻量书脊纸边（严格按真实季数 count - 1 绘制，消除宽厚空灰板）
                   if (widget.showEdgeThickness && count > 1)
-                    for (int k = math.min(count - 1, 2); k >= 1; k--)
+                    for (int k = math.min(count - 1, 3); k >= 1; k--)
                       Positioned(
-                        left: k * 3.5,
-                        right: -k * 3.5,
-                        top: k * 1.5,
-                        bottom: k * 1.5,
+                        left: k * 2.0,
+                        right: -k * 2.0,
+                        top: k * 1.0,
+                        bottom: k * 1.0,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: context.appPalette.isDark
                                 ? Color.lerp(
-                                    const Color(0xFF2B2B31),
+                                    const Color(0xFF28282E),
                                     const Color(0xFF1A1A1F),
-                                    k / 3,
+                                    k / 4,
                                   )
                                 : Color.lerp(
-                                    const Color(0xFFE9EAEE),
-                                    const Color(0xFFD5D7DF),
-                                    k / 3,
+                                    const Color(0xFFF7F7F9),
+                                    const Color(0xFFE6E8EE),
+                                    k / 4,
                                   ),
                             borderRadius: radius,
                             border: Border.all(
                               color: context.appPalette.isDark
                                   ? const Color(0x1FFFFFFF)
-                                  : const Color(0x1A000000),
+                                  : const Color(0x14000000),
                               width: 0.6,
                             ),
                           ),
                         ),
                       ),
 
-                  // 从最内层 (count - 1) 画到最外层封面 (0)
+                  // 从最内层 (count - 1) 画到最外层封面 (0)；最后一季固定 0° 当底页，绝不露空底板
                   for (int n = count - 1; n >= 0; n--)
                     Builder(
                       builder: (_) {
+                        final isBackCover = n == count - 1 && count > 1;
+                        final flipLayers = math.max(1, count - 1);
                         final startMs = n * _stepDelayMs;
                         final rawT = ((rawMs - startMs) / _pageDurMs).clamp(0.0, 1.0);
                         final t = Curves.easeOutCubic.transform(rawT);
-                        final deg = widget.maxAngleDeg * math.pow(0.7, n) * t;
+                        final layerAngle = isBackCover
+                            ? 0.0
+                            : widget.maxAngleDeg * (flipLayers - n) / flipLayers;
+                        final deg = layerAngle * t;
                         final rad = deg * math.pi / 180.0;
 
-                        // 顶部光源联动阴影：翻开越多，层间投影越深
-                        final shadowAlpha = (0.18 + 0.34 * t).clamp(0.0, 0.56);
-                        final spineShade = (0.36 * t).clamp(0.0, 0.42);
-                        final rightOffset = n * 2.0 * (1 - t);
+                        // 顶部光源联动阴影：翻开越多，层间投影越柔和自然
+                        final shadowAlpha = isBackCover
+                            ? 0.14
+                            : (0.16 + 0.28 * t).clamp(0.0, 0.48);
+                        final spineShade = isBackCover ? 0.0 : (0.30 * t).clamp(0.0, 0.34);
+                        final rightOffset = isBackCover ? 0.0 : n * 1.4 * (1 - t);
 
                         final pageCard = Container(
                           width: widget.width,
@@ -146,8 +153,8 @@ class _BookFlipStackState extends State<BookFlipStack>
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: shadowAlpha),
-                                blurRadius: 10 + 18 * t,
-                                offset: Offset(4 + 10 * t, 6 + 6 * t),
+                                blurRadius: isBackCover ? 8 : (10 + 16 * t),
+                                offset: Offset(isBackCover ? 2 : (4 + 8 * t), isBackCover ? 4 : (6 + 4 * t)),
                               ),
                             ],
                           ),
@@ -160,7 +167,7 @@ class _BookFlipStackState extends State<BookFlipStack>
                                 cacheWidth: widget.cacheWidth,
                               ),
                               // 书脊内侧折光阴影
-                              if (t > 0.01)
+                              if (!isBackCover && t > 0.01)
                                 DecoratedBox(
                                   decoration: BoxDecoration(
                                     gradient: LinearGradient(
@@ -180,11 +187,12 @@ class _BookFlipStackState extends State<BookFlipStack>
                           ),
                         );
 
+                        if (isBackCover) return pageCard;
                         return Transform(
                           alignment: Alignment.centerLeft,
                           transform: Matrix4.identity()
                             ..setEntry(3, 2, 0.0014)
-                            ..translateByDouble(rightOffset, n * 0.8 * (1 - t), 0.0, 1.0)
+                            ..translateByDouble(rightOffset, n * 0.6 * (1 - t), 0.0, 1.0)
                             ..rotateY(-rad),
                           child: pageCard,
                         );

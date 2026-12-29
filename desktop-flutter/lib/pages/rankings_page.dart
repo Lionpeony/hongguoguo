@@ -4,6 +4,7 @@ import '../local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/rank_podium.dart';
 import '../widgets/scroll_reveal.dart';
+import '../widgets/smooth_wheel_scroll.dart';
 import '../widgets/studio_motion.dart';
 import '../widgets/studio_skeleton.dart';
 
@@ -38,6 +39,7 @@ class _RankingsPageState extends State<RankingsPage> {
   String _error = '';
   final Set<String> _revealedIds = {};
   List<DramaItem> _items = const [];
+  final SmoothScrollController _scrollCtrl = SmoothScrollController();
 
   @override
   void initState() {
@@ -59,6 +61,7 @@ class _RankingsPageState extends State<RankingsPage> {
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     widget.store.removeListener(_onStoreChanged);
     super.dispose();
   }
@@ -189,6 +192,8 @@ class _RankingsPageState extends State<RankingsPage> {
             return false;
           },
           child: CustomScrollView(
+      controller: _scrollCtrl,
+      cacheExtent: 900,
       slivers: [
         // 顶层体裁下划线主导航 + 次层全量真实榜种横向胶囊（方案 A）
         SliverToBoxAdapter(
@@ -272,46 +277,43 @@ class _RankingsPageState extends State<RankingsPage> {
                 ),
                 if (_boards.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  SizedBox(
-                    height: 30,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        for (final b in _boards)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: Material(
-                              color: _board == b.id ? p.surfaceElevated : p.surface,
-                              shape: StadiumBorder(
-                                side: BorderSide(
-                                  color: _board == b.id ? p.borderStrong : p.border,
-                                ),
-                              ),
-                              child: InkWell(
-                                customBorder: const StadiumBorder(),
-                                onTap: () {
-                                  if (_board == b.id) return;
-                                  setState(() => _board = b.id);
-                                  _load(reset: true);
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 13),
-                                  child: Center(
-                                    child: Text(
-                                      b.name,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: _board == b.id ? FontWeight.w600 : FontWeight.w400,
-                                        color: _board == b.id ? p.textPrimary : p.textSecondary,
-                                      ),
-                                    ),
-                                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final b in _boards)
+                        Material(
+                          color: _board == b.id
+                              ? (p.isDark ? const Color(0xFFECECEE) : const Color(0xFF141416))
+                              : p.surface,
+                          shape: StadiumBorder(
+                            side: BorderSide(
+                              color: _board == b.id ? Colors.transparent : p.border,
+                            ),
+                          ),
+                          child: InkWell(
+                            customBorder: const StadiumBorder(),
+                            onTap: () {
+                              if (_board == b.id) return;
+                              setState(() => _board = b.id);
+                              _load(reset: true);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+                              child: Text(
+                                b.name,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: _board == b.id ? FontWeight.w600 : FontWeight.w400,
+                                  color: _board == b.id
+                                      ? (p.isDark ? const Color(0xFF111114) : Colors.white)
+                                      : p.textSecondary,
                                 ),
                               ),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ],
               ],

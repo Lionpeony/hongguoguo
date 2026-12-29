@@ -131,7 +131,6 @@ class _PlayerPageState extends State<PlayerPage> {
   int _skipIntroSec = 0;
   int _skipOutroSec = 0;
   int _outroSkippedGen = -1;
-  String _wheelMode = 'episode'; // episode | volume（对齐 MyDouyin：默认切集，Alt + 滚轮反转）
   bool _hideFullscreenProgress = false;
   DateTime _lastWheelSwitch = DateTime.fromMillisecondsSinceEpoch(0);
   bool _muted = false;
@@ -166,7 +165,6 @@ class _PlayerPageState extends State<PlayerPage> {
   String _notice = '';
   Timer? _hideTimer;
   Timer? _noticeTimer;
-  Timer? _volumeSaveTimer;
   Duration _position = Duration.zero;
   final ValueNotifier<Duration> _positionNotifier = ValueNotifier(Duration.zero);
   Duration _duration = Duration.zero;
@@ -416,9 +414,6 @@ class _PlayerPageState extends State<PlayerPage> {
         }
         if (prefs.containsKey('skipOutroSec')) {
           _skipOutroSec = (prefs['skipOutroSec'] as num?)?.toInt() ?? 0;
-        }
-        if (prefs.containsKey('playerWheelMode')) {
-          _wheelMode = '${prefs['playerWheelMode']}' == 'volume' ? 'volume' : 'episode';
         }
         if (prefs.containsKey('hideFullscreenProgress')) {
           _hideFullscreenProgress = prefs['hideFullscreenProgress'] == true;
@@ -1125,7 +1120,6 @@ class _PlayerPageState extends State<PlayerPage> {
     _noticeTimer?.cancel();
     _autoBannerTimer?.cancel();
     _arrowRightHoldTimer?.cancel();
-    _volumeSaveTimer?.cancel();
     _sleepTimer?.cancel();
     _positionNotifier.dispose();
     _jumpCtrl.dispose();
@@ -1349,41 +1343,14 @@ class _PlayerPageState extends State<PlayerPage> {
           }
           final dy = signal.scrollDelta.dy;
           if (dy == 0) return;
-          final altPressed = HardwareKeyboard.instance.isAltPressed;
-          final isEpisodeAction = MiniWindowController.instance.isMini
-              ? !altPressed
-              : ((_wheelMode == 'episode') != altPressed);
-          if (isEpisodeAction) {
-            final now = DateTime.now();
-            if (now.difference(_lastWheelSwitch).inMilliseconds < 360) return;
-            _lastWheelSwitch = now;
-            if (dy > 0) {
-              _playNext();
-            } else {
-              _playPrev();
-            }
-            _showChrome();
-            return;
+          final now = DateTime.now();
+          if (now.difference(_lastWheelSwitch).inMilliseconds < 360) return;
+          _lastWheelSwitch = now;
+          if (dy > 0) {
+            _playNext();
+          } else {
+            _playPrev();
           }
-          final delta = dy > 0 ? -5.0 : 5.0;
-          final next = (_muted ? 0.0 : _volume) + delta;
-          final clamped = next.clamp(0.0, 100.0);
-          setState(() {
-            _volume = clamped;
-            _muted = clamped <= 0;
-          });
-          unawaited(_player.setVolume(clamped));
-          _volumeSaveTimer?.cancel();
-          _volumeSaveTimer = Timer(const Duration(milliseconds: 400), () {
-            if (mounted) {
-              unawaited(
-                widget.core
-                    .savePrefs({'volume': clamped.round(), 'muted': clamped <= 0})
-                    .catchError((_) => <String, dynamic>{}),
-              );
-            }
-          });
-          _showNotice('音量 ${clamped.round()}%');
           _showChrome();
         },
         child: MouseRegion(

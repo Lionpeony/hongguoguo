@@ -22,6 +22,7 @@ import 'pages/search_page.dart';
 import 'pages/settings_page.dart';
 import 'services/app_updater.dart';
 import 'services/boss_key.dart';
+import 'services/render_quality_controller.dart';
 import 'services/stealth_mode.dart';
 import 'services/shared_player_lease.dart';
 import 'theme/app_theme.dart';
@@ -50,7 +51,7 @@ Future<void> main() async {
 
   const windowOptions = WindowOptions(
     size: Size(1440, 840),
-    minimumSize: Size(640, 440),
+    minimumSize: Size(960, 620),
     center: true,
     backgroundColor: Color(0xFF0B0B0D),
     titleBarStyle: TitleBarStyle.hidden,
@@ -399,6 +400,7 @@ class _WorkstationShellState extends State<WorkstationShell>
         }
         final mode = '${prefs['themeMode'] ?? 'dark'}';
         AppThemeController.instance.setDark(mode != 'light');
+        RenderQualityController.instance.applyPrefKey(prefs['renderQualityMode']?.toString());
       }
       _scheduleUpdateCheck('${prefs['skippedUpdateVersion'] ?? ''}');
     } catch (e) {

@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../services/render_quality_controller.dart';
 import '../services/shared_player_lease.dart';
 import '../widgets/cinema_surface.dart';
 import '../widgets/comments_drawer.dart';
@@ -120,6 +121,7 @@ class _FeedPageState extends State<FeedPage> {
   bool _wasPlayingBeforeHide = false;
   bool _borrowed = false;
   bool _buffering = false;
+  bool _hasFirstFrame = false;
   bool _expanded = false;
   bool _showComments = false;
   bool _lockSeries = false;
@@ -171,6 +173,7 @@ class _FeedPageState extends State<FeedPage> {
     _playerA.setVolume(_muted ? 0 : _volume);
     _playerB.setVolume(0);
     widget.store.addListener(_onStoreChanged);
+    MiniWindowController.instance.addListener(_onMiniChanged);
     _bindActiveListeners();
     _loadPrefs();
     _loadChannel(_channel);
@@ -359,6 +362,10 @@ class _FeedPageState extends State<FeedPage> {
         if (!mounted) return;
         _position = v;
         _positionNotifier.value = v;
+        final hasVideoDims = (p.state.width ?? 0) > 0 && (p.state.height ?? 0) > 0;
+        if (!_hasFirstFrame && hasVideoDims && v >= const Duration(milliseconds: 120)) {
+          setState(() => _hasFirstFrame = true);
+        }
         final now = DateTime.now();
         if (_items.isNotEmpty && _currentPlay != null && now.difference(_lastHistorySave).inSeconds >= 5) {
           _lastHistorySave = now;
@@ -430,7 +437,9 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   final Map<String, int> _channelPages = {};
+  final Map<String, List<DramaItem>> _channelCache = {};
   final Set<String> _channelSeen = {};
+  bool _switchingChannel = false;
   bool _loadingMore = false;
 
   Future<void> _appendMore() async {
@@ -471,9 +480,30 @@ class _FeedPageState extends State<FeedPage> {
 
   Future<void> _loadChannel(String channel) async {
     final cGen = ++_channelGen;
+    if (_items.isNotEmpty) {
+      _channelCache[_channel] = _items;
+    }
+    final cached = _channelCache[channel];
+    if (cached != null && cached.isNotEmpty && channel != _channel) {
+      final needsJump = _pageController.hasClients && (_pageController.page?.round() ?? 0) != 0;
+      setState(() {
+        _channel = channel;
+        _items = cached;
+        _index = 0;
+        _loading = false;
+        _switchingChannel = false;
+        _error = '';
+        _expanded = false;
+      });
+      if (_pageController.hasClients) _pageController.jumpToPage(0);
+      if (widget.active && !needsJump) unawaited(_playIndex(0));
+      return;
+    }
+    final keepVisible = _items.isNotEmpty;
     setState(() {
       _channel = channel;
-      _loading = true;
+      _loading = !keepVisible;
+      _switchingChannel = keepVisible;
       _error = '';
       _expanded = false;
     });
@@ -500,15 +530,19 @@ class _FeedPageState extends State<FeedPage> {
       if (feed.isEmpty) {
         setState(() {
           _loading = false;
-          _error = '暂未获取到片源，请稍后重试';
+          _switchingChannel = false;
+          if (_items.isEmpty) _error = '暂未获取到片源，请稍后重试';
         });
+        if (_items.isNotEmpty) _showNotice('暂未获取到新片源');
         return;
       }
+      _channelCache[channel] = feed;
       final needsJump = _pageController.hasClients && (_pageController.page?.round() ?? 0) != 0;
       setState(() {
         _items = feed;
         _index = 0;
         _loading = false;
+        _switchingChannel = false;
       });
       if (_pageController.hasClients) _pageController.jumpToPage(0);
       if (widget.active && !needsJump) unawaited(_playIndex(0));
@@ -519,8 +553,10 @@ class _FeedPageState extends State<FeedPage> {
       if (mounted && cGen == _channelGen) {
         setState(() {
           _loading = false;
-          _error = '加载失败：$e';
+          _switchingChannel = false;
+          if (_items.isEmpty) _error = '加载失败：$e';
         });
+        if (_items.isNotEmpty) _showNotice('切换失败，请稍后重试');
       }
     }
   }
@@ -533,6 +569,7 @@ class _FeedPageState extends State<FeedPage> {
     setState(() {
       _index = idx;
       _buffering = true;
+      _hasFirstFrame = false;
       _expanded = false;
       _lockedEpIndex = null;
       _lockedEpisodes = const [];
@@ -557,9 +594,17 @@ class _FeedPageState extends State<FeedPage> {
       if (_slotUrls[standbySlot] == info.url) {
         await _activePlayer.pause();
         if (gen != _reqGen || !mounted) return;
+        final standbyReady = (_standbyPlayer.state.width ?? 0) > 0 &&
+            (_standbyPlayer.state.height ?? 0) > 0 &&
+            _standbyPlayer.state.position >= const Duration(milliseconds: 120);
+        final standbyDur = _standbyPlayer.state.duration;
         setState(() {
           _activeSlot = standbySlot;
           _currentPlay = info;
+          _hasFirstFrame = standbyReady;
+          if (standbyDur > Duration.zero) {
+            _duration = standbyDur;
+          }
         });
         _bindActiveListeners();
         _syncVideoAspect(_activePlayer);
@@ -631,17 +676,44 @@ class _FeedPageState extends State<FeedPage> {
 
   Future<void> _preloadIndex(int idx, int gen) async {
     final nextItem = _items[idx];
+    // 提前预热下一条封面图，避免切过去时封面自身先空白闪烁
+    if (nextItem.cover.isNotEmpty && mounted) {
+      unawaited(
+        precacheImage(
+          NetworkImage(widget.core.coverUrl(nextItem.cover)),
+          context,
+        ).catchError((_) {}),
+      );
+    }
     try {
       final info = _playCache[nextItem.seriesId] ?? await widget.core.resolvePlay(nextItem);
       if (info == null || gen != _reqGen || !mounted) return;
       _putLru(_playCache, nextItem.seriesId, info, _maxPlayCache);
       final standbySlot = 1 - _activeSlot;
+      final standby = _standbyPlayer;
       if (_slotUrls[standbySlot] == info.url) return;
-      await _standbyPlayer.setVolume(0);
-      if (gen != _reqGen || !mounted) return;
-      await _standbyPlayer.open(Media(info.url), play: false);
-      if (gen != _reqGen || !mounted) return;
+      await standby.setVolume(0);
+      if (gen != _reqGen || !mounted || _borrowed) return;
+      await standby.open(Media(info.url), play: true);
+      if (gen != _reqGen || !mounted || _borrowed) {
+        await standby.pause();
+        return;
+      }
       _slotUrls[standbySlot] = info.url;
+      // 静音预解码出真实首帧后立即暂停，滑过去时直接切现成有画面的纹理
+      final deadline = DateTime.now().add(const Duration(milliseconds: 650));
+      while (DateTime.now().isBefore(deadline)) {
+        if (gen != _reqGen || !mounted || _borrowed) break;
+        if ((standby.state.width ?? 0) > 0 &&
+            (standby.state.height ?? 0) > 0 &&
+            standby.state.position >= const Duration(milliseconds: 120)) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 35));
+      }
+      if (gen == _reqGen && mounted && !_borrowed && _activeSlot != standbySlot) {
+        await standby.pause();
+      }
     } catch (_) {}
   }
 
@@ -700,6 +772,10 @@ class _FeedPageState extends State<FeedPage> {
     return 9.0 / 16.0;
   }
 
+  void _onMiniChanged() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _toggleMiniMode() async {
     final entered = await MiniWindowController.instance.toggle(
       aspectRatio: _currentFeedAspectRatio(),
@@ -718,6 +794,7 @@ class _FeedPageState extends State<FeedPage> {
     _noticeTimer?.cancel();
     _arrowRightHoldTimer?.cancel();
     _doubleTapHeartTimer?.cancel();
+    MiniWindowController.instance.removeListener(_onMiniChanged);
     widget.store.removeListener(_onStoreChanged);
     for (final s in _subs) {
       s.cancel();
@@ -889,7 +966,15 @@ class _FeedPageState extends State<FeedPage> {
                             builder: (context, box) {
                               final videoH = box.maxHeight;
                               final videoW = videoH * 9 / 16;
-                              final sideSpace = ((box.maxWidth - videoW) / 2 - 56).clamp(196.0, 324.0);
+                              final capsuleReserve = (_showComments ? 376.0 : 24.0) + 332.0;
+                              final availSide = box.maxWidth - capsuleReserve - 28.0;
+                              final liftAboveCapsule = availSide < 220.0;
+                              final leftBottom = liftAboveCapsule ? 82.0 : 28.0;
+                              final sideSpace = liftAboveCapsule
+                                  ? (box.maxWidth - (_showComments ? 376.0 : 24.0) - 28.0).clamp(200.0, 360.0)
+                                  : ((box.maxWidth - videoW) / 2 - 56)
+                                      .clamp(196.0, 324.0)
+                                      .clamp(196.0, availSide.clamp(196.0, 324.0));
                               return Stack(
                                 fit: StackFit.expand,
                                 children: [
@@ -899,8 +984,16 @@ class _FeedPageState extends State<FeedPage> {
                                       child: ClipRect(
                                         child: Transform.scale(
                                           scale: 1.25,
-                                          child: ImageFiltered(
-                                            imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                                          child: ListenableBuilder(
+                                            listenable: RenderQualityController.instance,
+                                            builder: (_, child) {
+                                              final sigma = RenderQualityController.instance.effectiveSigma(30);
+                                              if (sigma <= 0) return child!;
+                                              return ImageFiltered(
+                                                imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                                                child: child,
+                                              );
+                                            },
                                             child: Opacity(
                                               opacity: 0.34,
                                               child: Image.network(
@@ -933,7 +1026,16 @@ class _FeedPageState extends State<FeedPage> {
                                     builder: (_) {
                                       final rawAspect = isCurrent ? (_videoAspect ?? (9 / 16)) : (9 / 16);
                                       final isLandscape = isCurrent && rawAspect > 1.05;
-                                      final videoWidget = (isCurrent && !_borrowed)
+                                      final showVideo = isCurrent && !_borrowed;
+                                      final coverUnderlay = item.cover.isNotEmpty
+                                          ? Image.network(
+                                              widget.core.coverUrl(item.cover),
+                                              fit: BoxFit.cover,
+                                              cacheWidth: 480,
+                                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                            )
+                                          : const SizedBox.shrink();
+                                      final videoLayer = showVideo
                                           ? GestureDetector(
                                               onTap: () => _activePlayer.playOrPause(),
                                               onDoubleTapDown: (d) => _doubleTapHeartPos = d.globalPosition,
@@ -968,24 +1070,32 @@ class _FeedPageState extends State<FeedPage> {
                                               child: Video(
                                                 controller: _activeCtrl,
                                                 controls: NoVideoControls,
-                                                fit: (isLandscape && !_showComments)
-                                                    ? BoxFit.cover
-                                                    : BoxFit.contain,
+                                                fit: BoxFit.contain,
                                                 fill: Colors.transparent,
                                               ),
                                             )
-                                          : (item.cover.isNotEmpty
-                                              ? Image.network(
-                                                  widget.core.coverUrl(item.cover),
-                                                  fit: BoxFit.cover,
-                                                  cacheWidth: 480,
-                                                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                                                )
-                                              : const SizedBox.shrink());
+                                          : const SizedBox.shrink();
+                                      // 封面永远垫底，首帧真正出图后再无缝淡出，彻底消除切剧黑闪
+                                      final videoWidget = Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          if (showVideo) videoLayer,
+                                          IgnorePointer(
+                                            child: AnimatedOpacity(
+                                              duration: const Duration(milliseconds: 140),
+                                              curve: Curves.easeOut,
+                                              opacity: (showVideo && _hasFirstFrame) ? 0.0 : 1.0,
+                                              child: coverUnderlay,
+                                            ),
+                                          ),
+                                        ],
+                                      );
                                       if (isLandscape) {
                                         return Positioned.fill(
                                           child: ColoredBox(
-                                            color: Colors.black,
+                                            color: (showVideo && _hasFirstFrame)
+                                                ? Colors.black
+                                                : Colors.transparent,
                                             child: videoWidget,
                                           ),
                                         );
@@ -994,9 +1104,11 @@ class _FeedPageState extends State<FeedPage> {
                                         child: AspectRatio(
                                           aspectRatio: rawAspect,
                                           child: Container(
-                                            decoration: const BoxDecoration(
-                                              color: Colors.black,
-                                              border: Border.symmetric(
+                                            decoration: BoxDecoration(
+                                              color: (showVideo && _hasFirstFrame)
+                                                  ? Colors.black
+                                                  : Colors.transparent,
+                                              border: const Border.symmetric(
                                                 vertical: BorderSide(color: Color(0x0EFFFFFF)),
                                               ),
                                             ),
@@ -1007,7 +1119,7 @@ class _FeedPageState extends State<FeedPage> {
                                     },
                                   ),
 
-                                  // 仅在极窄顶底边缘做轻量渐暗（避开视频主体与字幕区，保持与播放页一致的通透亮度）
+                                  // 顶底渐暗保护层（亮雪景/天空下保持顶部按钮与左下文案清晰可读）
                                   const IgnorePointer(
                                     child: DecoratedBox(
                                       decoration: BoxDecoration(
@@ -1015,22 +1127,22 @@ class _FeedPageState extends State<FeedPage> {
                                           begin: Alignment.topCenter,
                                           end: Alignment.bottomCenter,
                                           colors: [
-                                            Color(0x52000000),
+                                            Color(0x96000000),
                                             Colors.transparent,
                                             Colors.transparent,
-                                            Color(0x8A000000),
+                                            Color(0xB8000000),
                                           ],
-                                          stops: [0.0, 0.08, 0.82, 1.0],
+                                          stops: [0.0, 0.14, 0.64, 1.0],
                                         ),
                                       ),
                                     ),
                                   ),
 
-                                  // 左下文案内区（与右下控制舱统一 bottom: 28 水平中轴线；小窗模式隐藏）
+                                  // 左下文案内区（宽屏与右下控制舱齐平；窄屏自动抬升避让，小窗模式隐藏）
                                   if (!MiniWindowController.instance.isMini)
                                     Positioned(
                                       left: 28,
-                                      bottom: 28,
+                                      bottom: leftBottom,
                                       width: sideSpace,
                                       child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1320,6 +1432,19 @@ class _FeedPageState extends State<FeedPage> {
                         },
                       ),
 
+                      // 轻量切换进度条（切换频道时不闪白屏，保持当前画面可见）
+                      if (_switchingChannel)
+                        const Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: LinearProgressIndicator(
+                            minHeight: 2,
+                            backgroundColor: Colors.transparent,
+                            color: Color(0xFFC41E27),
+                          ),
+                        ),
+
                       // 居中顶部频道切换栏（空白处支持拖动窗口与双击最大化；小窗模式下只保留拖拽热区）
                       Positioned(
                         top: 0,
@@ -1338,83 +1463,108 @@ class _FeedPageState extends State<FeedPage> {
                           },
                           child: MiniWindowController.instance.isMini
                               ? const SizedBox.expand()
-                              : Stack(
-                            alignment: Alignment.center,
-                            children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (final (slug, label) in _channels)
-                                  GestureDetector(
-                                    onTap: () {
-                                      if (_channel != slug) _loadChannel(slug);
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                      child: Column(
+                              : LayoutBuilder(
+                                  builder: (_, topBox) {
+                                    final tabsRow = SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Text(
-                                            label,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: _channel == slug ? FontWeight.w600 : FontWeight.w500,
-                                              color: _channel == slug
-                                                  ? const Color(0xFFF5F5F7)
-                                                  : const Color(0xCCF5F5F7),
-                                              shadows: const [
-                                                Shadow(color: Color(0xCC000000), blurRadius: 10),
-                                              ],
+                                          for (final (slug, label) in _channels)
+                                            GestureDetector(
+                                              onTap: () {
+                                                if (_channel != slug) _loadChannel(slug);
+                                              },
+                                              child: Padding(
+                                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                                child: Column(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      label,
+                                                      style: TextStyle(
+                                                        fontSize: 14,
+                                                        fontWeight: _channel == slug ? FontWeight.w600 : FontWeight.w500,
+                                                        color: _channel == slug
+                                                            ? const Color(0xFFF5F5F7)
+                                                            : const Color(0xCCF5F5F7),
+                                                        shadows: const [
+                                                          Shadow(color: Color(0xCC000000), blurRadius: 10),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 4),
+                                                    AnimatedContainer(
+                                                      duration: const Duration(milliseconds: 180),
+                                                      width: _channel == slug ? 18 : 0,
+                                                      height: 2,
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(0xFFC41E27),
+                                                        borderRadius: BorderRadius.circular(999),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          AnimatedContainer(
-                                            duration: const Duration(milliseconds: 180),
-                                            width: _channel == slug ? 18 : 0,
-                                            height: 2,
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFC41E27),
-                                              borderRadius: BorderRadius.circular(999),
-                                            ),
-                                          ),
                                         ],
                                       ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            Positioned(
-                              right: 196,
-                              child: Row(
-                                children: [
-                                  IconButton(
-                                    onPressed: widget.onOpenSearch,
-                                    icon: const Icon(LucideIcons.search, size: 17, color: Color(0xCCF5F5F7)),
-                                    tooltip: '搜索短剧',
-                                  ),
-                                  const SizedBox(width: 4),
-                                  IconButton(
-                                    onPressed: _toggleMiniMode,
-                                    icon: Icon(
-                                      LucideIcons.pictureInPicture2,
-                                      size: 16.5,
-                                      color: MiniWindowController.instance.isMini
-                                          ? const Color(0xFFFF8F94)
-                                          : const Color(0xCCF5F5F7),
-                                    ),
-                                    tooltip: MiniWindowController.instance.isMini ? '恢复窗口' : '置顶小窗',
-                                  ),
-                                  const SizedBox(width: 4),
-                                  IconButton(
-                                    onPressed: () => _loadChannel(_channel),
-                                    icon: const Icon(LucideIcons.refreshCw, size: 17, color: Color(0xCCF5F5F7)),
-                                    tooltip: '刷新推荐流',
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                          ),
+                                    );
+                                    final actionsRow = Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          onPressed: widget.onOpenSearch,
+                                          icon: const Icon(LucideIcons.search, size: 17, color: Color(0xE6F5F5F7)),
+                                          tooltip: '搜索短剧',
+                                        ),
+                                        const SizedBox(width: 2),
+                                        IconButton(
+                                          onPressed: _toggleMiniMode,
+                                          icon: Icon(
+                                            LucideIcons.pictureInPicture2,
+                                            size: 16.5,
+                                            color: MiniWindowController.instance.isMini
+                                                ? const Color(0xFFFF8F94)
+                                                : const Color(0xE6F5F5F7),
+                                          ),
+                                          tooltip: MiniWindowController.instance.isMini ? '恢复窗口' : '置顶小窗',
+                                        ),
+                                        const SizedBox(width: 2),
+                                        IconButton(
+                                          onPressed: () => _loadChannel(_channel),
+                                          icon: const Icon(LucideIcons.refreshCw, size: 17, color: Color(0xE6F5F5F7)),
+                                          tooltip: '刷新推荐流',
+                                        ),
+                                      ],
+                                    );
+                                    // 宽屏下频道标签真正居中对齐舞台中轴；窄屏自动切换防碰撞 Row
+                                    if (topBox.maxWidth >= 900) {
+                                      return Stack(
+                                        alignment: Alignment.center,
+                                        children: [
+                                          tabsRow,
+                                          Positioned(right: 176, child: actionsRow),
+                                        ],
+                                      );
+                                    }
+                                    return Padding(
+                                      padding: const EdgeInsets.only(left: 16, right: 176),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Align(
+                                              alignment: Alignment.center,
+                                              child: tabsRow,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          actionsRow,
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
                         ),
                       ),
 
