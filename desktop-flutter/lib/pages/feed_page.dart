@@ -1014,7 +1014,9 @@ class _FeedPageState extends State<FeedPage> {
         }
         return KeyEventResult.ignored;
       },
-      child: _loading
+      child: ColoredBox(
+        color: const Color(0xFF0B0B0D),
+        child: _loading
             ? const Center(
                 child: CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2),
               )
@@ -2156,6 +2158,7 @@ class _FeedPageState extends State<FeedPage> {
                       ),
                     ],
                   ),
+      ),
     );
   }
 }
