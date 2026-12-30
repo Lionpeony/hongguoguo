@@ -15,6 +15,8 @@ class HongguoCoreClient {
   final http.Client _http = http.Client();
   String _cachedHwdecMode = 'auto-safe';
   String get cachedHwdecMode => _cachedHwdecMode;
+  Map<String, dynamic>? _cachedPrefs;
+  Map<String, dynamic>? get cachedPrefs => _cachedPrefs;
 
   bool get isReady => _port != null && _token != null;
 
@@ -492,6 +494,7 @@ class HongguoCoreClient {
     final data = await _getJson(uri, timeout: const Duration(seconds: 10), fallbackError: '读取偏好失败');
     final raw = data['prefs'];
     final map = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+    _cachedPrefs = map;
     if (map.containsKey('hwdecMode')) {
       _cachedHwdecMode = '${map['hwdecMode']}' == 'no' ? 'no' : 'auto-safe';
     }
@@ -510,6 +513,7 @@ class HongguoCoreClient {
     final data = _decodeJsonResponse(resp, fallbackError: '保存偏好失败', checkSuccess: true);
     final raw = data['prefs'];
     final map = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+    _cachedPrefs = map;
     if (map.containsKey('hwdecMode')) {
       _cachedHwdecMode = '${map['hwdecMode']}' == 'no' ? 'no' : 'auto-safe';
     }

@@ -186,7 +186,7 @@ class _FeedPageState extends State<FeedPage> {
 
   Future<void> _loadPrefs() async {
     try {
-      final prefs = await widget.core.fetchPrefs();
+      final prefs = widget.core.cachedPrefs ?? await widget.core.fetchPrefs();
       if (!mounted) return;
       var changed = false;
       if (prefs.containsKey('preloadNext')) {

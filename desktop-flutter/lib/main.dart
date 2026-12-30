@@ -37,13 +37,6 @@ import 'widgets/update_dialog.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  if (Platform.isWindows) {
-    try {
-      await SMTCWindows.initialize();
-    } catch (e) {
-      debugPrint('[SMTC] initialize failed: $e');
-    }
-  }
   // 收紧全局解码图片缓存上限，避免长时间刷剧/片库持续增长内存
   PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20; // 64 MiB
   PaintingBinding.instance.imageCache.maximumSize = 300;
@@ -65,6 +58,15 @@ Future<void> main() async {
   });
 
   runApp(const HongguoFlutterApp());
+
+  // 系统媒体控制延后到首帧窗口显示后异步初始化，避免阻塞冷启动
+  if (Platform.isWindows) {
+    unawaited(
+      SMTCWindows.initialize().catchError((Object e) {
+        debugPrint('[SMTC] initialize failed: $e');
+      }),
+    );
+  }
 }
 
 class HongguoFlutterApp extends StatelessWidget {
@@ -387,30 +389,29 @@ class _WorkstationShellState extends State<WorkstationShell>
     try {
       await _core.start();
       if (!mounted) return;
+      final prefs = await _core.fetchPrefs().catchError((_) => <String, dynamic>{});
+      StudioSearchHistory.hydrateFromPrefs(prefs);
+      if (!mounted) return;
+      if (prefs.containsKey('surfaceIdx')) {
+        _surfaceIdx = ((prefs['surfaceIdx'] as num?)?.toInt() ?? 2).clamp(0, 2);
+      }
+      if (prefs.containsKey('bossKey')) {
+        final saved = '${prefs['bossKey'] ?? ''}'.trim();
+        if (saved.isNotEmpty) {
+          _bossKey = saved;
+          unawaited(_registerBossKey(saved));
+        }
+      }
+      if (prefs.containsKey('closeAction')) {
+        _closeAction = '${prefs['closeAction']}' == 'exit' ? 'exit' : 'tray';
+      }
+      final mode = '${prefs['themeMode'] ?? 'dark'}';
+      AppThemeController.instance.setDark(mode != 'light');
+      RenderQualityController.instance.applyPrefKey(prefs['renderQualityMode']?.toString());
       setState(() {
         _ready = true;
         _error = '';
       });
-      final prefs = await _core.fetchPrefs();
-      StudioSearchHistory.hydrateFromPrefs(prefs);
-      if (mounted) {
-        if (prefs.containsKey('surfaceIdx')) {
-          setState(() => _surfaceIdx = ((prefs['surfaceIdx'] as num?)?.toInt() ?? 2).clamp(0, 2));
-        }
-        if (prefs.containsKey('bossKey')) {
-          final saved = '${prefs['bossKey'] ?? ''}'.trim();
-          if (saved.isNotEmpty) {
-            setState(() => _bossKey = saved);
-            unawaited(_registerBossKey(saved));
-          }
-        }
-        if (prefs.containsKey('closeAction')) {
-          _closeAction = '${prefs['closeAction']}' == 'exit' ? 'exit' : 'tray';
-        }
-        final mode = '${prefs['themeMode'] ?? 'dark'}';
-        AppThemeController.instance.setDark(mode != 'light');
-        RenderQualityController.instance.applyPrefKey(prefs['renderQualityMode']?.toString());
-      }
       final updater = UpdateController.instance;
       updater.attachPrefsSaver((patch) => _core.savePrefs(patch));
       updater.hydrateFromPrefs(prefs);
