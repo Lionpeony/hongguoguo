@@ -33,8 +33,8 @@ class TrayPopup {
 
  private:
   static constexpr wchar_t kClassName[] = L"HongguoTrayPopupWindow";
-  static constexpr int kLogicalWidth = 264;
-  static constexpr int kLogicalHeight = 308;
+  static constexpr int kLogicalWidth = 232;
+  static constexpr int kLogicalHeight = 311;
 
   enum class HitZone {
     kNone = -1,

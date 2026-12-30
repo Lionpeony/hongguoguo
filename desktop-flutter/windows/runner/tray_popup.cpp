@@ -286,19 +286,19 @@ RECT TrayPopup::ZoneRect(HitZone zone) const {
   };
   switch (zone) {
     case HitZone::kSettings:
-      return r(kLogicalWidth - 40, 15, kLogicalWidth - 10, 45);
+      return r(kLogicalWidth - 38, 13, kLogicalWidth - 10, 41);
     case HitZone::kFeed:
-      return r(8, 60, kLogicalWidth - 8, 98);
+      return r(8, 60, kLogicalWidth - 8, 96);
     case HitZone::kFav:
-      return r(8, 99, kLogicalWidth - 8, 137);
+      return r(8, 97, kLogicalWidth - 8, 133);
     case HitZone::kHistory:
-      return r(8, 138, kLogicalWidth - 8, 176);
+      return r(8, 134, kLogicalWidth - 8, 170);
     case HitZone::kTogglePin:
-      return r(8, 186, kLogicalWidth - 8, 222);
+      return r(8, 182, kLogicalWidth - 8, 218);
     case HitZone::kToggleWindow:
-      return r(8, 223, kLogicalWidth - 8, 259);
+      return r(8, 219, kLogicalWidth - 8, 255);
     case HitZone::kExit:
-      return r(8, 267, kLogicalWidth - 8, 301);
+      return r(8, 267, kLogicalWidth - 8, 303);
     default:
       return RECT{0, 0, 0, 0};
   }
@@ -372,15 +372,15 @@ void TrayPopup::Paint(HDC target_dc) {
   Gdiplus::SolidBrush muted_brush(text_muted);
 
   // Compact header: brand mark + title + live status + crisp 8-tooth gear
-  DrawHongguoDots(g, 16.0f * s, 19.0f * s, 18.5f * s);
+  DrawHongguoDots(g, 16.0f * s, 18.0f * s, 18.5f * s);
   std::wstring title = state_.title.empty() ? L"\u7EA2\u679C\u6620" : state_.title;
   g.DrawString(title.c_str(), -1, &font_title,
-               Gdiplus::RectF(41.0f * s, 12.0f * s, 174.0f * s, 19.0f * s),
+               Gdiplus::RectF(41.0f * s, 11.0f * s, 144.0f * s, 19.0f * s),
                &sf_left, &primary_brush);
 
   std::wstring subtitle = state_.subtitle.empty() ? L"\u5DF2\u5C31\u7EEA" : state_.subtitle;
   g.DrawString(subtitle.c_str(), -1, &font_sub,
-               Gdiplus::RectF(41.0f * s, 31.0f * s, 178.0f * s, 16.0f * s),
+               Gdiplus::RectF(41.0f * s, 30.0f * s, 148.0f * s, 16.0f * s),
                &sf_left, &muted_brush);
 
   RECT gear_rc = ZoneRect(HitZone::kSettings);
@@ -427,7 +427,7 @@ void TrayPopup::Paint(HDC target_dc) {
     float icy = rf.Y + rf.Height * 0.5f;
     auto icon_color = hovered
         ? (row.icon_kind == 0 ? accent : text_primary)
-        : (row.icon_kind == 0 ? accent : text_secondary);
+        : text_secondary;
     if (row.icon_kind == 0) {
       DrawPlayOutlineIcon(g, icx + 0.5f * s, icy, s, icon_color);
     } else if (row.icon_kind == 1) {
@@ -437,14 +437,14 @@ void TrayPopup::Paint(HDC target_dc) {
     }
 
     g.DrawString(row.label, -1, &font_row,
-                 Gdiplus::RectF(rf.X + 36.0f * s, rf.Y, 130.0f * s, rf.Height),
+                 Gdiplus::RectF(rf.X + 36.0f * s, rf.Y, 114.0f * s, rf.Height),
                  &sf_left, &primary_brush);
     g.DrawString(row.shortcut, -1, &font_kbd,
-                 Gdiplus::RectF(rf.X + rf.Width - 62.0f * s, rf.Y, 50.0f * s, rf.Height),
+                 Gdiplus::RectF(rf.X + rf.Width - 58.0f * s, rf.Y, 46.0f * s, rf.Height),
                  &sf_right, hovered ? &secondary_brush : &muted_brush);
   }
 
-  g.DrawLine(&div_pen, 14.0f * s, 181.0f * s, (kLogicalWidth - 14) * s, 181.0f * s);
+  g.DrawLine(&div_pen, 14.0f * s, 176.0f * s, (kLogicalWidth - 14) * s, 176.0f * s);
 
   // Compact pin toggle row with refined 32x18 pill switch
   RECT pin_rc = ZoneRect(HitZone::kTogglePin);
@@ -487,7 +487,7 @@ void TrayPopup::Paint(HDC target_dc) {
                Gdiplus::RectF(win_rf.X + 36.0f * s, win_rf.Y, 160.0f * s, win_rf.Height),
                &sf_left, &primary_brush);
 
-  g.DrawLine(&div_pen, 14.0f * s, 263.0f * s, (kLogicalWidth - 14) * s, 263.0f * s);
+  g.DrawLine(&div_pen, 14.0f * s, 261.0f * s, (kLogicalWidth - 14) * s, 261.0f * s);
 
   RECT exit_rc = ZoneRect(HitZone::kExit);
   Gdiplus::RectF exit_rf(static_cast<float>(exit_rc.left), static_cast<float>(exit_rc.top),
