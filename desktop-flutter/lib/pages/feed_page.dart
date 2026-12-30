@@ -1466,6 +1466,7 @@ class _FeedPageState extends State<FeedPage> {
                                             _RailAction(
                                               icon: LucideIcons.heart,
                                               label: displayLikes > 0 ? _fmtCount(displayLikes) : (liked ? '已赞' : '点赞'),
+                                              tooltip: liked ? '取消点赞' : '点赞',
                                               active: liked,
                                               accentRed: liked,
                                               onTap: () {
@@ -1477,6 +1478,7 @@ class _FeedPageState extends State<FeedPage> {
                                             _RailAction(
                                               icon: LucideIcons.messageCircle,
                                               label: cTotal > 0 ? _fmtCount(cTotal) : '评论',
+                                              tooltip: '评论',
                                               active: _showComments,
                                               onTap: () {
                                                 setState(() => _showComments = !_showComments);
@@ -1487,6 +1489,7 @@ class _FeedPageState extends State<FeedPage> {
                                             _RailAction(
                                               icon: LucideIcons.bookmark,
                                               label: displayFavs > 0 ? _fmtCount(displayFavs) : (followed ? '已追剧' : '追剧'),
+                                              tooltip: followed ? '取消追剧' : '追剧',
                                               active: followed,
                                               onTap: () {
                                                 widget.store.toggleFollow(item);
@@ -1497,6 +1500,7 @@ class _FeedPageState extends State<FeedPage> {
                                             _RailAction(
                                               icon: LucideIcons.share2,
                                               label: '分享',
+                                              tooltip: '复制分享链接',
                                               onTap: () {
                                                 final shareUrl = 'https://www.hongguoduanju.com/detail?series_id=${item.seriesId}';
                                                 Clipboard.setData(ClipboardData(text: '《${item.title}》 $shareUrl'));
@@ -1511,7 +1515,7 @@ class _FeedPageState extends State<FeedPage> {
                                 ),
                               ),
 
-                              if (isCurrent && _buffering)
+                              if (isCurrent && _buffering && !_switchingChannel)
                                 const Center(
                                   child: CircularProgressIndicator(color: Color(0xFFF5F5F7), strokeWidth: 2),
                                 ),
@@ -1522,11 +1526,11 @@ class _FeedPageState extends State<FeedPage> {
                                     child: AnimatedOpacity(
                                       duration: const Duration(milliseconds: 160),
                                       curve: Curves.easeOutCubic,
-                                      opacity: (!_playing && !_buffering) ? 1.0 : 0.0,
+                                      opacity: (!_playing && !_buffering && !_switchingChannel) ? 1.0 : 0.0,
                                       child: AnimatedScale(
                                         duration: const Duration(milliseconds: 160),
                                         curve: Curves.easeOutCubic,
-                                        scale: (!_playing && !_buffering) ? 1.0 : 0.9,
+                                        scale: (!_playing && !_buffering && !_switchingChannel) ? 1.0 : 0.9,
                                         child: Container(
                                           width: 64,
                                           height: 64,
@@ -1700,6 +1704,12 @@ class _FeedPageState extends State<FeedPage> {
                                           icon: const Icon(LucideIcons.refreshCw, size: 17, color: Color(0xE6F5F5F7)),
                                           tooltip: '刷新推荐流',
                                         ),
+                                        Container(
+                                          width: 1,
+                                          height: 14,
+                                          margin: const EdgeInsets.only(left: 4),
+                                          color: const Color(0x28FFFFFF),
+                                        ),
                                       ],
                                     );
                                     // 宽屏下频道标签真正居中对齐舞台中轴；窄屏自动切换防碰撞 Row
@@ -1708,12 +1718,12 @@ class _FeedPageState extends State<FeedPage> {
                                         alignment: Alignment.center,
                                         children: [
                                           tabsRow,
-                                          Positioned(right: 176, child: actionsRow),
+                                          Positioned(right: 160, child: actionsRow),
                                         ],
                                       );
                                     }
                                     return Padding(
-                                      padding: const EdgeInsets.only(left: 16, right: 176),
+                                      padding: const EdgeInsets.only(left: 16, right: 160),
                                       child: Row(
                                         children: [
                                           Expanded(
@@ -2011,9 +2021,9 @@ class _FeedPageState extends State<FeedPage> {
                           right: _showComments ? 376 : 24,
                           bottom: 28,
                         child: OpticalGlassBox(
-                          height: 40,
-                          borderRadius: 18,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          height: 44,
+                          borderRadius: 22,
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
                           color: const Color(0x9E121215),
                           blurSigma: 18,
                           child: Row(
@@ -2027,11 +2037,11 @@ class _FeedPageState extends State<FeedPage> {
                                       customBorder: const CircleBorder(),
                                       onTap: () => _activePlayer.playOrPause(),
                                       child: SizedBox(
-                                        width: 30,
-                                        height: 30,
+                                        width: 34,
+                                        height: 34,
                                         child: Icon(
                                           _playing ? LucideIcons.pause : LucideIcons.play,
-                                          size: 14,
+                                          size: 18,
                                           color: const Color(0xFFF4EFE6),
                                         ),
                                       ),
@@ -2224,6 +2234,7 @@ class _FeedPageState extends State<FeedPage> {
 class _RailAction extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String? tooltip;
   final bool active;
   final bool accentRed;
   final VoidCallback onTap;
@@ -2231,6 +2242,7 @@ class _RailAction extends StatelessWidget {
   const _RailAction({
     required this.icon,
     required this.label,
+    this.tooltip,
     required this.onTap,
     this.active = false,
     this.accentRed = false,
@@ -2242,9 +2254,9 @@ class _RailAction extends StatelessWidget {
     final iconColor = accentRed
         ? const Color(0xFFFF4D57)
         : (active ? const Color(0xFFF4EFE6) : const Color(0xDCF4EFE6));
-    return PressScale(
+    final btn = PressScale(
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -2252,16 +2264,16 @@ class _RailAction extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 40,
+                height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: active ? activeBg : Colors.transparent,
                   shape: BoxShape.circle,
                 ),
                 child: accentRed
-                    ? LikePulseIcon(icon: icon, size: 17, color: iconColor, active: active)
-                    : Icon(icon, size: 17, color: iconColor),
+                    ? LikePulseIcon(icon: icon, size: 20, color: iconColor, active: active)
+                    : Icon(icon, size: 20, color: iconColor),
               ),
               const SizedBox(height: 2),
               Text(
@@ -2278,6 +2290,12 @@ class _RailAction extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (tooltip == null || tooltip!.isEmpty) return btn;
+    return Tooltip(
+      message: tooltip!,
+      waitDuration: const Duration(milliseconds: 250),
+      child: btn,
     );
   }
 }

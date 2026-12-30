@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/legacy.dart';
@@ -1404,7 +1405,7 @@ class _PlayerPageState extends State<PlayerPage> {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.fast_forward_rounded, size: 15, color: Color(0xFFE50914)),
+                            Icon(LucideIcons.fastForward, size: 15, color: Color(0xFFE50914)),
                             SizedBox(width: 6),
                             Text(
                               '2.0× 倍速播放中',
@@ -1499,7 +1500,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.skip_next_rounded, size: 16, color: Color(0xFFE57379)),
+                          const Icon(LucideIcons.skipForward, size: 16, color: Color(0xFFE57379)),
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(

@@ -379,7 +379,7 @@ class PlayerControlsBar extends StatelessWidget {
                           children: [
                             PlayerIconBtn(
                               icon: LucideIcons.skipBack,
-                              size: 15,
+                              size: 18,
                               tooltip: '上一集',
                               onTap: hasPrev ? onPrev : null,
                             ),
@@ -391,11 +391,11 @@ class PlayerControlsBar extends StatelessWidget {
                               customBorder: const CircleBorder(),
                               onTap: onPlayOrPause,
                               child: SizedBox(
-                                width: 30,
-                                height: 30,
+                                width: 34,
+                                height: 34,
                                 child: Icon(
                                   playing ? LucideIcons.pause : LucideIcons.play,
-                                  size: 14,
+                                  size: 18,
                                   color: PlayerColors.paper,
                                 ),
                               ),
@@ -404,7 +404,7 @@ class PlayerControlsBar extends StatelessWidget {
                           const SizedBox(width: 4),
                           PlayerIconBtn(
                             icon: LucideIcons.skipForward,
-                            size: 15,
+                            size: 18,
                             tooltip: '下一集',
                             onTap: hasNext ? onNext : null,
                           ),
@@ -432,24 +432,35 @@ class PlayerControlsBar extends StatelessWidget {
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          Container(
+                            width: 1,
+                            height: 14,
+                            margin: const EdgeInsets.symmetric(horizontal: 8),
+                            color: const Color(0x1EFFFFFF),
+                          ),
                           PlayerIconBtn(
                             icon: LucideIcons.captions,
-                            size: 15,
+                            size: 18,
                             active: danmakuEnabled,
                             tooltip: danmakuEnabled ? '关闭弹幕' : '开启弹幕',
                             onTap: onToggleDanmaku,
                           ),
                           PlayerIconBtn(
-                            icon: LucideIcons.settings,
-                            size: 15,
+                            icon: LucideIcons.slidersHorizontal,
+                            size: 16,
                             active: danmakuPopoverOpen,
                             tooltip: '弹幕设置与列表',
                             onTap: onToggleDanmakuPopover,
                           ),
+                          Container(
+                            width: 1,
+                            height: 14,
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                            color: const Color(0x1EFFFFFF),
+                          ),
                           PlayerIconBtn(
                             icon: LucideIcons.timer,
-                            size: 15,
+                            size: 16,
                             active: timerPopoverOpen || sleepMode != 0,
                             tooltip: sleepMode == 0
                                 ? '定时关闭'
@@ -472,7 +483,7 @@ class PlayerControlsBar extends StatelessWidget {
                           const SizedBox(width: 2),
                           PlayerIconBtn(
                             icon: LucideIcons.repeat,
-                            size: 14,
+                            size: 16,
                             active: autoNext,
                             tooltip: autoNext ? '自动连播：开' : '自动连播：关',
                             onTap: onToggleAutoNext,
@@ -504,7 +515,7 @@ class PlayerControlsBar extends StatelessWidget {
                             icon: (muted || volume <= 0)
                                 ? LucideIcons.volumeX
                                 : (volume < 50 ? LucideIcons.volume1 : LucideIcons.volume2),
-                            size: 16,
+                            size: 18,
                             tooltip: muted ? '取消静音' : '静音',
                             onTap: onToggleMute,
                           ),
@@ -532,10 +543,10 @@ class PlayerControlsBar extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 2),
+                          const SizedBox(width: 6),
                           PlayerIconBtn(
                             icon: fullscreen ? LucideIcons.minimize : LucideIcons.maximize,
-                            size: 15,
+                            size: 18,
                             tooltip: fullscreen ? '退出全屏 (F / F11)' : '全屏 (F / F11)',
                             onTap: onToggleFullscreen,
                           ),

@@ -83,7 +83,7 @@ class PlayerIconBtn extends StatelessWidget {
           tooltip: tooltip,
           visualDensity: VisualDensity.compact,
           padding: const EdgeInsets.all(6),
-          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
         ),
       ),
     );
@@ -111,17 +111,17 @@ class PlayerTextChipBtn extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: active ? colors.secondary : colors.background.withValues(alpha: 0.45),
+          color: active ? colors.secondary : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: active ? colors.foreground.withValues(alpha: 0.22) : colors.border,
+            color: active ? colors.foreground.withValues(alpha: 0.22) : Colors.transparent,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 11.5,
-            fontWeight: FontWeight.w500,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
             color: active ? colors.foreground : colors.foreground.withValues(alpha: 0.85),
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -134,6 +134,7 @@ class PlayerTextChipBtn extends StatelessWidget {
 class PlayerRightAction extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String? tooltip;
   final bool active;
   final bool accentRed;
   final VoidCallback onTap;
@@ -142,6 +143,7 @@ class PlayerRightAction extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
+    this.tooltip,
     this.active = false,
     this.accentRed = false,
     required this.onTap,
@@ -153,9 +155,9 @@ class PlayerRightAction extends StatelessWidget {
     final iconColor = accentRed
         ? PlayerColors.accentIcon
         : (active ? PlayerColors.paper : PlayerColors.paperSoft);
-    return PressScale(
+    final btn = PressScale(
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -163,16 +165,16 @@ class PlayerRightAction extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 40,
+                height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: active ? activeBg : Colors.transparent,
                   shape: BoxShape.circle,
                 ),
                 child: accentRed
-                    ? LikePulseIcon(icon: icon, size: 17, color: iconColor, active: active)
-                    : Icon(icon, size: 17, color: iconColor),
+                    ? LikePulseIcon(icon: icon, size: 20, color: iconColor, active: active)
+                    : Icon(icon, size: 20, color: iconColor),
               ),
               const SizedBox(height: 2),
               Text(
@@ -189,6 +191,12 @@ class PlayerRightAction extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (tooltip == null || tooltip!.isEmpty) return btn;
+    return Tooltip(
+      message: tooltip!,
+      waitDuration: const Duration(milliseconds: 250),
+      child: btn,
     );
   }
 }

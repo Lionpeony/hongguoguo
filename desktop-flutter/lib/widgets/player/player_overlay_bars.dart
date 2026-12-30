@@ -119,15 +119,26 @@ class PlayerTopBar extends StatelessWidget {
                   ),
                 ),
                 Positioned(
-                  right: 176,
-                  child: IconButton(
-                    onPressed: onToggleMini,
-                    icon: const Icon(
-                      LucideIcons.pictureInPicture2,
-                      size: 16,
-                      color: Color(0xCCF4EFE6),
-                    ),
-                    tooltip: '置顶小窗',
+                  right: 160,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        onPressed: onToggleMini,
+                        icon: const Icon(
+                          LucideIcons.pictureInPicture2,
+                          size: 16,
+                          color: Color(0xCCF4EFE6),
+                        ),
+                        tooltip: '置顶小窗',
+                      ),
+                      Container(
+                        width: 1,
+                        height: 14,
+                        margin: const EdgeInsets.only(left: 4),
+                        color: const Color(0x28FFFFFF),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -197,6 +208,7 @@ class PlayerRightRail extends StatelessWidget {
                   PlayerRightAction(
                     icon: LucideIcons.heart,
                     label: displayLikes > 0 ? fmtCount(displayLikes) : (liked ? '已赞' : '点赞'),
+                    tooltip: liked ? '取消点赞' : '点赞',
                     active: liked,
                     accentRed: liked,
                     onTap: onToggleLike,
@@ -205,6 +217,7 @@ class PlayerRightRail extends StatelessWidget {
                   PlayerRightAction(
                     icon: LucideIcons.messageCircle,
                     label: commentTotal > 0 ? fmtCount(commentTotal) : '评论',
+                    tooltip: '评论',
                     active: commentsActive,
                     onTap: onToggleComments,
                   ),
@@ -212,6 +225,7 @@ class PlayerRightRail extends StatelessWidget {
                   PlayerRightAction(
                     icon: LucideIcons.bookmark,
                     label: favCount > 0 ? fmtCount(favCount) : (followed ? '已追剧' : '追剧'),
+                    tooltip: followed ? '取消追剧' : '追剧',
                     active: followed,
                     onTap: onToggleFollow,
                   ),
@@ -219,6 +233,7 @@ class PlayerRightRail extends StatelessWidget {
                   PlayerRightAction(
                     icon: LucideIcons.info,
                     label: '简介',
+                    tooltip: '剧集简介',
                     active: infoActive,
                     onTap: onToggleInfo,
                   ),
@@ -226,6 +241,7 @@ class PlayerRightRail extends StatelessWidget {
                   PlayerRightAction(
                     icon: LucideIcons.share2,
                     label: '分享',
+                    tooltip: '复制分享链接',
                     onTap: onShare,
                   ),
                 ],
