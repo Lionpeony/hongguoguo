@@ -16,6 +16,7 @@ import '../services/stealth_mode.dart';
 import '../services/player_formatters.dart';
 import '../services/player_smtc.dart';
 import '../services/app_logger.dart';
+import '../services/mpv_tuning.dart';
 import '../services/season_matcher.dart';
 import '../services/shared_player_lease.dart';
 import '../widgets/player/player_controls_bar.dart';
@@ -229,6 +230,7 @@ class _PlayerPageState extends State<PlayerPage> {
     } else {
       final hwdecMode = widget.core.cachedHwdecMode;
       _player = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn));
+      applyFastSeekTuning(_player);
       _ctrl = VideoController(
         _player,
         configuration: VideoControllerConfiguration(

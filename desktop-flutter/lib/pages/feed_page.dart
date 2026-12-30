@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
+import '../services/mpv_tuning.dart';
 import '../services/render_quality_controller.dart';
 import '../services/shared_player_lease.dart';
 import '../widgets/cinema_surface.dart';
@@ -161,6 +162,8 @@ class _FeedPageState extends State<FeedPage> {
     super.initState();
     _playerA = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn));
     _playerB = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn));
+    applyFastSeekTuning(_playerA);
+    applyFastSeekTuning(_playerB);
     _ctrlA = VideoController(
       _playerA,
       configuration: const VideoControllerConfiguration(
