@@ -318,6 +318,17 @@ class _WinIconBtnState extends State<_WinIconBtn> {
     return Tooltip(
       message: widget.tooltip,
       waitDuration: const Duration(milliseconds: 500),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xE618181B) : const Color(0xF2FFFFFF),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: isDark ? const Color(0x1FFFFFFF) : const Color(0x18000000),
+        ),
+      ),
+      textStyle: TextStyle(
+        fontSize: 11.5,
+        color: isDark ? const Color(0xFFF5F5F7) : const Color(0xFF18181B),
+      ),
       child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),

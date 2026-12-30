@@ -258,6 +258,38 @@ fn extract_first_episode(outer: &Value, row: &Value) -> (String, u64) {
     }
 }
 
+/// 推荐流优先保留上游指定的具体集数 `vid` 与 `vid_index`（未指定时回退到首集）。
+fn extract_recommended_episode(outer: &Value, row: &Value) -> (String, u64) {
+    let rec_vid = parse_numeric_id(row.get("vid").or_else(|| outer.get("vid")));
+    if !rec_vid.is_empty() {
+        let mut idx = parse_int(
+            row.get("vid_index")
+                .or_else(|| outer.get("vid_index"))
+                .or_else(|| row.get("episode_index"))
+                .or_else(|| outer.get("episode_index")),
+        );
+        if idx == 0 {
+            if let Some(items) = row
+                .get("video_list")
+                .or_else(|| outer.get("video_list"))
+                .and_then(Value::as_array)
+            {
+                for item in items {
+                    if parse_numeric_id(item.get("vid")) == rec_vid {
+                        idx = parse_int(item.get("vid_index").or_else(|| item.get("episode_index")));
+                        break;
+                    }
+                }
+            }
+        }
+        if idx == 0 {
+            idx = 1;
+        }
+        return (rec_vid, idx);
+    }
+    extract_first_episode(outer, row)
+}
+
 #[derive(Default)]
 struct NewReleaseCache {
     expires: Option<Instant>,
@@ -979,9 +1011,9 @@ impl AppFeedService {
                     .and_then(Value::as_str)
                     .unwrap_or(""),
             );
-            let (first_vid, first_index) = extract_first_episode(video_obj, detail_obj);
+            let (first_vid, first_index) = extract_recommended_episode(video_obj, detail_obj);
             let (first_vid, first_index) = if first_vid.is_empty() && recommendation_videos(row).len() == 1 {
-                extract_first_episode(row, detail_obj)
+                extract_recommended_episode(row, detail_obj)
             } else {
                 (first_vid, first_index)
             };
@@ -1314,5 +1346,16 @@ mod tests {
         let outer = json!({ "vid": "999" });
         let row = json!({ "first_vid": "111", "video_list": [{ "vid": "222", "vid_index": 2 }] });
         assert_eq!(extract_first_episode(&outer, &row), ("111".to_string(), 1));
+    }
+
+    #[test]
+    fn extract_recommended_episode_preserves_upstream_vid_and_index() {
+        let outer = json!({ "vid": "222" });
+        let row = json!({ "first_vid": "111", "video_list": [{ "vid": "222", "vid_index": 5 }] });
+        assert_eq!(extract_recommended_episode(&outer, &row), ("222".to_string(), 5));
+        let explicit = json!({ "vid": "333", "vid_index": 8, "first_vid": "111" });
+        assert_eq!(extract_recommended_episode(&json!({}), &explicit), ("333".to_string(), 8));
+        let fallback_row = json!({ "first_vid": "111" });
+        assert_eq!(extract_recommended_episode(&json!({}), &fallback_row), ("111".to_string(), 1));
     }
 }

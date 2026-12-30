@@ -1431,6 +1431,44 @@ class _SettingsPageState extends State<SettingsPage> {
                       ],
                     ),
                   ],
+                  Divider(color: p.border, height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '项目主页（GitHub）',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'https://github.com/$kGithubRepo',
+                              style: TextStyle(fontSize: 11.5, color: p.textMuted),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            AppUpdater.openReleasePage('https://github.com/$kGithubRepo'),
+                        icon: _GitHubMark(color: p.textPrimary, size: 14),
+                        label: const Text('打开仓库', style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          side: BorderSide(color: p.borderStrong),
+                          foregroundColor: p.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             );
@@ -1524,4 +1562,65 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     );
   }
+}
+
+class _GitHubMark extends StatelessWidget {
+  final Color color;
+  final double size;
+  const _GitHubMark({required this.color, this.size = 14});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _GitHubMarkPainter(color),
+    );
+  }
+}
+
+/// 零依赖 GitHub Octocat 矢量图标（24x24 标准路径，高 DPI 清晰）
+class _GitHubMarkPainter extends CustomPainter {
+  final Color color;
+  const _GitHubMarkPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    canvas.save();
+    canvas.scale(s, s);
+    final path = Path()
+      ..moveTo(12, 1.2)
+      ..cubicTo(6.03, 1.2, 1.2, 6.03, 1.2, 12)
+      ..cubicTo(1.2, 16.77, 4.29, 20.82, 8.58, 22.25)
+      ..cubicTo(9.12, 22.35, 9.32, 22.02, 9.32, 21.73)
+      ..cubicTo(9.32, 21.47, 9.31, 20.62, 9.31, 19.71)
+      ..cubicTo(6.6, 20.21, 5.9, 19.05, 5.68, 18.44)
+      ..cubicTo(5.56, 18.14, 5.04, 17.2, 4.58, 16.95)
+      ..cubicTo(4.21, 16.75, 3.68, 16.25, 4.57, 16.24)
+      ..cubicTo(5.41, 16.23, 6.01, 17.01, 6.21, 17.33)
+      ..cubicTo(7.17, 18.95, 8.71, 18.49, 9.33, 18.21)
+      ..cubicTo(9.43, 17.51, 9.71, 17.04, 10.02, 16.77)
+      ..cubicTo(7.61, 16.5, 5.09, 15.57, 5.09, 11.42)
+      ..cubicTo(5.09, 10.24, 5.51, 9.27, 6.2, 8.51)
+      ..cubicTo(6.09, 8.24, 5.71, 7.13, 6.31, 5.64)
+      ..cubicTo(6.31, 5.64, 7.22, 5.35, 9.3, 6.75)
+      ..cubicTo(10.17, 6.51, 11.09, 6.39, 12.01, 6.39)
+      ..cubicTo(12.93, 6.39, 13.85, 6.51, 14.72, 6.75)
+      ..cubicTo(16.8, 5.34, 17.71, 5.64, 17.71, 5.64)
+      ..cubicTo(18.31, 7.13, 17.93, 8.24, 17.82, 8.51)
+      ..cubicTo(18.51, 9.27, 18.93, 10.23, 18.93, 11.42)
+      ..cubicTo(18.93, 15.58, 16.4, 16.5, 13.99, 16.77)
+      ..cubicTo(14.38, 17.11, 14.72, 17.76, 14.72, 18.77)
+      ..cubicTo(14.72, 20.21, 14.71, 21.37, 14.71, 21.73)
+      ..cubicTo(14.71, 22.02, 14.91, 22.36, 15.46, 22.25)
+      ..cubicTo(19.72, 20.82, 22.8, 16.76, 22.8, 12)
+      ..cubicTo(22.8, 6.03, 17.97, 1.2, 12, 1.2)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color..isAntiAlias = true);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _GitHubMarkPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

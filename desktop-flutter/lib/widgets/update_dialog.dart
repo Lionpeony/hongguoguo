@@ -187,6 +187,30 @@ class UpdateDialog extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (!downloading && !ready) ...[
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => AppUpdater.openReleasePage(
+                          isPortable && info.portableUrl != null
+                              ? info.portableUrl!
+                              : info.htmlUrl,
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: p.textMuted,
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 13),
+                        label: Text(
+                          isPortable && info.portableUrl != null ? '下载便携包' : '网页下载',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (isPortable) ...[
                     const SizedBox(height: 10),
                     Container(
@@ -292,15 +316,15 @@ class UpdateDialog extends StatelessWidget {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      if (!downloading && !ready && !mandatory && onSkipVersion != null)
+                      if (!downloading && !ready)
                         TextButton(
                           onPressed: () {
-                            onSkipVersion!(info.version);
+                            onSkipVersion?.call(info.version);
                             ctrl.skipVersion(info.version);
                             Navigator.of(context).pop();
                           },
                           style: TextButton.styleFrom(foregroundColor: p.textMuted),
-                          child: const Text('跳过此版本', style: TextStyle(fontSize: 12)),
+                          child: const Text('忽略本次更新', style: TextStyle(fontSize: 12)),
                         )
                       else if (downloading)
                         TextButton(
@@ -326,7 +350,7 @@ class UpdateDialog extends StatelessWidget {
                         TextButton(
                           onPressed: () => Navigator.of(context).pop(),
                           style: TextButton.styleFrom(foregroundColor: p.textSecondary),
-                          child: const Text('稍后', style: TextStyle(fontSize: 12)),
+                          child: const Text('下次更新', style: TextStyle(fontSize: 12)),
                         ),
                         const SizedBox(width: 6),
                         FilledButton(
@@ -346,24 +370,11 @@ class UpdateDialog extends StatelessWidget {
                         ),
                       ] else ...[
                         TextButton(
-                          onPressed: () => AppUpdater.openReleasePage(
-                            isPortable && info.portableUrl != null
-                                ? info.portableUrl!
-                                : info.htmlUrl,
-                          ),
-                          style: TextButton.styleFrom(foregroundColor: p.textSecondary),
-                          child: Text(
-                            isPortable && info.portableUrl != null ? '下载便携包' : '网页下载',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        TextButton(
                           onPressed: () => Navigator.of(context).pop(),
                           style: TextButton.styleFrom(foregroundColor: p.textSecondary),
-                          child: const Text('稍后', style: TextStyle(fontSize: 12)),
+                          child: const Text('下次更新', style: TextStyle(fontSize: 12)),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         if (info.canAutoInstall && !isPortable)
                           FilledButton(
                             onPressed: () => unawaited(ctrl.startDownload()),

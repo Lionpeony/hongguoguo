@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -130,7 +131,7 @@ class _FeedPageState extends State<FeedPage> {
   bool _hasFirstFrame = false;
   bool _expanded = false;
   bool _showComments = false;
-  bool _lockSeries = false;
+  bool _lockSeries = true;
   int? _lockedEpIndex;
   List<EpisodeItem> _lockedEpisodes = const [];
   bool _preloadNext = true;
@@ -534,7 +535,7 @@ class _FeedPageState extends State<FeedPage> {
       _position = Duration.zero;
       _positionNotifier.value = Duration.zero;
       if (!await _openFeed(info, gen)) return;
-      _showNotice('锁定本剧：连播第 ${nextEp.index} 集');
+      _showNotice('已自动续播第 ${nextEp.index} 集');
     } catch (_) {
       if (mounted) _showNotice('连播下一集失败');
     }
@@ -571,7 +572,10 @@ class _FeedPageState extends State<FeedPage> {
       : _categories[_channel]?.source ?? '';
 
   Future<List<DramaItem>> _categoryBatch(String channel, int generation, {bool refresh = false}) {
-    final feed = _categories.putIfAbsent(channel, () => CategoryRecommendations(channel));
+    final feed = _categories.putIfAbsent(
+      channel,
+      () => CategoryRecommendations(channel, persist: true, random: Random()),
+    );
     return feed.next(
       _readCategory,
       widget.store,
@@ -1283,6 +1287,17 @@ class _FeedPageState extends State<FeedPage> {
                                   // 静态极轻胶片微颗粒
                                   const CinemaFilmGrain(opacity: 0.02),
 
+                                  // 全舞台空白区支持单击秒暂停/播放（不再局限于中间竖屏画面）
+                                  Positioned.fill(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        if (isCurrent && !_borrowed) _activePlayer.playOrPause();
+                                      },
+                                      child: const SizedBox.expand(),
+                                    ),
+                                  ),
+
                                   // 自适应画面舞台：竖屏保持居中影院比例；横屏直接铺满整个舞台（打开评论侧栏时切回完整 contain）
                                   Builder(
                                     builder: (_) {
@@ -1299,26 +1314,11 @@ class _FeedPageState extends State<FeedPage> {
                                           : const SizedBox.shrink();
                                       final videoLayer = showVideo
                                           ? GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
                                               onTap: () => _activePlayer.playOrPause(),
-                                              onDoubleTapDown: (d) => _doubleTapHeartPos = d.globalPosition,
-                                              onDoubleTap: () {
-                                                if (_items.isEmpty) return;
-                                                final cur = _items[_index];
-                                                final curVid = _currentPlay?.vid ?? cur.firstVid;
-                                                if (!widget.store.isLiked(cur.seriesId, curVid)) {
-                                                  widget.store.toggleLike(cur.seriesId, curVid, drama: cur);
-                                                }
-                                                _doubleTapHeartTimer?.cancel();
-                                                setState(() {});
-                                                _doubleTapHeartTimer = Timer(const Duration(milliseconds: 650), () {
-                                                  if (mounted) setState(() => _doubleTapHeartPos = null);
-                                                });
-                                              },
-                                              onPanStart: (_) {
-                                                if (MiniWindowController.instance.isMini) {
-                                                  unawaited(windowManager.startDragging());
-                                                }
-                                              },
+                                              onPanStart: MiniWindowController.instance.isMini
+                                                  ? (_) => unawaited(windowManager.startDragging())
+                                                  : null,
                                               onLongPressStart: (_) {
                                                 if (!_playing || _holdSpeedActive) return;
                                                 setState(() => _holdSpeedActive = true);
@@ -1835,17 +1835,17 @@ class _FeedPageState extends State<FeedPage> {
                                     final actionsRow = Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        IconButton(
-                                          onPressed: widget.onOpenSearch,
-                                          icon: const Icon(LucideIcons.search, size: 17, color: Color(0xE6F5F5F7)),
+                                        _FeedTopIconBtn(
+                                          onTap: widget.onOpenSearch,
+                                          icon: const Icon(LucideIcons.search, size: 15, color: Color(0xE6F5F5F7)),
                                           tooltip: '搜索短剧',
                                         ),
                                         const SizedBox(width: 2),
-                                        IconButton(
-                                          onPressed: _toggleMiniMode,
+                                        _FeedTopIconBtn(
+                                          onTap: _toggleMiniMode,
                                           icon: Icon(
                                             LucideIcons.pictureInPicture2,
-                                            size: 16.5,
+                                            size: 15,
                                             color: MiniWindowController.instance.isMini
                                                 ? const Color(0xFFFF8F94)
                                                 : const Color(0xE6F5F5F7),
@@ -1853,9 +1853,9 @@ class _FeedPageState extends State<FeedPage> {
                                           tooltip: MiniWindowController.instance.isMini ? '恢复窗口' : '置顶小窗',
                                         ),
                                         const SizedBox(width: 2),
-                                        IconButton(
-                                          onPressed: () => _loadChannel(_channel),
-                                          icon: const Icon(LucideIcons.refreshCw, size: 17, color: Color(0xE6F5F5F7)),
+                                        _FeedTopIconBtn(
+                                          onTap: () => _loadChannel(_channel),
+                                          icon: const Icon(LucideIcons.refreshCw, size: 15, color: Color(0xE6F5F5F7)),
                                           tooltip: _sourceLabel.isNotEmpty
                                               ? '刷新推荐流 · 最近一批来自$_sourceLabel'
                                               : '刷新推荐流',
@@ -2301,29 +2301,7 @@ class _FeedPageState extends State<FeedPage> {
                                     margin: const EdgeInsets.symmetric(horizontal: 8),
                                     color: const Color(0x1AFFFFFF),
                                   ),
-                                  // 区段 3：锁剧连播 + 页码刻度 + 上下切条
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(999),
-                                    onTap: () {
-                                      setState(() {
-                                        _lockSeries = !_lockSeries;
-                                        if (_lockSeries && _items.isNotEmpty) {
-                                          _lockedEpIndex ??= _items[_index].firstVidIndex;
-                                          _lockedEpisodes = const [];
-                                        }
-                                      });
-                                      _showNotice(_lockSeries ? '已锁定本剧连播' : '已解除锁定本剧');
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(5),
-                                      child: Icon(
-                                        _lockSeries ? LucideIcons.lock : LucideIcons.lockOpen,
-                                        size: 13.5,
-                                        color: _lockSeries ? const Color(0xFFFF8F94) : const Color(0x99F4EFE6),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 2),
+                                  // 区段 3：页码刻度 + 上下切条
                                   Text(
                                     '${_index + 1}/${_items.length}',
                                     style: const TextStyle(
@@ -2382,6 +2360,56 @@ class _FeedPageState extends State<FeedPage> {
                       ),
                     ],
                   ),
+      ),
+    );
+  }
+}
+
+class _FeedTopIconBtn extends StatefulWidget {
+  final String tooltip;
+  final VoidCallback onTap;
+  final Widget icon;
+
+  const _FeedTopIconBtn({
+    required this.tooltip,
+    required this.onTap,
+    required this.icon,
+  });
+
+  @override
+  State<_FeedTopIconBtn> createState() => _FeedTopIconBtnState();
+}
+
+class _FeedTopIconBtnState extends State<_FeedTopIconBtn> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      waitDuration: const Duration(milliseconds: 500),
+      decoration: BoxDecoration(
+        color: const Color(0xE618181B),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0x1FFFFFFF)),
+      ),
+      textStyle: const TextStyle(fontSize: 11.5, color: Color(0xFFF5F5F7)),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: Container(
+            width: 34,
+            height: 30,
+            decoration: BoxDecoration(
+              color: _hover ? const Color(0x16FFFFFF) : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            alignment: Alignment.center,
+            child: widget.icon,
+          ),
+        ),
       ),
     );
   }

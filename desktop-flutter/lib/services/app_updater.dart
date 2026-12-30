@@ -387,42 +387,61 @@ class AppUpdater {
     return client;
   }
 
-  /// 检查 GitHub Releases 最新版本（不抛出未捕获异常）
+  /// 检查 GitHub Releases 最新版本（并发竞速官方 API 与加速镜像，避免串行死等）
   static Future<UpdateCheckResult> checkLatest({
     String currentVersion = kAppVersion,
-    Duration timeout = const Duration(seconds: 8),
+    Duration timeout = const Duration(seconds: 5),
   }) async {
     final client = await _createHttpClient(connectionTimeout: timeout);
     try {
-      final apiResult = await _fetchReleaseJson(
-        client,
-        kReleaseApiUrl,
-        currentVersion: currentVersion,
-        timeout: timeout,
-        channelLabel: 'GitHub 官方',
-      );
-      if (apiResult != null) return apiResult;
+      final tasks = <Future<UpdateCheckResult?>>[
+        _fetchReleaseJson(
+          client,
+          kReleaseApiUrl,
+          currentVersion: currentVersion,
+          timeout: timeout,
+          channelLabel: 'GitHub 官方',
+        ),
+        for (var i = 0; i < kGithubMirrorPrefixes.length; i++)
+          _fetchReleaseJson(
+            client,
+            '${kGithubMirrorPrefixes[i]}$kReleaseApiUrl',
+            currentVersion: currentVersion,
+            timeout: timeout,
+            channelLabel: '加速镜像 ${i + 1}',
+          ),
+      ];
 
-      // 官方 API 失败（限流/超时/被墙）时，先降级网页 302 跳转（不消耗 API 额度）
+      final winner = Completer<UpdateCheckResult?>();
+      var remaining = tasks.length;
+      for (final task in tasks) {
+        task.then((res) {
+          if (res != null && !winner.isCompleted) {
+            winner.complete(res);
+          } else {
+            remaining--;
+            if (remaining == 0 && !winner.isCompleted) {
+              winner.complete(null);
+            }
+          }
+        }).catchError((_) {
+          remaining--;
+          if (remaining == 0 && !winner.isCompleted) {
+            winner.complete(null);
+          }
+        });
+      }
+
+      final racedResult = await winner.future;
+      if (racedResult != null) return racedResult;
+
+      // 全部 API 通道均失败时，再降级网页 302 跳转（不消耗 API 额度）
       final redirectFallback = await _checkViaWebRedirect(
         client,
         currentVersion: currentVersion,
         timeout: timeout,
       );
       if (redirectFallback != null) return redirectFallback;
-
-      // 再尝试通过加速镜像转发官方 Release API（可完整拿到版本号、更新日志与 digest）
-      for (var i = 0; i < kGithubMirrorPrefixes.length; i++) {
-        final prefix = kGithubMirrorPrefixes[i];
-        final mirrored = await _fetchReleaseJson(
-          client,
-          '$prefix$kReleaseApiUrl',
-          currentVersion: currentVersion,
-          timeout: timeout,
-          channelLabel: '加速镜像 ${i + 1}',
-        );
-        if (mirrored != null) return mirrored;
-      }
 
       return const UpdateCheckResult(error: '无法连接 GitHub（含备用镜像），请检查网络或代理设置');
     } catch (e) {
@@ -825,14 +844,19 @@ class AppUpdater {
           }
 
           final total = res.contentLength > 0 ? res.contentLength : info.installerSize;
+          final allowSlowAbort = i < candidates.length - 1;
           var received = 0;
           var windowBytes = 0;
           final speedSw = Stopwatch()..start();
           var lastSpeed = 0.0;
           var lastEmitMs = 0;
+          int? slowSinceMs;
+          const minSpeedBytesPerSec = 80 * 1024.0;
+          const slowWarmupMs = 6000;
+          const slowAbortHoldMs = 6000;
           sink = targetFile.openWrite();
 
-          await for (final chunk in res.timeout(const Duration(seconds: 25))) {
+          await for (final chunk in res.timeout(const Duration(seconds: 12))) {
             if (cancelToken?.isCancelled == true) {
               throw StateError('已取消下载');
             }
@@ -848,6 +872,18 @@ class AppUpdater {
                 lastSpeed = lastSpeed <= 0 ? instant : (lastSpeed * 0.6 + instant * 0.4);
                 windowBytes = 0;
                 lastEmitMs = elapsedMs;
+              }
+              if (allowSlowAbort &&
+                  elapsedMs >= slowWarmupMs &&
+                  (total <= 0 || received < total)) {
+                if (lastSpeed < minSpeedBytesPerSec) {
+                  slowSinceMs ??= elapsedMs;
+                  if (elapsedMs - slowSinceMs >= slowAbortHoldMs) {
+                    throw TimeoutException('${cand.label} 下载过慢，正在切换下一个节点');
+                  }
+                } else {
+                  slowSinceMs = null;
+                }
               }
               final pct = total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
               final eta = (total > 0 && lastSpeed > 0 && received < total)

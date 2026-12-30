@@ -821,8 +821,8 @@ class _WorkstationShellState extends State<WorkstationShell>
                   ),
                   if (_tab == 0 && _detailDrama == null && _playingDrama == null)
                     const Positioned(
-                      top: 10,
-                      right: 10,
+                      top: 13,
+                      right: 12,
                       child: _MiniAwareWindowControls(),
                     ),
                   if (_detailDrama != null)
