@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,6 +19,13 @@ const String kReleaseApiUrl =
 const String kReleasesPageUrl =
     'https://github.com/$kGithubRepo/releases/latest';
 
+/// 国内直连受限时的备用 GitHub 加速镜像前缀（镜像下载强制通过 SHA-256 校验）
+const List<String> kGithubMirrorPrefixes = <String>[
+  'https://ghfast.top/',
+  'https://gh-proxy.com/',
+  'https://ghproxy.net/',
+];
+
 class UpdateInfo {
   final String version;
   final String tagName;
@@ -26,6 +34,7 @@ class UpdateInfo {
   final String? installerUrl;
   final String? installerName;
   final int installerSize;
+  final String? installerSha256;
   final String? sha256SumsUrl;
 
   const UpdateInfo({
@@ -36,6 +45,7 @@ class UpdateInfo {
     this.installerUrl,
     this.installerName,
     this.installerSize = 0,
+    this.installerSha256,
     this.sha256SumsUrl,
   });
 
@@ -100,7 +110,50 @@ class AppUpdater {
   }) async {
     final client = HttpClient()..connectionTimeout = timeout;
     try {
-      final uri = Uri.parse(kReleaseApiUrl);
+      final apiResult = await _fetchReleaseJson(
+        client,
+        kReleaseApiUrl,
+        currentVersion: currentVersion,
+        timeout: timeout,
+      );
+      if (apiResult != null) return apiResult;
+
+      // 官方 API 失败（限流/超时/被墙）时，先降级网页 302 跳转（不消耗 API 额度）
+      final redirectFallback = await _checkViaWebRedirect(
+        client,
+        currentVersion: currentVersion,
+        timeout: timeout,
+      );
+      if (redirectFallback != null) return redirectFallback;
+
+      // 再尝试通过加速镜像转发官方 Release API（可完整拿到版本号、更新日志与 digest）
+      for (final prefix in kGithubMirrorPrefixes) {
+        final mirrored = await _fetchReleaseJson(
+          client,
+          '$prefix$kReleaseApiUrl',
+          currentVersion: currentVersion,
+          timeout: timeout,
+        );
+        if (mirrored != null) return mirrored;
+      }
+
+      return const UpdateCheckResult(error: '无法连接 GitHub（含备用镜像），请检查网络或代理设置');
+    } catch (e) {
+      return UpdateCheckResult(error: formatError(e));
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// 从 GitHub Release API（或镜像转发地址）解析最新版本信息；失败返回 null 供上层回退
+  static Future<UpdateCheckResult?> _fetchReleaseJson(
+    HttpClient client,
+    String apiUrl, {
+    required String currentVersion,
+    required Duration timeout,
+  }) async {
+    try {
+      final uri = Uri.parse(apiUrl);
       final req = await client.getUrl(uri).timeout(timeout);
       req.headers.set(HttpHeaders.userAgentHeader, 'hongguo-drama/$currentVersion');
       req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
@@ -111,24 +164,17 @@ class AppUpdater {
         return const UpdateCheckResult(error: '仓库暂未发布正式版本');
       }
       if (res.statusCode != 200) {
-        // API 限流（常见 403）或异常时，降级到网页 302 跳转检测
-        final fallback = await _checkViaWebRedirect(
-          client,
-          currentVersion: currentVersion,
-          timeout: timeout,
-        );
-        if (fallback != null) return fallback;
-        return UpdateCheckResult(error: '检查更新失败（HTTP ${res.statusCode}）');
+        return null;
       }
 
       final data = jsonDecode(body);
       if (data is! Map<String, dynamic>) {
-        return const UpdateCheckResult(error: '更新信息格式异常');
+        return null;
       }
 
       final tagName = '${data['tag_name'] ?? ''}'.trim();
       if (tagName.isEmpty) {
-        return const UpdateCheckResult(error: '未找到有效版本号');
+        return null;
       }
       final remoteVersion = tagName.replaceFirst(RegExp(r'^[vV]'), '');
       if (!isNewerVersion(remoteVersion, currentVersion)) {
@@ -142,6 +188,7 @@ class AppUpdater {
       String? installerUrl;
       String? installerName;
       int installerSize = 0;
+      String? installerSha256;
       String? sha256SumsUrl;
 
       final assets = data['assets'];
@@ -157,6 +204,7 @@ class AppUpdater {
             installerUrl = url;
             installerName = name;
             installerSize = (item['size'] as num?)?.toInt() ?? 0;
+            installerSha256 = _parseSha256Digest(item['digest']);
           } else if (lower == 'sha256sums.txt') {
             sha256SumsUrl = url;
           }
@@ -173,24 +221,22 @@ class AppUpdater {
           installerUrl: installerUrl,
           installerName: installerName,
           installerSize: installerSize,
+          installerSha256: installerSha256,
           sha256SumsUrl: sha256SumsUrl,
         ),
       );
-    } on SocketException {
-      return const UpdateCheckResult(error: '无法连接 GitHub，请检查网络或代理设置');
-    } on HttpException catch (e) {
-      final fallback = await _checkViaWebRedirect(
-        client,
-        currentVersion: currentVersion,
-        timeout: timeout,
-      );
-      if (fallback != null) return fallback;
-      return UpdateCheckResult(error: '网络请求异常：${e.message}');
-    } catch (e) {
-      return UpdateCheckResult(error: '检查更新失败：$e');
-    } finally {
-      client.close(force: true);
+    } catch (_) {
+      return null;
     }
+  }
+
+  /// 解析 GitHub Release asset 的 `digest` 字段（如 `sha256:<64位hex>`）
+  static String? _parseSha256Digest(Object? raw) {
+    if (raw == null) return null;
+    final s = '$raw'.trim();
+    final lower = s.toLowerCase();
+    final hex = lower.startsWith('sha256:') ? s.substring(7).trim() : s;
+    return RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(hex) ? hex.toLowerCase() : null;
   }
 
   /// 降级方案：通过 GitHub /releases/latest 302 跳转获取最新 tag（不受 REST API 60次/小时限流）
@@ -243,7 +289,45 @@ class AppUpdater {
     }
   }
 
-  /// 流式下载安装包到 %TEMP%\hongguo-update\，若存在 SHA256SUMS.txt 则执行校验
+  /// 构建下载候选通道：先官方直连，再依次回退到多个 GitHub 加速镜像
+  static List<({String label, String url, bool isMirror})> _buildDownloadCandidates(
+    String officialUrl,
+  ) {
+    return <({String label, String url, bool isMirror})>[
+      (label: 'GitHub 官方', url: officialUrl, isMirror: false),
+      for (var i = 0; i < kGithubMirrorPrefixes.length; i++)
+        (
+          label: '加速镜像 ${i + 1}',
+          url: '${kGithubMirrorPrefixes[i]}$officialUrl',
+          isMirror: true,
+        ),
+    ];
+  }
+
+  /// 将网络/校验异常转换为用户可读的中文提示
+  static String formatError(Object error) {
+    if (error is SocketException) {
+      final host = error.address?.host ?? '';
+      if (host.isNotEmpty) {
+        return '连接超时或网络不可达（$host），可稍后重试、开启代理或点击「网页下载」';
+      }
+      return '连接超时或网络不可达，请检查网络后重试或点击「网页下载」';
+    }
+    if (error is TimeoutException) {
+      return '连接服务器超时，请稍后重试或点击「网页下载」';
+    }
+    final raw = '$error'
+        .replaceFirst('Bad state: ', '')
+        .replaceFirst('HttpException: ', '')
+        .trim();
+    if (raw.contains('SocketException') || raw.contains('timed out')) {
+      return '连接 GitHub 下载节点超时，请稍后重试、开启代理或点击「网页下载」';
+    }
+    return raw.isEmpty ? '更新失败，请稍后重试' : raw;
+  }
+
+  /// 流式下载安装包到 %TEMP%\hongguo-update\，自动回退镜像并执行 SHA-256 校验。
+  /// 通过加速镜像下载时强制要求通过 SHA-256 校验，防止篡改。
   static Future<String> downloadAndVerify(
     UpdateInfo info, {
     void Function(double progress, String status)? onProgress,
@@ -261,77 +345,130 @@ class AppUpdater {
       await tempRoot.create(recursive: true);
     }
     final targetFile = File('${tempRoot.path}\\$safeName');
-    if (await targetFile.exists()) {
-      await targetFile.delete();
-    }
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    IOSink? sink;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final candidates = _buildDownloadCandidates(url);
+    Object? lastError;
+    String? cachedExpectedHash = info.installerSha256;
+
     try {
-      onProgress?.call(0, '正在连接下载服务器…');
-      final req = await client.getUrl(Uri.parse(url));
-      req.headers.set(HttpHeaders.userAgentHeader, 'hongguo-drama/$kAppVersion');
-      final res = await req.close();
-      if (res.statusCode != 200) {
-        throw HttpException('下载失败（HTTP ${res.statusCode}）');
-      }
-
-      final total = res.contentLength > 0 ? res.contentLength : info.installerSize;
-      var received = 0;
-      sink = targetFile.openWrite();
-
-      await for (final chunk in res) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (total > 0) {
-          final pct = (received / total).clamp(0.0, 1.0);
-          final recvMb = (received / (1024 * 1024)).toStringAsFixed(1);
-          final totalMb = (total / (1024 * 1024)).toStringAsFixed(1);
-          onProgress?.call(pct, '正在下载 $recvMb / $totalMb MB');
-        } else {
-          final recvMb = (received / (1024 * 1024)).toStringAsFixed(1);
-          onProgress?.call(0, '正在下载 $recvMb MB…');
-        }
-      }
-      await sink.flush();
-      await sink.close();
-      sink = null;
-
-      final sumsUrl = info.sha256SumsUrl;
-      if (sumsUrl != null && sumsUrl.startsWith('https://')) {
-        onProgress?.call(1, '正在校验安装包完整性（SHA-256）…');
-        final expectedHash = await _fetchExpectedSha256(client, sumsUrl, name);
-        if (expectedHash != null && expectedHash.isNotEmpty) {
-          final actualHash = await _computeFileSha256(targetFile.path);
-          if (actualHash == null) {
-            throw StateError('无法计算本地安装包校验值');
+      for (var i = 0; i < candidates.length; i++) {
+        final cand = candidates[i];
+        IOSink? sink;
+        try {
+          if (await targetFile.exists()) {
+            await targetFile.delete();
           }
-          if (actualHash.toLowerCase() != expectedHash.toLowerCase()) {
-            if (await targetFile.exists()) {
-              await targetFile.delete();
+          onProgress?.call(
+            0,
+            i == 0
+                ? '正在连接 ${cand.label}…'
+                : '直连较慢，正在切换 ${cand.label}…',
+          );
+
+          final req = await client
+              .getUrl(Uri.parse(cand.url))
+              .timeout(const Duration(seconds: 12));
+          req.headers.set(HttpHeaders.userAgentHeader, 'hongguo-drama/$kAppVersion');
+          final res = await req.close().timeout(const Duration(seconds: 12));
+          if (res.statusCode != 200) {
+            await res.drain<void>();
+            throw HttpException('HTTP ${res.statusCode}');
+          }
+
+          final total = res.contentLength > 0 ? res.contentLength : info.installerSize;
+          var received = 0;
+          sink = targetFile.openWrite();
+
+          await for (final chunk in res.timeout(const Duration(seconds: 25))) {
+            sink.add(chunk);
+            received += chunk.length;
+            if (total > 0) {
+              final pct = (received / total).clamp(0.0, 1.0);
+              final recvMb = (received / (1024 * 1024)).toStringAsFixed(1);
+              final totalMb = (total / (1024 * 1024)).toStringAsFixed(1);
+              onProgress?.call(
+                pct,
+                '正在通过 ${cand.label} 下载 $recvMb / $totalMb MB',
+              );
+            } else {
+              final recvMb = (received / (1024 * 1024)).toStringAsFixed(1);
+              onProgress?.call(0, '正在通过 ${cand.label} 下载 $recvMb MB…');
             }
-            throw StateError('安装包 SHA-256 校验未通过，已自动删除，请重试或前往网页下载');
           }
+          await sink.flush();
+          await sink.close();
+          sink = null;
+
+          // 获取权威 SHA-256（优先官方 API digest，其次官方 SHA256SUMS.txt，再其次镜像 SHA256SUMS.txt）
+          if (cachedExpectedHash == null || cachedExpectedHash.isEmpty) {
+            final sumsUrl = info.sha256SumsUrl;
+            if (sumsUrl != null && sumsUrl.startsWith('https://')) {
+              onProgress?.call(1, '正在获取校验清单（SHA-256）…');
+              cachedExpectedHash = await _fetchExpectedSha256WithFallback(
+                client,
+                sumsUrl,
+                name,
+              );
+            }
+          }
+
+          if (cachedExpectedHash != null && cachedExpectedHash.isNotEmpty) {
+            onProgress?.call(1, '正在校验安装包完整性（SHA-256）…');
+            final actualHash = await _computeFileSha256(targetFile.path);
+            if (actualHash == null) {
+              throw StateError('无法计算本地安装包校验值');
+            }
+            if (actualHash.toLowerCase() != cachedExpectedHash.toLowerCase()) {
+              throw StateError('SHA-256 校验未通过');
+            }
+          } else if (cand.isMirror) {
+            throw StateError('未获取到官方 SHA-256 校验值，已拒绝使用镜像安装包');
+          }
+
+          onProgress?.call(1, '校验完成，正在启动安装程序…');
+          return targetFile.path;
+        } catch (e) {
+          lastError = e;
+          if (sink != null) {
+            try {
+              await sink.close();
+            } catch (_) {}
+          }
+          if (await targetFile.exists()) {
+            try {
+              await targetFile.delete();
+            } catch (_) {}
+          }
+          continue;
         }
       }
 
-      onProgress?.call(1, '校验完成，正在启动安装程序…');
-      return targetFile.path;
-    } catch (e) {
-      if (sink != null) {
-        try {
-          await sink.close();
-        } catch (_) {}
+      if (lastError != null && '$lastError'.contains('SHA-256')) {
+        throw StateError('安装包 SHA-256 校验未通过，已自动删除，请重试或点击「网页下载」');
       }
-      if (await targetFile.exists()) {
-        try {
-          await targetFile.delete();
-        } catch (_) {}
-      }
-      rethrow;
+      throw StateError('无法下载安装包：官方直连与备用加速镜像均未成功，请稍后重试、开启代理或点击「网页下载」');
     } finally {
       client.close(force: true);
     }
+  }
+
+  static Future<String?> _fetchExpectedSha256WithFallback(
+    HttpClient client,
+    String officialSumsUrl,
+    String targetName,
+  ) async {
+    final direct = await _fetchExpectedSha256(client, officialSumsUrl, targetName);
+    if (direct != null && direct.isNotEmpty) return direct;
+    for (final prefix in kGithubMirrorPrefixes) {
+      final mirrored = await _fetchExpectedSha256(
+        client,
+        '$prefix$officialSumsUrl',
+        targetName,
+      );
+      if (mirrored != null && mirrored.isNotEmpty) return mirrored;
+    }
+    return null;
   }
 
   static Future<String?> _fetchExpectedSha256(

@@ -72,7 +72,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       if (!mounted) return;
       setState(() {
         _downloading = false;
-        _error = '$e'.replaceFirst('Bad state: ', '').replaceFirst('HttpException: ', '');
+        _error = AppUpdater.formatError(e);
       });
     }
   }
