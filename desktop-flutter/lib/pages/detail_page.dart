@@ -87,7 +87,7 @@ class _DetailPageState extends State<DetailPage> {
 
   Future<void> _loadDetailViewMode() async {
     try {
-      final prefs = await widget.core.fetchPrefs();
+      final prefs = widget.core.cachedPrefs ?? await widget.core.fetchPrefs();
       final isStudio = '${prefs['detailViewMode'] ?? 'classic'}' == 'studio';
       if (mounted && _useStudioView != isStudio) {
         setState(() => _useStudioView = isStudio);
@@ -119,6 +119,7 @@ class _DetailPageState extends State<DetailPage> {
 
   @override
   void dispose() {
+    widget.core.previewSelection(null);
     _noticeTimer?.cancel();
     widget.store.removeListener(_onStoreChanged);
     _jumpCtrl.dispose();
@@ -978,6 +979,7 @@ class _DetailPageState extends State<DetailPage> {
         current: _current,
         isUpcoming: _isUpcoming,
         parseSeasonNumFromTitle: _parseSeasonNumFromTitle,
+        onPreview: (item) => widget.core.previewSelection(item, detailsOnly: true),
         onSwitchDrama: _switchDrama,
       );
 

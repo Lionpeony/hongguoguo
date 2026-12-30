@@ -11,7 +11,10 @@ import 'package:window_manager/legacy.dart';
 import '../core_client.dart';
 import '../local_store.dart';
 import '../services/mpv_tuning.dart';
+import '../services/category_recommendations.dart';
+import '../services/request_cache.dart';
 import '../services/render_quality_controller.dart';
+import '../services/playback_retry.dart';
 import '../services/shared_player_lease.dart';
 import '../widgets/cinema_surface.dart';
 import '../widgets/comments_drawer.dart';
@@ -91,11 +94,9 @@ class _FeedPageState extends State<FeedPage> {
 
   int _activeSlot = 0;
   final Map<int, String> _slotUrls = {};
-  final Map<String, PlayInfo> _playCache = {};
   final Map<String, (int, int)> _seriesCountsCache = {}; // seriesId -> (likeCount, favoriteCount)
   final Map<String, int> _commentCountCache = {}; // seriesId:vid -> total
 
-  static const int _maxPlayCache = 60;
   static const int _maxSeriesCountsCache = 120;
   static const int _maxCommentCountCache = 160;
 
@@ -108,6 +109,9 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   String _channel = 'recommend';
+  String _itemsChannel = 'recommend';
+  late String _scope;
+  String _recommendationSource = '';
   List<DramaItem> _items = const [];
   int _index = 0;
   bool _loading = true;
@@ -143,7 +147,20 @@ class _FeedPageState extends State<FeedPage> {
   final ValueNotifier<Duration> _positionNotifier = ValueNotifier(Duration.zero);
   Duration _duration = Duration.zero;
   double? _videoAspect;
-  PlayInfo? _currentPlay;
+  PlayInfo? _activeInfo;
+  PlayInfo? get _currentPlay {
+    if (_items.isEmpty || _index >= _items.length) return null;
+    final item = _items[_index];
+    final info = _activeInfo;
+    return info != null && info.matchesEpisode(item, _lockedEpIndex ?? item.firstVidIndex)
+        ? info
+        : null;
+  }
+
+  set _currentPlay(PlayInfo? info) => _activeInfo = info;
+  final _retry = PlaybackRetry();
+  bool _opening = false;
+  bool _openFailed = false;
   DateTime _lastWheel = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastWheelSample = DateTime.fromMillisecondsSinceEpoch(0);
   double _wheelAccum = 0.0;
@@ -160,6 +177,9 @@ class _FeedPageState extends State<FeedPage> {
   @override
   void initState() {
     super.initState();
+    // Overlap the first network request with creation of the two video slots.
+    _scope = widget.store.recommendationScope;
+    unawaited(_loadChannel(_channel));
     _playerA = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn));
     _playerB = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn));
     applyFastSeekTuning(_playerA);
@@ -184,7 +204,6 @@ class _FeedPageState extends State<FeedPage> {
     MiniWindowController.instance.addListener(_onMiniChanged);
     _bindActiveListeners();
     _loadPrefs();
-    _loadChannel(_channel);
   }
 
   Future<void> _loadPrefs() async {
@@ -260,12 +279,35 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   void _onStoreChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_scope != widget.store.recommendationScope) {
+      _scope = widget.store.recommendationScope;
+      _recommendationSource = '';
+      _channelCache.clear();
+      _categories.clear();
+      _categoryReads.clear();
+      _channelHover?.cancel();
+      _slotUrls.clear();
+      _reloadAfterAccountChange = !widget.active;
+      _reqGen++;
+      _channelGen++;
+      _loadingMore = false;
+      if (!_borrowed) {
+        unawaited(_activePlayer.pause());
+        unawaited(_standbyPlayer.pause());
+      }
+      _clearPlayback();
+      _items = const [];
+      _index = 0;
+      _loading = true;
+      _switchingChannel = false;
+      if (widget.active) unawaited(_loadChannel(_channel));
+    }
+    setState(() {});
   }
 
   void _showNotice(String text) {
     _noticeTimer?.cancel();
-    _channelDebounce?.cancel();
     _arrowRightHoldTimer?.cancel();
     _doubleTapHeartTimer?.cancel();
     if (!mounted) return;
@@ -283,6 +325,15 @@ class _FeedPageState extends State<FeedPage> {
         _items.isNotEmpty &&
         _items[_index].seriesId == widget.resumeSeriesId;
     if (!oldWidget.active && widget.active) {
+      if (_reloadAfterAccountChange) {
+        _reloadAfterAccountChange = false;
+        if (_borrowed) {
+          _borrowed = false;
+          _bindActiveListeners();
+          unawaited(_activePlayer.pause());
+        }
+        unawaited(_loadChannel(_channel));
+      }
       if (_borrowed) {
         // 从播放页归还共享 libmpv 实例：原地重新接管监听与实时状态，零停顿零闪烁
         _borrowed = false;
@@ -321,7 +372,9 @@ class _FeedPageState extends State<FeedPage> {
         unawaited(_loadPrefs());
       } else {
         unawaited(_loadPrefs());
-        if (hasResume) {
+        if (_currentPlay == null && _items.isNotEmpty) {
+          unawaited(_playIndex(_index));
+        } else if (hasResume) {
           final curVid = _currentPlay?.vid ?? _items[_index].firstVid;
           final sameEp = (widget.resumeVid ?? '').isEmpty || widget.resumeVid == curVid;
           final targetPos = widget.resumePosition;
@@ -399,10 +452,19 @@ class _FeedPageState extends State<FeedPage> {
         if (mounted) setState(() => _playing = v);
       }),
       p.stream.buffering.listen((v) {
-        if (mounted) setState(() => _buffering = v);
+        if (mounted && _currentPlay != null) setState(() => _buffering = v);
+      }),
+      p.stream.error.listen((error) {
+        if (!mounted || !widget.active || _borrowed || p != _activePlayer || error.trim().isEmpty) return;
+        if (_opening) {
+          _openFailed = true;
+        } else if (_currentPlay != null) {
+          _recoverFeed(_currentPlay!);
+        }
       }),
       p.stream.position.listen((v) {
-        if (!mounted) return;
+        if (!mounted || _currentPlay == null || p != _activePlayer) return;
+        if (_playing && !_buffering) _retry.observe(v);
         _position = v;
         _positionNotifier.value = v;
         final hasVideoDims = (p.state.width ?? 0) > 0 && (p.state.height ?? 0) > 0;
@@ -426,7 +488,7 @@ class _FeedPageState extends State<FeedPage> {
         if (mounted) setState(() => _duration = v);
       }),
       p.stream.completed.listen((done) {
-        if (!done || !mounted || !widget.active || _items.isEmpty) return;
+        if (!done || !mounted || !widget.active || _items.isEmpty || _currentPlay == null) return;
         if (_lockSeries) {
           unawaited(_advanceLockedEpisode());
         } else {
@@ -466,51 +528,83 @@ class _FeedPageState extends State<FeedPage> {
         vidIndexOverride: nextEp.index,
       );
       if (!mounted || gen != _reqGen || !_lockSeries || info == null) return;
+      _retry.reset();
       _lockedEpIndex = nextEp.index;
-      _currentPlay = info;
+      _currentPlay = null;
       _position = Duration.zero;
       _positionNotifier.value = Duration.zero;
-      await _activePlayer.open(Media(info.url), play: true);
-      if (!mounted || gen != _reqGen) return;
-      setState(() {});
+      if (!await _openFeed(info, gen)) return;
       _showNotice('锁定本剧：连播第 ${nextEp.index} 集');
     } catch (_) {
       if (mounted) _showNotice('连播下一集失败');
     }
   }
 
-  final Map<String, int> _channelPages = {};
+  final _categories = <String, CategoryRecommendations>{};
+  Timer? _channelHover;
+  final _categoryReads = RequestCache<(String, int, String?), BrowseResult>(
+    9, const Duration(seconds: 30), accept: (v) => v.items.isNotEmpty,
+  );
+
+  Future<BrowseResult> _readCategory(String category, int page, String? sort) =>
+      _categoryReads.get((category, page, sort), () => widget.core.fetchBrowseWithGenres(
+        category: category, page: page, filters: sort == null ? null : {'sort': sort},
+      ));
+
+  void _previewChannel(String slug) {
+    _channelHover?.cancel();
+    if (!_preloadNext || slug == _channel || slug == 'recommend' ||
+        _channelCache.containsKey(slug)) {
+      return;
+    }
+    _channelHover = Timer(const Duration(milliseconds: 150), () {
+      if (!mounted || !widget.active || slug == _channel) return;
+      // Only warm public catalog data. Never consume the account's recommendation cursor.
+      for (final source in [slug, slug.substring('hot-'.length)]) {
+        unawaited(_readCategory(source, 1, null).then<void>((_) {}, onError: (Object _) {}));
+      }
+    });
+  }
   final Map<String, List<DramaItem>> _channelCache = {};
-  final Set<String> _channelSeen = {};
+  String get _sourceLabel => _channel == 'recommend'
+      ? _recommendationSource
+      : _categories[_channel]?.source ?? '';
+
+  Future<List<DramaItem>> _categoryBatch(String channel, int generation, {bool refresh = false}) {
+    final feed = _categories.putIfAbsent(channel, () => CategoryRecommendations(channel));
+    return feed.next(
+      _readCategory,
+      widget.store,
+      () => mounted && _channelGen == generation && _channel == channel,
+      refresh: refresh,
+    );
+  }
   bool _switchingChannel = false;
-  Timer? _channelDebounce;
+  Future<List<DramaItem>> _recommend(int generation, {bool reset = false}) async {
+    final batch = await widget.core.fetchRecommend(count: 14, reset: reset);
+    if (!mounted || generation != _channelGen) return const [];
+    _recommendationSource = batch.sourceLabel;
+    return widget.store.rankRecommendations(batch.items);
+  }
   bool _loadingMore = false;
+  bool _reloadAfterAccountChange = false;
 
   Future<void> _appendMore() async {
-    if (_loadingMore || _loading || _items.isEmpty) return;
+    if (_loadingMore || _loading || _switchingChannel || _items.isEmpty) return;
     final channel = _channel;
     final cGen = _channelGen;
     _loadingMore = true;
     try {
       final existing = _items.map((e) => e.seriesId).toSet();
-      List<DramaItem> incoming = [];
-      if (channel == 'recommend') {
-        incoming = await widget.core.fetchRecommend(count: 14);
-      } else {
-        final nextPage = (_channelPages[channel] ?? 0) + 1;
-        final batch = await widget.core.fetchBrowse(category: channel, page: nextPage);
-        if (batch.isNotEmpty) {
-          _channelPages[channel] = nextPage;
-          incoming = batch;
-        }
-      }
+      final incoming = channel == 'recommend'
+          ? await _recommend(cGen)
+          : await _categoryBatch(channel, cGen);
       if (!mounted || cGen != _channelGen) return;
       final added = <DramaItem>[];
       for (final d in incoming) {
         if (d.seriesId.isEmpty || existing.contains(d.seriesId)) continue;
         existing.add(d.seriesId);
         added.add(d);
-        if (channel != 'recommend') _channelSeen.add(d.seriesId);
       }
       if (added.isNotEmpty) {
         setState(() => _items = [..._items, ...added]);
@@ -518,21 +612,24 @@ class _FeedPageState extends State<FeedPage> {
     } catch (_) {
       // 自动续载失败保持静默，不影响当前观看
     } finally {
-      _loadingMore = false;
+      if (cGen == _channelGen) _loadingMore = false;
     }
   }
 
   Future<void> _loadChannel(String channel) async {
+    _channelHover?.cancel();
     final cGen = ++_channelGen;
-    _channelDebounce?.cancel();
+    _loadingMore = false;
     if (_items.isNotEmpty) {
-      _channelCache[_channel] = _items;
+      _channelCache[_itemsChannel] = _items;
     }
     final isSwitchingChannel = channel != _channel;
     if (isSwitchingChannel) {
       _reqGen++;
-      unawaited(_activePlayer.pause());
-      unawaited(_standbyPlayer.pause());
+      if (!_borrowed) {
+        unawaited(_activePlayer.pause());
+        unawaited(_standbyPlayer.pause());
+      }
       _slotUrls.clear();
     }
     final cached = _channelCache[channel];
@@ -540,11 +637,15 @@ class _FeedPageState extends State<FeedPage> {
       setState(() {
         _channel = channel;
         _items = cached;
+        _itemsChannel = channel;
+        _clearPlayback();
         _index = 0;
         _loading = false;
         _switchingChannel = false;
         _error = '';
         _expanded = false;
+        _hasFirstFrame = false;
+        _buffering = true;
       });
       if (_pageController.hasClients) _pageController.jumpToPage(0);
       if (widget.active) unawaited(_playIndex(0));
@@ -560,50 +661,44 @@ class _FeedPageState extends State<FeedPage> {
     });
 
     if (isSwitchingChannel) {
-      // 120ms 轻量防抖：连续狂点频道时仅真正加载最后停下的那个
-      final completer = Completer<bool>();
-      _channelDebounce = Timer(const Duration(milliseconds: 120), () {
-        if (!completer.isCompleted) completer.complete(true);
-      });
-      await completer.future;
+      // Coalesce rapid clicks without delaying a cache hit.
+      await Future<void>.delayed(const Duration(milliseconds: 55));
       if (!mounted || cGen != _channelGen) return;
     }
 
     try {
       List<DramaItem> feed;
       if (channel == 'recommend') {
-        feed = await widget.core.fetchRecommend(count: 14);
+        feed = await _recommend(cGen, reset: !isSwitchingChannel && keepVisible);
       } else {
-        final nextPage = (_channelPages[channel] ?? 0) + 1;
-        var batch = await widget.core.fetchBrowse(category: channel, page: nextPage);
-        if (batch.isEmpty && nextPage > 1) {
-          _channelPages[channel] = 1;
-          batch = await widget.core.fetchBrowse(category: channel, page: 1);
-        } else {
-          _channelPages[channel] = nextPage;
-        }
-        final fresh = batch.where((d) => !_channelSeen.contains(d.seriesId)).toList();
-        feed = fresh.isNotEmpty ? fresh : batch;
-        for (final d in feed) {
-          _channelSeen.add(d.seriesId);
-        }
+        feed = await _categoryBatch(channel, cGen, refresh: !isSwitchingChannel && keepVisible);
       }
       if (!mounted || cGen != _channelGen) return;
       if (feed.isEmpty) {
         setState(() {
           _loading = false;
           _switchingChannel = false;
+          if (_items.isNotEmpty) _channel = _itemsChannel;
           if (_items.isEmpty) _error = '暂未获取到片源，请稍后重试';
         });
         if (_items.isNotEmpty) _showNotice('暂未获取到新片源');
         return;
       }
       _channelCache[channel] = feed;
+      _reqGen++;
+      if (!_borrowed) {
+        unawaited(_activePlayer.pause());
+        unawaited(_standbyPlayer.pause());
+      }
       setState(() {
         _items = feed;
+        _itemsChannel = channel;
+        _clearPlayback();
         _index = 0;
         _loading = false;
         _switchingChannel = false;
+        _hasFirstFrame = false;
+        _buffering = true;
       });
       if (_pageController.hasClients) _pageController.jumpToPage(0);
       if (widget.active) unawaited(_playIndex(0));
@@ -615,6 +710,7 @@ class _FeedPageState extends State<FeedPage> {
         setState(() {
           _loading = false;
           _switchingChannel = false;
+          if (_items.isNotEmpty) _channel = _itemsChannel;
           if (_items.isEmpty) _error = '加载失败：$e';
         });
         if (_items.isNotEmpty) _showNotice('切换失败，请稍后重试');
@@ -622,39 +718,93 @@ class _FeedPageState extends State<FeedPage> {
     }
   }
 
-  Future<void> _playIndex(int idx) async {
+  void _clearPlayback() {
+    _currentPlay = null;
+    _opening = false;
+    _retry.reset();
+    _lockedEpIndex = null;
+    _lockedEpisodes = const [];
+    _position = Duration.zero;
+    _positionNotifier.value = Duration.zero;
+    _duration = Duration.zero;
+    _hasFirstFrame = false;
+  }
+
+  void _recoverFeed(PlayInfo failed) {
+    if (_items.isEmpty || _borrowed || !widget.active) return;
+    final item = _items[_index];
+    widget.core.invalidatePlayback(item, failed.episodeIndex, 'auto');
+    _slotUrls.remove(_activeSlot);
+    if (!_retry.take()) {
+      setState(() {
+        _currentPlay = null;
+        _buffering = false;
+        _hasFirstFrame = false;
+      });
+      _showNotice('播放连接失败，请重新打开或下滑切换');
+      return;
+    }
+    unawaited(_playIndex(_index, failed: failed));
+  }
+
+  Future<bool> _openFeed(PlayInfo info, int gen) async {
+    _opening = true;
+    _openFailed = false;
+    _slotUrls.remove(_activeSlot);
+    try {
+      await _activePlayer.open(Media(info.url), play: widget.active && gen == _reqGen);
+    } catch (_) {
+      if (gen == _reqGen) _openFailed = true;
+    }
+    if (!mounted || gen != _reqGen) {
+      if (mounted && !_borrowed && _currentPlay == null) await _activePlayer.pause();
+      return false;
+    }
+    _opening = false;
+    if (_openFailed) {
+      _recoverFeed(info);
+      return false;
+    }
+    _slotUrls[_activeSlot] = info.url;
+    setState(() {
+      _currentPlay = info;
+      _buffering = false;
+    });
+    return true;
+  }
+
+  Future<void> _playIndex(int idx, {PlayInfo? failed}) async {
     if (idx < 0 || idx >= _items.length) return;
     final gen = ++_reqGen;
     final item = _items[idx];
+    final resume = failed == null ? Duration.zero : _position;
 
     setState(() {
+      if (failed == null) _clearPlayback();
+      _currentPlay = null;
       _index = idx;
       _buffering = true;
       _hasFirstFrame = false;
       _expanded = false;
-      _lockedEpIndex = null;
-      _lockedEpisodes = const [];
-      _position = Duration.zero;
-      _positionNotifier.value = Duration.zero;
-      _duration = Duration.zero;
       _videoAspect = null;
     });
 
     try {
-      PlayInfo? info = _playCache[item.seriesId];
-      info ??= await widget.core.resolvePlay(item);
+      await _activePlayer.pause();
+      if (gen != _reqGen || !mounted) return;
+      final info = failed == null
+          ? await widget.core.resolvePlay(item)
+          : await widget.core.resolvePlay(item, vidOverride: failed.vid,
+              vidIndexOverride: _lockedEpIndex ?? item.firstVidIndex, failedRoute: failed.routeId);
       if (gen != _reqGen || !mounted) return;
       if (info == null) {
         setState(() => _buffering = false);
         _showNotice('该剧暂无法解析，请下滑切换');
         return;
       }
-      _putLru(_playCache, item.seriesId, info, _maxPlayCache);
 
       final standbySlot = 1 - _activeSlot;
-      if (_slotUrls[standbySlot] == info.url) {
-        await _activePlayer.pause();
-        if (gen != _reqGen || !mounted) return;
+      if (failed == null && _slotUrls[standbySlot] == info.url) {
         final standbyReady = (_standbyPlayer.state.width ?? 0) > 0 &&
             (_standbyPlayer.state.height ?? 0) > 0 &&
             _standbyPlayer.state.position >= const Duration(milliseconds: 120);
@@ -682,19 +832,9 @@ class _FeedPageState extends State<FeedPage> {
         if (gen != _reqGen || !mounted) return;
         await _activePlayer.setVolume(_muted ? 0 : _volume);
         if (gen != _reqGen || !mounted) return;
-        await _activePlayer.open(Media(info.url), play: widget.active && gen == _reqGen);
-        if (gen != _reqGen || !mounted) {
-          // 只要请求已过期（无论是否切走页面），立即暂停防止旧频道覆盖新状态或抢占解码器
-          await _activePlayer.pause();
-          return;
-        }
-        _slotUrls[_activeSlot] = info.url;
-        if (!widget.active) await _activePlayer.pause();
-        if (mounted && gen == _reqGen) {
-          setState(() {
-            _currentPlay = info;
-            _buffering = false;
-          });
+        if (!await _openFeed(info, gen)) return;
+        if (resume > Duration.zero && gen == _reqGen && mounted) {
+          await _activePlayer.seek(resume);
         }
       }
 
@@ -786,16 +926,17 @@ class _FeedPageState extends State<FeedPage> {
       );
     }
     try {
-      final info = _playCache[nextItem.seriesId] ?? await widget.core.resolvePlay(nextItem);
+      final info = await widget.core.resolvePlay(nextItem);
       if (info == null || gen != _reqGen || !mounted) return;
-      _putLru(_playCache, nextItem.seriesId, info, _maxPlayCache);
       final standbySlot = 1 - _activeSlot;
       final standby = _standbyPlayer;
       if (_slotUrls[standbySlot] == info.url) return;
+      if (gen != _reqGen || !mounted || _borrowed || _switchingChannel) return;
       await standby.setVolume(0);
-      if (gen != _reqGen || !mounted || _borrowed) return;
+      if (gen != _reqGen || !mounted || _borrowed || _switchingChannel) return;
+      _slotUrls.remove(standbySlot);
       await standby.open(Media(info.url), play: true);
-      if (gen != _reqGen || !mounted || _borrowed) {
+      if (gen != _reqGen || !mounted || _borrowed || _switchingChannel) {
         await standby.pause();
         return;
       }
@@ -803,7 +944,7 @@ class _FeedPageState extends State<FeedPage> {
       // 静音预解码出真实首帧后立即暂停，滑过去时直接切现成有画面的纹理
       final deadline = DateTime.now().add(const Duration(milliseconds: 650));
       while (DateTime.now().isBefore(deadline)) {
-        if (gen != _reqGen || !mounted || _borrowed) break;
+        if (gen != _reqGen || !mounted || _borrowed || _switchingChannel) break;
         if ((standby.state.width ?? 0) > 0 &&
             (standby.state.height ?? 0) > 0 &&
             standby.state.position >= const Duration(milliseconds: 120)) {
@@ -821,6 +962,11 @@ class _FeedPageState extends State<FeedPage> {
     if (_items.isEmpty) return;
     final target = (_index + delta).clamp(0, _items.length - 1);
     if (target == _index) return;
+    if (target > _index && _hasFirstFrame && _currentPlay != null &&
+        !_buffering && _playing && _position < const Duration(seconds: 3) &&
+        _duration > const Duration(seconds: 10)) {
+      widget.store.recordQuickSkip(_items[_index]);
+    }
     _pageController.animateToPage(
       target,
       duration: const Duration(milliseconds: 260),
@@ -888,11 +1034,12 @@ class _FeedPageState extends State<FeedPage> {
 
   @override
   void dispose() {
+    _channelHover?.cancel();
+    _categoryReads.clear();
     if (MiniWindowController.instance.isMini) {
       unawaited(MiniWindowController.instance.restore());
     }
     _noticeTimer?.cancel();
-    _channelDebounce?.cancel();
     _arrowRightHoldTimer?.cancel();
     _doubleTapHeartTimer?.cancel();
     MiniWindowController.instance.removeListener(_onMiniChanged);
@@ -1069,7 +1216,9 @@ class _FeedPageState extends State<FeedPage> {
                         scrollDirection: Axis.vertical,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: _items.length,
-                        onPageChanged: (idx) => _playIndex(idx),
+                        onPageChanged: (idx) {
+                          if (idx != _index && !_switchingChannel) unawaited(_playIndex(idx));
+                        },
                         itemBuilder: (context, idx) {
                           final item = _items[idx];
                           final isCurrent = idx == _index;
@@ -1157,7 +1306,7 @@ class _FeedPageState extends State<FeedPage> {
                                                 final cur = _items[_index];
                                                 final curVid = _currentPlay?.vid ?? cur.firstVid;
                                                 if (!widget.store.isLiked(cur.seriesId, curVid)) {
-                                                  widget.store.toggleLike(cur.seriesId, curVid);
+                                                  widget.store.toggleLike(cur.seriesId, curVid, drama: cur);
                                                 }
                                                 _doubleTapHeartTimer?.cancel();
                                                 setState(() {});
@@ -1369,7 +1518,8 @@ class _FeedPageState extends State<FeedPage> {
                                         borderRadius: BorderRadius.circular(999),
                                         onTap: () {
                                           if (widget.onPlayFull != null) {
-                                            final curVid = _currentPlay?.vid ?? item.firstVid;
+                                            final targetIndex = isCurrent ? (_lockedEpIndex ?? item.firstVidIndex) : item.firstVidIndex;
+                                            final curVid = item.episodeVid(targetIndex, isCurrent ? _currentPlay?.vid : null);
                                             final sCounts = _seriesCountsCache[item.seriesId];
                                             SharedPlayerLease? lease;
                                             if (isCurrent && _currentPlay != null && _currentPlay!.url.isNotEmpty) {
@@ -1391,11 +1541,11 @@ class _FeedPageState extends State<FeedPage> {
                                             widget.onPlayFull!(
                                               item,
                                               vid: curVid,
-                                              vidIndex: isCurrent ? (_lockedEpIndex ?? item.firstVidIndex) : item.firstVidIndex,
-                                              position: _position,
+                                              vidIndex: targetIndex,
+                                              position: isCurrent && _currentPlay != null ? _position : Duration.zero,
                                               muted: _muted,
                                               volume: _volume,
-                                              playInfo: isCurrent ? _currentPlay : _playCache[item.seriesId],
+                                              playInfo: isCurrent ? _currentPlay : null,
                                               sharedLease: lease,
                                               likeCount: sCounts?.$1,
                                               favoriteCount: sCounts?.$2,
@@ -1470,7 +1620,7 @@ class _FeedPageState extends State<FeedPage> {
                                               active: liked,
                                               accentRed: liked,
                                               onTap: () {
-                                                final nowLiked = widget.store.toggleLike(item.seriesId, curVid);
+                                                final nowLiked = widget.store.toggleLike(item.seriesId, curVid, drama: item);
                                                 _showNotice(nowLiked ? '已本地点赞' : '已取消点赞');
                                               },
                                             ),
@@ -1639,7 +1789,10 @@ class _FeedPageState extends State<FeedPage> {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           for (final (slug, label) in _channels)
-                                            GestureDetector(
+                                            MouseRegion(
+                                              onEnter: (_) => _previewChannel(slug),
+                                              onExit: (_) => _channelHover?.cancel(),
+                                              child: GestureDetector(
                                               onTap: () {
                                                 if (_channel != slug) _loadChannel(slug);
                                               },
@@ -1674,6 +1827,7 @@ class _FeedPageState extends State<FeedPage> {
                                                   ],
                                                 ),
                                               ),
+                                              ),
                                             ),
                                         ],
                                       ),
@@ -1702,7 +1856,9 @@ class _FeedPageState extends State<FeedPage> {
                                         IconButton(
                                           onPressed: () => _loadChannel(_channel),
                                           icon: const Icon(LucideIcons.refreshCw, size: 17, color: Color(0xE6F5F5F7)),
-                                          tooltip: '刷新推荐流',
+                                          tooltip: _sourceLabel.isNotEmpty
+                                              ? '刷新推荐流 · 最近一批来自$_sourceLabel'
+                                              : '刷新推荐流',
                                         ),
                                         Container(
                                           width: 1,
@@ -2152,7 +2308,7 @@ class _FeedPageState extends State<FeedPage> {
                                       setState(() {
                                         _lockSeries = !_lockSeries;
                                         if (_lockSeries && _items.isNotEmpty) {
-                                          _lockedEpIndex = _items[_index].firstVidIndex;
+                                          _lockedEpIndex ??= _items[_index].firstVidIndex;
                                           _lockedEpisodes = const [];
                                         }
                                       });

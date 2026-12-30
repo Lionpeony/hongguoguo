@@ -3,12 +3,52 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'models/core_models.dart';
+import 'services/request_cache.dart';
 import 'services/app_logger.dart';
 
 export 'models/core_models.dart';
 
 /// 启动并管理无 WebView2 的 Rust `--core-server` 守护进程。
 class HongguoCoreClient {
+  final _episodes = RequestCache<(String, String), EpisodeListResult>(
+    12, const Duration(minutes: 2), accept: (v) => v.episodes.isNotEmpty,
+  );
+  final _details = RequestCache<String, SeriesDetailBundle>(
+    12, const Duration(minutes: 2), accept: (v) => v.seasons.isNotEmpty || v.related.isNotEmpty,
+  );
+  final _streams = RequestCache<(String, String, String, int, String), PlayInfo?>(
+    8, const Duration(seconds: 90),
+  );
+  void _clearMediaCache() {
+    _previewTimer?.cancel();
+    _episodes.clear();
+    _details.clear();
+    _streams.clear();
+  }
+  Timer? _previewTimer;
+
+  // Ignore pointer travel across the grid. On click, normal reads join any
+  // preview that has already started, including the selected quality.
+  void previewSelection(DramaItem? drama, {EpisodeItem? episode, bool detailsOnly = false,
+      String? quality}) {
+    _previewTimer?.cancel();
+    if (drama == null || cachedPrefs?['preloadNext'] == false || !isReady) return;
+    _previewTimer = Timer(const Duration(milliseconds: 180), () async {
+      if (episode == null) {
+        unawaited(fetchEpisodeBundle(drama).then<void>((_) {}, onError: (Object _) {}));
+        if (detailsOnly) {
+          unawaited(fetchSeriesDetail(drama.seriesId).then<void>((_) {}, onError: (Object _) {}));
+          return;
+        }
+      }
+      try {
+        await resolvePlay(drama, vidOverride: episode?.vid, vidIndexOverride: episode?.index ?? 1,
+            quality: quality ?? '${cachedPrefs?['defaultQuality'] ?? 'auto'}');
+      } catch (_) {
+        // A failed preview is never cached. A click will retry normally.
+      }
+    });
+  }
   Process? _process;
   int? _port;
   String? _token;
@@ -43,7 +83,10 @@ class HongguoCoreClient {
     return 'http://127.0.0.1:$_port/api/cover?u=$encoded&token=$_token';
   }
 
-  Future<void> start() async {
+  Future<void>? _starting;
+  Future<void> start() => _starting ??= _start().whenComplete(() => _starting = null);
+
+  Future<void> _start() async {
     if (isReady) return;
     final exePath = _resolveCoreExe();
     final proc = await Process.start(
@@ -144,7 +187,24 @@ class HongguoCoreClient {
     return _decodeJsonResponse(resp, fallbackError: fallbackError, checkSuccess: checkSuccess);
   }
 
-  Future<List<DramaItem>> fetchRecommend({int count = 14, bool reset = false}) async {
+  String _scope = 'guest';
+  int _accountRevision = 0;
+  void Function(String)? onRecommendationScopeChanged;
+
+  AccountStatus _accountStatus(Map<String, dynamic> data, {int? revision}) {
+    final status = AccountStatus.fromJson(data);
+    if (revision != null && revision != _accountRevision) return status;
+    if (_scope != status.recommendationScope) {
+      _scope = status.recommendationScope;
+      _clearMediaCache();
+      _accountRevision++;
+      onRecommendationScopeChanged?.call(_scope);
+    }
+    return status;
+  }
+
+  Future<RecommendationBatch> fetchRecommend({int count = 14, bool reset = false}) async {
+    final revision = _accountRevision;
     final uri = Uri.parse(
       'http://127.0.0.1:$_port/api/recommend?count=$count&reset=$reset&token=$_token',
     );
@@ -153,13 +213,14 @@ class HongguoCoreClient {
       timeout: const Duration(seconds: 18),
       fallbackError: '获取推荐失败',
     );
-    final raw = data['items'];
-    if (raw is! List) return const [];
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(DramaItem.fromJson)
-        .where((item) => item.seriesId.isNotEmpty)
-        .toList();
+    if (revision == _accountRevision && (data['recommendationScope'] ?? _scope) != _scope) {
+      // Recover if the startup status request or the sign-in notification was missed.
+      await fetchAccountStatus();
+    }
+    if (revision != _accountRevision || (data['recommendationScope'] ?? _scope) != _scope) {
+      throw StateError('推荐账号已切换');
+    }
+    return RecommendationBatch.fromJson(data);
   }
 
   Future<BrowseResult> fetchBrowseWithGenres({
@@ -310,7 +371,10 @@ class HongguoCoreClient {
         .toList();
   }
 
-  Future<EpisodeListResult> fetchEpisodeBundle(DramaItem item) async {
+  Future<EpisodeListResult> fetchEpisodeBundle(DramaItem item) =>
+      _episodes.get((item.seriesId, item.contentType), () => _readEpisodes(item));
+
+  Future<EpisodeListResult> _readEpisodes(DramaItem item) async {
     final q = Uri(queryParameters: {
       'seriesId': item.seriesId,
       'contentType': item.contentType,
@@ -342,18 +406,67 @@ class HongguoCoreClient {
     return bundle.episodes;
   }
 
+  static Map<String, String> playbackQuery(
+    DramaItem item, {
+    String? vidOverride,
+    int? vidIndexOverride,
+    String quality = 'auto',
+    String failedRoute = '',
+  }) {
+    final index = vidIndexOverride ?? item.firstVidIndex;
+    return {
+      'seriesId': item.seriesId,
+      'vid': item.episodeVid(index, vidOverride),
+      'vidIndex': '$index',
+      'quality': quality,
+      'contentType': item.contentType,
+      if (failedRoute.isNotEmpty) 'failedRoute': failedRoute,
+    };
+  }
+
+  void invalidatePlayback(DramaItem item, int index, String quality) {
+    _streams.invalidateWhere((key) => key.$1 == item.seriesId &&
+        key.$2 == item.contentType && key.$4 == index && key.$5 == quality);
+  }
+
   Future<PlayInfo?> resolvePlay(
     DramaItem item, {
     String? vidOverride,
     int? vidIndexOverride,
     String quality = 'auto',
+    String? failedRoute,
+  }) {
+    final index = vidIndexOverride ?? item.firstVidIndex;
+    final key = (item.seriesId, item.contentType, item.episodeVid(index, vidOverride), index, quality);
+    if (failedRoute != null) invalidatePlayback(item, index, quality);
+    return _streams.get(key, () => _readPlay(item,
+      vidOverride: vidOverride, vidIndexOverride: index,
+      quality: quality, failedRoute: failedRoute ?? '',
+    ));
+  }
+
+  Future<PlayInfo?> _readPlay(
+    DramaItem item, {
+    required String? vidOverride,
+    required int vidIndexOverride,
+    required String quality,
+    required String failedRoute,
   }) async {
+    if (item.episodeVid(vidIndexOverride, vidOverride).isEmpty) {
+      final pending = _episodes.existing((item.seriesId, item.contentType));
+      if (pending != null) {
+        try {
+          // Reuse an already requested episode list rather than fetching it twice.
+          final bundle = await pending.timeout(const Duration(milliseconds: 300));
+          vidOverride = bundle.episodes.where((e) => e.index == vidIndexOverride).firstOrNull?.vid;
+        } catch (_) {
+          // Index lookup in the core is still available if the list is slow or failed.
+        }
+      }
+    }
     final q = Uri(queryParameters: {
-      'seriesId': item.seriesId,
-      'vid': vidOverride ?? item.firstVid,
-      'vidIndex': '${vidIndexOverride ?? item.firstVidIndex}',
-      'quality': quality,
-      'contentType': item.contentType,
+      ...playbackQuery(item, vidOverride: vidOverride, vidIndexOverride: vidIndexOverride,
+          quality: quality, failedRoute: failedRoute),
       'token': '$_token',
     });
     final uri = Uri.parse('http://127.0.0.1:$_port/api/play?${q.query}');
@@ -364,6 +477,9 @@ class HongguoCoreClient {
         ? rawQualities.map((e) => '$e').where((e) => e.isNotEmpty).toList()
         : const <String>[];
     return PlayInfo(
+      seriesId: item.seriesId,
+      episodeIndex: vidIndexOverride,
+      routeId: '${data['routeId'] ?? ''}',
       url: '${data['url']}',
       vid: '${data['vid'] ?? ''}',
       codec: '${data['codec'] ?? ''}',
@@ -463,7 +579,10 @@ class HongguoCoreClient {
         .toList();
   }
 
-  Future<SeriesDetailBundle> fetchSeriesDetail(String seriesId) async {
+  Future<SeriesDetailBundle> fetchSeriesDetail(String seriesId) =>
+      _details.get(seriesId, () => _readDetail(seriesId));
+
+  Future<SeriesDetailBundle> _readDetail(String seriesId) async {
     final q = Uri(queryParameters: {
       'seriesId': seriesId,
       'token': '$_token',
@@ -521,9 +640,10 @@ class HongguoCoreClient {
   }
 
   Future<AccountStatus> fetchAccountStatus() async {
+    final revision = _accountRevision;
     final uri = Uri.parse('http://127.0.0.1:$_port/api/account/status?token=$_token');
     final data = await _getJson(uri, fallbackError: '获取账号状态失败');
-    return AccountStatus.fromJson(data);
+    return _accountStatus(data, revision: revision);
   }
 
   Future<QrStartResult> startAccountQrLogin() async {
@@ -548,14 +668,18 @@ class HongguoCoreClient {
     return QrPollResult(
       status: status,
       error: '${data['error'] ?? ''}',
-      account: status == 'signed-in' ? AccountStatus.fromJson(data) : null,
+      account: status == 'signed-in' ? _accountStatus(data) : null,
     );
   }
 
   Future<AccountSyncResult?> syncAccount() async {
+    final revision = _accountRevision;
     final uri = Uri.parse('http://127.0.0.1:$_port/api/account/sync?token=$_token');
     final data = await _postJson(uri, timeout: const Duration(seconds: 30), fallbackError: '同步账号失败');
-    if (data['success'] != true) return null;
+    if (data['success'] != true || revision != _accountRevision ||
+        (data['recommendationScope'] ?? _scope) != _scope) {
+      return null;
+    }
     final rawH = data['history'];
     final rawF = data['favorites'];
     final rawR = data['reservations'];
@@ -662,7 +786,7 @@ class HongguoCoreClient {
     final uri = Uri.parse('http://127.0.0.1:$_port/api/account/logout?token=$_token');
     final resp = await _http.post(uri).timeout(const Duration(seconds: 12));
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
-    return AccountStatus.fromJson(data);
+    return _accountStatus(data);
   }
 
   Future<({List<DownloadTaskItem> items, String downloadDir, String defaultDir})> fetchDownloadState() async {
@@ -743,6 +867,8 @@ class HongguoCoreClient {
   Future<bool> clearFinishedDownloads() => deleteDownload('__clear_done__');
 
   void dispose() {
+    _clearMediaCache();
+    onRecommendationScopeChanged = null;
     _http.close();
     _process?.kill();
     _process = null;

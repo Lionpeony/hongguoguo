@@ -36,6 +36,10 @@ import 'widgets/update_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final core = HongguoCoreClient();
+  // Start the child process while the native window and media library initialize.
+  // The shell joins the same startup and owns retry/error reporting.
+  unawaited(core.start().catchError((_) {}));
   MediaKit.ensureInitialized();
   // 收紧全局解码图片缓存上限，避免长时间刷剧/片库持续增长内存
   PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20; // 64 MiB
@@ -57,7 +61,7 @@ Future<void> main() async {
     StealthModeController.instance.setHold(false);
   });
 
-  runApp(const HongguoFlutterApp());
+  runApp(HongguoFlutterApp(core: core));
 
   // 系统媒体控制延后到首帧窗口显示后异步初始化，避免阻塞冷启动
   if (Platform.isWindows) {
@@ -70,7 +74,8 @@ Future<void> main() async {
 }
 
 class HongguoFlutterApp extends StatelessWidget {
-  const HongguoFlutterApp({super.key});
+  final HongguoCoreClient core;
+  const HongguoFlutterApp({super.key, required this.core});
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +89,7 @@ class HongguoFlutterApp extends StatelessWidget {
           theme: ctrl.themeData,
           themeAnimationDuration: const Duration(milliseconds: 350),
           themeAnimationCurve: Curves.easeInOutCubic,
-          home: const WorkstationShell(),
+          home: WorkstationShell(core: core),
           builder: (context, child) => FTheme(
             data: ctrl.fTheme,
             child: DefaultTextStyle.merge(
@@ -107,7 +112,8 @@ class HongguoFlutterApp extends StatelessWidget {
 }
 
 class WorkstationShell extends StatefulWidget {
-  const WorkstationShell({super.key});
+  final HongguoCoreClient core;
+  const WorkstationShell({super.key, required this.core});
 
   @override
   State<WorkstationShell> createState() => _WorkstationShellState();
@@ -115,7 +121,7 @@ class WorkstationShell extends StatefulWidget {
 
 class _WorkstationShellState extends State<WorkstationShell>
     with WindowListener, TrayListener {
-  final HongguoCoreClient _core = HongguoCoreClient();
+  late final HongguoCoreClient _core = widget.core;
   final LocalLibraryStore _store = LocalLibraryStore();
   static const MethodChannel _trayPopupChannel = MethodChannel('hongguo/tray_popup');
   static const MethodChannel _bossKeyChannel = MethodChannel('hongguo/boss_key');
@@ -200,6 +206,7 @@ class _WorkstationShellState extends State<WorkstationShell>
     StealthModeController.instance.attach();
     StealthModeController.instance.addListener(_onStealthChanged);
     _store.load();
+    _core.onRecommendationScopeChanged = (scope) => _store.recommendationScope = scope;
     _bootCore();
   }
 
@@ -334,10 +341,14 @@ class _WorkstationShellState extends State<WorkstationShell>
     await UpdateController.instance.maybeInstallOnExit();
     _core.dispose();
     try {
-      await trayManager.destroy();
+      await trayManager.destroy().timeout(const Duration(milliseconds: 1200));
     } catch (_) {}
-    await windowManager.setPreventClose(false);
-    await windowManager.destroy();
+    try {
+      await windowManager.setPreventClose(false).timeout(const Duration(milliseconds: 800));
+      await windowManager.destroy().timeout(const Duration(milliseconds: 1200));
+    } catch (_) {}
+    // 兜底强制退出，确保 libmpv 等原生线程不会挂起并霸占单实例互斥锁
+    exit(0);
   }
 
   @override
@@ -389,7 +400,14 @@ class _WorkstationShellState extends State<WorkstationShell>
     try {
       await _core.start();
       if (!mounted) return;
-      final prefs = await _core.fetchPrefs().catchError((_) => <String, dynamic>{});
+      final prefsRequest = _core.fetchPrefs().catchError((_) => <String, dynamic>{});
+      try {
+        await _core.fetchAccountStatus();
+      } catch (_) {
+        // 推荐请求会复核账号，状态接口短暂不可用时仍允许进入应用。
+      }
+      if (!mounted) return;
+      final prefs = await prefsRequest;
       StudioSearchHistory.hydrateFromPrefs(prefs);
       if (!mounted) return;
       if (prefs.containsKey('surfaceIdx')) {
@@ -486,7 +504,7 @@ class _WorkstationShellState extends State<WorkstationShell>
     setState(() {
       _detailDrama = null;
       _playingDrama = item;
-      _playingVid = (vid != null && vid.isNotEmpty) ? vid : item.firstVid;
+      _playingVid = item.episodeVid(vidIndex, vid);
       _playingVidIndex = vidIndex ?? item.firstVidIndex;
       _playingPosition = position;
       _playingMuted = muted;

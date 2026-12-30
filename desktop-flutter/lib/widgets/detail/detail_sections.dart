@@ -12,6 +12,7 @@ class DetailSeasonsRow extends StatelessWidget {
   final DramaItem current;
   final bool isUpcoming;
   final int Function(String) parseSeasonNumFromTitle;
+  final ValueChanged<DramaItem?>? onPreview;
   final void Function(DramaItem drama, {bool upcoming}) onSwitchDrama;
 
   const DetailSeasonsRow({
@@ -20,6 +21,7 @@ class DetailSeasonsRow extends StatelessWidget {
     required this.current,
     required this.isUpcoming,
     required this.parseSeasonNumFromTitle,
+    this.onPreview,
     required this.onSwitchDrama,
   });
 
@@ -61,6 +63,7 @@ class DetailSeasonsRow extends StatelessWidget {
                 ? '${s.seasonBadge} · ${s.statusText.isNotEmpty ? s.statusText : '待上线'}'
                 : s.seasonBadge;
             return InkWell(
+              onHover: (over) => onPreview?.call(over && !active && !s.upcoming ? s.drama : null),
               borderRadius: BorderRadius.circular(8),
               onTap: () => onSwitchDrama(s.drama, upcoming: s.upcoming),
               child: Container(

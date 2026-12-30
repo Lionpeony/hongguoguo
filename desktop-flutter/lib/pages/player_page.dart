@@ -15,6 +15,7 @@ import '../widgets/studio_topbar.dart';
 import '../services/external_player.dart';
 import '../services/stealth_mode.dart';
 import '../services/player_formatters.dart';
+import '../services/playback_retry.dart';
 import '../services/player_smtc.dart';
 import '../services/app_logger.dart';
 import '../services/mpv_tuning.dart';
@@ -149,7 +150,9 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _fullscreen = false;
   bool _pendingSkipIntro = false;
   Duration? _pendingSeekTo;
-  final Map<String, int> _retryCountByVid = {}; // 按 vid 计次，彻底避免重连自增 _reqGen 导致无限重试
+  final _retry = PlaybackRetry();
+  bool _opening = false;
+  bool _openFailed = false;
   bool _danmakuEnabled = true;
   int _danmakuTab = 0; // 0: 设置, 1: 列表
   DanmakuConfig _danmakuCfg = const DanmakuConfig();
@@ -177,7 +180,6 @@ class _PlayerPageState extends State<PlayerPage> {
   Duration _duration = Duration.zero;
   DateTime _lastHistorySave = DateTime.fromMillisecondsSinceEpoch(0);
   int _reqGen = 0;
-  final Map<String, PlayInfo> _nextPlayCache = {};
   List<SeasonItem> _seasons = const [];
   List<DramaItem> _relatedWorks = const [];
   bool _switchingNextDrama = false;
@@ -198,7 +200,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialVidIndex ?? widget.drama.firstVidIndex;
-    _currentVid = widget.initialVid ?? widget.drama.firstVid;
+    _currentVid = widget.drama.episodeVid(_currentIndex, widget.initialVid);
     _muted = widget.initialMuted ?? false;
     _volume = (widget.initialVolume ?? 80.0).clamp(0.0, 100.0);
     _seriesLikeCount = widget.initialLikeCount ?? 0;
@@ -257,7 +259,8 @@ class _PlayerPageState extends State<PlayerPage> {
         if (mounted) setState(() => _buffering = v);
       }),
       _player.stream.position.listen((v) {
-        if (!mounted) return;
+        if (!mounted || _playInfo == null) return;
+        if (_playing && !_buffering && !_draggingSeek) _retry.observe(v);
         _position = v;
         if (!_draggingSeek) {
           _positionNotifier.value = v;
@@ -324,31 +327,15 @@ class _PlayerPageState extends State<PlayerPage> {
       }),
       _player.stream.error.listen((err) {
         if (!mounted || err.trim().isEmpty) return;
-        debugPrint('[Player] stream error: $err');
-        // 断流或地址过期时按 vid 自动重新解析并续播（每集最多自动重试 1 次，避免死循环风暴）
-        final retryKey = _currentVid.isNotEmpty ? _currentVid : '${widget.drama.seriesId}:$_currentIndex';
-        final retried = _retryCountByVid[retryKey] ?? 0;
-        if (retried < 1 && _playInfo != null) {
-          _retryCountByVid[retryKey] = retried + 1;
-          final resumePos = _position;
-          _showNotice('播放连接中断，正在自动重连…');
-          unawaited(
-            _resolveAndPlay(
-              vid: _currentVid,
-              index: _currentIndex,
-              quality: _selectedQuality,
-              seekTo: resumePos > Duration.zero ? resumePos : null,
-            ),
-          );
-        } else if (retried >= 1 && mounted) {
-          setState(() {
-            _buffering = false;
-            _error = '播放连接失败，请点击重试或切换画质';
-          });
+        if (_opening) {
+          _openFailed = true;
+          return;
         }
+        final info = _playInfo;
+        if (info != null && _error.isEmpty) _recoverPlayback(info, _position);
       }),
       _player.stream.completed.listen((done) {
-        if (!done || !mounted) return;
+        if (!done || !mounted || _playInfo == null || _error.isNotEmpty) return;
         if (_sleepMode == -1) {
           _clearSleepTimer();
           unawaited(_player.pause());
@@ -408,7 +395,7 @@ class _PlayerPageState extends State<PlayerPage> {
       unawaited(_loadEpisodesAndPlay());
     }
     try {
-      final prefs = await widget.core.fetchPrefs();
+      final prefs = widget.core.cachedPrefs ?? await widget.core.fetchPrefs();
       if (!mounted) return;
       final dq = '${prefs['defaultQuality'] ?? 'auto'}';
       setState(() {
@@ -533,21 +520,17 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _prefetchNextEpisode(int curIdx) async {
     if (!_preloadNext) return;
-    final nextIdx = curIdx + 1;
+    if (curIdx >= _totalEpisodes) return;
+    final nextIdx = (curIdx + (_groupTenEpisodes ? 10 : 1)).clamp(1, _totalEpisodes);
     final nextEp = _episodes.where((e) => e.index == nextIdx).firstOrNull;
     if (nextEp == null || nextEp.vid.isEmpty) return;
-    final cacheKey = '${nextEp.vid}:$_selectedQuality';
-    if (_nextPlayCache.containsKey(cacheKey)) return;
     try {
-      final info = await widget.core.resolvePlay(
+      await widget.core.resolvePlay(
         widget.drama,
         vidOverride: nextEp.vid,
         vidIndexOverride: nextIdx,
         quality: _selectedQuality,
       );
-      if (!mounted || info == null || info.url.isEmpty) return;
-      if (_nextPlayCache.length > 6) _nextPlayCache.clear();
-      _nextPlayCache[cacheKey] = info;
     } catch (e) {
       AppLogger.warn('Player', 'prefetchNextEpisode($nextIdx) failed: $e');
     }
@@ -627,7 +610,8 @@ class _PlayerPageState extends State<PlayerPage> {
     // 优先级 3：推荐流兜底
     try {
       final rec = await widget.core.fetchRecommend(count: 10);
-      final hit = rec.where((d) => !_isExcludedSeries(d.seriesId)).firstOrNull;
+      final hit = widget.store.rankRecommendations(rec.items)
+          .where((d) => !_isExcludedSeries(d.seriesId)).firstOrNull;
       if (hit != null) return (hit, '推荐流');
     } catch (_) {}
 
@@ -640,22 +624,15 @@ class _PlayerPageState extends State<PlayerPage> {
       final resolved = await _resolveNextDramaCandidate();
       if (!mounted || resolved == null) return;
       final (nextDrama, reason) = resolved;
-      String targetVid = nextDrama.firstVid;
-      if (targetVid.isEmpty) {
-        final eps = await widget.core.fetchEpisodes(nextDrama);
-        if (!mounted || eps.isEmpty) return;
-        targetVid = eps.first.vid;
-      }
       final info = await widget.core.resolvePlay(
         nextDrama,
-        vidOverride: targetVid,
         vidIndexOverride: 1,
         quality: _selectedQuality,
       );
       if (!mounted) return;
       _prefetchedNextDrama = nextDrama;
       _prefetchedNextDramaReason = reason;
-      _prefetchedNextDramaVid = targetVid;
+      _prefetchedNextDramaVid = info?.vid ?? '';
       _prefetchedNextDramaPlayInfo = info;
     } catch (_) {}
   }
@@ -745,15 +722,40 @@ class _PlayerPageState extends State<PlayerPage> {
     } catch (_) {}
   }
 
+  void _recoverPlayback(PlayInfo failed, Duration position) {
+    if (!_retry.take()) {
+      setState(() {
+        _buffering = false;
+        _error = '播放连接失败，请点击重试或切换画质';
+      });
+      return;
+    }
+    _showNotice('播放连接中断，正在自动重连…');
+    unawaited(_resolveAndPlay(
+      vid: failed.vid.isEmpty ? _currentVid : failed.vid,
+      index: _currentIndex,
+      quality: _selectedQuality,
+      seekTo: position > Duration.zero ? position : null,
+      failedRoute: failed.routeId,
+    ));
+  }
+
   Future<void> _resolveAndPlay({
     required String vid,
     required int index,
     required String quality,
     Duration? seekTo,
     PlayInfo? prefetchedInfo,
+    String? failedRoute,
+    bool forceRefresh = false,
   }) async {
     final gen = ++_reqGen;
+    if (failedRoute == null) _retry.reset();
+    _opening = false;
+    _openFailed = false;
+    PlayInfo? openingInfo;
     setState(() {
+      _playInfo = null;
       _currentVid = vid;
       _currentIndex = index;
       _epPage = index > 0 ? (index - 1) ~/ _epPageSize : 0;
@@ -766,11 +768,10 @@ class _PlayerPageState extends State<PlayerPage> {
     });
 
     try {
-      // 优先复用推荐流无缝接管或下一集预解析缓存，跳过重复 /api/play 网络等待
-      final cacheKey = '$vid:$quality';
-      final cachedNext = vid.isNotEmpty ? _nextPlayCache.remove(cacheKey) : null;
-      final candidate = prefetchedInfo ?? cachedNext;
+      // 推荐流接管优先复用现有地址，其他预加载由 core client 合并。
+      final candidate = failedRoute == null ? prefetchedInfo : null;
       final canReuse = candidate != null &&
+          candidate.matchesEpisode(widget.drama, index) &&
           candidate.url.isNotEmpty &&
           (candidate.vid.isEmpty || vid.isEmpty || candidate.vid == vid);
       final info = canReuse
@@ -780,6 +781,7 @@ class _PlayerPageState extends State<PlayerPage> {
               vidOverride: vid.isNotEmpty ? vid : null,
               vidIndexOverride: index,
               quality: quality,
+              failedRoute: forceRefresh ? '' : failedRoute,
             );
       if (gen != _reqGen || !mounted) return;
       if (info == null) {
@@ -803,6 +805,8 @@ class _PlayerPageState extends State<PlayerPage> {
       // 共享实例首次接管同剧同集：跳过 open() 和 seek()，真正 0ms 零黑闪延续播放
       final lease = widget.sharedLease;
       final canInstantHandover = _usingShared &&
+          canReuse &&
+          failedRoute == null &&
           !_handoverTaken &&
           lease != null &&
           lease.seriesId == widget.drama.seriesId &&
@@ -826,6 +830,8 @@ class _PlayerPageState extends State<PlayerPage> {
           _pendingSeekTo = null;
           _pendingSkipIntro = _skipIntroSec > 0;
         }
+        openingInfo = info;
+        _opening = true;
         await _player.open(Media(info.url), play: true);
         if (!mounted || gen != _reqGen) return;
         await _player.setRate(_rate);
@@ -836,6 +842,11 @@ class _PlayerPageState extends State<PlayerPage> {
           await _player.seek(target);
           if (!mounted || gen != _reqGen) return;
         }
+      }
+      _opening = false;
+      if (_openFailed) {
+        _recoverPlayback(info, seekTo ?? Duration.zero);
+        return;
       }
       setState(() {
         _playInfo = info;
@@ -853,6 +864,11 @@ class _PlayerPageState extends State<PlayerPage> {
       unawaited(_prefetchNextEpisode(index));
     } catch (e) {
       if (gen == _reqGen && mounted) {
+        _opening = false;
+        if (openingInfo != null) {
+          _recoverPlayback(openingInfo, seekTo ?? Duration.zero);
+          return;
+        }
         setState(() {
           _buffering = false;
           _error = '解析失败：$e';
@@ -962,7 +978,6 @@ class _PlayerPageState extends State<PlayerPage> {
       _selectedQuality = q;
       _popover = _PlayerPopover.none;
     });
-    _nextPlayCache.clear();
     _showNotice('正在切换至 ${q == 'auto' ? '自动清晰度' : q.toUpperCase()}');
     await _resolveAndPlay(vid: _currentVid, index: _currentIndex, quality: q, seekTo: keepPos);
   }
@@ -1096,6 +1111,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    widget.core.previewSelection(null);
     _persistProgress(_position.inSeconds);
     if (MiniWindowController.instance.isMini) {
       unawaited(MiniWindowController.instance.restore());
@@ -1435,6 +1451,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 notice: _notice,
                 chromeVisible: _chromeVisible,
                 onRetry: () => _resolveAndPlay(
+                  forceRefresh: true,
                   vid: _currentVid,
                   index: _currentIndex,
                   quality: _selectedQuality,
@@ -1558,7 +1575,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     infoActive: _popover == _PlayerPopover.info,
                     fmtCount: _fmtCount,
                     onToggleLike: () {
-                      final nowLiked = widget.store.toggleLike(widget.drama.seriesId, _currentVid);
+                      final nowLiked = widget.store.toggleLike(widget.drama.seriesId, _currentVid, drama: widget.drama);
                       setState(() {});
                       _showNotice(nowLiked ? '已本地点赞' : '已取消点赞');
                     },
@@ -1861,6 +1878,7 @@ class _PlayerPageState extends State<PlayerPage> {
         }),
         onToggleGroupTen: () {
           setState(() => _groupTenEpisodes = !_groupTenEpisodes);
+          unawaited(_prefetchNextEpisode(_currentIndex));
           widget.core.savePrefs({'mergeEpisodesGroup': _groupTenEpisodes}).catchError((_) => <String, dynamic>{});
           _showNotice(_groupTenEpisodes ? '多集合一：上下集按 10 集跳' : '已关闭多集合一');
         },
@@ -1868,6 +1886,10 @@ class _PlayerPageState extends State<PlayerPage> {
           setState(() => _popover = _PlayerPopover.none);
           unawaited(_resolveAndPlay(vid: ep.vid, index: ep.index, quality: _selectedQuality));
         },
+        onPreviewSeason: widget.core.previewSelection,
+        onPreviewEpisode: (ep) => widget.core.previewSelection(
+          ep == null ? null : widget.drama, episode: ep, quality: _selectedQuality,
+        ),
         onSwitchDrama: widget.onSwitchDrama,
         onNotice: _showNotice,
         onClose: _closePopover,

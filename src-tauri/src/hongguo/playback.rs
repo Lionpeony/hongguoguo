@@ -201,8 +201,8 @@ pub fn parse_app_play_model_with(
     let mut compatible: Vec<CandidateRow<'_>> = Vec::new();
     let mut saw_bytevc2 = false;
     for item in video_list {
-        let has_url = item.get("main_url").and_then(Value::as_str).map_or(false, |s| !s.is_empty())
-            || item.get("backup_url").and_then(Value::as_str).map_or(false, |s| !s.is_empty())
+        let has_url = ["main_url", "backup_url", "backup_url_1"].iter()
+            .any(|key| item.get(*key).and_then(Value::as_str).is_some_and(|s| !s.is_empty()))
             || item.get("backup_url_list").and_then(Value::as_array).map_or(false, |a| !a.is_empty());
         if !has_url {
             continue;
@@ -533,6 +533,16 @@ mod tests {
         assert_eq!(parsed["quality"], "1080p");
         assert_eq!(parsed["codec"], "h264");
         assert_eq!(parsed["variants"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn accepts_standalone_backup_url_1() {
+        let model = json!({"video_list": [{
+            "codec_type": "h264", "vwidth": 720, "vheight": 1280,
+            "backup_url_1": "https://v3.fqnovelvod.com/only.mp4"
+        }]});
+        let parsed = parse_app_play_model(&model, "123456", &PlayModelOptions::default()).unwrap();
+        assert_eq!(parsed["variants"][0]["url"], model["video_list"][0]["backup_url_1"]);
     }
 
     #[test]

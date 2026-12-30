@@ -100,6 +100,15 @@ impl CoreAccountState {
         write_atomic(&self.session_path, &cipher)
     }
 
+    fn recommendation_scope(&self) -> String {
+        use sha2::{Digest, Sha256};
+        match &self.profile {
+            Some(p) if !p.id.is_empty() && !self.cookie.trim().is_empty() =>
+                format!("{:x}", Sha256::digest(format!("recommend:{}", p.id))),
+            _ => "guest".into(),
+        }
+    }
+
     fn public_status(&self) -> Value {
         let profile_json = self.profile.as_ref().map(|p| {
             let masked = if p.id.len() > 6 {
@@ -115,6 +124,7 @@ impl CoreAccountState {
         json!({
             "success": true,
             "signedIn": self.profile.is_some() && !self.cookie.is_empty(),
+            "recommendationScope": self.recommendation_scope(),
             "profile": profile_json,
             "lastSyncAt": self.last_sync_at_ms,
             "dpapiAvailable": crate::dpapi::is_available(),
@@ -135,6 +145,7 @@ struct CoreState {
     downloads: tokio::sync::Mutex<DownloadManager>,
     proxy: Arc<NativeMediaProxy>,
     rec_state_path: PathBuf,
+    recommendation_gate: tokio::sync::Mutex<()>,
     prefs_path: PathBuf,
 }
 
@@ -619,6 +630,48 @@ fn get_query_param(query: &str, key: &str) -> Option<String> {
         }
     }
     None
+}
+
+// Ignore refreshed query signatures. Distinguish alternatives sharing the same path.
+fn playback_routes(variants: Vec<Value>, failed: &str) -> Vec<(String, Value)> {
+    use sha2::{Digest, Sha256};
+    let mut counts = std::collections::HashMap::new();
+    let mut routes = Vec::new();
+    for variant in variants {
+        let url = variant["url"].as_str().unwrap_or("").trim();
+        let path = url.split('?').next().unwrap_or_default();
+        let hash = format!("{:x}", Sha256::digest(path.as_bytes()));
+        let count = counts.entry(hash.clone()).or_insert(0usize);
+        let id = format!("{hash}-{count}");
+        *count += 1;
+        routes.push((id, variant));
+    }
+    if let Some(i) = routes.iter().position(|(id, _)| id == failed) {
+        let quality = routes[i].1["quality"].clone();
+        routes.sort_by_key(|(id, variant)| (id == failed, variant["quality"] != quality));
+    }
+    routes
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+
+    #[test]
+    fn retries_same_quality_first_even_after_url_refresh() {
+        let mut variants = vec![
+            json!({"url":"https://a.example/video?old", "quality":"720p"}),
+            json!({"url":"https://b.example/video", "quality":"540p"}),
+            json!({"url":"https://c.example/video", "quality":"720p"}),
+        ];
+        let failed = playback_routes(variants.clone(), "")[0].0.clone();
+        variants[0]["url"] = json!("https://a.example/video?new");
+        let ordered = playback_routes(variants.clone(), &failed);
+        assert_eq!(ordered[0].1, variants[2]);
+        assert_eq!(ordered[1].1, variants[1]);
+        assert_eq!(ordered[2].0, failed);
+        assert_eq!(playback_routes(vec![variants[0].clone()], &failed).len(), 1);
+    }
 }
 
 async fn write_http(
@@ -1629,28 +1682,45 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                 .clamp(1, 30);
             let tab = get_query_param(query, "tabType");
             let reset = get_query_param(query, "reset").map(|s| s == "true" || s == "1").unwrap_or(false);
-            let mut res = state
-                .feed
-                .recommend_feed(count, tab.as_deref(), reset, &state.rec_state_path)
-                .await;
-            let has_items = res
-                .get("items")
-                .and_then(Value::as_array)
-                .map(|a| !a.is_empty())
-                .unwrap_or(false);
-            if !has_items {
-                let fallback = state.catalog.browse_list(&state.feed, "hot-real-drama", "", 1, false, "default").await;
-                if let Some(results) = fallback.get("results").and_then(Value::as_array) {
-                    if !results.is_empty() {
-                        let sliced: Vec<Value> = results.iter().take(count).cloned().collect();
-                        res = json!({
-                            "success": true,
-                            "items": sliced,
-                            "fallback": "hot-real-drama",
-                        });
-                    }
+            // Serialize cursor updates from the feed and next-drama prefetch.
+            let (scope, account_cookie) = {
+                let guard = state.account.lock().await;
+                let scope = guard.recommendation_scope();
+                let cookie = (scope != "guest").then(|| guard.cookie.clone());
+                (scope, cookie)
+            };
+            let path = state.rec_state_path.with_file_name(format!("recommend-{scope}.json"));
+            let _gate = state.recommendation_gate.lock().await;
+            let mut res = tokio::time::timeout(Duration::from_secs(10),
+                state.feed.recommend_feed_with_cookie(
+                    count, tab.as_deref(), reset, &path, account_cookie.as_deref(),
+                ),
+            ).await.unwrap_or_else(|_| json!({"success":false,"items":[]}));
+            if !res["items"].as_array().is_some_and(|items| !items.is_empty()) {
+                let reason = if res["success"] == true { "empty" } else { "unavailable" };
+                let mut pool = Vec::new();
+                let mut pages = 0;
+                let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+                // Catalog pages require the cursor from the preceding page.
+                for page in 1..=5 {
+                    let Ok(batch) = tokio::time::timeout_at(deadline,
+                        state.catalog.browse_list(&state.feed, "hot-real-drama", "", page, false, "default")
+                    ).await else { break };
+                    let Some(rows) = batch["results"].as_array() else { break };
+                    if rows.is_empty() { break; }
+                    pool.extend(rows.iter().cloned());
+                    pages += 1;
+                    if batch["hasMore"] != true { break; }
                 }
+                let items = state.feed.fallback_batch(&path, pool, count);
+                res = json!({
+                    "success": !items.is_empty(), "items": items,
+                    "recommendationSource": "hot-real-drama", "fallback": "hot-real-drama",
+                    "fallbackReason": reason, "pages": pages, "personalized": null,
+                });
             }
+            res["recommendationScope"] = json!(scope);
+            drop(_gate);
             write_json(&mut socket, 200, "OK", &res).await
         }
         "/api/browse" => {
@@ -1872,7 +1942,8 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                 nb.cmp(&na)
             });
 
-            for variant in variants {
+            let failed = get_query_param(query, "failedRoute").unwrap_or_default();
+            for (route_id, variant) in playback_routes(variants, &failed) {
                 let remote_url = variant.get("url").and_then(Value::as_str).unwrap_or("").trim().to_string();
                 if remote_url.is_empty() {
                     continue;
@@ -1904,6 +1975,7 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                             "url": proxy_url,
                             "vid": vid,
                             "codec": codec,
+                            "routeId": route_id,
                             "quality": v_quality,
                             "qualities": out_qualities,
                             "width": width,
@@ -1932,6 +2004,7 @@ async fn handle_request(state: Arc<CoreState>, stream: TcpStream) -> std::io::Re
                                 "url": proxy_url,
                                 "vid": vid,
                                 "codec": codec,
+                                "routeId": route_id,
                                 "quality": v_quality,
                                 "qualities": out_qualities,
                                 "width": width,
@@ -1983,6 +2056,7 @@ pub fn run_blocking() {
             http,
             proxy,
             rec_state_path: resolve_rec_state_path(),
+            recommendation_gate: tokio::sync::Mutex::new(()),
             prefs_path: resolve_prefs_path(),
         });
 

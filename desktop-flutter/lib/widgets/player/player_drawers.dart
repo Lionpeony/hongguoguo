@@ -25,6 +25,8 @@ class PlayerEpisodesPopover extends StatefulWidget {
   final VoidCallback onToggleDesc;
   final VoidCallback onToggleGroupTen;
   final ValueChanged<EpisodeItem> onSelectEpisode;
+  final ValueChanged<EpisodeItem?>? onPreviewEpisode;
+  final ValueChanged<DramaItem?>? onPreviewSeason;
   final ValueChanged<DramaItem>? onSwitchDrama;
   final ValueChanged<String>? onNotice;
   final VoidCallback onClose;
@@ -46,6 +48,8 @@ class PlayerEpisodesPopover extends StatefulWidget {
     required this.onToggleDesc,
     required this.onToggleGroupTen,
     required this.onSelectEpisode,
+    this.onPreviewEpisode,
+    this.onPreviewSeason,
     this.onSwitchDrama,
     this.onNotice,
     required this.onClose,
@@ -296,6 +300,8 @@ class _PlayerEpisodesPopoverState extends State<PlayerEpisodesPopover> {
                                         builder: (_) {
                                           final isCur = s.drama.seriesId == widget.currentSeriesId;
                                           return MouseRegion(
+                                            onEnter: (_) => widget.onPreviewSeason?.call(isCur || s.upcoming ? null : s.drama),
+                                            onExit: (_) => widget.onPreviewSeason?.call(null),
                                             cursor: SystemMouseCursors.click,
                                             child: GestureDetector(
                                               onTap: () {
@@ -404,6 +410,7 @@ class _PlayerEpisodesPopoverState extends State<PlayerEpisodesPopover> {
                                     index: ep.index,
                                     active: active,
                                     watched: watched,
+                                    onHover: (over) => widget.onPreviewEpisode?.call(over && !active ? ep : null),
                                     onTap: () => widget.onSelectEpisode(ep),
                                   );
                                 },
@@ -481,12 +488,14 @@ class _PlayerEpisodesPopoverState extends State<PlayerEpisodesPopover> {
 }
 
 class _EpisodeCell extends StatefulWidget {
+  final ValueChanged<bool> onHover;
   final int index;
   final bool active;
   final bool watched;
   final VoidCallback onTap;
 
   const _EpisodeCell({
+    required this.onHover,
     required this.index,
     required this.active,
     required this.watched,
@@ -516,8 +525,14 @@ class _EpisodeCellState extends State<_EpisodeCell> {
       pressedScale: 0.95,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
+        onEnter: (_) {
+          widget.onHover(true);
+          setState(() => _hovered = true);
+        },
+        onExit: (_) {
+          widget.onHover(false);
+          setState(() => _hovered = false);
+        },
         child: GestureDetector(
           onTap: widget.onTap,
           child: AnimatedContainer(
@@ -684,6 +699,9 @@ class PlayerInfoPopover extends StatelessWidget {
                   children: [
                     for (final s in seasons)
                       InkWell(
+                        onHover: (over) => core.previewSelection(
+                          over && !s.upcoming && s.drama.seriesId != d.seriesId ? s.drama : null,
+                        ),
                         borderRadius: BorderRadius.circular(8),
                         onTap: () {
                           if (s.drama.seriesId == d.seriesId) return;

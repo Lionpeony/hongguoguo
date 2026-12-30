@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 import 'package:flutter/foundation.dart';
 import 'core_client.dart';
+import 'services/recommendation_profile.dart';
 
 class HistoryEntry {
   final DramaItem drama;
@@ -61,6 +63,28 @@ class HistoryEntry {
 
 /// 纯本地 JSON 持久化（追剧 + 观看历史），无第三方依赖、零导入/导出占位。
 class LocalLibraryStore extends ChangeNotifier {
+  String _recommendationScope = 'guest';
+  String get recommendationScope => _recommendationScope;
+  set recommendationScope(String scope) {
+    if (scope == _recommendationScope) return;
+    _recommendationScope = scope;
+    notifyListeners();
+  }
+  final _profiles = <String, RecommendationProfile>{};
+  RecommendationProfile get _profile =>
+      _profiles.putIfAbsent(recommendationScope, () => RecommendationProfile());
+  List<DramaItem> rankRecommendations(List<DramaItem> items) => _profile.rank(items);
+  List<DramaItem> mixCategory(List<DramaItem> catalog, List<DramaItem> hot,
+          List<DramaItem> latest, {Random? random}) =>
+      _profile.mixCategory(catalog, hot, latest, random: random);
+
+  int _watchSignal(int seconds, int duration) =>
+      seconds >= 15 || (duration > 0 && seconds >= duration * .5) ? 2 : 1;
+
+  void recordQuickSkip(DramaItem item) {
+    _profile.update(item, watched: -1);
+    _save();
+  }
   final File? _overrideFile;
   final List<HistoryEntry> _history = [];
   final List<DramaItem> _following = [];
@@ -122,6 +146,12 @@ class LocalLibraryStore extends ChangeNotifier {
           ..addAll(rawR.whereType<Map<String, dynamic>>().map(DramaItem.fromJson));
       }
       final rawL = data['likes'];
+      final profiles = data['recommendationProfiles'];
+      if (profiles is Map<String, dynamic>) {
+        for (final entry in profiles.entries) {
+          _profiles[entry.key] = RecommendationProfile(entry.value);
+        }
+      }
       if (rawL is List) {
         _likedKeys
           ..clear()
@@ -133,6 +163,7 @@ class LocalLibraryStore extends ChangeNotifier {
   }
 
   Map<String, dynamic> _buildPayload() => {
+        'recommendationProfiles': _profiles,
         'history': _history.take(120).map((e) => e.toJson()).toList(),
         'following': _following
             .take(1000)
@@ -202,10 +233,11 @@ class LocalLibraryStore extends ChangeNotifier {
 
   bool isLiked(String seriesId, String vid) => _likedKeys.contains(_likeKey(seriesId, vid));
 
-  bool toggleLike(String seriesId, String vid) {
+  bool toggleLike(String seriesId, String vid, {DramaItem? drama}) {
     final key = _likeKey(seriesId, vid);
     final added = _likedKeys.add(key);
     if (!added) _likedKeys.remove(key);
+    if (drama != null) _profile.update(drama, liked: added);
     _save();
     notifyListeners();
     return added;
@@ -214,6 +246,7 @@ class LocalLibraryStore extends ChangeNotifier {
   bool toggleFollow(DramaItem drama, {bool syncCloud = true}) {
     final idx = _following.indexWhere((d) => d.seriesId == drama.seriesId);
     final added = idx < 0;
+    _profile.update(drama, followed: added);
     if (idx >= 0) {
       _following.removeAt(idx);
     } else {
@@ -249,6 +282,7 @@ class LocalLibraryStore extends ChangeNotifier {
     required int durationSec,
   }) {
     if (drama.seriesId.isEmpty) return;
+    if (positionSec > 0) _profile.update(drama, watched: _watchSignal(positionSec, durationSec));
     _history.removeWhere((e) => e.drama.seriesId == drama.seriesId);
     _history.insert(
       0,
@@ -285,13 +319,16 @@ class LocalLibraryStore extends ChangeNotifier {
   }
 
   void removeHistory(String seriesId) {
+    _profile.forgetWatch(seriesId);
     _history.removeWhere((e) => e.drama.seriesId == seriesId);
     _save();
     notifyListeners();
   }
 
   void clearHistory() {
-    if (_history.isEmpty) return;
+    for (final profile in _profiles.values) {
+      profile.forgetWatch();
+    }
     _history.clear();
     _save();
     notifyListeners();
@@ -329,6 +366,8 @@ class LocalLibraryStore extends ChangeNotifier {
     for (final raw in cloudFavorites) {
       final item = DramaItem.fromJson(raw);
       if (item.seriesId.isEmpty) continue;
+      _profile.update(item, followed: true);
+      changed = true;
       final idx = existingFavIdx[item.seriesId];
       if (idx != null) {
         final curCover = _following[idx].cover.toLowerCase();
@@ -373,6 +412,10 @@ class LocalLibraryStore extends ChangeNotifier {
       final tsMs = int.tryParse('${raw['updatedAt'] ?? raw['updated_at_ms'] ?? raw['read_timestamp_ms'] ?? raw['last_watch_time'] ?? 0}') ?? 0;
       final vid = '${raw['episode_id'] ?? raw['last_vid'] ?? raw['vid'] ?? drama.firstVid}';
       final prev = existingHist[drama.seriesId];
+      if (posSec > 0) {
+        _profile.update(drama, watched: _watchSignal(posSec, durSec));
+        changed = true;
+      }
       if (prev != null && prev.updatedAtMs >= tsMs) continue;
       _history.removeWhere((e) => e.drama.seriesId == drama.seriesId);
       final entry = HistoryEntry(

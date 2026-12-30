@@ -267,7 +267,7 @@ struct NewReleaseCache {
 
 #[derive(Default)]
 struct RecommendState {
-    loaded: bool,
+    loaded_path: Option<std::path::PathBuf>,
     session: String,
     offset: u64,
     seen: Vec<String>,
@@ -278,10 +278,10 @@ struct RecommendState {
 
 impl RecommendState {
     fn load_if_needed(&mut self, path: &Path) {
-        if self.loaded {
+        if self.loaded_path.as_deref() == Some(path) {
             return;
         }
-        self.loaded = true;
+        *self = Self { loaded_path: Some(path.to_owned()), ..Self::default() };
         let Ok(raw) = fs::read_to_string(path) else {
             return;
         };
@@ -327,11 +327,66 @@ impl RecommendState {
         let _ = fs::write(path, payload.to_string());
     }
 
+    fn sample_fallback(&self, pool: Vec<Value>, count: usize) -> Vec<Value> {
+        let has_fresh = pool.iter().any(|row| {
+            row["series_id"].as_str().is_some_and(|id| !id.is_empty() && !self.seen_set.contains(id))
+        });
+        if has_fresh {
+            return select_recommendations(pool, &self.seen_set, count, true);
+        }
+        // A finite chart must not leave a returning viewer with an empty feed.
+        let mut recycled = unique_candidates(pool, &HashSet::new());
+        recycled.sort_by_cached_key(|row| self.seen.iter().position(|id| row["series_id"] == *id));
+        recycled.truncate(count);
+        recycled
+    }
+
     fn mark_seen(&mut self, id: &str) {
-        if self.seen_set.insert(id.to_string()) {
-            self.seen.push(id.to_string());
+        if !self.seen_set.insert(id.to_string()) {
+            self.seen.retain(|previous| previous != id);
+        }
+        self.seen.push(id.to_string());
+        if self.seen.len() > MAX_SEEN_PERSIST {
+            self.seen_set.remove(&self.seen.remove(0));
         }
     }
+}
+
+fn recommendation_videos(row: &Value) -> &[Value] {
+    match row.get("video_data") {
+        Some(Value::Array(videos)) if !videos.is_empty() => videos,
+        Some(video @ Value::Object(_)) => std::slice::from_ref(video),
+        _ => std::slice::from_ref(row),
+    }
+}
+
+fn unique_candidates(mut pool: Vec<Value>, seen: &HashSet<String>) -> Vec<Value> {
+    let mut unique = HashSet::new();
+    pool.retain(|row| {
+        let id = row["series_id"].as_str().unwrap_or("");
+        !id.is_empty() && !seen.contains(id) && unique.insert(id.to_owned())
+    });
+    pool
+}
+
+fn select_recommendations(
+    pool: Vec<Value>, seen: &HashSet<String>, limit: usize, shuffle: bool,
+) -> Vec<Value> {
+    use std::hash::{BuildHasher, RandomState};
+    let mut pool = unique_candidates(pool, seen);
+    let random = RandomState::new();
+    let size = limit.min(pool.len());
+    if shuffle {
+        pool.sort_by_cached_key(|row| random.hash_one(row["series_id"].as_str()));
+    } else {
+        // Sample one discovery slot per five while preserving the other rankings.
+        for slot in (0..size).step_by(5) {
+            let index = slot + random.hash_one(slot) as usize % (pool.len() - slot);
+            pool[slot..=index].rotate_right(1);
+        }
+    }
+    pool.truncate(limit);
+    pool
 }
 
 pub struct AppFeedService {
@@ -441,7 +496,7 @@ impl AppFeedService {
             client,
             device_id: generate_device_id(303),
             iid: generate_device_id(404),
-            cdid: "9b2c4d6e-1f3a-4b5c-8d7e-0f1a2b3c4d5e".to_string(),
+            cdid: super::account_client::random_uuid_v4(),
             seq: AtomicU64::new(1),
             new_cache: Mutex::new(NewReleaseCache::default()),
             rec_state: Mutex::new(RecommendState::default()),
@@ -454,6 +509,18 @@ impl AppFeedService {
         api_path: &str,
         extra_query: &[(&str, &str)],
         body_bytes: Option<&[u8]>,
+    ) -> Result<Value, String> {
+        self.signed_json_request_with_cookie(host, api_path, extra_query, body_bytes, None)
+            .await
+    }
+
+    pub(crate) async fn signed_json_request_with_cookie(
+        &self,
+        host: &str,
+        api_path: &str,
+        extra_query: &[(&str, &str)],
+        body_bytes: Option<&[u8]>,
+        cookie: Option<&str>,
     ) -> Result<Value, String> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -514,6 +581,9 @@ impl AppFeedService {
         req = req
             .header("User-Agent", APP_UA)
             .header("Accept", "application/json; charset=utf-8");
+        if let Some(c) = cookie.map(str::trim).filter(|s| !s.is_empty()) {
+            req = req.header("Cookie", c);
+        }
         for (k, v) in sec_headers {
             req = req.header(k, v);
         }
@@ -725,6 +795,33 @@ impl AppFeedService {
         reset: bool,
         state_path: &Path,
     ) -> Value {
+        self.recommend_feed_with_cookie(count, tab_type, reset, state_path, None)
+            .await
+    }
+
+    pub fn fallback_batch(&self, path: &Path, pool: Vec<Value>, count: usize) -> Vec<Value> {
+        let mut state = self.rec_state.lock().unwrap_or_else(|e| e.into_inner());
+        state.load_if_needed(path);
+        let batch = state.sample_fallback(pool, count);
+        for row in &batch {
+            if let Some(id) = row["series_id"].as_str() {
+                state.mark_seen(id);
+            }
+        }
+        state.persist(path);
+        batch
+    }
+
+    pub async fn recommend_feed_with_cookie(
+        &self,
+        count: usize,
+        tab_type: Option<&str>,
+        reset: bool,
+        state_path: &Path,
+        cookie: Option<&str>,
+    ) -> Value {
+        let auth_cookie = cookie.map(str::trim).filter(|s| !s.is_empty());
+        let signed_in = auth_cookie.is_some();
         let target = count.clamp(1, 30);
         let tab = tab_type
             .map(str::trim)
@@ -754,7 +851,7 @@ impl AppFeedService {
         let mut extra: Vec<(&str, &str)> = vec![
             ("tab_type", &tab),
             ("offset", &off_str),
-            ("user_is_login", "0"),
+            ("user_is_login", if signed_in { "1" } else { "0" }),
         ];
         if !session.is_empty() {
             extra.push(("session_id", &session));
@@ -769,7 +866,7 @@ impl AppFeedService {
         let hosts = super::host_picker::global_host_picker().ordered_hosts(4);
         for (idx, host) in hosts.into_iter().enumerate() {
             match self
-                .signed_json_request(host, TAB_API, &extra, None)
+                .signed_json_request_with_cookie(host, TAB_API, &extra, None, auth_cookie)
                 .await
             {
                 Ok(p) => {
@@ -838,13 +935,9 @@ impl AppFeedService {
 
         let mut items = Vec::new();
         let mut local_seen = HashSet::new();
-        for row in candidate_rows {
-            // 兼容 video_data 为对象或数组
-            let video_obj = match row.get("video_data") {
-                Some(Value::Array(arr)) => arr.first().unwrap_or(row),
-                Some(v) => v,
-                None => row,
-            };
+        for (row, video_obj) in candidate_rows.into_iter().flat_map(|row| {
+            recommendation_videos(row).iter().map(move |video| (row, video))
+        }) {
             let detail_obj = video_obj.get("video_detail").unwrap_or(video_obj);
             let sid = parse_numeric_id(
                 video_obj
@@ -886,7 +979,12 @@ impl AppFeedService {
                     .and_then(Value::as_str)
                     .unwrap_or(""),
             );
-            let (first_vid, first_index) = extract_first_episode(row, detail_obj);
+            let (first_vid, first_index) = extract_first_episode(video_obj, detail_obj);
+            let (first_vid, first_index) = if first_vid.is_empty() && recommendation_videos(row).len() == 1 {
+                extract_first_episode(row, detail_obj)
+            } else {
+                (first_vid, first_index)
+            };
             let mut item = json!({
                 "series_id": sid,
                 "series_title": title,
@@ -904,27 +1002,28 @@ impl AppFeedService {
             if !first_vid.is_empty() {
                 item["first_vid"] = json!(first_vid);
                 item["first_index"] = json!(first_index);
+                item["first_vid_index"] = json!(first_index);
             }
-            items.push(item);
-            if items.len() >= target {
-                break;
-            }
-        }
-
-        if !reset && !prev_seen.is_empty() && items.len() > 1 {
-            let fresh: Vec<Value> = items
-                .iter()
-                .filter(|it| {
-                    let id = it["series_id"].as_str().unwrap_or("");
-                    !prev_seen.contains(id)
-                })
-                .cloned()
+            let tags: Vec<_> = [detail_obj, video_obj].into_iter()
+                .flat_map(|obj| [obj.get("tags"), obj.get("sub_title_list")])
+                .flatten()
+                .filter_map(Value::as_array)
+                .flatten()
+                .filter_map(|v| v.as_str().or_else(|| v["content"].as_str()))
+                .map(clean_text)
+                .filter(|s| !s.is_empty())
+                .take(4)
                 .collect();
-            if !fresh.is_empty() {
-                items = fresh;
-            }
+            item["tags"] = json!(tags);
+            items.push(item);
         }
 
+        let items = select_recommendations(items, &prev_seen, target, !signed_in);
+
+        let has_more = tab_obj
+            .and_then(|t| t.get("has_more").and_then(Value::as_bool))
+            .or_else(|| data.get("has_more").and_then(Value::as_bool))
+            .unwrap_or(rows_len > 0);
         if let Ok(mut st) = self.rec_state.lock() {
             let next_sid = tab_obj
                 .and_then(|t| t.get("session_id").and_then(Value::as_str))
@@ -934,7 +1033,10 @@ impl AppFeedService {
                     st.session = new_sid.to_string();
                 }
             }
-            if rows_len > 0 {
+            if !has_more || rows_len == 0 {
+                st.session.clear();
+                st.offset = 0;
+            } else {
                 st.offset = st.offset.saturating_add(rows_len as u64);
             }
             for item in &items {
@@ -945,16 +1047,12 @@ impl AppFeedService {
             st.persist(state_path);
         }
 
-        let has_more = tab_obj
-            .and_then(|t| t.get("has_more").and_then(Value::as_bool))
-            .or_else(|| data.get("has_more").and_then(Value::as_bool))
-            .unwrap_or(!items.is_empty());
-
         json!({
             "success": true,
             "items": items,
             "hasMore": has_more,
-            "personalized": false,
+            "recommendationSource": "upstream",
+            "personalized": null,
             "tabType": tab,
         })
     }
@@ -1133,6 +1231,55 @@ impl AppFeedService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recommendation_arrays_keep_all_candidates() {
+        let row = json!({"video_data":[{"series_id":"a"},{"series_id":"b"}]});
+        let videos = recommendation_videos(&row);
+        assert_eq!(videos.len(), 2);
+        assert_eq!(videos[1]["series_id"], "b");
+        let single = json!({"video_data":{"series_id":"c"}});
+        assert_eq!(recommendation_videos(&single)[0]["series_id"], "c");
+    }
+
+    #[test]
+    fn recommendation_sampling_filters_before_limiting() {
+        let mut state = RecommendState::default();
+        state.mark_seen("old");
+        let rows = vec![json!({"series_id":"old"}), json!({"series_id":"a"}),
+            json!({"series_id":"a"}), json!({"series_id":"b"})];
+        let batch = select_recommendations(rows, &state.seen_set, 2, true);
+        assert_eq!(batch.len(), 2);
+        assert_ne!(batch[0]["series_id"], batch[1]["series_id"]);
+        assert!(batch.iter().all(|v| v["series_id"] != "old"));
+        assert!(select_recommendations(vec![json!({"series_id":"old"})], &state.seen_set, 1, false).is_empty());
+    }
+
+    #[test]
+    fn exhausted_pool_reuses_oldest_only_after_fresh_items_run_out() {
+        let mut state = RecommendState::default();
+        state.mark_seen("a");
+        state.mark_seen("b");
+        let rows = vec![json!({"series_id":"b"}), json!({"series_id":"a"})];
+        let batch = state.sample_fallback(rows.clone(), 1);
+        assert_eq!(batch[0]["series_id"], "a");
+        state.mark_seen("a");
+        assert_eq!(state.sample_fallback(rows.clone(), 1)[0]["series_id"], "b");
+        let mut more = rows;
+        more.push(json!({"series_id":"new"}));
+        assert_eq!(state.sample_fallback(more, 2), vec![json!({"series_id":"new"})]);
+    }
+
+    #[test]
+    fn recommendation_scope_switch_drops_previous_cursor() {
+        let mut state = RecommendState::default();
+        state.load_if_needed(Path::new("missing-guest-test.json"));
+        state.offset = 42;
+        state.mark_seen("old");
+        state.load_if_needed(Path::new("missing-account-test.json"));
+        assert_eq!(state.offset, 0);
+        assert!(state.seen_set.is_empty());
+    }
 
     #[test]
     fn new_release_dedup_merges_fields() {

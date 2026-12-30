@@ -23,6 +23,11 @@ class DramaItem {
     this.categoryLabel = '',
   });
 
+  String episodeVid(int? index, [String? vid]) {
+    if (vid != null && vid.isNotEmpty) return vid;
+    return index == null || index == firstVidIndex ? firstVid : '';
+  }
+
   DramaItem copyWith({
     String? title,
     String? cover,
@@ -114,6 +119,9 @@ class EpisodeListResult {
 }
 
 class PlayInfo {
+  final String seriesId;
+  final int episodeIndex;
+  final String routeId;
   final String url;
   final String vid;
   final String codec;
@@ -124,6 +132,9 @@ class PlayInfo {
   final bool encrypted;
 
   const PlayInfo({
+    required this.seriesId,
+    required this.episodeIndex,
+    this.routeId = '',
     required this.url,
     required this.vid,
     required this.codec,
@@ -133,6 +144,9 @@ class PlayInfo {
     required this.height,
     required this.encrypted,
   });
+
+  bool matchesEpisode(DramaItem item, int index) =>
+      seriesId == item.seriesId && episodeIndex == index;
 }
 
 class CommentItem {
@@ -326,7 +340,30 @@ class BrowseResult {
   });
 }
 
+class RecommendationBatch {
+  final List<DramaItem> items;
+  final String sourceLabel;
+
+  const RecommendationBatch(this.items, this.sourceLabel);
+
+  factory RecommendationBatch.fromJson(Map<String, dynamic> data) {
+    final raw = data['items'];
+    final items = raw is List
+        ? raw.whereType<Map<String, dynamic>>().map(DramaItem.fromJson)
+            .where((item) => item.seriesId.isNotEmpty).toList()
+        : <DramaItem>[];
+    final source = data['recommendationSource'] ?? data['fallback'];
+    final reason = data['fallbackReason'] == 'empty' ? '无新内容' : '上游暂不可用';
+    return RecommendationBatch(items, switch (source) {
+      'hot-real-drama' => '热门榜兜底（$reason，${data['pages'] ?? 1} 页）',
+      'upstream' => '上游推荐',
+      _ => '来源未知',
+    });
+  }
+}
+
 class AccountStatus {
+  final String recommendationScope;
   final bool signedIn;
   final String nickname;
   final String uidMasked;
@@ -334,6 +371,7 @@ class AccountStatus {
   final bool dpapiAvailable;
 
   const AccountStatus({
+    this.recommendationScope = 'guest',
     required this.signedIn,
     this.nickname = '',
     this.uidMasked = '',
@@ -346,6 +384,7 @@ class AccountStatus {
         ? data['profile'] as Map<String, dynamic>
         : const <String, dynamic>{};
     return AccountStatus(
+      recommendationScope: '${data['recommendationScope'] ?? 'guest'}',
       signedIn: data['signedIn'] == true,
       nickname: '${p['nickname'] ?? ''}',
       uidMasked: '${p['uidMasked'] ?? ''}',
