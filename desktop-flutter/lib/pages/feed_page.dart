@@ -265,6 +265,7 @@ class _FeedPageState extends State<FeedPage> {
 
   void _showNotice(String text) {
     _noticeTimer?.cancel();
+    _channelDebounce?.cancel();
     _arrowRightHoldTimer?.cancel();
     _doubleTapHeartTimer?.cancel();
     if (!mounted) return;
@@ -482,6 +483,7 @@ class _FeedPageState extends State<FeedPage> {
   final Map<String, List<DramaItem>> _channelCache = {};
   final Set<String> _channelSeen = {};
   bool _switchingChannel = false;
+  Timer? _channelDebounce;
   bool _loadingMore = false;
 
   Future<void> _appendMore() async {
@@ -522,6 +524,7 @@ class _FeedPageState extends State<FeedPage> {
 
   Future<void> _loadChannel(String channel) async {
     final cGen = ++_channelGen;
+    _channelDebounce?.cancel();
     if (_items.isNotEmpty) {
       _channelCache[_channel] = _items;
     }
@@ -534,7 +537,6 @@ class _FeedPageState extends State<FeedPage> {
     }
     final cached = _channelCache[channel];
     if (cached != null && cached.isNotEmpty && isSwitchingChannel) {
-      final needsJump = _pageController.hasClients && (_pageController.page?.round() ?? 0) != 0;
       setState(() {
         _channel = channel;
         _items = cached;
@@ -545,7 +547,7 @@ class _FeedPageState extends State<FeedPage> {
         _expanded = false;
       });
       if (_pageController.hasClients) _pageController.jumpToPage(0);
-      if (widget.active && !needsJump) unawaited(_playIndex(0));
+      if (widget.active) unawaited(_playIndex(0));
       return;
     }
     final keepVisible = _items.isNotEmpty;
@@ -556,6 +558,17 @@ class _FeedPageState extends State<FeedPage> {
       _error = '';
       _expanded = false;
     });
+
+    if (isSwitchingChannel) {
+      // 120ms 轻量防抖：连续狂点频道时仅真正加载最后停下的那个
+      final completer = Completer<bool>();
+      _channelDebounce = Timer(const Duration(milliseconds: 120), () {
+        if (!completer.isCompleted) completer.complete(true);
+      });
+      await completer.future;
+      if (!mounted || cGen != _channelGen) return;
+    }
+
     try {
       List<DramaItem> feed;
       if (channel == 'recommend') {
@@ -586,7 +599,6 @@ class _FeedPageState extends State<FeedPage> {
         return;
       }
       _channelCache[channel] = feed;
-      final needsJump = _pageController.hasClients && (_pageController.page?.round() ?? 0) != 0;
       setState(() {
         _items = feed;
         _index = 0;
@@ -594,7 +606,7 @@ class _FeedPageState extends State<FeedPage> {
         _switchingChannel = false;
       });
       if (_pageController.hasClients) _pageController.jumpToPage(0);
-      if (widget.active && !needsJump) unawaited(_playIndex(0));
+      if (widget.active) unawaited(_playIndex(0));
       if (channel == 'recommend' && feed.length < 10) {
         unawaited(_appendMore());
       }
@@ -880,6 +892,7 @@ class _FeedPageState extends State<FeedPage> {
       unawaited(MiniWindowController.instance.restore());
     }
     _noticeTimer?.cancel();
+    _channelDebounce?.cancel();
     _arrowRightHoldTimer?.cancel();
     _doubleTapHeartTimer?.cancel();
     MiniWindowController.instance.removeListener(_onMiniChanged);
@@ -1546,18 +1559,55 @@ class _FeedPageState extends State<FeedPage> {
                         },
                       ),
 
-                      // 轻量切换进度条（切换频道时不闪白屏，保持当前画面可见）
-                      if (_switchingChannel)
+                      // 切换频道即时反馈（顶栏细进度条 + 居中轻提示胶囊，点击 0ms 可见）
+                      if (_switchingChannel) ...[
                         const Positioned(
                           top: 0,
                           left: 0,
                           right: 0,
                           child: LinearProgressIndicator(
-                            minHeight: 2,
+                            minHeight: 2.5,
                             backgroundColor: Colors.transparent,
-                            color: Color(0xFFC41E27),
+                            color: Color(0xFFE50914),
                           ),
                         ),
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xD9101015),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: const Color(0x28FFFFFF), width: 0.8),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Color(0xFFE50914),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 9),
+                                    Text(
+                                      '正在切换「${_channels.where((c) => c.$1 == _channel).map((c) => c.$2).firstOrNull ?? ''}」…',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: Color(0xFFF4EFE6),
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
 
                       // 居中顶部频道切换栏（空白处支持拖动窗口与双击最大化；小窗模式下只保留拖拽热区）
                       Positioned(
