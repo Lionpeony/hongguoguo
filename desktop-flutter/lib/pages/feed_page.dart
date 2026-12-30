@@ -525,8 +525,15 @@ class _FeedPageState extends State<FeedPage> {
     if (_items.isNotEmpty) {
       _channelCache[_channel] = _items;
     }
+    final isSwitchingChannel = channel != _channel;
+    if (isSwitchingChannel) {
+      _reqGen++;
+      unawaited(_activePlayer.pause());
+      unawaited(_standbyPlayer.pause());
+      _slotUrls.clear();
+    }
     final cached = _channelCache[channel];
-    if (cached != null && cached.isNotEmpty && channel != _channel) {
+    if (cached != null && cached.isNotEmpty && isSwitchingChannel) {
       final needsJump = _pageController.hasClients && (_pageController.page?.round() ?? 0) != 0;
       setState(() {
         _channel = channel;
@@ -665,7 +672,8 @@ class _FeedPageState extends State<FeedPage> {
         if (gen != _reqGen || !mounted) return;
         await _activePlayer.open(Media(info.url), play: widget.active && gen == _reqGen);
         if (gen != _reqGen || !mounted) {
-          if (!widget.active) await _activePlayer.pause();
+          // 只要请求已过期（无论是否切走页面），立即暂停防止旧频道覆盖新状态或抢占解码器
+          await _activePlayer.pause();
           return;
         }
         _slotUrls[_activeSlot] = info.url;
