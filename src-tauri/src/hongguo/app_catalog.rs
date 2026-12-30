@@ -243,6 +243,60 @@ fn extract_heat(obj: &serde_json::Map<String, Value>) -> String {
     String::new()
 }
 
+fn merge_filter_rows(usable: &[Value]) -> Vec<Value> {
+    let mut order: Vec<String> = Vec::new();
+    let mut by_key: HashMap<String, (Vec<Value>, HashSet<String>)> = HashMap::new();
+    for resp in usable {
+        let Some(rows) = resp.get("filterRows").and_then(Value::as_array) else {
+            continue;
+        };
+        for row in rows {
+            let key = row
+                .get("key")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if key.is_empty() || key == "category_dim_theme" {
+                continue;
+            }
+            let Some(items) = row.get("items").and_then(Value::as_array) else {
+                continue;
+            };
+            let entry = by_key.entry(key.to_string()).or_insert_with(|| {
+                order.push(key.to_string());
+                (Vec::new(), HashSet::new())
+            });
+            for opt in items {
+                let val = opt
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let label = opt
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let dedupe = if !val.is_empty() { val } else { label };
+                if !label.is_empty() && entry.1.insert(dedupe.to_string()) {
+                    entry.0.push(opt.clone());
+                }
+            }
+        }
+    }
+    order
+        .into_iter()
+        .filter_map(|key| {
+            let (items, _) = by_key.remove(&key)?;
+            if items.len() > 1 {
+                Some(json!({ "key": key, "items": items }))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 fn parse_filter_rows(data: &serde_json::Map<String, Value>) -> Vec<Value> {
     let Some(rows) = data.get("selector_rows").and_then(Value::as_array) else {
         return Vec::new();
@@ -658,6 +712,7 @@ impl AppCatalogService {
         let has_more = usable
             .iter()
             .any(|i| i.get("hasMore").and_then(Value::as_bool) == Some(true));
+        let filter_rows = merge_filter_rows(&usable);
         json!({
             "success": true,
             "results": results,
@@ -666,6 +721,7 @@ impl AppCatalogService {
             "totalPages": total_pages,
             "hasMore": has_more,
             "genres": genres,
+            "filterRows": filter_rows,
             "sourceUrl": "",
         })
     }
@@ -916,6 +972,123 @@ impl AppCatalogService {
 
     /// 片库多维筛选查询（透传全部 selector_rows 与用户选中的多维 filters）。
     pub async fn browse_filtered(
+        &self,
+        feed: &AppFeedService,
+        category: &str,
+        filters: &HashMap<String, String>,
+        page: u32,
+        force_refresh: bool,
+    ) -> Value {
+        if category == "all" {
+            let raw_theme = filters
+                .get("category_dim_theme")
+                .map(|s| s.trim())
+                .unwrap_or("");
+            let per_cat_filters: Vec<(&'static str, HashMap<String, String>)> = {
+                let guard = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                let target_label = if raw_theme.is_empty() {
+                    None
+                } else {
+                    ALL_FORMATS.iter().find_map(|&cat| {
+                        let base_key = format!("browse\0{}\0", cat);
+                        guard.get(&base_key).and_then(|state| {
+                            state
+                                .genres
+                                .iter()
+                                .find(|entry| {
+                                    entry.get("slug").and_then(Value::as_str) == Some(raw_theme)
+                                })
+                                .and_then(|entry| entry.get("label").and_then(Value::as_str))
+                                .map(str::to_string)
+                        })
+                    })
+                };
+                ALL_FORMATS
+                    .iter()
+                    .map(|&cat| {
+                        let mut f = filters.clone();
+                        if let Some(ref lbl) = target_label {
+                            let base_key = format!("browse\0{}\0", cat);
+                            let mapped = guard
+                                .get(&base_key)
+                                .and_then(|state| {
+                                    state
+                                        .genres
+                                        .iter()
+                                        .find(|entry| {
+                                            entry.get("label").and_then(Value::as_str)
+                                                == Some(lbl.as_str())
+                                        })
+                                        .and_then(|entry| entry.get("slug").and_then(Value::as_str))
+                                        .map(str::to_string)
+                                })
+                                .unwrap_or_else(|| raw_theme.to_string());
+                            f.insert("category_dim_theme".to_string(), mapped);
+                        }
+                        (cat, f)
+                    })
+                    .collect()
+            };
+            let responses = join_all(per_cat_filters.iter().map(|(cat, f)| {
+                self.browse_filtered_single(feed, cat, f, page, force_refresh)
+            }))
+            .await;
+            let usable: Vec<Value> = responses
+                .iter()
+                .filter(|r| r.get("success").and_then(Value::as_bool) == Some(true))
+                .cloned()
+                .collect();
+            if usable.is_empty() {
+                if let Some(cursor) = responses
+                    .iter()
+                    .find(|r| r.get("code").and_then(Value::as_str) == Some("APP_CURSOR"))
+                {
+                    return cursor.clone();
+                }
+                return fail("App 目录服务暂不可用", "APP_NETWORK", "");
+            }
+            let lists: Vec<Vec<Value>> = usable
+                .iter()
+                .map(|r| {
+                    r.get("results")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default()
+                })
+                .collect();
+            let longest = lists.iter().map(Vec::len).max().unwrap_or(0);
+            let mut seen = HashSet::new();
+            let mut results = Vec::new();
+            for index in 0..longest {
+                for list in &lists {
+                    let Some(item) = list.get(index) else {
+                        continue;
+                    };
+                    let id = item.get("series_id").and_then(Value::as_str).unwrap_or("");
+                    if !id.is_empty() && !seen.insert(id.to_string()) {
+                        continue;
+                    }
+                    results.push(item.clone());
+                }
+            }
+            let has_more = usable
+                .iter()
+                .any(|i| i.get("hasMore").and_then(Value::as_bool) == Some(true));
+            let filter_rows = merge_filter_rows(&usable);
+            return json!({
+                "success": true,
+                "results": results,
+                "page": page,
+                "hasMore": has_more,
+                "filterRows": filter_rows,
+                "sourceUrl": "",
+            });
+        }
+        self.browse_filtered_single(feed, category, filters, page, force_refresh)
+            .await
+    }
+
+    async fn browse_filtered_single(
         &self,
         feed: &AppFeedService,
         category: &str,

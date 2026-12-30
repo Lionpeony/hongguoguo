@@ -25,8 +25,8 @@ const String kReleasesPageUrl =
 
 /// 国内直连受限时的备用 GitHub 加速镜像前缀（镜像下载强制通过 SHA-256 校验）
 const List<String> kGithubMirrorPrefixes = <String>[
-  'https://ghfast.top/',
   'https://gh-proxy.com/',
+  'https://ghfast.top/',
   'https://ghproxy.net/',
 ];
 
@@ -652,7 +652,7 @@ class AppUpdater {
       for (var i = 0; i < kGithubMirrorPrefixes.length; i++)
         (
           label: '加速镜像 ${i + 1}（${Uri.parse(kGithubMirrorPrefixes[i]).host}）',
-          url: '${kGithubMirrorPrefixes[i]}$kReleaseApiUrl',
+          url: '${kGithubMirrorPrefixes[i]}$kReleasesPageUrl',
         ),
     ];
     try {
