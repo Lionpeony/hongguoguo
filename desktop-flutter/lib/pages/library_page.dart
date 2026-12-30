@@ -247,37 +247,6 @@ class _LibraryPageState extends State<LibraryPage> {
                         ),
                       ),
                     const Spacer(),
-                    if (_genres.length > 10 || _filterRows.any((r) => r.key != 'category_dim_theme')) ...[
-                      OutlinedButton.icon(
-                        onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
-                        icon: Icon(
-                          _filtersExpanded ? Icons.unfold_less_rounded : Icons.tune_rounded,
-                          size: 14,
-                        ),
-                        label: Text(
-                          _activeExtraFilterCount > 0
-                              ? '筛选 ($_activeExtraFilterCount)'
-                              : (_filtersExpanded ? '收起筛选' : '筛选'),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: (_filtersExpanded || _activeExtraFilterCount > 0)
-                              ? (p.isDark ? const Color(0xFF111114) : Colors.white)
-                              : p.textSecondary,
-                          backgroundColor: (_filtersExpanded || _activeExtraFilterCount > 0)
-                              ? (p.isDark ? const Color(0xFFECECEE) : const Color(0xFF141416))
-                              : Colors.transparent,
-                          side: BorderSide(
-                            color: (_filtersExpanded || _activeExtraFilterCount > 0)
-                                ? Colors.transparent
-                                : p.border,
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                          shape: const StadiumBorder(),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
                     OutlinedButton.icon(
                       onPressed: _items.isEmpty ? null : _pickRandom,
                       icon: const Icon(Icons.casino_outlined, size: 15),
@@ -375,6 +344,52 @@ class _LibraryPageState extends State<LibraryPage> {
                                           ? FontWeight.w600
                                           : FontWeight.w400,
                                     ),
+                                  ),
+                                ),
+                              ),
+                            if (_genres.length > 10 || _filterRows.any((r) => r.key != 'category_dim_theme'))
+                              InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () => setState(() => _filtersExpanded = !_filtersExpanded),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: (_filtersExpanded || _activeExtraFilterCount > 0)
+                                        ? (p.isDark ? const Color(0xFFECECEE) : const Color(0xFF141416))
+                                        : p.surfaceElevated,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: (_filtersExpanded || _activeExtraFilterCount > 0)
+                                          ? Colors.transparent
+                                          : p.borderStrong,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _activeExtraFilterCount > 0
+                                            ? '更多筛选 ($_activeExtraFilterCount)'
+                                            : (_filtersExpanded ? '收起筛选' : '更多筛选'),
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: (_filtersExpanded || _activeExtraFilterCount > 0)
+                                              ? (p.isDark ? const Color(0xFF111114) : Colors.white)
+                                              : p.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Icon(
+                                        _filtersExpanded
+                                            ? Icons.keyboard_arrow_up_rounded
+                                            : Icons.keyboard_arrow_down_rounded,
+                                        size: 15,
+                                        color: (_filtersExpanded || _activeExtraFilterCount > 0)
+                                            ? (p.isDark ? const Color(0xFF111114) : Colors.white)
+                                            : p.textPrimary,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
