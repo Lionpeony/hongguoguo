@@ -121,7 +121,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "红果短剧 ${{ steps.meta.outputs.tag }}"
+          name: "红果映 ${{ steps.meta.outputs.tag }}"
           generate_release_notes: true
           files: |
             dist/*.exe

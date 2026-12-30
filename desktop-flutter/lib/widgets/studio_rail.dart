@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/app_updater.dart';
 import '../theme/app_theme.dart';
 
 class StudioRail extends StatelessWidget {
@@ -120,12 +121,20 @@ class StudioRail extends StatelessWidget {
             selected: activeTab == 7,
             onTap: () => onSelectTab(7),
           ),
-          _RailRow(
-            icon: Icons.settings_outlined,
-            activeIcon: Icons.settings_rounded,
-            label: '设置',
-            selected: activeTab == 8,
-            onTap: () => onSelectTab(8),
+          ListenableBuilder(
+            listenable: UpdateController.instance,
+            builder: (context, _) {
+              final upd = UpdateController.instance;
+              return _RailRow(
+                icon: Icons.settings_outlined,
+                activeIcon: Icons.settings_rounded,
+                label: '设置',
+                selected: activeTab == 8,
+                showBadge: upd.hasUnreadBadge || upd.isReadyToInstall,
+                showProgress: upd.isDownloading,
+                onTap: () => onSelectTab(8),
+              );
+            },
           ),
           const SizedBox(height: 12),
         ],
@@ -190,6 +199,8 @@ class _RailRow extends StatelessWidget {
   final String label;
   final bool selected;
   final bool animateIcon;
+  final bool showBadge;
+  final bool showProgress;
   final VoidCallback onTap;
 
   const _RailRow({
@@ -198,12 +209,48 @@ class _RailRow extends StatelessWidget {
     required this.label,
     required this.selected,
     this.animateIcon = false,
+    this.showBadge = false,
+    this.showProgress = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = context.appPalette;
+    final iconWidget = animateIcon
+        ? AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, anim) => RotationTransition(
+              turns: Tween<double>(begin: 0.75, end: 1.0).animate(anim),
+              child: ScaleTransition(
+                scale: anim,
+                child: FadeTransition(opacity: anim, child: child),
+              ),
+            ),
+            child: Icon(
+              selected ? activeIcon : icon,
+              key: ValueKey(icon),
+              size: 16,
+              color: selected ? p.textPrimary : p.textSecondary,
+            ),
+          )
+        : showProgress
+            ? SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.8,
+                  color: p.accent,
+                ),
+              )
+            : Icon(
+                selected ? activeIcon : icon,
+                size: 16,
+                color: selected ? p.textPrimary : p.textSecondary,
+              );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       child: Material(
@@ -223,31 +270,25 @@ class _RailRow extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (animateIcon)
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, anim) => RotationTransition(
-                      turns: Tween<double>(begin: 0.75, end: 1.0).animate(anim),
-                      child: ScaleTransition(
-                        scale: anim,
-                        child: FadeTransition(opacity: anim, child: child),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    iconWidget,
+                    if (showBadge && !showProgress)
+                      Positioned(
+                        right: -3,
+                        top: -2,
+                        child: Container(
+                          width: 6.5,
+                          height: 6.5,
+                          decoration: BoxDecoration(
+                            color: p.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Icon(
-                      selected ? activeIcon : icon,
-                      key: ValueKey(icon),
-                      size: 16,
-                      color: selected ? p.textPrimary : p.textSecondary,
-                    ),
-                  )
-                else
-                  Icon(
-                    selected ? activeIcon : icon,
-                    size: 16,
-                    color: selected ? p.textPrimary : p.textSecondary,
-                  ),
+                  ],
+                ),
                 const SizedBox(width: 6),
                 Text(
                   label,

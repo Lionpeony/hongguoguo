@@ -67,6 +67,7 @@ class PlayerVideoSurface extends StatelessWidget {
   final VideoController controller;
   final String coverUrl;
   final bool hasRenderedFirstFrame;
+  final BoxFit fit;
   final VoidCallback onTap;
   final VoidCallback onDoubleTap;
   final VoidCallback? onLongPressStart;
@@ -78,6 +79,7 @@ class PlayerVideoSurface extends StatelessWidget {
     required this.controller,
     required this.coverUrl,
     required this.hasRenderedFirstFrame,
+    this.fit = BoxFit.contain,
     required this.onTap,
     required this.onDoubleTap,
     this.onLongPressStart,
@@ -111,7 +113,7 @@ class PlayerVideoSurface extends StatelessWidget {
             child: Video(
               controller: controller,
               controls: NoVideoControls,
-              fit: BoxFit.contain,
+              fit: fit,
               fill: hasRenderedFirstFrame ? PlayerColors.stageBg : Colors.transparent,
             ),
           ),
@@ -129,6 +131,8 @@ class PlayerStatusOverlays extends StatelessWidget {
   final String notice;
   final bool chromeVisible;
   final VoidCallback onRetry;
+  final VoidCallback? onRetryLowerQuality;
+  final VoidCallback? onRetrySoftwareDecode;
 
   const PlayerStatusOverlays({
     super.key,
@@ -138,6 +142,8 @@ class PlayerStatusOverlays extends StatelessWidget {
     required this.notice,
     this.chromeVisible = true,
     required this.onRetry,
+    this.onRetryLowerQuality,
+    this.onRetrySoftwareDecode,
   });
 
   @override
@@ -198,10 +204,35 @@ class PlayerStatusOverlays extends StatelessWidget {
                 children: [
                   Text(error, style: const TextStyle(color: Color(0xFFF87171), fontSize: 13)),
                   const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: onRetry,
-                    style: FilledButton.styleFrom(backgroundColor: PlayerColors.accent),
-                    child: const Text('重试播放'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      FilledButton(
+                        onPressed: onRetry,
+                        style: FilledButton.styleFrom(backgroundColor: PlayerColors.accent),
+                        child: const Text('重试播放'),
+                      ),
+                      if (onRetryLowerQuality != null)
+                        OutlinedButton(
+                          onPressed: onRetryLowerQuality,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: PlayerColors.paper,
+                            side: const BorderSide(color: Color(0x38FFFFFF)),
+                          ),
+                          child: const Text('降低清晰度重试'),
+                        ),
+                      if (onRetrySoftwareDecode != null)
+                        OutlinedButton(
+                          onPressed: onRetrySoftwareDecode,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: PlayerColors.paper,
+                            side: const BorderSide(color: Color(0x38FFFFFF)),
+                          ),
+                          child: const Text('切换软解'),
+                        ),
+                    ],
                   ),
                 ],
               ),

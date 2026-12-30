@@ -15,6 +15,7 @@ import '../services/external_player.dart';
 import '../services/stealth_mode.dart';
 import '../services/player_formatters.dart';
 import '../services/player_smtc.dart';
+import '../services/app_logger.dart';
 import '../services/shared_player_lease.dart';
 import '../widgets/player/player_controls_bar.dart';
 import '../widgets/player/player_drawers.dart';
@@ -127,6 +128,9 @@ class _PlayerPageState extends State<PlayerPage> {
   List<String> _availableQualities = _fallbackQualities;
   double _rate = 1.0;
   bool _autoNext = true;
+  bool _preloadNext = true;
+  String _videoFit = 'contain'; // contain | cover
+  String _wheelAction = 'episode'; // episode | volume
   bool _groupTenEpisodes = false;
   int _skipIntroSec = 0;
   int _skipOutroSec = 0;
@@ -406,6 +410,13 @@ class _PlayerPageState extends State<PlayerPage> {
       setState(() {
         if (dq.isNotEmpty) _selectedQuality = dq;
         if (prefs.containsKey('autoNext')) _autoNext = prefs['autoNext'] != false;
+        if (prefs.containsKey('preloadNext')) _preloadNext = prefs['preloadNext'] != false;
+        if (prefs.containsKey('videoFit')) {
+          _videoFit = '${prefs['videoFit']}' == 'cover' ? 'cover' : 'contain';
+        }
+        if (prefs.containsKey('playerWheelAction')) {
+          _wheelAction = '${prefs['playerWheelAction']}' == 'volume' ? 'volume' : 'episode';
+        }
         if (prefs.containsKey('mergeEpisodesGroup')) {
           _groupTenEpisodes = prefs['mergeEpisodesGroup'] == true;
         }
@@ -419,6 +430,22 @@ class _PlayerPageState extends State<PlayerPage> {
           _hideFullscreenProgress = prefs['hideFullscreenProgress'] == true;
         }
         if (prefs.containsKey('danmakuEnabled')) _danmakuEnabled = prefs['danmakuEnabled'] != false;
+        if (prefs.containsKey('danmakuOpacity')) {
+          final op = (prefs['danmakuOpacity'] as num?)?.toDouble();
+          if (op != null) _danmakuCfg = _danmakuCfg.copyWith(opacity: op.clamp(0.3, 1.0));
+        }
+        if (prefs.containsKey('danmakuAreaRatio')) {
+          final area = (prefs['danmakuAreaRatio'] as num?)?.toDouble();
+          if (area != null) _danmakuCfg = _danmakuCfg.copyWith(areaRatio: area.clamp(0.25, 0.9));
+        }
+        if (prefs.containsKey('danmakuFontSize')) {
+          final fs = (prefs['danmakuFontSize'] as num?)?.toDouble();
+          if (fs != null) _danmakuCfg = _danmakuCfg.copyWith(fontSize: fs.clamp(12.0, 24.0));
+        }
+        if (prefs.containsKey('danmakuScrollDuration')) {
+          final dur = (prefs['danmakuScrollDuration'] as num?)?.toDouble();
+          if (dur != null) _danmakuCfg = _danmakuCfg.copyWith(scrollDuration: dur.clamp(4.0, 12.0));
+        }
         if (prefs.containsKey('danmakuWeight')) {
           final w = (prefs['danmakuWeight'] as num?)?.toInt();
           final weight = switch (w) {
@@ -430,12 +457,19 @@ class _PlayerPageState extends State<PlayerPage> {
           };
           _danmakuCfg = _danmakuCfg.copyWith(fontWeight: weight);
         }
-        if (prefs.containsKey('playbackRate')) {
+        if (prefs.containsKey('defaultPlaybackRate')) {
+          final r = (prefs['defaultPlaybackRate'] as num?)?.toDouble();
+          if (r != null && r >= 0.5 && r <= 3.0) _rate = r;
+        } else if (prefs.containsKey('playbackRate')) {
           final r = (prefs['playbackRate'] as num?)?.toDouble();
           if (r != null && r >= 0.5 && r <= 3.0) _rate = r;
         }
-        if (widget.initialMuted == null && prefs.containsKey('muted')) {
-          _muted = prefs['muted'] == true;
+        if (widget.initialMuted == null) {
+          if (prefs['defaultMuted'] == true) {
+            _muted = true;
+          } else if (prefs.containsKey('muted')) {
+            _muted = prefs['muted'] == true;
+          }
         }
         if (widget.initialVolume == null && prefs.containsKey('volume')) {
           final v = (prefs['volume'] as num?)?.toDouble();
@@ -498,6 +532,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _prefetchNextEpisode(int curIdx) async {
+    if (!_preloadNext) return;
     final nextIdx = curIdx + 1;
     final nextEp = _episodes.where((e) => e.index == nextIdx).firstOrNull;
     if (nextEp == null || nextEp.vid.isEmpty) return;
@@ -652,6 +687,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _prefetchNextDrama() async {
+    if (!_preloadNext) return;
     try {
       final resolved = await _resolveNextDramaCandidate();
       if (!mounted || resolved == null) return;
@@ -963,8 +999,8 @@ class _PlayerPageState extends State<PlayerPage> {
       _popover = _PlayerPopover.none;
     });
     await _player.setRate(rate);
-    widget.core.savePrefs({'playbackRate': rate}).catchError((_) => <String, dynamic>{});
-    _showNotice('倍速已切换为 ${rate}x');
+    // 临时倍速仅作用于当前播放会话，不覆盖设置页的全局「默认倍速」
+    _showNotice('当前倍速已切换为 ${rate}x');
     _scheduleHide();
   }
 
@@ -1343,6 +1379,19 @@ class _PlayerPageState extends State<PlayerPage> {
           }
           final dy = signal.scrollDelta.dy;
           if (dy == 0) return;
+          if (_wheelAction == 'volume' && !MiniWindowController.instance.isMini) {
+            final step = dy < 0 ? 5.0 : -5.0;
+            final nextVol = (_volume + step).clamp(0.0, 100.0);
+            setState(() {
+              _volume = nextVol;
+              _muted = nextVol <= 0;
+            });
+            unawaited(_player.setVolume(_muted ? 0 : _volume));
+            _saveAudioPrefs();
+            _showNotice(_muted ? '已静音' : '音量 ${_volume.round()}%');
+            _showChrome();
+            return;
+          }
           final now = DateTime.now();
           if (now.difference(_lastWheelSwitch).inMilliseconds < 360) return;
           _lastWheelSwitch = now;
@@ -1371,6 +1420,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 controller: _ctrl,
                 coverUrl: widget.drama.cover.isNotEmpty ? widget.core.coverUrl(widget.drama.cover) : '',
                 hasRenderedFirstFrame: _hasRenderedFirstFrame,
+                fit: _videoFit == 'cover' ? BoxFit.cover : BoxFit.contain,
                 onTap: () {
                   if (_popover != _PlayerPopover.none) {
                     _closePopover();
@@ -1441,6 +1491,28 @@ class _PlayerPageState extends State<PlayerPage> {
                   index: _currentIndex,
                   quality: _selectedQuality,
                 ),
+                onRetryLowerQuality: _selectedQuality == '360p'
+                    ? null
+                    : () {
+                        final nextQ = switch (_selectedQuality) {
+                          '1080p' => '720p',
+                          '720p' => '540p',
+                          '540p' => '360p',
+                          _ => '540p',
+                        };
+                        unawaited(_setQuality(nextQ));
+                      },
+                onRetrySoftwareDecode: widget.core.cachedHwdecMode == 'no'
+                    ? null
+                    : () {
+                        AppLogger.warn('Player', 'user switched to software decode after error: $_error');
+                        unawaited(
+                          widget.core
+                              .savePrefs({'hwdecMode': 'no'})
+                              .catchError((_) => <String, dynamic>{}),
+                        );
+                        _showNotice('已切换为强制软解，重开播放页生效');
+                      },
               ),
 
               // 4. 极简顶栏（已拆至 player_overlay_bars.dart）
@@ -1785,7 +1857,19 @@ class _PlayerPageState extends State<PlayerPage> {
         activeTab: _danmakuTab,
         onTabChanged: (v) => setState(() => _danmakuTab = v),
         config: _danmakuCfg,
-        onConfigChanged: (cfg) => setState(() => _danmakuCfg = cfg),
+        onConfigChanged: (cfg) {
+          setState(() => _danmakuCfg = cfg);
+          unawaited(
+            widget.core
+                .savePrefs({
+                  'danmakuOpacity': cfg.opacity,
+                  'danmakuAreaRatio': cfg.areaRatio,
+                  'danmakuFontSize': cfg.fontSize,
+                  'danmakuScrollDuration': cfg.scrollDuration,
+                })
+                .catchError((_) => <String, dynamic>{}),
+          );
+        },
         onWeightChanged: (v) {
           final w = switch (v) {
             400 => FontWeight.w400,

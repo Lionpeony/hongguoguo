@@ -125,6 +125,7 @@ class _WorkstationShellState extends State<WorkstationShell>
   final Set<int> _mountedTabs = {0}; // 懒挂载：仅访问过的 Tab 才初始化，避免冷启动 7 个隐藏页抢网
   int _surfaceIdx = 2; // 0: 纯黑, 1: 冷灰, 2: 沉浸
   String _bossKey = BossKeyBinding.defaultCombo;
+  String _closeAction = 'tray'; // tray | exit
   DramaItem? _detailDrama;
   DramaItem? _playingDrama;
   String? _playingVid;
@@ -328,6 +329,7 @@ class _WorkstationShellState extends State<WorkstationShell>
     if (_exiting) return;
     _exiting = true;
     _store.flushNow();
+    await UpdateController.instance.maybeInstallOnExit();
     _core.dispose();
     try {
       await trayManager.destroy();
@@ -338,7 +340,11 @@ class _WorkstationShellState extends State<WorkstationShell>
 
   @override
   void onWindowClose() {
-    _hideToTray();
+    if (_closeAction == 'exit') {
+      _exitApp();
+    } else {
+      _hideToTray();
+    }
   }
 
   @override
@@ -398,32 +404,59 @@ class _WorkstationShellState extends State<WorkstationShell>
             unawaited(_registerBossKey(saved));
           }
         }
+        if (prefs.containsKey('closeAction')) {
+          _closeAction = '${prefs['closeAction']}' == 'exit' ? 'exit' : 'tray';
+        }
         final mode = '${prefs['themeMode'] ?? 'dark'}';
         AppThemeController.instance.setDark(mode != 'light');
         RenderQualityController.instance.applyPrefKey(prefs['renderQualityMode']?.toString());
       }
-      _scheduleUpdateCheck('${prefs['skippedUpdateVersion'] ?? ''}');
+      final updater = UpdateController.instance;
+      updater.attachPrefsSaver((patch) => _core.savePrefs(patch));
+      updater.hydrateFromPrefs(prefs);
+      unawaited(updater.cleanupCache());
+
+      // 升级完成后首次启动，清理标记并给出轻量提示（不打断看剧）
+      final prevVer = '${prefs['lastUpdatedFromVersion'] ?? ''}'.trim();
+      if (prevVer.isNotEmpty && prevVer != kAppVersion) {
+        unawaited(_core.savePrefs({'lastUpdatedFromVersion': ''}));
+        if (mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(
+                content: Text('已成功更新至 v$kAppVersion（原 v$prevVer）'),
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(seconds: 4),
+              ),
+            );
+          });
+        }
+      }
+
+      if (updater.autoCheckEnabled) {
+        _scheduleUpdateCheck();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = '启动 hongguo-core 失败：$e');
     }
   }
 
-  void _scheduleUpdateCheck(String skippedVersion) {
+  void _scheduleUpdateCheck() {
     Future<void>.delayed(const Duration(seconds: 4), () async {
       if (!mounted || _exiting) return;
-      final res = await AppUpdater.checkLatest();
+      final res = await UpdateController.instance.check(manual: false);
       if (!mounted || _exiting || !res.hasUpdate) return;
       final info = res.update!;
-      if (skippedVersion.isNotEmpty && info.version == skippedVersion) return;
-      await UpdateDialog.show(
-        context,
-        info,
-        onSkipVersion: (v) {
-          _core.savePrefs({'skippedUpdateVersion': v}).catchError((_) => <String, dynamic>{});
-        },
-        onInstallReady: _exitApp,
-      );
+      // 普通新版本仅在左侧「设置」挂红点不打断看剧；仅当低于最低兼容版本时主动弹窗
+      if (info.isMandatoryFor(kAppVersion)) {
+        await UpdateDialog.show(
+          context,
+          info,
+          onInstallReady: _exitApp,
+        );
+      }
     });
   }
 
@@ -744,6 +777,9 @@ class _WorkstationShellState extends State<WorkstationShell>
                                 onBossKeyChanged: (combo) {
                                   setState(() => _bossKey = combo);
                                   unawaited(_registerBossKey(combo));
+                                },
+                                onCloseActionChanged: (action) {
+                                  _closeAction = action == 'exit' ? 'exit' : 'tray';
                                 },
                                 onInstallReady: _exitApp,
                               ),

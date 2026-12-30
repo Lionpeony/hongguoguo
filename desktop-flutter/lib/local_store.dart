@@ -86,6 +86,7 @@ class LocalLibraryStore extends ChangeNotifier {
   List<HistoryEntry> get history => List.unmodifiable(_history);
   List<DramaItem> get following => List.unmodifiable(_following);
   List<DramaItem> get reservations => List.unmodifiable(_reservations);
+  String get storageDirPath => _storeFile().parent.path;
 
   File _storeFile() {
     if (_overrideFile != null) return _overrideFile;
