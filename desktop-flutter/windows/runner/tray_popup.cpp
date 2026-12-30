@@ -294,11 +294,11 @@ RECT TrayPopup::ZoneRect(HitZone zone) const {
     case HitZone::kHistory:
       return r(8, 138, kLogicalWidth - 8, 176);
     case HitZone::kTogglePin:
-      return r(8, 185, kLogicalWidth - 8, 221);
+      return r(8, 186, kLogicalWidth - 8, 222);
     case HitZone::kToggleWindow:
-      return r(8, 227, 156, 253);
+      return r(8, 223, kLogicalWidth - 8, 259);
     case HitZone::kExit:
-      return r(166, 227, kLogicalWidth - 8, 253);
+      return r(8, 267, kLogicalWidth - 8, 301);
     default:
       return RECT{0, 0, 0, 0};
   }
@@ -373,7 +373,7 @@ void TrayPopup::Paint(HDC target_dc) {
 
   // Compact header: brand mark + title + live status + crisp 8-tooth gear
   DrawHongguoDots(g, 16.0f * s, 19.0f * s, 18.5f * s);
-  std::wstring title = state_.title.empty() ? L"\u7EA2\u679C\u77ED\u5267" : state_.title;
+  std::wstring title = state_.title.empty() ? L"\u7EA2\u679C\u6620" : state_.title;
   g.DrawString(title.c_str(), -1, &font_title,
                Gdiplus::RectF(41.0f * s, 12.0f * s, 174.0f * s, 19.0f * s),
                &sf_left, &primary_brush);
@@ -470,25 +470,24 @@ void TrayPopup::Paint(HDC target_dc) {
   Gdiplus::SolidBrush knob_brush(MakeColor(255, 255, 255, 255));
   g.FillEllipse(&knob_brush, knob_x, sw_rc.Y + 3.0f * s, knob_d, knob_d);
 
-  // Subtle footer bar with balanced vertical rule
-  g.DrawLine(&div_pen, 14.0f * s, 224.0f * s, (kLogicalWidth - 14) * s, 224.0f * s);
-  g.DrawLine(&div_pen, 161.0f * s, 233.0f * s, 161.0f * s, 247.0f * s);
-
+  // Standard single-column menu items (matches Windows tray conventions)
   RECT win_rc = ZoneRect(HitZone::kToggleWindow);
   Gdiplus::RectF win_rf(static_cast<float>(win_rc.left), static_cast<float>(win_rc.top),
                         static_cast<float>(win_rc.right - win_rc.left),
                         static_cast<float>(win_rc.bottom - win_rc.top));
   if (hover_zone_ == HitZone::kToggleWindow) {
-    FillRoundRect(g, win_rf, 7.0f * s, row_hover);
+    FillRoundRect(g, win_rf, 8.0f * s, row_hover);
   }
-  DrawWindowOpenIcon(g, win_rf.X + 16.0f * s, win_rf.Y + win_rf.Height * 0.5f, s,
+  DrawWindowOpenIcon(g, win_rf.X + 18.0f * s, win_rf.Y + win_rf.Height * 0.5f, s,
                      hover_zone_ == HitZone::kToggleWindow ? text_primary : text_secondary);
   const wchar_t* win_label = state_.hidden
       ? L"\u6253\u5F00\u4E3B\u7A97\u53E3"
       : L"\u9690\u85CF\u5230\u6258\u76D8";
-  g.DrawString(win_label, -1, &font_footer,
-               Gdiplus::RectF(win_rf.X + 30.0f * s, win_rf.Y, 114.0f * s, win_rf.Height),
+  g.DrawString(win_label, -1, &font_row,
+               Gdiplus::RectF(win_rf.X + 36.0f * s, win_rf.Y, 160.0f * s, win_rf.Height),
                &sf_left, &primary_brush);
+
+  g.DrawLine(&div_pen, 14.0f * s, 263.0f * s, (kLogicalWidth - 14) * s, 263.0f * s);
 
   RECT exit_rc = ZoneRect(HitZone::kExit);
   Gdiplus::RectF exit_rf(static_cast<float>(exit_rc.left), static_cast<float>(exit_rc.top),
@@ -496,13 +495,13 @@ void TrayPopup::Paint(HDC target_dc) {
                          static_cast<float>(exit_rc.bottom - exit_rc.top));
   bool exit_hover = (hover_zone_ == HitZone::kExit);
   if (exit_hover) {
-    FillRoundRect(g, exit_rf, 7.0f * s, exit_hover_bg);
+    FillRoundRect(g, exit_rf, 8.0f * s, exit_hover_bg);
   }
   auto exit_fg = exit_hover ? exit_hover_fg : text_secondary;
   DrawPowerIcon(g, exit_rf.X + 18.0f * s, exit_rf.Y + exit_rf.Height * 0.5f, s, exit_fg);
   Gdiplus::SolidBrush exit_brush(exit_hover ? exit_hover_fg : text_primary);
-  g.DrawString(L"\u9000\u51FA", -1, &font_footer,
-               Gdiplus::RectF(exit_rf.X + 32.0f * s, exit_rf.Y, 50.0f * s, exit_rf.Height),
+  g.DrawString(L"\u9000\u51FA", -1, &font_row,
+               Gdiplus::RectF(exit_rf.X + 36.0f * s, exit_rf.Y, 160.0f * s, exit_rf.Height),
                &sf_left, &exit_brush);
 
   // Subtle single-pixel hairline edge (elevation handled natively by Win11 DWM shadow)
