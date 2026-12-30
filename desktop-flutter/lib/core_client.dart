@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'models/core_models.dart';
+import 'services/app_logger.dart';
 
 export 'models/core_models.dart';
 
@@ -70,7 +71,8 @@ class HongguoCoreClient {
     proc.stderr.drain<void>();
     try {
       await completer.future.timeout(const Duration(seconds: 12));
-    } catch (_) {
+    } catch (e) {
+      AppLogger.error('Core', 'hongguo-core startup failed: $e');
       proc.kill();
       _process = null;
       _port = null;
@@ -575,7 +577,8 @@ class HongguoCoreClient {
           .timeout(const Duration(seconds: 15));
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
       return data['success'] == true;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.warn('Core', 'setCloudFavorite($seriesId) failed: $e');
       return false;
     }
   }
@@ -592,7 +595,8 @@ class HongguoCoreClient {
           .timeout(const Duration(seconds: 15));
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
       return data['success'] == true;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.warn('Core', 'setCloudReservation($seriesId) failed: $e');
       return false;
     }
   }
@@ -623,7 +627,8 @@ class HongguoCoreClient {
           .timeout(const Duration(seconds: 15));
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
       return data['success'] == true;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.warn('Core', 'uploadCloudProgress($seriesId) failed: $e');
       return false;
     }
   }
@@ -638,12 +643,13 @@ class HongguoCoreClient {
       final ct = resp.headers['content-type'] ?? '';
       final ext = ct.contains('png') ? 'png' : (ct.contains('jpeg') || ct.contains('jpg') ? 'jpg' : 'webp');
       final home = Platform.environment['USERPROFILE'] ?? Directory.systemTemp.path;
-      final dir = Directory('$home\\Downloads\\红果短剧');
+      final dir = Directory('$home\\Downloads\\红果映');
       if (!dir.existsSync()) dir.createSync(recursive: true);
       final file = File('${dir.path}\\${safeName.isNotEmpty ? safeName : drama.seriesId}.$ext');
       await file.writeAsBytes(resp.bodyBytes);
       return file.path;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.warn('Core', 'saveCoverImage(${drama.seriesId}) failed: $e');
       return null;
     }
   }

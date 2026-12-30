@@ -45,6 +45,8 @@ class _FollowPageState extends State<FollowPage> {
   String _updateNotice = '';
   final SmoothScrollController _historyScrollCtrl = SmoothScrollController();
   final SmoothScrollController _collectionScrollCtrl = SmoothScrollController();
+  final TextEditingController _filterCtrl = TextEditingController();
+  String _filterQuery = '';
 
   static final RegExp _seasonSuffixRe = RegExp(
     r'[\s:：·\-—_]*(?:第[一二三四五六七八九十百\d]+[季部]|Season\s*\d+|S\d+)\s*$',
@@ -80,6 +82,7 @@ class _FollowPageState extends State<FollowPage> {
 
   @override
   void dispose() {
+    _filterCtrl.dispose();
     _historyScrollCtrl.dispose();
     _collectionScrollCtrl.dispose();
     widget.store.removeListener(_onStoreChanged);
@@ -255,6 +258,46 @@ class _FollowPageState extends State<FollowPage> {
                     ),
                   ),
               const Spacer(),
+              SizedBox(
+                width: 170,
+                height: 30,
+                child: TextField(
+                  controller: _filterCtrl,
+                  onChanged: (v) => setState(() => _filterQuery = v.trim().toLowerCase()),
+                  style: TextStyle(fontSize: 12, color: context.appPalette.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: '筛选剧名或题材',
+                    hintStyle: TextStyle(fontSize: 11.5, color: context.appPalette.textMuted),
+                    prefixIcon: Icon(Icons.search_rounded, size: 14, color: context.appPalette.textMuted),
+                    suffixIcon: _filterQuery.isNotEmpty
+                        ? IconButton(
+                            padding: EdgeInsets.zero,
+                            icon: Icon(Icons.close_rounded, size: 14, color: context.appPalette.textMuted),
+                            onPressed: () {
+                              _filterCtrl.clear();
+                              setState(() => _filterQuery = '');
+                            },
+                          )
+                        : null,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 8),
+                    filled: true,
+                    fillColor: context.appPalette.surface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: context.appPalette.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: context.appPalette.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: context.appPalette.borderStrong),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
               if (isHistoryMode && allHistory.isNotEmpty)
                 TextButton.icon(
                   onPressed: _confirmClearHistory,
@@ -375,29 +418,35 @@ class _FollowPageState extends State<FollowPage> {
         Expanded(
           child: switch (_tab) {
             0 => _buildHistory(
-                switch (_historyFilter) {
+                _filterHistory(switch (_historyFilter) {
                   1 => continueList,
                   2 => allHistory.where((e) => e.progress >= 0.95).toList(),
                   _ => allHistory,
-                },
-                emptyText: _historyFilter == 2 ? '还没有已看完的剧集' : '还没有观看记录，去推荐流刷一部吧',
+                }),
+                emptyText: _filterQuery.isNotEmpty
+                    ? '未筛选到匹配的观看记录'
+                    : (_historyFilter == 2 ? '还没有已看完的剧集' : '还没有观看记录，去推荐流刷一部吧'),
               ),
             1 => _buildPosterGrid(
-                following,
-                emptyText: '收藏清单还是空的，在详情页点击「加入追剧」即可收藏',
+                _filterDramas(following),
+                emptyText: _filterQuery.isNotEmpty
+                    ? '未筛选到匹配的收藏剧集'
+                    : '收藏清单还是空的，在详情页点击「加入追剧」即可收藏',
                 onRemove: (d) => widget.store.toggleFollow(d),
               ),
             _ => _buildPosterGrid(
-                switch (_reservationFilter) {
+                _filterDramas(switch (_reservationFilter) {
                   1 => reservations.where((d) => d.total == 0).toList(),
                   2 => reservations.where((d) => d.total > 0).toList(),
                   _ => reservations,
-                },
-                emptyText: switch (_reservationFilter) {
-                  1 => '暂无待上线预约',
-                  2 => '暂无已上线预约',
-                  _ => '暂无新剧预约，可在新剧页关注即将上线的短剧',
-                },
+                }),
+                emptyText: _filterQuery.isNotEmpty
+                    ? '未筛选到匹配的预约剧集'
+                    : switch (_reservationFilter) {
+                        1 => '暂无待上线预约',
+                        2 => '暂无已上线预约',
+                        _ => '暂无新剧预约，可在新剧页关注即将上线的短剧',
+                      },
                 onRemove: (d) => widget.store.toggleReservation(d),
               ),
           },
@@ -406,126 +455,190 @@ class _FollowPageState extends State<FollowPage> {
     );
   }
 
+  bool _matchesQuery(DramaItem d) {
+    if (_filterQuery.isEmpty) return true;
+    return d.title.toLowerCase().contains(_filterQuery) ||
+        d.categoryLabel.toLowerCase().contains(_filterQuery);
+  }
+
+  List<HistoryEntry> _filterHistory(List<HistoryEntry> list) {
+    if (_filterQuery.isEmpty) return list;
+    return list.where((e) => _matchesQuery(e.drama)).toList();
+  }
+
+  List<DramaItem> _filterDramas(List<DramaItem> list) {
+    if (_filterQuery.isEmpty) return list;
+    return list.where(_matchesQuery).toList();
+  }
+
   Widget _buildHistory(List<HistoryEntry> list, {required String emptyText}) {
     if (list.isEmpty) {
       return Center(
         child: Text(emptyText, style: TextStyle(fontSize: 13, color: context.appPalette.textMuted)),
       );
     }
+
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final weekStart = todayStart.subtract(const Duration(days: 6));
+    final today = <HistoryEntry>[];
+    final thisWeek = <HistoryEntry>[];
+    final earlier = <HistoryEntry>[];
+    for (final e in list) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(e.updatedAtMs);
+      if (!dt.isBefore(todayStart)) {
+        today.add(e);
+      } else if (!dt.isBefore(weekStart)) {
+        thisWeek.add(e);
+      } else {
+        earlier.add(e);
+      }
+    }
+    final groups = <(String, List<HistoryEntry>)>[
+      if (today.isNotEmpty) ('今天', today),
+      if (thisWeek.isNotEmpty) ('最近 7 天', thisWeek),
+      if (earlier.isNotEmpty) ('更早', earlier),
+    ];
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final cols = constraints.maxWidth >= 900 ? 2 : 1;
-        return GridView.builder(
+        return CustomScrollView(
           controller: _historyScrollCtrl,
           cacheExtent: 900,
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: cols,
-            crossAxisSpacing: 14,
-            mainAxisSpacing: 12,
-            mainAxisExtent: 92,
-          ),
-          itemCount: list.length,
-          itemBuilder: (context, index) {
-            final entry = list[index];
-            final pct = (entry.progress * 100).round();
-            return ScrollRevealItem(
-              key: ValueKey('hist_${entry.drama.seriesId}'),
-              revealKey: 'hist_${entry.drama.seriesId}',
-              seenKeys: _revealedIds,
-              index: index,
-              maxStagger: cols,
-              child: StudioInteractiveTile(
-              onTap: () => widget.onPlay(
-                entry.drama,
-                vid: entry.vid,
-                vidIndex: entry.episodeIndex,
-                position: (entry.progress < 0.95 && entry.positionSec > 0)
-                    ? Duration(seconds: entry.positionSec)
-                    : null,
+          slivers: [
+            for (final (label, items) in groups) ...[
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 8),
+                sliver: SliverToBoxAdapter(
+                  child: Text(
+                    '$label（${items.length}）',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: context.appPalette.textMuted,
+                    ),
+                  ),
+                ),
               ),
-              child: Stack(
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    crossAxisSpacing: 14,
+                    mainAxisSpacing: 12,
+                    mainAxisExtent: 92,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => _buildHistoryCard(items[index], index, cols),
+                    childCount: items.length,
+                  ),
+                ),
+              ),
+            ],
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildHistoryCard(HistoryEntry entry, int index, int cols) {
+    final pct = (entry.progress * 100).round();
+    return ScrollRevealItem(
+      key: ValueKey('hist_${entry.drama.seriesId}'),
+      revealKey: 'hist_${entry.drama.seriesId}',
+      seenKeys: _revealedIds,
+      index: index,
+      maxStagger: cols,
+      child: StudioInteractiveTile(
+        onTap: () => widget.onPlay(
+          entry.drama,
+          vid: entry.vid,
+          vidIndex: entry.episodeIndex,
+          position: (entry.progress < 0.95 && entry.positionSec > 0)
+              ? Duration(seconds: entry.positionSec)
+              : null,
+        ),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Row(
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 52,
+                      height: 70,
+                      child: StudioFadeImage(
+                        url: entry.drama.cover.isNotEmpty
+                            ? widget.core.coverUrl(entry.drama.cover)
+                            : '',
+                        cacheWidth: 160,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: SizedBox(
-                            width: 52,
-                            height: 70,
-                            child: StudioFadeImage(
-                              url: entry.drama.cover.isNotEmpty
-                                  ? widget.core.coverUrl(entry.drama.cover)
-                                  : '',
-                              cacheWidth: 160,
-                            ),
+                        Text(
+                          entry.drama.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: context.appPalette.textPrimary,
                           ),
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                entry.drama.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: context.appPalette.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                entry.progress >= 0.95
-                                    ? '已看完 · 重温第 ${entry.episodeIndex.toString().padLeft(2, '0')} 集'
-                                    : '第 ${entry.episodeIndex.toString().padLeft(2, '0')} 集 · 已看 $pct% · ${_fmtSec(entry.positionSec)}',
-                                style: TextStyle(fontSize: 12, color: context.appPalette.textSecondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => widget.store.removeHistory(entry.drama.seriesId),
-                          icon: Icon(Icons.close_rounded, size: 16, color: context.appPalette.textMuted),
-                          tooltip: '移除记录',
-                        ),
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: context.appPalette.surfaceElevated,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(Icons.play_arrow_rounded, size: 18, color: context.appPalette.textPrimary),
+                        const SizedBox(height: 5),
+                        Text(
+                          entry.progress >= 0.95
+                              ? '已看完 · 重温第 ${entry.episodeIndex.toString().padLeft(2, '0')} 集'
+                              : '第 ${entry.episodeIndex.toString().padLeft(2, '0')} 集 · 已看 $pct% · ${_fmtSec(entry.positionSec)}',
+                          style: TextStyle(fontSize: 12, color: context.appPalette.textSecondary),
                         ),
                       ],
                     ),
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: SizedBox(
-                      height: 2,
-                      child: LinearProgressIndicator(
-                        value: entry.progress,
-                        backgroundColor: context.appPalette.surfaceElevated,
-                        color: context.appPalette.accent,
-                      ),
+                  IconButton(
+                    onPressed: () => widget.store.removeHistory(entry.drama.seriesId),
+                    icon: Icon(Icons.close_rounded, size: 16, color: context.appPalette.textMuted),
+                    tooltip: '移除记录',
+                  ),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: context.appPalette.surfaceElevated,
+                      shape: BoxShape.circle,
                     ),
+                    child: Icon(Icons.play_arrow_rounded, size: 18, color: context.appPalette.textPrimary),
                   ),
                 ],
               ),
             ),
-            );
-          },
-        );
-      },
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SizedBox(
+                height: 2,
+                child: LinearProgressIndicator(
+                  value: entry.progress,
+                  backgroundColor: context.appPalette.surfaceElevated,
+                  color: context.appPalette.accent,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -16,6 +16,7 @@ import '../services/stealth_mode.dart';
 import '../services/player_formatters.dart';
 import '../services/player_smtc.dart';
 import '../services/app_logger.dart';
+import '../services/season_matcher.dart';
 import '../services/shared_player_lease.dart';
 import '../widgets/player/player_controls_bar.dart';
 import '../widgets/player/player_drawers.dart';
@@ -464,12 +465,8 @@ class _PlayerPageState extends State<PlayerPage> {
           final r = (prefs['playbackRate'] as num?)?.toDouble();
           if (r != null && r >= 0.5 && r <= 3.0) _rate = r;
         }
-        if (widget.initialMuted == null) {
-          if (prefs['defaultMuted'] == true) {
-            _muted = true;
-          } else if (prefs.containsKey('muted')) {
-            _muted = prefs['muted'] == true;
-          }
+        if (widget.initialMuted == null && prefs.containsKey('muted')) {
+          _muted = prefs['muted'] == true;
         }
         if (widget.initialVolume == null && prefs.containsKey('volume')) {
           final v = (prefs['volume'] as num?)?.toDouble();
@@ -548,7 +545,9 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!mounted || info == null || info.url.isEmpty) return;
       if (_nextPlayCache.length > 6) _nextPlayCache.clear();
       _nextPlayCache[cacheKey] = info;
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.warn('Player', 'prefetchNextEpisode($nextIdx) failed: $e');
+    }
   }
 
   bool _isExcludedSeries(String id) {
@@ -568,68 +567,14 @@ class _PlayerPageState extends State<PlayerPage> {
     return 'all';
   }
 
-  int? _parseChineseNumber(String raw) {
-    final direct = int.tryParse(raw);
-    if (direct != null) return direct;
-    const digits = {
-      '零': 0,
-      '一': 1,
-      '二': 2,
-      '两': 2,
-      '三': 3,
-      '四': 4,
-      '五': 5,
-      '六': 6,
-      '七': 7,
-      '八': 8,
-      '九': 9,
-    };
-    if (raw == '十') return 10;
-    final tenIdx = raw.indexOf('十');
-    if (tenIdx >= 0) {
-      final left = tenIdx == 0 ? 1 : (digits[raw.substring(0, tenIdx)] ?? -1);
-      final right = tenIdx == raw.length - 1 ? 0 : (digits[raw.substring(tenIdx + 1)] ?? -1);
-      if (left > 0 && right >= 0) return left * 10 + right;
-      return null;
-    }
-    if (raw.length == 1) return digits[raw];
-    return null;
-  }
-
-  (String, int)? _parseSeasonInfo(String title) {
-    final cleaned = title.trim();
-    final match = RegExp(
-      r'^(.*?)[\s：:·\-—_]*第\s*([0-9零一二两三四五六七八九十]+)\s*季',
-    ).firstMatch(cleaned);
-    if (match == null) return null;
-    final season = _parseChineseNumber(match.group(2) ?? '');
-    if (season == null || season <= 0) return null;
-    final base = (match.group(1) ?? '')
-        .replaceAll(RegExp(r'[\s：:·\-—_]+$'), '')
-        .toLowerCase();
-    if (base.isEmpty) return null;
-    return (base, season);
-  }
-
-  DramaItem? _findNextSeasonByTitle() {
-    final cur = _parseSeasonInfo(widget.drama.title);
-    if (cur == null) return null;
-    final (curBase, curSeason) = cur;
-    final targetSeason = curSeason + 1;
-
-    final pool = <DramaItem>[
-      ..._seasons.map((s) => s.drama),
-      ..._relatedWorks,
-    ];
-    for (final d in pool) {
-      if (_isExcludedSeries(d.seriesId)) continue;
-      final parsed = _parseSeasonInfo(d.title);
-      if (parsed != null && parsed.$1 == curBase && parsed.$2 == targetSeason) {
-        return d;
-      }
-    }
-    return null;
-  }
+  DramaItem? _findNextSeasonByTitle() => SeasonMatcher.findNextSeasonByTitle(
+        currentTitle: widget.drama.title,
+        candidates: <DramaItem>[
+          ..._seasons.map((s) => s.drama),
+          ..._relatedWorks,
+        ],
+        isExcluded: _isExcludedSeries,
+      );
 
   DramaItem? _findNextOnlineSeason() {
     if (_seasons.length >= 2) {
