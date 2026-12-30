@@ -14,6 +14,7 @@ import '../services/render_quality_controller.dart';
 import '../services/shared_player_lease.dart';
 import '../widgets/cinema_surface.dart';
 import '../widgets/comments_drawer.dart';
+import '../widgets/danmaku_layer.dart';
 import '../widgets/emoji_map.dart';
 import '../widgets/mini_window_controller.dart';
 import '../widgets/studio_topbar.dart';
@@ -128,6 +129,10 @@ class _FeedPageState extends State<FeedPage> {
   int? _lockedEpIndex;
   List<EpisodeItem> _lockedEpisodes = const [];
   bool _preloadNext = true;
+  bool _danmakuEnabled = true;
+  DanmakuConfig _danmakuCfg = const DanmakuConfig();
+  List<DanmakuItem> _danmakuItems = const [];
+  final Map<String, List<DanmakuItem>> _danmakuCache = {};
   bool _scrubHover = false;
   double _scrubHoverRatio = 0.0;
   String _error = '';
@@ -186,6 +191,40 @@ class _FeedPageState extends State<FeedPage> {
       var changed = false;
       if (prefs.containsKey('preloadNext')) {
         _preloadNext = prefs['preloadNext'] != false;
+      }
+      if (prefs.containsKey('danmakuEnabled')) {
+        final nextDm = prefs['danmakuEnabled'] != false;
+        if (nextDm != _danmakuEnabled) {
+          _danmakuEnabled = nextDm;
+          changed = true;
+        }
+      }
+      if (prefs.containsKey('danmakuOpacity')) {
+        final op = (prefs['danmakuOpacity'] as num?)?.toDouble();
+        if (op != null) _danmakuCfg = _danmakuCfg.copyWith(opacity: op.clamp(0.3, 1.0));
+      }
+      if (prefs.containsKey('danmakuAreaRatio')) {
+        final area = (prefs['danmakuAreaRatio'] as num?)?.toDouble();
+        if (area != null) _danmakuCfg = _danmakuCfg.copyWith(areaRatio: area.clamp(0.25, 0.9));
+      }
+      if (prefs.containsKey('danmakuFontSize')) {
+        final fs = (prefs['danmakuFontSize'] as num?)?.toDouble();
+        if (fs != null) _danmakuCfg = _danmakuCfg.copyWith(fontSize: fs.clamp(12.0, 24.0));
+      }
+      if (prefs.containsKey('danmakuScrollDuration')) {
+        final dur = (prefs['danmakuScrollDuration'] as num?)?.toDouble();
+        if (dur != null) _danmakuCfg = _danmakuCfg.copyWith(scrollDuration: dur.clamp(4.0, 12.0));
+      }
+      if (prefs.containsKey('danmakuWeight')) {
+        final w = (prefs['danmakuWeight'] as num?)?.toInt();
+        final weight = switch (w) {
+          400 => FontWeight.w400,
+          500 => FontWeight.w500,
+          600 => FontWeight.w600,
+          700 => FontWeight.w700,
+          _ => FontWeight.w600,
+        };
+        _danmakuCfg = _danmakuCfg.copyWith(fontWeight: weight);
       }
       if (prefs.containsKey('volume')) {
         final v = (prefs['volume'] as num?)?.toDouble();
@@ -642,12 +681,50 @@ class _FeedPageState extends State<FeedPage> {
       if (idx >= _items.length - 3) {
         unawaited(_appendMore());
       }
-      unawaited(_loadSocialCounts(item, info.vid.isNotEmpty ? info.vid : item.firstVid, gen));
+      final activeVid = info.vid.isNotEmpty ? info.vid : item.firstVid;
+      unawaited(_loadSocialCounts(item, activeVid, gen));
+      unawaited(_loadDanmaku(item, activeVid, gen));
     } catch (_) {
       if (gen == _reqGen && mounted) {
         setState(() => _buffering = false);
         _showNotice('片源加载失败，请重试或切换');
       }
+    }
+  }
+
+  Future<void> _loadDanmaku(DramaItem item, String vid, int gen) async {
+    if (item.seriesId.isEmpty || vid.isEmpty) {
+      if (mounted && gen == _reqGen && _danmakuItems.isNotEmpty) {
+        setState(() => _danmakuItems = const []);
+      }
+      return;
+    }
+    final key = '${item.seriesId}:$vid';
+    final cached = _danmakuCache[key];
+    if (cached != null) {
+      if (mounted && gen == _reqGen) {
+        setState(() => _danmakuItems = cached);
+      }
+      return;
+    }
+    if (mounted && gen == _reqGen && _danmakuItems.isNotEmpty) {
+      setState(() => _danmakuItems = const []);
+    }
+    try {
+      final list = await widget.core.fetchDanmaku(
+        seriesId: item.seriesId,
+        vid: vid,
+        limit: 600,
+      );
+      if (_danmakuCache.length >= 48) {
+        _danmakuCache.remove(_danmakuCache.keys.first);
+      }
+      _danmakuCache[key] = list;
+      if (mounted && gen == _reqGen) {
+        setState(() => _danmakuItems = list);
+      }
+    } catch (_) {
+      // 弹幕加载失败不影响推荐流主播放
     }
   }
 
@@ -917,6 +994,16 @@ class _FeedPageState extends State<FeedPage> {
           _showNotice(next ? '已静音' : '已取消静音');
           return KeyEventResult.handled;
         }
+        if (event.logicalKey == LogicalKeyboardKey.keyD) {
+          setState(() => _danmakuEnabled = !_danmakuEnabled);
+          unawaited(
+            widget.core
+                .savePrefs({'danmakuEnabled': _danmakuEnabled})
+                .catchError((_) => <String, dynamic>{}),
+          );
+          _showNotice(_danmakuEnabled ? '已开启弹幕' : '已关闭弹幕');
+          return KeyEventResult.handled;
+        }
         if (event.logicalKey == LogicalKeyboardKey.keyC && _items.isNotEmpty) {
           setState(() => _showComments = !_showComments);
           widget.onCommentsVisibilityChanged?.call(_showComments);
@@ -1080,6 +1167,20 @@ class _FeedPageState extends State<FeedPage> {
                                         fit: StackFit.expand,
                                         children: [
                                           if (showVideo) videoLayer,
+                                          if (showVideo &&
+                                              _danmakuEnabled &&
+                                              _danmakuItems.isNotEmpty &&
+                                              !MiniWindowController.instance.isMini)
+                                            ValueListenableBuilder<Duration>(
+                                              valueListenable: _positionNotifier,
+                                              builder: (_, pos, _) => DanmakuLayer(
+                                                items: _danmakuItems,
+                                                position: pos,
+                                                playing: _playing && !_buffering,
+                                                enabled: _danmakuEnabled,
+                                                config: _danmakuCfg,
+                                              ),
+                                            ),
                                           IgnorePointer(
                                             child: AnimatedOpacity(
                                               duration: const Duration(milliseconds: 140),

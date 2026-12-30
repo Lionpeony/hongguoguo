@@ -212,19 +212,9 @@ class _CommentsDrawerState extends State<CommentsDrawer> {
             child: Container(
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
               decoration: BoxDecoration(
-                color: const Color(0xCC101015),
+                color: const Color(0xEB101015),
                 borderRadius: radius,
-                border: Border.all(color: const Color(0x1CFFFFFF), width: 0.8),
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.0, 0.16, 1.0],
-                  colors: [
-                    Color(0x14FFFFFF),
-                    Color(0x00FFFFFF),
-                    Color(0x00000000),
-                  ],
-                ),
+                border: Border.all(color: const Color(0x1EFFFFFF), width: 0.8),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -10,16 +10,19 @@ use serde_json::{json, Value};
 
 use super::sign;
 
-const BASE_URL: &str = "https://api5-normal-sinfonlineb.fqnovel.com";
+const DANMAKU_HOSTS: &[&str] = &[
+    "https://api5-normal-sinfonlinea.fqnovel.com",
+    "https://api5-normal-sinfonlineb.fqnovel.com",
+    "https://api5-normal-hl.fqnovel.com",
+];
 const APP_USER_AGENT: &str =
     "com.phoenix.read/73532 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; \
      Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)";
-const DEVICE_ID: &str = "7397450988462912345";
-const INSTALL_ID: &str = "7397450988462912346";
 const PAGE_COUNT: u32 = 90;
 const MAX_PAGES: usize = 40;
 const MAX_ITEMS: usize = 3000;
-const MAX_EMPTY_PAGES: usize = 2;
+const MAX_EMPTY_PAGES: usize = 5;
+const IDENTITY_COMPARE_MAX: usize = 45;
 const EFFECTIVE_DURATION_MS: u64 = 3_600_000;
 const MAX_TEXT_CHARS: usize = 200;
 const MAX_TIME_SECONDS: f64 = 604_800.0;
@@ -32,19 +35,57 @@ struct CacheEntry {
     value: Value,
 }
 
+fn generate_numeric_id(seed: u64) -> String {
+    let mut x = seed ^ 0x9e37_79b9_7f4a_7c15;
+    let mut out = String::with_capacity(19);
+    out.push('7');
+    for _ in 0..18 {
+        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let d = ((x >> 33) % 10) as u8;
+        out.push((b'0' + d) as char);
+    }
+    out
+}
+
 pub struct DanmakuService {
     client: Client,
     cache: Mutex<HashMap<String, CacheEntry>>,
+    identity: Mutex<(String, String)>,
+    identity_checked: Mutex<bool>,
     nonce_seq: AtomicU64,
 }
 
 impl DanmakuService {
     pub fn new(client: Client) -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(1);
+        let pid = std::process::id() as u64;
+        let did = generate_numeric_id(nanos ^ (pid << 17));
+        let iid = generate_numeric_id(nanos.rotate_left(19) ^ pid.wrapping_mul(0xbf58_476d));
         Self {
             client,
             cache: Mutex::new(HashMap::new()),
+            identity: Mutex::new((did, iid)),
+            identity_checked: Mutex::new(false),
             nonce_seq: AtomicU64::new(1),
         }
+    }
+
+    fn current_identity(&self) -> (String, String) {
+        self.identity.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn candidate_identity(&self) -> (String, String) {
+        let seq = self.nonce_seq.fetch_add(1, Ordering::Relaxed);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(seq);
+        let did = generate_numeric_id(nanos ^ seq.wrapping_mul(0x94d0_49bb_1331_11eb));
+        let iid = generate_numeric_id(nanos.rotate_left(23) ^ seq.wrapping_mul(0xbf58_476d));
+        (did, iid)
     }
 
     fn next_nonce(&self) -> [u8; 11] {
@@ -85,6 +126,7 @@ impl DanmakuService {
         let mut items: Vec<(f64, Value)> = Vec::new();
         let mut seen = HashSet::new();
         let mut start_ms: u64 = 0;
+        let mut cursor = String::new();
         let mut empty_pages: usize = 0;
         let mut truncated = false;
         let mut last_error = String::new();
@@ -93,9 +135,41 @@ impl DanmakuService {
             if page > 0 {
                 tokio::time::sleep(Duration::from_millis(120)).await;
             }
-            match self.request_window(ep, sid, start_ms, EFFECTIVE_DURATION_MS).await {
-                Ok(payload) => {
-                    let (page_items, next_ms, has_more) = parse_page(&payload, ep);
+            let active_id = self.current_identity();
+            let req_res = self
+                .request_window(ep, sid, start_ms, EFFECTIVE_DURATION_MS, &cursor, &active_id)
+                .await;
+            match req_res {
+                Ok(mut payload) => {
+                    let mut parsed = parse_page(&payload, ep);
+                    // 首窗身份择优：仅当 1..=IDENTITY_COMPARE_MAX 条且本进程尚未比较过时，试一次候选身份取更多那份
+                    if page == 0 && (1..=IDENTITY_COMPARE_MAX).contains(&parsed.0.len()) {
+                        let should_compare = {
+                            let mut checked = self.identity_checked.lock().unwrap_or_else(|e| e.into_inner());
+                            if !*checked {
+                                *checked = true;
+                                true
+                            } else {
+                                false
+                            }
+                        };
+                        if should_compare {
+                            let cand = self.candidate_identity();
+                            if let Ok(cand_payload) = self
+                                .request_window(ep, sid, start_ms, EFFECTIVE_DURATION_MS, &cursor, &cand)
+                                .await
+                            {
+                                let cand_parsed = parse_page(&cand_payload, ep);
+                                if cand_parsed.0.len() > parsed.0.len() {
+                                    *self.identity.lock().unwrap_or_else(|e| e.into_inner()) = cand;
+                                    payload = cand_payload;
+                                    parsed = cand_parsed;
+                                }
+                            }
+                        }
+                    }
+                    let _ = payload;
+                    let (page_items, next_ms, has_more, next_cursor) = parsed;
                     let mut added = 0usize;
                     for item in page_items {
                         let time_sec = item.0;
@@ -135,9 +209,18 @@ impl DanmakuService {
                     if has_more == Some(false) {
                         break;
                     }
-                    match next_ms {
-                        Some(next) if next > start_ms => start_ms = next,
-                        _ => break,
+                    let advanced_time = match next_ms {
+                        Some(next) if next > start_ms => {
+                            start_ms = next;
+                            true
+                        }
+                        _ => false,
+                    };
+                    let advanced_cursor = !next_cursor.is_empty() && next_cursor != cursor;
+                    if advanced_cursor {
+                        cursor = next_cursor;
+                    } else if !advanced_time {
+                        break;
                     }
                 }
                 Err(err) => {
@@ -182,6 +265,8 @@ impl DanmakuService {
         book_id: &str,
         start_ms: u64,
         duration_ms: u64,
+        cursor: &str,
+        identity: &(String, String),
     ) -> Result<Value, String> {
         let stamp_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -189,7 +274,7 @@ impl DanmakuService {
             .unwrap_or(0);
         let stamp = stamp_ms / 1000;
         let nonce = self.next_nonce();
-        let raw_query = sign::build_query(stamp_ms, DEVICE_ID, INSTALL_ID);
+        let raw_query = sign::build_query(stamp_ms, &identity.0, &identity.1);
         let x_gorgon = sign::comment_x_gorgon(&raw_query, stamp, &nonce);
         let x_ladon = sign::comment_ladon("8662", stamp, &nonce[2..6]);
         let x_argus = sign::comment_argus(&raw_query, stamp, &nonce);
@@ -202,7 +287,7 @@ impl DanmakuService {
             "comment_type": 20,
             "sort": 1,
             "count": PAGE_COUNT,
-            "cursor": "",
+            "cursor": cursor,
             "aid": 8662,
             "compliance_status": 0,
             "business_param": {
@@ -212,39 +297,65 @@ impl DanmakuService {
                 "need_danmaku_guide_type": [1, 3, 4, 2],
             },
         });
-        let url = format!("{}/novel/commentapi/comment/list/{}/v1/?{}", BASE_URL, vid, raw_query);
 
-        let resp = self
-            .client
-            .post(&url)
-            .header("User-Agent", APP_USER_AGENT)
-            .header("Accept", "application/json")
-            .header("X-XS-From-Web", "0")
-            .header("Sdk-Version", "2")
-            .header("Content-Type", "application/json; charset=utf-8")
-            .header("Comment-Source", "601")
-            .header("Server-Channel", "1000")
-            .header("X-Gorgon", x_gorgon)
-            .header("X-Khronos", stamp.to_string())
-            .header("X-SS-Req-Ticket", (stamp * 1000).to_string())
-            .header("X-SS-STUB", "")
-            .header("X-Argus", x_argus)
-            .header("X-Ladon", x_ladon)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|err| format!("弹幕请求失败：{}", err))?;
+        let mut last_err = String::new();
+        for host in DANMAKU_HOSTS {
+            let url = format!("{}/novel/commentapi/comment/list/{}/v1/?{}", host, vid, raw_query);
+            let resp = match self
+                .client
+                .post(&url)
+                .header("User-Agent", APP_USER_AGENT)
+                .header("Accept", "application/json")
+                .header("X-XS-From-Web", "0")
+                .header("Sdk-Version", "2")
+                .header("Content-Type", "application/json; charset=utf-8")
+                .header("Comment-Source", "601")
+                .header("Server-Channel", "1000")
+                .header("X-Gorgon", &x_gorgon)
+                .header("X-Khronos", stamp.to_string())
+                .header("X-SS-Req-Ticket", (stamp * 1000).to_string())
+                .header("X-SS-STUB", "")
+                .header("X-Argus", &x_argus)
+                .header("X-Ladon", &x_ladon)
+                .json(&body)
+                .send()
+                .await
+            {
+                Ok(r) => r,
+                Err(err) => {
+                    last_err = format!("弹幕请求失败：{}", err);
+                    continue;
+                }
+            };
 
-        let payload: Value = super::http::decode_json_response(resp, "弹幕").await?;
-        let ok_code = match payload.get("code") {
-            Some(Value::Number(n)) => n.as_i64() == Some(0),
-            Some(Value::String(s)) => s == "0",
-            _ => false,
-        };
-        if !ok_code || payload.get("data").and_then(|d| d.get("data_list")).and_then(Value::as_array).is_none() {
-            return Err("弹幕接口响应无效".to_string());
+            let payload: Value = match super::http::decode_json_response(resp, "弹幕").await {
+                Ok(v) => v,
+                Err(err) => {
+                    last_err = err;
+                    continue;
+                }
+            };
+            let ok_code = match payload.get("code") {
+                Some(Value::Number(n)) => n.as_i64() == Some(0),
+                Some(Value::String(s)) => s == "0",
+                _ => false,
+            };
+            if ok_code
+                && payload
+                    .get("data")
+                    .and_then(|d| d.get("data_list"))
+                    .and_then(Value::as_array)
+                    .is_some()
+            {
+                return Ok(payload);
+            }
+            last_err = "弹幕接口响应无效".to_string();
         }
-        Ok(payload)
+        Err(if last_err.is_empty() {
+            "弹幕接口响应无效".to_string()
+        } else {
+            last_err
+        })
     }
 }
 
@@ -272,9 +383,9 @@ fn finalize(series_id: &str, vid: &str, items: Vec<Value>, truncated: bool, erro
     })
 }
 
-fn parse_page(payload: &Value, vid: &str) -> (Vec<(f64, String, String, String)>, Option<u64>, Option<bool>) {
+fn parse_page(payload: &Value, vid: &str) -> (Vec<(f64, String, String, String)>, Option<u64>, Option<bool>, String) {
     let Some(data) = payload.get("data").and_then(Value::as_object) else {
-        return (Vec::new(), None, None);
+        return (Vec::new(), None, None, String::new());
     };
     let mut next_ms: Option<u64> = data
         .get("extra")
@@ -282,6 +393,7 @@ fn parse_page(payload: &Value, vid: &str) -> (Vec<(f64, String, String, String)>
         .and_then(parse_u64_lenient);
 
     let mut has_more: Option<bool> = None;
+    let mut raw_cursor = String::new();
     if let Some(info) = data.get("common_list_info").and_then(Value::as_object) {
         if let Some(flag) = info.get("has_more") {
             has_more = match flag {
@@ -296,6 +408,9 @@ fn parse_page(payload: &Value, vid: &str) -> (Vec<(f64, String, String, String)>
             };
         }
         if let Some(cursor_val) = info.get("cursor") {
+            if let Some(s) = cursor_val.as_str() {
+                raw_cursor = s.trim().to_string();
+            }
             let parsed_cursor = match cursor_val {
                 Value::String(s) if s.trim().starts_with('{') => {
                     serde_json::from_str::<Value>(s).ok()
@@ -317,6 +432,7 @@ fn parse_page(payload: &Value, vid: &str) -> (Vec<(f64, String, String, String)>
     }
     if has_more == Some(false) {
         next_ms = None;
+        raw_cursor.clear();
     }
     if next_ms == Some(0) {
         next_ms = None;
@@ -381,7 +497,7 @@ fn parse_page(payload: &Value, vid: &str) -> (Vec<(f64, String, String, String)>
         out.push((time_sec, text, color, mode));
     }
 
-    (out, next_ms, has_more)
+    (out, next_ms, has_more, raw_cursor)
 }
 
 fn sanitize_text(raw: &str) -> String {
